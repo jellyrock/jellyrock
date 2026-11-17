@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecordingLogTransport (test builds only): a log transport that keeps each line it is handed,
+  so a test can read what a Logger wrote. The manager accepts any node with a `logItem`
+  function as a transport; LogManager.spec.bs gives it to a manager through `transports`.
+-->
+<component name="RecordingLogTransport" extends="Node">
+  <interface>
+    <!-- Each line passed to logItem, in order. -->
+    <field id="lines" type="array" />
+    <!-- The level number of each line, in the same order. -->
+    <field id="levels" type="array" />
+    <!-- The Logger name of each line, in the same order. -->
+    <field id="names" type="array" />
+    <function name="logItem" />
+  </interface>
+</component>

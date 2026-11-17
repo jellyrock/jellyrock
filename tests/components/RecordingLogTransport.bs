@@ -1,0 +1,18 @@
+sub init()
+  m.top.lines = []
+  m.top.levels = []
+  m.top.names = []
+end sub
+
+' Called by log.Logger for each line it writes through a transport.
+sub logItem(name as string, levelNum as integer, text as string)
+  lines = m.top.lines
+  lines.push(text)
+  m.top.lines = lines
+  levels = m.top.levels
+  levels.push(levelNum)
+  m.top.levels = levels
+  names = m.top.names
+  names.push(name)
+  m.top.names = names
+end sub

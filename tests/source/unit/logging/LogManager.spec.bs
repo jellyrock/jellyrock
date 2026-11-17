@@ -9,6 +9,12 @@ namespace tests
   class LogManagerTests extends tests.BaseTestSuite
 
     private manager
+    private recorder
+    ' The manager BaseTestSuite put on m.global, kept the first time a test writes m.global.rLog.
+    ' BaseTestSuite provisions it only in setup() and only when it is invalid, so a manager a
+    ' test leaves behind would stay for every later suite.
+    private savedManager = invalid
+    private changedManager = false
 
     protected override sub beforeEach()
       super.beforeEach()
@@ -16,8 +22,43 @@ namespace tests
     end sub
 
     protected override sub afterEach()
+      if m.changedManager
+        m.global.rLog = m.savedManager
+        m.savedManager = invalid
+        m.changedManager = false
+      end if
       m.manager = invalid
+      m.recorder = invalid
       super.afterEach()
+    end sub
+
+    ' Makes the test's manager write through a recorder only, so the test reads what a Logger
+    ' wrote. Call it before a Logger is built or attached.
+    sub recordThroughManager()
+      m.recorder = CreateObject("roSGNode", "RecordingLogTransport")
+      m.manager.isFiltering = false
+      m.manager.logLevel = 4
+      m.manager.transports = [m.recorder]
+      m.manager.logMode = 2
+    end sub
+
+    ' Every write to m.global.rLog goes through here, so afterEach can put the original back.
+    sub setGlobalManager(manager as dynamic)
+      if not m.changedManager
+        m.savedManager = m.global.rLog
+        m.changedManager = true
+      end if
+      m.global.rLog = manager
+    end sub
+
+    ' Leaves no manager on m.global, the state before JRScene.init() creates one.
+    sub takeManagerAway()
+      m.setGlobalManager(invalid)
+    end sub
+
+    ' Makes the test's manager the one a Logger finds.
+    sub giveManager()
+      m.setGlobalManager(m.manager)
     end sub
 
     function newLogger() as object
@@ -42,6 +83,86 @@ namespace tests
       m.manager.transportTypes = []
       m.manager.transportTypes = ["log_PrintTransport"]
       m.assertEqual(m.manager.logMode, 1)
+    end sub
+
+    @describe("a Logger built before the manager exists")
+
+    @it("writes nothing while no manager exists, and does not crash")
+    sub _()
+      m.recordThroughManager()
+      m.takeManagerAway()
+      subject = m.newLogger()
+      subject.info("before")
+      subject.error("before")
+      m.assertEqual(m.recorder.lines.count(), 0)
+    end sub
+
+    @it("attaches and writes once a manager exists")
+    sub _()
+      m.recordThroughManager()
+      m.takeManagerAway()
+      subject = m.newLogger()
+      subject.info("lost")
+      m.giveManager()
+      subject.info("found", "id", 7)
+      m.assertEqual(m.recorder.lines.count(), 1)
+      m.assertEqual(Left(m.recorder.lines[0], 16), "INFO found id 7 ")
+    end sub
+
+    @it("attaches from any level method")
+    sub _()
+      m.recordThroughManager()
+      m.takeManagerAway()
+      for each level in ["debug", "verbose", "info", "warn", "error"]
+        m.takeManagerAway()
+        subject = m.newLogger()
+        m.giveManager()
+        subject[level]("hello")
+        m.assertEqual(m.recorder.lines.count(), 1, level)
+        m.recorder.lines = []
+      end for
+    end sub
+
+    @it("copies the manager's settings when it attaches")
+    sub _()
+      m.recordThroughManager()
+      m.takeManagerAway()
+      subject = m.newLogger()
+      m.manager.logLevel = 1
+      m.manager.isFiltering = true
+      m.giveManager()
+      subject.info("above the level")
+      subject.warn("at the level")
+      m.assertEqual(m.recorder.lines.count(), 1)
+      m.assertEqual(Left(m.recorder.lines[0], 4), "WARN")
+    end sub
+
+    @describe("a Logger built with a manager")
+
+    @it("writes through it as before")
+    sub _()
+      m.recordThroughManager()
+      m.giveManager()
+      subject = m.newLogger()
+      subject.info("hello")
+      m.assertEqual(m.recorder.lines.count(), 1)
+      m.assertEqual(Left(m.recorder.lines[0], 10), "INFO hello")
+    end sub
+
+    @it("keeps its manager and never looks for another")
+    sub _()
+      m.recordThroughManager()
+      m.giveManager()
+      subject = m.newLogger()
+      other = CreateObject("roSGNode", "log_Log")
+      otherRecorder = CreateObject("roSGNode", "RecordingLogTransport")
+      other.isFiltering = false
+      other.transports = [otherRecorder]
+      other.logMode = 2
+      m.setGlobalManager(other)
+      subject.info("hello")
+      m.assertEqual(m.recorder.lines.count(), 1)
+      m.assertEqual(otherRecorder.lines.count(), 0)
     end sub
 
     @describe("Logger.toString")

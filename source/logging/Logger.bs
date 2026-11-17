@@ -378,22 +378,31 @@ namespace log
     ' Built on the first line this Logger writes, so a component that never logs pays nothing
     private redactor = invalid
 
-    ' Copies the manager's settings once. A Logger built before the manager exists keeps
-    ' `rLog = invalid`, and every level method then returns at once.
     sub new(name = "general")
       m.name = name
-      m.rLog = log.getLogInstance()
-      if m.rLog <> invalid
-        m.enabled = m.rLog.enabled
-        m.isFiltering = m.rLog.isFiltering
-        m.logLevel = m.rLog.logLevel
-        m.includeFilters = m.rLog.includeFilters
-        m.excludeFilters = m.rLog.excludeFilters
-        m.includeDate = m.rLog.includeDate
-        m.logMode = m.rLog.logMode
-        m.transports = m.rLog.transports
-      end if
+      m.attach()
     end sub
+
+    ' Looks for the manager and, when it exists, copies its settings once. A Logger built before
+    ' JRScene.init() creates the manager calls this again from each level method until it finds
+    ' one. After that `rLog` is set and no level method calls it, so a Logger with a manager
+    ' reads nothing more from m.global. Lines written before the manager exists are lost.
+    '
+    ' @returns true when this Logger now holds a manager
+    private function attach() as boolean
+      m.rLog = log.getLogInstance()
+      if m.rLog = invalid then return false
+
+      m.enabled = m.rLog.enabled
+      m.isFiltering = m.rLog.isFiltering
+      m.logLevel = m.rLog.logLevel
+      m.includeFilters = m.rLog.includeFilters
+      m.excludeFilters = m.rLog.excludeFilters
+      m.includeDate = m.rLog.includeDate
+      m.logMode = m.rLog.logMode
+      m.transports = m.rLog.transports
+      return true
+    end function
 
     sub log(levelNum, level, message, value = "~#", value2 = "~#", value3 = "~#", value4 = "~#", value5 = "~#", value6 = "~#", value7 = "~#", value8 = "~#", value9 = "~#")
 
@@ -426,27 +435,27 @@ namespace log
     end sub
 
     sub debug(message, value = "~#", value2 = "~#", value3 = "~#", value4 = "~#", value5 = "~#", value6 = "~#", value7 = "~#", value8 = "~#", value9 = "~#")
-      if m.rLog = invalid then return
+      if m.rLog = invalid and not m.attach() then return
       m.log(4, "DEBUG", message, value, value2, value3, value4, value5, value6, value7, value8, value9)
     end sub
 
     sub verbose(message, value = "~#", value2 = "~#", value3 = "~#", value4 = "~#", value5 = "~#", value6 = "~#", value7 = "~#", value8 = "~#", value9 = "~#")
-      if m.rLog = invalid then return
+      if m.rLog = invalid and not m.attach() then return
       m.log(3, "VERBOSE", message, value, value2, value3, value4, value5, value6, value7, value8, value9)
     end sub
 
     sub info(message, value = "~#", value2 = "~#", value3 = "~#", value4 = "~#", value5 = "~#", value6 = "~#", value7 = "~#", value8 = "~#", value9 = "~#")
-      if m.rLog = invalid then return
+      if m.rLog = invalid and not m.attach() then return
       m.log(2, "INFO", message, value, value2, value3, value4, value5, value6, value7, value8, value9)
     end sub
 
     sub warn(message, value = "~#", value2 = "~#", value3 = "~#", value4 = "~#", value5 = "~#", value6 = "~#", value7 = "~#", value8 = "~#", value9 = "~#")
-      if m.rLog = invalid then return
+      if m.rLog = invalid and not m.attach() then return
       m.log(1, "WARN", message, value, value2, value3, value4, value5, value6, value7, value8, value9)
     end sub
 
     sub error(message, value = "~#", value2 = "~#", value3 = "~#", value4 = "~#", value5 = "~#", value6 = "~#", value7 = "~#", value8 = "~#", value9 = "~#")
-      if m.rLog = invalid then return
+      if m.rLog = invalid and not m.attach() then return
       m.log(0, "ERROR", message, value, value2, value3, value4, value5, value6, value7, value8, value9)
     end sub
 
