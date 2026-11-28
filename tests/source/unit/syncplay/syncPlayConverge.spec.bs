@@ -1761,8 +1761,30 @@ namespace tests
 
     @it("a node too far ahead to wait for seeks back to the group")
     function _()
-      result = m.decide(m.pausedAt(m.at65s + 6000 * m.oneMs, "group"), m.playingLine(), 10000&)
+      result = m.decide(m.pausedAt(m.at65s + 7000 * m.oneMs, "group"), m.playingLine(), 10000&)
       m.assertEqual(m.kindOf(result), "seek")
+    end function
+
+    @it("a catch-up with the longest lead that landed fast holds, then waits for the group with no second seek and no ask")
+    function _()
+      player = m.playingAt(m.at65s - 500 * m.oneMs, 10000&)
+      player.seekSamples = [900&, 7900&, 1000&]
+      group = m.playingLine()
+      seek = m.decide(player, group, 10000&)
+      m.assertEqual(seek.action.budgetMs, syncPlayTime.asLong(syncPlayPlayback.CATCH_UP_LEAD_MAX_MS))
+      syncPlayConverge.applied(player, group, seek.action, 10000&)
+      syncPlayPlayer.nodeState(player, "buffering", 10080&)
+      syncPlayPlayer.nodeState(player, "playing", 10600&)
+      ' Landed 5.4 s ahead of the group at 10620, which is 400 ms short of the target.
+      syncPlayPlayer.reading(player, m.at65s + 6020 * m.oneMs, 10620&)
+      hold = m.decide(player, group, 10620&)
+      m.assertEqual(m.kindOf(hold), "pause")
+      syncPlayConverge.applied(player, group, hold.action, 10620&)
+      syncPlayPlayer.nodeState(player, "paused", 10650&)
+      waiting = m.decide(player, group, 10650&)
+      m.assertEqual(m.kindOf(waiting), "")
+      m.assertTrue(waiting.wakeAtMs > 16000& and waiting.wakeAtMs < 16100&)
+      m.assertEqual(m.kindOf(m.decide(player, group, waiting.wakeAtMs)), "resume")
     end function
 
     @it("a node stopped at no known position resumes now, and is never seeked on a guess")

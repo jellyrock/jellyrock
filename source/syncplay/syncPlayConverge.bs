@@ -41,8 +41,7 @@ namespace syncPlayConverge
 
   ' The thresholds, in one place so a soak can compare candidates. The drift bars and the write
   ' limits are the values the manager used before the rewrite and are not yet justified by a
-  ' measurement of their own. The request limits and aheadWaitMaxMs are provisional: nothing
-  ' has measured them.
+  ' measurement of their own. The request limits are provisional: nothing has measured them.
   function defaultPolicy() as object
     return {
       ' A playing member further behind the group than this catches up; further ahead than
@@ -75,8 +74,11 @@ namespace syncPlayConverge
       stuckFullBufferMs: 10000,
       stuckPollMs: 1000,
       pauseWriteLimit: syncPlayPlayback.PAUSE_ATTEMPTS,
-      ' The longest a paused member ahead of the group waits for it before seeking back instead.
-      aheadWaitMaxMs: 5000,
+      ' The longest a paused member ahead of the group waits for it. It covers the largest lead a
+      ' catch-up takes, so a member a catch-up lands ahead waits for the group with no second
+      ' seek and no ask. Past it the member seeks back, or with nothing left to try plays on
+      ' ahead of the group in place of a longer freeze.
+      aheadWaitMaxMs: syncPlayPlayback.CATCH_UP_LEAD_MAX_MS,
       ' How long a request may go without a result, how many times it is tried, and how often
       ' a member asks where the group is.
       requestLimitMs: 3000,
@@ -373,16 +375,14 @@ namespace syncPlayConverge
           if reach& - nowMs > policy.aheadWaitMaxMs or nowMs - reach& > policy.behindBarMs
             action = catchUp(player, group, ctx, policy, nowMs, result)
             ' A resume from here plays where the node is: right for a member behind, wrong for
-            ' one ahead, which waits for the group when it can (below).
+            ' one ahead, which is left to play on only past the wait (aheadWaitMaxMs).
             isAhead = reach& - nowMs > policy.aheadWaitMaxMs
             if not isAhead or not isValid(action) or action.kind <> "resume" then return action
             ' Its own ask to the group is in flight: the answer is a group command, and the
             ' ask's deadline wakes the comparison (syncPlayGroup.nextDeadlineMs).
             if group.ask.state = "flight" and group.ask.what = "seek" then return invalid
-            if reach& - nowMs > cannotSeekWaitMaxMs(policy)
-              action.leftAhead = true
-              return action
-            end if
+            action.leftAhead = true
+            return action
           end if
           resumeAt& = reach&
         else
@@ -434,15 +434,6 @@ namespace syncPlayConverge
     ' long film.
     if group.catchUps > 0 or group.holds > 0 or group.askedWait or group.leftAhead then return { kind: "inStep" }
     return invalid
-  end function
-
-  ' The longest a paused member that cannot seek waits for the group to reach it. A catch-up
-  ' seeks up to leadMaxMs ahead by design, so a member that lands there is that far ahead and is
-  ' not to be resumed for it. Past this, the viewer gets a moving picture ahead of the group in
-  ' place of a longer freeze.
-  function cannotSeekWaitMaxMs(policy as object) as integer
-    if policy.leadMaxMs > policy.aheadWaitMaxMs then return policy.leadMaxMs
-    return policy.aheadWaitMaxMs
   end function
 
   ' The learned lag for a resume with no known stop behind it: never below zero. A lag below
