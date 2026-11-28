@@ -272,7 +272,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 | The resume lag's band, sample count and carry limit | `RESUME_LAG_MIN_MS`, `RESUME_LAG_MAX_MS`, `RESUME_LAG_SAMPLES`, `RESUME_LAG_CARRY_BELOW_MS` | `syncPlayPlayer.bs` |
 | Seek samples kept | `SEEK_SAMPLES` | `syncPlayPlayer.bs` |
 | Clock rounds kept, and the burst pace | `RING_SIZE`, `BURST_INTERVAL_SECONDS` | `syncPlayOffset.bs` |
-| What counts as a clock step: the drift allowed between two clocks (500 parts per million, the Linux kernel's ceiling on a clock's frequency correction) and a stamp's resolution | `DRIFT_ALLOWANCE_PPM`, `STAMP_RESOLUTION_MS` | `syncPlayOffset.bs` |
+| What counts as a clock step: the drift allowed between two clocks (the Linux kernel's ceiling on a clock's frequency correction) and a stamp's resolution | `DRIFT_ALLOWANCE_PPM`, `STAMP_RESOLUTION_MS` | `syncPlayOffset.bs` |
 | Rounds per burst, actions per event | `FIRST_SYNC_ROUNDS`, `SYNC_ROUNDS`, `CONVERGE_ROUNDS` | `SyncPlayManager.bs` |
 | Frames written together, and the late-frame log | `WINDOW`, `LATE_MS` | `syncPlayInbox.bs` |
 | Rejoins after a lost membership | `REJOIN_LIMIT`, `REJOIN_WINDOW_MS` | `syncPlayState.bs` |
