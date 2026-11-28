@@ -2095,6 +2095,18 @@ So either the engine misses the pick bar on a slow seek, or the case's bar is ti
 
 Merge them into one walker that feeds the player model and calls back before each record, then rebuild `replay()` and `lagHistory()` on it. Closes when both pinned lag histories and the replay tolerance cases pass unchanged on a device over the one loop.
 
+#### The SyncPlay wait for a member ahead that cannot seek has no simulator sweep and no device step `[fid: syncplay-ahead-wait-no-device-run]` `[captured 2026-11-28]` `[project: syncplay]` `[touches: tests/source/shared/syncPlaySim.bs, tests/rta/specs/syncplay-stress.spec.js]`
+
+The rules for a paused member ahead of the group (`syncPlayConverge.lineAction()`: it waits up to `aheadWaitMaxMs`, writes nothing while its own ask is in flight, and past the wait with nothing left to try plays on with `leftAhead`) are proven only by unit cases. The flaw they fix was seen on a Streaming Stick 4K (control soak at `dc6f0555`, 2026-11-28, step 28 `replay-twice`), and traced from that run's console. It was never reproduced on a device.
+
+Nothing exercises the path end to end. The simulator's node (`tests/source/shared/syncPlaySim.bs`) never lands a catch-up seek fast after slow ones, which is what put the member more than 5 s ahead. No step of `syncplay-stress.spec.js` forces a member to land that far ahead.
+
+Why not now: it needs a design choice (a simulator sweep, a soak step, or both) and device time.
+
+Closes when the simulator or a soak step drives a member with slow seek samples to land a catch-up fast, and a run shows it resuming in step with the group, with no second seek, no ask to the group, and neither `holds did not bring the member in step` nor `nothing could bring the member in step` in the console.
+
+Two things such a run should also watch. The wait is judged with the learned resume lag included, and a low-end Streaming Stick's lag is about -250 to -340 ms: the tightest landing seen (5427 ms ahead, 573 ms inside the 6000 ms wait) would have had about 230 ms to spare there, and a landing past the wait costs a second seek. And a wait-on-me ask the server refuses (403) gets no command, so the member holds until the request limit (3 s from the send) before it plays on: accepted in #1469, worth a refusal path only if a console shows it happening.
+
 #### No device test sees whether a torn-down player reported its stop `[fid: playback-stop-report-no-device-test]` `[captured 2026-11-28]` `[project: syncplay]` `[touches: components/video/PlayerHostView.bs#destroyPlayer, components/video/VideoPlayerView.bs#reportTeardownStop]`
 
 Nothing in the RTA or unit harness can see the requests the app sends, so no test fails when a stream's end goes unreported. That is how `PlayerHostView.destroyPlayer()` dropped every stop on a teardown of a playing player from the router move (#677) until #1468: the server kept each stream's transcode, and each Live TV stream's consumer.

@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-28
 ---
 
 # SyncPlay: staying in step with a group
@@ -154,6 +154,7 @@ The lead is learned. The player model keeps how long the stream's last few seeks
 Each correction has a budget, so nothing is written for good to a node it does not help:
 
 - `holdLimit` holds in a row. After that the member plays on ahead, and the log says so once (`holdsSpent`).
+- A paused member ahead of the group waits for it, up to `aheadWaitMaxMs`, which is the largest lead a catch-up takes (`CATCH_UP_LEAD_MAX_MS`), so a member a catch-up lands ahead needs no second seek and no ask. After its own ask to the group it writes nothing until the group's command answers, the request fails or the request limit passes (`awaitsWaitAnswer()`). Past the wait it seeks back, or with nothing left to try resumes where it stands and is not held again (`leftAhead`) until a reading in step or a group command.
 - `catchUpLimit` catch-ups in a row. After that the member asks the group to wait (below).
 - A reading in step makes both budgets whole again (`inStep`), and so does any group command.
 

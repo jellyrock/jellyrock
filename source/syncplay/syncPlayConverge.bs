@@ -41,8 +41,7 @@ namespace syncPlayConverge
 
   ' The thresholds, in one place so a soak can compare candidates. The drift bars and the write
   ' limits are the values the manager used before the rewrite and are not yet justified by a
-  ' measurement of their own. The request limits and aheadWaitMaxMs are provisional: nothing
-  ' has measured them.
+  ' measurement of their own. The request limits are provisional: nothing has measured them.
   function defaultPolicy() as object
     return {
       ' A playing member further behind the group than this catches up; further ahead than
@@ -75,8 +74,11 @@ namespace syncPlayConverge
       stuckFullBufferMs: 10000,
       stuckPollMs: 1000,
       pauseWriteLimit: syncPlayPlayback.PAUSE_ATTEMPTS,
-      ' The longest a paused member ahead of the group waits for it before seeking back instead.
-      aheadWaitMaxMs: 5000,
+      ' The longest a paused member ahead of the group waits for it. It covers the largest lead a
+      ' catch-up takes, so a member a catch-up lands ahead waits for the group with no second
+      ' seek and no ask. Past it the member seeks back, or with nothing left to try plays on
+      ' ahead of the group in place of a longer freeze.
+      aheadWaitMaxMs: syncPlayPlayback.CATCH_UP_LEAD_MAX_MS,
       ' How long a request may go without a result, how many times it is tried, and how often
       ' a member asks where the group is.
       requestLimitMs: 3000,
@@ -194,6 +196,8 @@ namespace syncPlayConverge
     else if kind = "resume"
       syncPlayPlayer.told(player, "resume", action.owner, invalid, nowMs)
       group.pointSoughtTicks = invalid
+      ' A member left to play on ahead of the group is not held again (lineAction).
+      if action.leftAhead = true then group.leftAhead = true
     else if kind = "seek"
       syncPlayPlayer.told(player, "seek", action.owner, action.targetTicks, nowMs)
       ' A catch-up is expected to take its lead: the group hears of a stall only past that.
@@ -221,7 +225,10 @@ namespace syncPlayConverge
     else if kind = "ask"
       syncPlayGroup.requestSent(group, "ask", action.what, nowMs)
       if action.what = "next" then group.nextAskedForLoad = player.loadCount
-      if action.waitOnMe = true then group.askedWait = true
+      if action.waitOnMe = true
+        group.askedWait = true
+        group.waitAskAtMs = nowMs
+      end if
       if action.landing = true
         group.landingAsked = true
         group.landingAsks++
@@ -235,6 +242,7 @@ namespace syncPlayConverge
       group.catchUps = 0
       group.holds = 0
       group.holdsSpentTold = false
+      group.leftAhead = false
       group.catchUpReloads = 0
       ' In step again, so the ask to wait did its work: a later time behind may ask once more.
       group.askedWait = false
@@ -368,7 +376,16 @@ namespace syncPlayConverge
           ' past its stop waits past the line's arrival for it, and is not behind meanwhile.
           reach& = syncPlayTime.asLong(reachAt) - syncPlayTime.asLong(player.resumeLagMs)
           if reach& - nowMs > policy.aheadWaitMaxMs or nowMs - reach& > policy.behindBarMs
-            return catchUp(player, group, ctx, policy, nowMs, result)
+            action = catchUp(player, group, ctx, policy, nowMs, result)
+            ' A resume from here plays where the node is: right for a member behind, wrong for
+            ' one ahead, which is left to play on only past the wait (aheadWaitMaxMs).
+            isAhead = reach& - nowMs > policy.aheadWaitMaxMs
+            if not isAhead or not isValid(action) or action.kind <> "resume" then return action
+            ' Its own ask to the group is awaited: the answer is a group command, and the
+            ' comparison looks again when the request limit passes.
+            if awaitsWaitAnswer(group, policy, nowMs, result) then return invalid
+            action.leftAhead = true
+            return action
           end if
           resumeAt& = reach&
         else
@@ -407,10 +424,10 @@ namespace syncPlayConverge
       behindBar = policy.pickBarMs
     end if
     if aheadMs& > aheadBar
-      if group.holds < policy.holdLimit then return { kind: "pause", owner: "hold", showOsd: false }
+      if group.holds < policy.holdLimit and not group.leftAhead then return { kind: "pause", owner: "hold", showOsd: false }
       ' Holds that leave the member as far ahead are not written for good: it plays on where
       ' it is, which is said once, until a reading in step or a group command.
-      if not group.holdsSpentTold then return { kind: "holdsSpent", aheadMs: aheadMs& }
+      if not group.holdsSpentTold then return { kind: "holdsSpent", aheadMs: aheadMs&, leftAhead: group.leftAhead }
       return invalid
     end if
     if -aheadMs& > behindBar then return catchUp(player, group, ctx, policy, nowMs, result)
@@ -418,7 +435,7 @@ namespace syncPlayConverge
     ' In step on a measured reading: whatever catch-ups or holds it took worked, so each budget
     ' is whole again. They count the ones that did not bring the member in, not every one in a
     ' long film.
-    if group.catchUps > 0 or group.holds > 0 or group.askedWait then return { kind: "inStep" }
+    if group.catchUps > 0 or group.holds > 0 or group.askedWait or group.leftAhead then return { kind: "inStep" }
     return invalid
   end function
 
@@ -620,8 +637,21 @@ namespace syncPlayConverge
   ' flight, no command has come since, and the request limit has not passed. After it, or when
   ' the request failed, the Ready goes out naming the point, as for a member with no ask left.
   function awaitsLandingAnswer(group as object, policy as object, nowMs as longinteger, result as object) as boolean
-    if not isValid(group.landingAskAtMs) or group.ask.state = "failed" then return false
-    until& = syncPlayTime.asLong(group.landingAskAtMs) + syncPlayTime.asLong(policy.requestLimitMs)
+    return awaitsAnswer(group, group.landingAskAtMs, policy, nowMs, result)
+  end function
+
+  ' Whether the group's answer to this member's ask to wait on it is still awaited. The server
+  ' answers an ask twice, an HTTP reply and then a command, and the reply usually comes first.
+  function awaitsWaitAnswer(group as object, policy as object, nowMs as longinteger, result as object) as boolean
+    return awaitsAnswer(group, group.waitAskAtMs, policy, nowMs, result)
+  end function
+
+  ' The rule both asks share: the group's answer to the ask sent at `askAtMs` is awaited from the
+  ' send until a command comes (which clears `askAtMs`), the request fails, or the request limit
+  ' passes. While it is awaited the comparison looks again when the limit passes.
+  function awaitsAnswer(group as object, askAtMs as dynamic, policy as object, nowMs as longinteger, result as object) as boolean
+    if not isValid(askAtMs) or group.ask.state = "failed" then return false
+    until& = syncPlayTime.asLong(askAtMs) + syncPlayTime.asLong(policy.requestLimitMs)
     if nowMs >= until& then return false
     wake(result, until&)
     return true
