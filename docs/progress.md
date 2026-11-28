@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-11-28: fix(playback): Report a stream's end when another item replaces it
 - 2026-11-28: fix(syncplay): Hold a low-end Roku less often as each video starts
 - 2026-11-28: feat(library): A deep link can name a library tab, and a reload returns to it
 - 2026-11-27: update(library): Draw Genres rows at the shared row size
@@ -449,10 +450,6 @@ Setting `subtitlesChanged` makes `ItemDetails` re-fetch and rebuild, and the reb
 #### Audit `Poster.loadSync` app-wide, then fix only what needs it — do NOT convert every image. `[fid: poster-load-sync-audit]` `[captured 2026-09-14]`
 
 `loadSync` defaults to FALSE, which the Roku docs define as "loaded asynchronously in a background thread, and **may not appear immediately**"; with true "and the `uri` field specifies a local file (in the pkg:/images directory), the image is loaded synchronously, and appears immediately". **Measured in the subtitle panel (#750):** the async default was the badge icons visibly popping in AND the roughly 28-pixel rightward jump of whatever badge followed one, because a Poster with no bitmap yet contributes nothing to a `LayoutGroup` — 48 async `loadStatus` transitions during a single search, **0** after setting it. Fixed there for the badge icons, the row delete icon and `TextButton`'s icon; **every other local icon in the app still has the async default** (`IconButton`, `Toast`, `CommunityRating`, `CriticRating`, `JRRowItem`, the overhang icons…). **The work is an AUDIT, not a sweep.** `loadSync` pays the fetch on the RENDER THREAD — the docs' own caveat is that it "might cause brief glitches in the rendering while the image is being fetched and loaded" — so it is right for a handful of tiny local PNGs loaded once at construction and potentially wrong for anything large, numerous, or remote (a poster grid must never do this). Find the places where a local icon's late arrival is actually visible (pop-in, or the layout moving because it sits in a `LayoutGroup`) and convert those; leave the rest. **Then write the resulting rule down** — the durable form is something like "small local `pkg:/images` icon whose absence would move layout → `loadSync` = true; remote or large → never" — in `components/CLAUDE.md` beside the existing list/focus entry, so the next person does not have to re-derive the tradeoff. A lint could plausibly encode it (`loadSync` on a `pkg:/` path under some size, flagged on an `http` one), but decide that on the audit's evidence rather than up front.
-
-#### `PlayerHostView.destroyPlayer` likely drops the player's stop report on paths that skip the Back key. `[fid: destroy-player-drops-stop-report]` `[captured 2026-09-13]`
-
-It runs `m.view.unobserveField("state")` before `m.view.control = "stop"`, and [`ObserverRegistry.spec.bs`](../tests/source/unit/platform/ObserverRegistry.spec.bs) recorded a parent's plain `unobserveField` on a child's field removing the child's OWN observers too — so `VideoPlayerView.onState`'s `stopped` branch, the only `reportPlayback("stop")` for a non-finished end, would not run. #914 independently saw "the host's teardown stop adds no report". Back from the remote is unaffected (`onKeyEvent` stops first). Candidate paths, read from code and not reproduced: a deep link replacing playback (`teardownForDeepLink`), voice "stop", sign-out while playing. [`playback.md`](architecture/playback.md) step 5 claims the stop IS reported there. **Fix shape:** measure first (Jellyfin activity / session after a deep link mid-episode, as #914 did), then gate `onPlayerStateChange` with a teardown flag instead of unobserving first — the ADR 0034 pattern — minding the documented stop-surfaces-as-`finished` re-entry. Surfaced 2026-09-13 reviewing #913; kept out of it as pre-existing and a separate path.
 
 #### Manage Subtitles is offered on disc-rip items where the search can never return anything `[fid: manage-subtitles-offered-on-disc-rips]` `[captured 2026-09-14]`
 
@@ -2107,6 +2104,18 @@ Nothing exercises the path end to end. The simulator's node (`tests/source/share
 Why not now: it needs a design choice (a simulator sweep, a soak step, or both) and device time.
 
 Closes when the simulator or a soak step drives a member with slow seek samples to land a catch-up fast, and a run shows it resuming in step with the group, with no second seek, no ask to the group and no `holds did not bring the member in step` line.
+
+#### No device test sees whether a torn-down player reported its stop `[fid: playback-stop-report-no-device-test]` `[captured 2026-11-28]` `[project: syncplay]` `[touches: components/video/PlayerHostView.bs#destroyPlayer, components/video/VideoPlayerView.bs#reportTeardownStop]`
+
+Nothing in the RTA or unit harness can see the requests the app sends, so no test fails when a stream's end goes unreported. That is how `PlayerHostView.destroyPlayer()` dropped every stop on a teardown of a playing player from the router move (#677) until #1468: the server kept each stream's transcode, and each Live TV stream's consumer.
+
+The fix was proven by reading the test server's own log by hand (2026-11-28, Streaming Stick 4K): a SyncPlay group item change, a deep link replacing a movie, a deep link replacing a live channel, and a live stream that ended each logged one stop and one release per stream. A device test should assert the same: after each of those the server's session, or a recorder of the app's requests, shows one stop for the item left.
+
+A teardown right after a stream is handed to the node was forced once with a throwaway edit (the node still reads `none` there for 33 to 449 ms): a live channel then logged one stop and one release, where the first version of the fix logged neither. Nothing forces that window without the edit.
+
+Still checked by reading only, and worth a case each: voice "stop", sign-out while playing, and the stall detector's call site (`PlayerHostView.onLiveStreamStalled()`), whose separate report was removed because `restartLiveChannel()` now makes it. A dead encoder ends the stream, so it takes the "stream ended" restart and never reaches that call site; a stall needs a playlist that stops growing while the connection stays up.
+
+Why not now: it needs a design choice (a request recorder in the RTA build, or a reader of the server's `Sessions`), and the Live TV cases need a live fixture running beside the test server.
 
 ### docs
 
