@@ -1500,6 +1500,10 @@ Measured after filing (2026-11-27, same device, same 300-step list, with a print
 
 Closes with a rule change that has a unit case that failed first and the two-device series, or a recorded no.
 
+#### SyncPlay intervals use the wall clock, not a monotonic timer `[fid: syncplay-intervals-on-wall-clock]` `[captured 2026-11-28]` `[project: syncplay]`
+
+SyncPlay measures every interval on the wall clock (`syncPlayTime.nowMs()`). A monotonic timer for intervals was put off on 2026-11-27 because no clock step had been seen. Reopen it when a `clock step seen` line (a counted step from `syncPlayOffset.addRound()`) shows on a real device.
+
 ### api
 
 #### Tier-1 API task loops (`ApiTask.runApiLoop` / `ApiQueueTask.runQueueLoop`) are persistent continuous-server loops that die permanently on an uncaught error, silently stalling the pool for the session — the same failure mode #744 fixed for `SideEffectTask` via per-request `try/catch`. Consider adding equivalent per-request isolation to the Tier-1 loops. This is pre-existing (not introduced by #744) and deferred to keep #744 scoped. `[fid: api-task-loops-die-permanently]` `[captured 2026-07-25]`
