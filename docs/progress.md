@@ -2096,9 +2096,11 @@ Merge them into one walker that feeds the player model and calls back before eac
 
 #### No device test sees whether a torn-down player reported its stop `[fid: playback-stop-report-no-device-test]` `[captured 2026-11-28]` `[project: syncplay]` `[touches: components/video/PlayerHostView.bs#destroyPlayer, components/video/VideoPlayerView.bs#reportTeardownStop]`
 
-Nothing in the RTA or unit harness can see the requests the app sends, so no test fails when a stream's end goes unreported. That is how `PlayerHostView.destroyPlayer()` dropped every stop on a teardown of a playing player from the router move (#677) until commit `0829f911`: the server kept each stream's transcode, and each Live TV stream's consumer.
+Nothing in the RTA or unit harness can see the requests the app sends, so no test fails when a stream's end goes unreported. That is how `PlayerHostView.destroyPlayer()` dropped every stop on a teardown of a playing player from the router move (#677) until #1468: the server kept each stream's transcode, and each Live TV stream's consumer.
 
 The fix was proven by reading the test server's own log by hand (2026-11-28, Streaming Stick 4K): a SyncPlay group item change, a deep link replacing a movie, a deep link replacing a live channel, and a live stream that ended each logged one stop and one release per stream. A device test should assert the same: after each of those the server's session, or a recorder of the app's requests, shows one stop for the item left.
+
+A teardown right after a stream is handed to the node was forced once with a throwaway edit (the node still reads `none` there for 33 to 449 ms): a live channel then logged one stop and one release, where the first version of the fix logged neither. Nothing forces that window without the edit.
 
 Still checked by reading only, and worth a case each: voice "stop", sign-out while playing, and the stall detector's call site (`PlayerHostView.onLiveStreamStalled()`), whose separate report was removed because `restartLiveChannel()` now makes it. A dead encoder ends the stream, so it takes the "stream ended" restart and never reaches that call site; a stall needs a playlist that stops growing while the connection stays up.
 
