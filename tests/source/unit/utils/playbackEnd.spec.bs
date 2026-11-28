@@ -82,6 +82,24 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("shouldReportTeardownStop() - a teardown that would stop a stream")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("reports for every state that still holds a stream")
+    function _()
+      for each playerState in ["playing", "paused", "buffering"]
+        m.assertTrue(shouldReportTeardownStop(playerState), playerState)
+      end for
+    end function
+
+    @it("reports nothing for a player that already ended or never loaded")
+    function _()
+      for each playerState in ["stopped", "finished", "error", "none"]
+        m.assertFalse(shouldReportTeardownStop(playerState), playerState)
+      end for
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("endClosesLiveStream() — a live stream whose start was never reported")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

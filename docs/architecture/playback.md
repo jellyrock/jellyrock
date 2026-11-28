@@ -68,7 +68,7 @@ related-files:
   - source/syncplay/syncPlayQueue.bs
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayState.bs
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-28
 ---
 
 # Video and audio playback
@@ -223,7 +223,7 @@ The poll pauses while the device would otherwise show its screensaver, using `Lo
 
 The same rule decides where the previous and next buttons of the OSD may step (`nextIndex()` and `previousIndex()`, read by `OSD.applyStepButtons` and `VideoPlayerView.stepLocalQueue`, the one local step that the OSD buttons, voice and the remote's Next and Previous share; in a SyncPlay group they share `stepGroupQueue` instead): under `RepeatOne` a press plays this item again, as next in jellyfin-web and the SyncPlay server's `Next()` do, so the control reads the same in and out of a group, and a toast says so once (an automatic replay at the end says nothing); `RepeatAll` wraps at either end, a single video to itself; off, a single video has no step. `RepeatOne` also keeps the Next Episode prompt down (`checkTimeToDisplayNextEpisode`), since the end replays the episode. The gear lights up (`IconButton.isButtonSelected`, the music screen's idiom for its repeat and shuffle buttons) while a gear row differs from the viewer's defaults (`playbackSettingsMenu.hasPicks`: a cap on the queue, or repeat on); `OSD.refreshFromQueue` reads the step buttons and the tint again as the OSD opens and after each gear pick. The mode belongs to the queue and uses the server's words so that a SyncPlay group's `PlayQueue` update can carry the same value; the audio player's `loopMode` is a separate, older loop for music.
 
-`destroyPlayer()` reports the stop: it removes the `state` observer, sets `m.view.control = "stop"` (the `Video` node's own teardown reports nothing), then calls the player's `onDestroy` and removes the child. So Jellyfin records the stop whether the viewer backs out (`goBack`, `beforeViewClose`, `onDestroy`, `destroyPlayer`) or the queue ends.
+`destroyPlayer()` has the player report its own end: it removes the `state` observer, calls the player's `reportTeardownStop()`, sets `m.view.control = "stop"` (neither that stop nor the `Video` node's own teardown reaches the player's `state` observer, so neither reports anything), then calls the player's `onDestroy` and removes the child. `reportTeardownStop()` goes through `reportPlaybackEnd()` while the player is in a state the stop would still end (`shouldReportTeardownStop()`), so Jellyfin records the stop, and stops the transcode, whether the viewer backs out (`goBack`, `beforeViewClose`, `onDestroy`, `destroyPlayer`), the queue moves to another item or the queue ends.
 
 ### Are you still watching?
 
@@ -283,7 +283,7 @@ The video player. It extends Roku's `Video` node, so it inherits the playback st
 | Retries | `isDoviDirectPlayFallbackAvailable`, `isReencodeFallbackAvailable`, `isTranscodeAvailable`, `isReloading`, `isDoviPreservationBypassed` (the stream was asked for without the Dolby Vision profile, so the report must not blame the setting), `isVideoCopyDisallowed` (the stream was asked for re-encoded, which the report says) |
 | Errors | `errorDialogOwnsExit` |
 | Other | `lastFocus`, `transcodeReasons` (set to `[]` in `init()` and never read) |
-| Functions | `onDestroy`, `handleTransport`, `pauseWithOsd`, `abandonErrorDialog`, `showLiveStreamStoppedError`, `showLiveStreamStalledError`, `liveProgressMs`, `reportStallStop` |
+| Functions | `onDestroy`, `handleTransport`, `pauseWithOsd`, `abandonErrorDialog`, `showLiveStreamStoppedError`, `showLiveStreamStalledError`, `liveProgressMs`, `reportTeardownStop` |
 
 Its children, declared in `VideoPlayerView.xml`: `captionGroup` (app-drawn subtitles), `trickplayCarousel`, `playbackTimer` (10 s, repeating), `bufferCheckTimer`, `osd` (with `inactiveTimeout="5"` set on this instance), the `chapterList` panel and its `chaptermenu`, and the two `VideoNotification` nodes, `segmentNotification` and `nextEpisodeNotification`.
 

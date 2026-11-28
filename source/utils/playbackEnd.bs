@@ -29,6 +29,22 @@ function classifyPlaybackEnd(playerState as string, isPlayReported as boolean, i
   return PlaybackEndReport.STOPPED
 end function
 
+' Whether tearing the player down now would have ended its stream, so the host asks it to report
+' that end first. The host's stop raises `stopped` only from a state that still has a stream to
+' stop, and the player's own `state` observer cannot be relied on to report it on this path. A
+' player already `stopped`, `finished` or `error` has reported its end, and one still `none` has
+' not loaded a stream.
+'
+' @param {string} playerState - the Video state the host finds when it tears the player down
+' @returns {boolean}
+function shouldReportTeardownStop(playerState as string) as boolean
+  if playerState = "stopped" then return false
+  if playerState = "finished" then return false
+  if playerState = "error" then return false
+  if playerState = "none" then return false
+  return true
+end function
+
 ' Whether this end releases the stream's Live TV live stream with a close by id rather than with
 ' its stop. Exactly one of the two must release it: each release drops one consumer, and a
 ' second one, on a stream the server shares between viewers, ends another viewer's stream.
