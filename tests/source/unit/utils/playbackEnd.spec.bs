@@ -82,20 +82,49 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-    @describe("shouldReportTeardownStop() - a teardown that would stop a stream")
+    @describe("teardownEndState() - the kind of end a teardown reports")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-    @it("reports for every state that still holds a stream")
+    @it("keeps finished and error as they are")
     function _()
-      for each playerState in ["playing", "paused", "buffering"]
-        m.assertTrue(shouldReportTeardownStop(playerState), playerState)
+      m.assertEqual(teardownEndState("finished"), "finished")
+      m.assertEqual(teardownEndState("error"), "error")
+    end function
+
+    @it("reads every other state as a stop")
+    function _()
+      for each playerState in ["none", "stopped", "playing", "paused", "buffering", "somethingNew", ""]
+        m.assertEqual(teardownEndState(playerState), "stopped", playerState)
       end for
     end function
 
-    @it("reports nothing for a player that already ended or never loaded")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("teardownEndState() through classifyPlaybackEnd() - a teardown with a stream handed over")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("marks a stream never played, torn down while the node still reads none, as a failed stop")
     function _()
-      for each playerState in ["stopped", "finished", "error", "none"]
-        m.assertFalse(shouldReportTeardownStop(playerState), playerState)
+      for each playerState in ["none", "stopped"]
+        m.assertEqual(classifyPlaybackEnd(teardownEndState(playerState), false, false, false), PlaybackEndReport.FAILED, playerState)
+      end for
+    end function
+
+    @it("reports finished for a stream that played and finished with its end unreported")
+    function _()
+      m.assertEqual(classifyPlaybackEnd(teardownEndState("finished"), true, false, false), PlaybackEndReport.FINISHED)
+    end function
+
+    @it("reports a plain stop for a stream that is playing")
+    function _()
+      m.assertEqual(classifyPlaybackEnd(teardownEndState("playing"), true, false, false), PlaybackEndReport.STOPPED)
+    end function
+
+    @it("reports nothing for a stream whose end was already reported, in any state")
+    function _()
+      for each playerState in ["none", "stopped", "finished", "error", "playing", "paused", "buffering"]
+        for each isPlayReported in [true, false]
+          m.assertEqual(classifyPlaybackEnd(teardownEndState(playerState), isPlayReported, true, false), PlaybackEndReport.NONE, playerState)
+        end for
       end for
     end function
 

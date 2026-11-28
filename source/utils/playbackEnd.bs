@@ -29,20 +29,19 @@ function classifyPlaybackEnd(playerState as string, isPlayReported as boolean, i
   return PlaybackEndReport.STOPPED
 end function
 
-' Whether tearing the player down now would have ended its stream, so the host asks it to report
-' that end first. The host's stop raises `stopped` only from a state that still has a stream to
-' stop, and the player's own `state` observer cannot be relied on to report it on this path. A
-' player already `stopped`, `finished` or `error` has reported its end, and one still `none` has
-' not loaded a stream.
+' The state the host's teardown reports a stream's end as, from the Video state it finds. The state
+' is only the kind of end, never the question of whether to report: a stream newly handed to the
+' node still reads `none` (first mount) or `stopped` (reload) for a moment before `buffering`, so
+' the state cannot say whether a stream is open. The player's own record of that is
+' `isContentLoaded`, and `classifyPlaybackEnd` drops an end it already reported. `finished` and
+' `error` keep their meaning, and any other state is a stop.
 '
 ' @param {string} playerState - the Video state the host finds when it tears the player down
-' @returns {boolean}
-function shouldReportTeardownStop(playerState as string) as boolean
-  if playerState = "stopped" then return false
-  if playerState = "finished" then return false
-  if playerState = "error" then return false
-  if playerState = "none" then return false
-  return true
+' @returns {string} the state reportPlaybackEnd takes: stopped, finished or error
+function teardownEndState(playerState as string) as string
+  if playerState = "finished" then return "finished"
+  if playerState = "error" then return "error"
+  return "stopped"
 end function
 
 ' Whether this end releases the stream's Live TV live stream with a close by id rather than with

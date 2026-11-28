@@ -284,7 +284,7 @@ When the player's state becomes `finished`, `PlayerHostView.onPlayerStateChange(
 
 Two `finished` states are not the end of playback and return before any of that: a reload in place (`isReloading`: a retry, or a track, quality or version change), and an error dialog that owns the exit (`errorDialogOwnsExit`). Both reach this handler because the player itself called `stop`, and that stop arrived as `finished` rather than `stopped`. [`playback.md`](playback.md) covers the second.
 
-Whether the user backs out (`goBack`, then `beforeViewClose`, then `onDestroy`) or the queue ends, `PlayerHostView.destroyPlayer()` has the player report its stop (`reportTeardownStop()`) and then sets its `control` to `"stop"`, so Jellyfin records the stop before the player is destroyed.
+When the user backs out (`goBack`, then `beforeViewClose`, then `onDestroy`), the queue moves to another item or the queue ends, `PlayerHostView.destroyPlayer()` has the player report its stop (`reportTeardownStop()`) and then sets its `control` to `"stop"`, so Jellyfin records the stop before the player is destroyed. A player that already reported its end, as on **Back**, reports nothing more.
 
 ## Known cruft
 
