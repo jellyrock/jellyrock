@@ -2094,6 +2094,16 @@ So either the engine misses the pick bar on a slow seek, or the case's bar is ti
 
 Merge them into one walker that feeds the player model and calls back before each record, then rebuild `replay()` and `lagHistory()` on it. Closes when both pinned lag histories and the replay tolerance cases pass unchanged on a device over the one loop.
 
+#### No device test sees whether a torn-down player reported its stop `[fid: playback-stop-report-no-device-test]` `[captured 2026-11-28]` `[project: syncplay]` `[touches: components/video/PlayerHostView.bs#destroyPlayer, components/video/VideoPlayerView.bs#reportTeardownStop]`
+
+Nothing in the RTA or unit harness can see the requests the app sends, so no test fails when a stream's end goes unreported. That is how `PlayerHostView.destroyPlayer()` dropped every stop on a teardown of a playing player from the router move (#677) until commit `0829f911`: the server kept each stream's transcode, and each Live TV stream's consumer.
+
+The fix was proven by reading the test server's own log by hand (2026-11-28, Streaming Stick 4K): a SyncPlay group item change, a deep link replacing a movie, a deep link replacing a live channel, and a live stream that ended each logged one stop and one release per stream. A device test should assert the same: after each of those the server's session, or a recorder of the app's requests, shows one stop for the item left.
+
+Still checked by reading only, and worth a case each: voice "stop", sign-out while playing, and the stall detector's call site (`PlayerHostView.onLiveStreamStalled()`), whose separate report was removed because `restartLiveChannel()` now makes it. A dead encoder ends the stream, so it takes the "stream ended" restart and never reaches that call site; a stall needs a playlist that stops growing while the connection stays up.
+
+Why not now: it needs a design choice (a request recorder in the RTA build, or a reader of the server's `Sessions`), and the Live TV cases need a live fixture running beside the test server.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]`
