@@ -2103,7 +2103,9 @@ Nothing exercises the path end to end. The simulator's node (`tests/source/share
 
 Why not now: it needs a design choice (a simulator sweep, a soak step, or both) and device time.
 
-Closes when the simulator or a soak step drives a member with slow seek samples to land a catch-up fast, and a run shows it resuming in step with the group, with no second seek, no ask to the group and no `holds did not bring the member in step` line.
+Closes when the simulator or a soak step drives a member with slow seek samples to land a catch-up fast, and a run shows it resuming in step with the group, with no second seek, no ask to the group, and neither `holds did not bring the member in step` nor `nothing could bring the member in step` in the console.
+
+Two things such a run should also watch. The wait is judged with the learned resume lag included, and a low-end Streaming Stick's lag is about -250 to -340 ms: the tightest landing seen (5427 ms ahead, 573 ms inside the 6000 ms wait) would have had about 230 ms to spare there, and a landing past the wait costs a second seek. And a wait-on-me ask the server refuses (403) gets no command, so the member holds until the request limit (3 s from the send) before it plays on: accepted in #1469, worth a refusal path only if a console shows it happening.
 
 #### No device test sees whether a torn-down player reported its stop `[fid: playback-stop-report-no-device-test]` `[captured 2026-11-28]` `[project: syncplay]` `[touches: components/video/PlayerHostView.bs#destroyPlayer, components/video/VideoPlayerView.bs#reportTeardownStop]`
 

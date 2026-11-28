@@ -225,7 +225,10 @@ namespace syncPlayConverge
     else if kind = "ask"
       syncPlayGroup.requestSent(group, "ask", action.what, nowMs)
       if action.what = "next" then group.nextAskedForLoad = player.loadCount
-      if action.waitOnMe = true then group.askedWait = true
+      if action.waitOnMe = true
+        group.askedWait = true
+        group.waitAskAtMs = nowMs
+      end if
       if action.landing = true
         group.landingAsked = true
         group.landingAsks++
@@ -378,9 +381,9 @@ namespace syncPlayConverge
             ' one ahead, which is left to play on only past the wait (aheadWaitMaxMs).
             isAhead = reach& - nowMs > policy.aheadWaitMaxMs
             if not isAhead or not isValid(action) or action.kind <> "resume" then return action
-            ' Its own ask to the group is in flight: the answer is a group command, and the
-            ' ask's deadline wakes the comparison (syncPlayGroup.nextDeadlineMs).
-            if group.ask.state = "flight" and group.ask.what = "seek" then return invalid
+            ' Its own ask to the group is awaited: the answer is a group command, and the
+            ' comparison looks again when the request limit passes.
+            if awaitsWaitAnswer(group, policy, nowMs, result) then return invalid
             action.leftAhead = true
             return action
           end if
@@ -424,7 +427,7 @@ namespace syncPlayConverge
       if group.holds < policy.holdLimit and not group.leftAhead then return { kind: "pause", owner: "hold", showOsd: false }
       ' Holds that leave the member as far ahead are not written for good: it plays on where
       ' it is, which is said once, until a reading in step or a group command.
-      if not group.holdsSpentTold then return { kind: "holdsSpent", aheadMs: aheadMs& }
+      if not group.holdsSpentTold then return { kind: "holdsSpent", aheadMs: aheadMs&, leftAhead: group.leftAhead }
       return invalid
     end if
     if -aheadMs& > behindBar then return catchUp(player, group, ctx, policy, nowMs, result)
@@ -634,8 +637,21 @@ namespace syncPlayConverge
   ' flight, no command has come since, and the request limit has not passed. After it, or when
   ' the request failed, the Ready goes out naming the point, as for a member with no ask left.
   function awaitsLandingAnswer(group as object, policy as object, nowMs as longinteger, result as object) as boolean
-    if not isValid(group.landingAskAtMs) or group.ask.state = "failed" then return false
-    until& = syncPlayTime.asLong(group.landingAskAtMs) + syncPlayTime.asLong(policy.requestLimitMs)
+    return awaitsAnswer(group, group.landingAskAtMs, policy, nowMs, result)
+  end function
+
+  ' Whether the group's answer to this member's ask to wait on it is still awaited. The server
+  ' answers an ask twice, an HTTP reply and then a command, and the reply usually comes first.
+  function awaitsWaitAnswer(group as object, policy as object, nowMs as longinteger, result as object) as boolean
+    return awaitsAnswer(group, group.waitAskAtMs, policy, nowMs, result)
+  end function
+
+  ' The rule both asks share: the group's answer to the ask sent at `askAtMs` is awaited from the
+  ' send until a command comes (which clears `askAtMs`), the request fails, or the request limit
+  ' passes. While it is awaited the comparison looks again when the limit passes.
+  function awaitsAnswer(group as object, askAtMs as dynamic, policy as object, nowMs as longinteger, result as object) as boolean
+    if not isValid(askAtMs) or group.ask.state = "failed" then return false
+    until& = syncPlayTime.asLong(askAtMs) + syncPlayTime.asLong(policy.requestLimitMs)
     if nowMs >= until& then return false
     wake(result, until&)
     return true

@@ -75,8 +75,10 @@ namespace syncPlayGroup
       ' group command.
       leftAhead: false,
       ' Whether this member asked the group to wait on it, until it is next in step, the group
-      ' pauses or it stalls.
+      ' pauses or it stalls, and when it last sent that ask (cleared by a group command), so the
+      ' answer to it can be awaited (syncPlayConverge.awaitsWaitAnswer).
       askedWait: false,
+      waitAskAtMs: invalid,
       ' The point the node was last sent to for a waiting group, in ticks, until the node or the
       ' group moves on from it. One seek goes toward a point: a second to the same place has
       ' preceded every frozen player seen.
@@ -145,6 +147,7 @@ namespace syncPlayGroup
     group.stuckReloads = 0
     group.catchUpReloads = 0
     group.landingAskAtMs = invalid
+    group.waitAskAtMs = invalid
     group.whereAskedAtMs = invalid
     group.toldUnreachable = false
     ' A Seek is a new wait: this member's Buffering for it has not been sent.
@@ -174,6 +177,7 @@ namespace syncPlayGroup
     group.stuckReloads = 0
     group.catchUpReloads = 0
     group.landingAskAtMs = invalid
+    group.waitAskAtMs = invalid
     group.landingAsked = false
     group.landingAsks = 0
     group.askedWait = false
@@ -330,6 +334,7 @@ namespace syncPlayGroup
     group.stuckReloads = 0
     group.catchUpReloads = 0
     group.landingAskAtMs = invalid
+    group.waitAskAtMs = invalid
     group.landingAsked = false
     group.landingAsks = 0
     group.askedWait = false

@@ -1802,35 +1802,105 @@ namespace tests
       m.assertEqual(m.kindOf(m.decide(m.pausedAt(m.at65s - 1000 * m.oneMs, "group"), group, 10000&)), "resume")
     end function
 
+    ' The wait-on-me ask as the manager sends it, then the request's own result.
+    private function askedToWait(group as object, nowMs as longinteger) as void
+      syncPlayConverge.applied(m.pausedAt(m.at65s, "hold"), group, { kind: "ask", what: "seek", positionTicks: m.at65s, waitOnMe: true }, nowMs)
+    end function
+
+    ' A paused node far ahead of the group (past the wait) whose seeks are too slow to catch up.
+    private function farAheadPlayer() as object
+      player = m.pausedAt(m.at65s + 10700 * m.oneMs, "hold")
+      player.seekSamples = [7000&, 6500&]
+      return player
+    end function
+
     @it("a paused node far ahead whose ask to the group is in flight is not resumed")
     function _()
       group = m.playingLine()
-      group.askedWait = true
-      syncPlayGroup.requestSent(group, "ask", "seek", 10000&)
-      player = m.pausedAt(m.at65s + 10700 * m.oneMs, "hold")
-      player.seekSamples = [7000&, 6500&]
-      result = m.decide(player, group, 10000&)
+      m.askedToWait(group, 10000&)
+      result = m.decide(m.farAheadPlayer(), group, 10000&)
       m.assertEqual(m.kindOf(result), "")
       ' The ask's own deadline wakes the comparison.
       m.assertEqual(result.wakeAtMs, 13000&)
     end function
 
-    @it("a paused node a little past the wait that cannot seek waits for the group, and resumes as it arrives")
+    @it("a paused node far ahead whose ask to the group arrived is not resumed until the request limit passes")
     function _()
       group = m.playingLine()
+      m.askedToWait(group, 10000&)
+      syncPlayGroup.requestArrived(group, "ask", "seek", group.ask.id)
+      limit = syncPlayConverge.defaultPolicy().requestLimitMs
+      result = m.decide(m.farAheadPlayer(), group, 10500&)
+      m.assertEqual(m.kindOf(result), "")
+      m.assertEqual(result.wakeAtMs, 10000& + limit)
+      m.assertEqual(m.kindOf(m.decide(m.farAheadPlayer(), group, 10000& + limit - 1&)), "")
+    end function
+
+    @it("a paused node far ahead whose ask to the group arrived resumes left ahead once the request limit passes with no command")
+    function _()
+      group = m.playingLine()
+      m.askedToWait(group, 10000&)
+      syncPlayGroup.requestArrived(group, "ask", "seek", group.ask.id)
+      limit = syncPlayConverge.defaultPolicy().requestLimitMs
+      result = m.decide(m.farAheadPlayer(), group, 10000& + limit)
+      m.assertEqual(m.kindOf(result), "resume")
+      m.assertTrue(result.action.leftAhead = true)
+    end function
+
+    @it("a group command ends the wait for the answer to the ask")
+    function _()
+      group = m.playingLine()
+      m.askedToWait(group, 10000&)
+      syncPlayGroup.requestArrived(group, "ask", "seek", group.ask.id)
+      m.assertTrue(isValid(group.waitAskAtMs))
+      syncPlayGroup.command(group, m.cmd("Unpause", 6000&, m.at60s))
+      m.assertFalse(isValid(group.waitAskAtMs))
+      ' The rules run on from the command as before: the wait is asked, so the member far ahead
+      ' is left to play on.
+      result = m.decide(m.farAheadPlayer(), group, 10500&)
+      m.assertEqual(m.kindOf(result), "resume")
+      m.assertTrue(result.action.leftAhead = true)
+    end function
+
+    @it("a paused node far ahead whose ask to the group failed is not held, and the ask goes again")
+    function _()
+      group = m.playingLine()
+      m.askedToWait(group, 10000&)
+      syncPlayGroup.requestFailed(group, "ask", "seek", group.ask.id)
+      result = m.decide(m.farAheadPlayer(), group, 10500&)
+      m.assertEqual(m.kindOf(result), "ask")
+      m.assertTrue(result.action.waitOnMe = true)
+    end function
+
+    @it("a paused node exactly the longest wait ahead that cannot seek waits for the group, and resumes as it arrives")
+    function _()
+      waitMs = syncPlayConverge.defaultPolicy().aheadWaitMaxMs
+      group = m.playingLine()
       group.askedWait = true
-      player = m.pausedAt(m.at65s + 5400 * m.oneMs, "hold")
+      player = m.pausedAt(m.at65s + waitMs * m.oneMs, "hold")
       player.seekSamples = [7000&, 6500&]
       waiting = m.decide(player, group, 10000&)
       m.assertEqual(m.kindOf(waiting), "")
-      m.assertEqual(waiting.wakeAtMs, 15400&)
-      due = m.decide(player, group, 15400&)
+      m.assertEqual(waiting.wakeAtMs, 10000& + waitMs)
+      due = m.decide(player, group, waiting.wakeAtMs)
       m.assertEqual(m.kindOf(due), "resume")
       m.assertFalse(due.action.leftAhead = true)
-      syncPlayConverge.applied(player, group, due.action, 15400&)
+      syncPlayConverge.applied(player, group, due.action, waiting.wakeAtMs)
       m.assertFalse(group.leftAhead = true)
-      inStep = m.decide(m.playingAt(m.at65s + 5400 * m.oneMs, 15400&), group, 15400&)
+      inStep = m.decide(m.playingAt(m.at65s + waitMs * m.oneMs, waiting.wakeAtMs), group, waiting.wakeAtMs)
       m.assertEqual(m.kindOf(inStep), "inStep")
+    end function
+
+    @it("a paused node one millisecond past the longest wait, with nothing left to try and no answer awaited, does not wait")
+    function _()
+      waitMs = syncPlayConverge.defaultPolicy().aheadWaitMaxMs
+      group = m.playingLine()
+      group.askedWait = true
+      player = m.pausedAt(m.at65s + (waitMs + 1&) * m.oneMs, "hold")
+      player.seekSamples = [7000&, 6500&]
+      result = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(result), "resume")
+      m.assertTrue(result.action.leftAhead = true)
     end function
 
     @it("a paused node past the longest wait that cannot seek resumes once, then is not held again")
@@ -1848,6 +1918,8 @@ namespace tests
       ahead = m.playingAt(m.at65s + 7000 * m.oneMs, 10500&)
       spent = m.decide(ahead, group, 10500&)
       m.assertEqual(m.kindOf(spent), "holdsSpent")
+      ' The log line can say the member was left ahead, not that holds ran out.
+      m.assertTrue(spent.action.leftAhead = true)
       syncPlayConverge.applied(ahead, group, spent.action, 10500&)
       m.assertEqual(m.kindOf(m.decide(ahead, group, 10600&)), "")
       ' A group command makes a hold possible again.
@@ -1856,6 +1928,17 @@ namespace tests
       hold = m.decide(m.playingAt(m.at65s + 7000 * m.oneMs, 11000&), group, 11000&)
       m.assertEqual(m.kindOf(hold), "pause")
       m.assertEqual(hold.action.owner, "hold")
+    end function
+
+    @it("a member left ahead and found in step on a measured reading is in step, whatever else is clear")
+    function _()
+      group = m.playingLine()
+      group.leftAhead = true
+      player = m.playingAt(m.at65s, 10000&)
+      result = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(result), "inStep")
+      syncPlayConverge.applied(player, group, result.action, 10000&)
+      m.assertFalse(group.leftAhead)
     end function
 
     @it("a resume that ends a pause the viewer saw closes the OSD")
