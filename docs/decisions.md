@@ -3084,6 +3084,16 @@ A new stream keeps a resume-lag learner whose lag in use is at or below `RESUME_
 
 The cost accepted: the low-end Stick rests looser, with 43% of playing steps within 50 ms against 63%, and more steps over 100 ms behind. Its plain resume lands loosely with or without the carry, and the holds the carry removes were what trimmed it. Fewer freezes were ranked above a tighter rest, which one viewer on one screen cannot perceive. Ruled out: carrying the steady learner only (73 holds and no tighter), a starting value from the device tier table (one 512 MB model measured), and lowering the ahead bar on capable devices, which would add small holds for tightness. The first group stream after launch still learns from nothing. Not measured: any 512 MB model other than the one low-end Streaming Stick, and a transcoded stream against a direct-play one on the same device.
 
+## decision-id: syncplay-ahead-member-waits
+
+**date**: 2026-11-28
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `source/syncplay/syncPlayGroup.bs`
+
+A paused member ahead of the group waits for it, up to `aheadWaitMaxMs`, which now reads `CATCH_UP_LEAD_MAX_MS` (6000 ms) where it was a literal 5000. A catch-up may seek that far ahead, so a member it lands ahead needs no second seek and no ask to the group. Past the wait the member seeks back. With nothing left to try it resumes once and is not held again (`leftAhead`) until a reading in step or a group command, and while its own ask to the group is in flight it writes nothing. Before this, a member ahead that `catchUp()` could not help was resumed where it stood, which is right only for a member behind.
+
+Evidence: one control soak on a Streaming Stick 4K (2026-11-28, at `dc6f0555`). Three catch-ups at the 6000 ms lead landed 5310 to 5427 ms ahead after slow seeks. One ended with four holds and the member left 5325 ms ahead; two ended with a Seek sent to every member, one of them for a 300 ms time offset pick. Ruled out: a wait with no ceiling (a member 60 s ahead would sit frozen for 60 s), and keeping 5000 (it keeps the group-wide Seek). The cost accepted: a paused member 5 to 6 s ahead waits where it sought back. Not reproduced on a device: four unit cases failed first, and 300-step soaks before and after (2026-11-28) passed without reaching that band. Not changed: the lead itself, sized on the slowest of the last five seeks.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
