@@ -1220,12 +1220,18 @@ sub trackLiveProgress()
   if jumpMs > 0 then m.log.debug("Live TV position jumped; not counted as playing", "jumpMs", jumpMs, "maxStepMs", LIVE_PROGRESS_MAX_STEP_MS)
 end sub
 
-' Called by PlayerHostView right before it restarts a Live TV channel whose stream stalled. Without
-' it, each stall restart left the server one consumer holding the live stream (on a
-' tuner-limited server, a tuner): measured on a Stick 4K against 12.1, where Back, voice "stop"
-' and a channel switch from a playing channel all report their stop.
-sub reportStallStop()
-  reportPlaybackEnd("stopped")
+' Called by PlayerHostView.destroyPlayer, before it stops this player and tears it down (a queue
+' item change, a channel switch or restart, a deep link, leaving the route). The stop the host
+' writes does not reach this player's `state` observer, so the stream's end is reported here
+' whenever a stream was handed to the node. The Video state is only the kind of end
+' (teardownEndState): it still reads `none` or `stopped` for a moment after a stream is handed
+' over, so it cannot say whether to report. reportPlaybackEnd reports once per stream, so a stream
+' whose end was already reported, and a `stopped` or `finished` that arrives later, report nothing.
+' Without it, a stream the host left was never stopped on the server, which kept its transcode;
+' a stalled Live TV channel's restart also left one consumer holding the live stream (#1018).
+sub reportTeardownStop()
+  if not m.isContentLoaded then return
+  reportPlaybackEnd(teardownEndState(m.top.state))
 end sub
 
 ' Called by PlayerHostView when a Live TV stream stalls and it will not restart the channel (it had
