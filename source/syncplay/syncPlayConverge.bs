@@ -194,6 +194,8 @@ namespace syncPlayConverge
     else if kind = "resume"
       syncPlayPlayer.told(player, "resume", action.owner, invalid, nowMs)
       group.pointSoughtTicks = invalid
+      ' A member left to play on ahead of the group is not held again (lineAction).
+      if action.leftAhead = true then group.leftAhead = true
     else if kind = "seek"
       syncPlayPlayer.told(player, "seek", action.owner, action.targetTicks, nowMs)
       ' A catch-up is expected to take its lead: the group hears of a stall only past that.
@@ -235,6 +237,7 @@ namespace syncPlayConverge
       group.catchUps = 0
       group.holds = 0
       group.holdsSpentTold = false
+      group.leftAhead = false
       group.catchUpReloads = 0
       ' In step again, so the ask to wait did its work: a later time behind may ask once more.
       group.askedWait = false
@@ -368,7 +371,18 @@ namespace syncPlayConverge
           ' past its stop waits past the line's arrival for it, and is not behind meanwhile.
           reach& = syncPlayTime.asLong(reachAt) - syncPlayTime.asLong(player.resumeLagMs)
           if reach& - nowMs > policy.aheadWaitMaxMs or nowMs - reach& > policy.behindBarMs
-            return catchUp(player, group, ctx, policy, nowMs, result)
+            action = catchUp(player, group, ctx, policy, nowMs, result)
+            ' A resume from here plays where the node is: right for a member behind, wrong for
+            ' one ahead, which waits for the group when it can (below).
+            isAhead = reach& - nowMs > policy.aheadWaitMaxMs
+            if not isAhead or not isValid(action) or action.kind <> "resume" then return action
+            ' Its own ask to the group is in flight: the answer is a group command, and the
+            ' ask's deadline wakes the comparison (syncPlayGroup.nextDeadlineMs).
+            if group.ask.state = "flight" and group.ask.what = "seek" then return invalid
+            if reach& - nowMs > cannotSeekWaitMaxMs(policy)
+              action.leftAhead = true
+              return action
+            end if
           end if
           resumeAt& = reach&
         else
@@ -407,7 +421,7 @@ namespace syncPlayConverge
       behindBar = policy.pickBarMs
     end if
     if aheadMs& > aheadBar
-      if group.holds < policy.holdLimit then return { kind: "pause", owner: "hold", showOsd: false }
+      if group.holds < policy.holdLimit and not group.leftAhead then return { kind: "pause", owner: "hold", showOsd: false }
       ' Holds that leave the member as far ahead are not written for good: it plays on where
       ' it is, which is said once, until a reading in step or a group command.
       if not group.holdsSpentTold then return { kind: "holdsSpent", aheadMs: aheadMs& }
@@ -418,8 +432,17 @@ namespace syncPlayConverge
     ' In step on a measured reading: whatever catch-ups or holds it took worked, so each budget
     ' is whole again. They count the ones that did not bring the member in, not every one in a
     ' long film.
-    if group.catchUps > 0 or group.holds > 0 or group.askedWait then return { kind: "inStep" }
+    if group.catchUps > 0 or group.holds > 0 or group.askedWait or group.leftAhead then return { kind: "inStep" }
     return invalid
+  end function
+
+  ' The longest a paused member that cannot seek waits for the group to reach it. A catch-up
+  ' seeks up to leadMaxMs ahead by design, so a member that lands there is that far ahead and is
+  ' not to be resumed for it. Past this, the viewer gets a moving picture ahead of the group in
+  ' place of a longer freeze.
+  function cannotSeekWaitMaxMs(policy as object) as integer
+    if policy.leadMaxMs > policy.aheadWaitMaxMs then return policy.leadMaxMs
+    return policy.aheadWaitMaxMs
   end function
 
   ' The learned lag for a resume with no known stop behind it: never below zero. A lag below
