@@ -4,6 +4,7 @@ related-files:
   - bsconfig-base.json
   - bsconfig.json
   - bsconfig-prod.json
+  - bsconfig-validate-rta.json
   - package.json
   - patches/
   - scripts/lib/install-freshness.cjs
@@ -20,6 +21,7 @@ related-files:
   - scripts/bsc-plugins/print-locations.cjs
   - scripts/bsc-plugins/observe-without-on-destroy.cjs
   - scripts/bsc-plugins/no-direct-sdk.cjs
+  - scripts/bsc-plugins/no-direct-favorite-request.cjs
   - scripts/bsc-plugins/no-raw-run.cjs
   - scripts/bsc-plugins/no-namespace-const-call.cjs
   - scripts/bsc-plugins/no-task-fanout.cjs
@@ -103,7 +105,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-11-15
+last-reviewed: 2026-11-24
 ---
 
 # Build and tooling
@@ -126,15 +128,16 @@ Each build target has its own `bsconfig*.json`, and every one inherits from `bsc
 
 | File | Purpose |
 |---|---|
-| `bsconfig-base.json` | Not a build target. The settings every config shares: `compilerOptions` (`autoImportComponentScript`, `sourceMap: true`), every `diagnosticFilters` entry, and `outDir` |
-| `bsconfig.json` | Dev build, and the project the editor and CI check. `npm run validate` checks it, then `bsconfig-tests.json` (`validate:tests`). Every plugin, logs kept, source maps on |
+| `bsconfig-base.json` | Not a build target. The settings every config shares: `compilerOptions` (`autoImportComponentScript`, `sourceMap: true`), every `diagnosticFilters` entry, `diagnosticSeverityOverrides` (unreachable code is an error), and `outDir` |
+| `bsconfig.json` | Dev build, and the project the editor and CI check. `npm run validate` checks it, then `bsconfig-tests.json` (`validate:tests`) and `bsconfig-validate-rta.json` (`validate:rta`). Every plugin, logs kept, source maps on |
+| `bsconfig-validate-rta.json` | Not a build target. Extends `bsconfig.json` and turns `ENABLE_RTA` and `debug` on through `compilerOptions.manifest.bs_const`, so `npm run validate:rta` type-checks the code inside those `#if` blocks. BrighterScript reports nothing inside an inactive branch, and the committed `manifest` has both flags off |
 | `bsconfig-prod.json` | Production build. Logs and comments stripped, no file paths in log lines, no source maps, release branding copied to `images/branding`. Leaves out Markdown, the test probes (`components/testing/`) and the translation seed (`locale/seed/`), which Roku's analyzer flags as extraneous; `release-package-contents.test.js` fails if any non-runtime file comes back. Runs fewer plugins than the dev build (below) |
 | `bsconfig-analysis.json` | `bsconfig-prod.json` plus source maps, built to `build-analysis/` (`npm run build:analysis`). `/crash-report` derives the same config from each tag's own prod config |
 | `bsconfig-tests-base.json` | Not a build target. The plugin list every test config shares, so a gate added for test code reaches all four |
 | `bsconfig-tests.json` | Every suite except the `migration`, `registry` and `measurement` tags, without code coverage. The gating build (`test:all`, CI) |
 | `bsconfig-tests-unit.json` | Unit tests only, except the `measurement` tag |
 | `bsconfig-tests-integration.json` | Integration tests only, except the `migration` and `registry` tags |
-| `bsconfig-tests-complete.json` | Every tag, with code coverage recorded (`test:complete`, the CI `complete` dispatch) |
+| `bsconfig-tests-complete.json` | Every suite except the `measurement` tag, with code coverage recorded (`test:complete`, the CI `complete` dispatch) |
 | `bsconfig-tdd-sample.json` | Extends `bsconfig-tests.json`. Copy it to the gitignored `bsconfig-tdd.json` and pick the suites to run |
 
 `bsconfig.json` is the place to read the plugin list. The prod config leaves out `brighterscript-xml-plugin`, `callfunc-interface`, `button-row-bracket`, `field-observer-wiring`, `register-once-observer` and `dead-code`. No reason is recorded; those rules still gate every PR through `validate`, which builds `bsconfig.json`.
@@ -151,7 +154,7 @@ The other plugins stay out of the test configs, each for a reason:
 
 ### How the configs compose
 
-Each config names its parent with `extends`. `bsconfig-analysis.json` extends the prod config, `bsconfig-tdd-sample.json` extends `bsconfig-tests.json`, the four test configs extend `bsconfig-tests-base.json`, and the rest extend the base. A test config never sets its own `plugins`, since that would replace the shared list.
+Each config names its parent with `extends`. `bsconfig-analysis.json` extends the prod config, `bsconfig-tdd-sample.json` extends `bsconfig-tests.json`, `bsconfig-validate-rta.json` extends `bsconfig.json`, the four test configs extend `bsconfig-tests-base.json`, and the rest extend the base. A test config never sets its own `plugins`, since that would replace the shared list.
 
 BrighterScript merges `extends` shallowly. Only `compilerOptions` merges key by key, so the prod config can set `compilerOptions.sourceMap: false` and keep the other options. Any other key a child sets replaces the parent's value. A child `diagnosticFilters` array would drop every filter in the base, so all filters live in the base, test-only ones included.
 
@@ -177,7 +180,7 @@ The BrighterScript language server reloads a project only when that project's ow
 The `manifest`'s `bs_const` line carries three compile-time constants. Roku's on-device compiler evaluates `#if`, not `bsc`: the directives pass through into the emitted `.brs` and are compiled out at load time against the shipped manifest. Two consequences:
 
 - Grepping `build/**/*.brs` to see whether a flag is off proves nothing, because the `#if` block is always there. Read `build/manifest` instead.
-- A `manifest.bs_const` override in a bsconfig enforces nothing. BrighterScript applies it to its own in-memory manifest; the `manifest` file is copied to `build/` as it is.
+- A `manifest.bs_const` override in a bsconfig changes nothing on the device. BrighterScript applies it to its own in-memory manifest, which decides what it checks; the `manifest` file is copied to `build/` as it is. `bsconfig-validate-rta.json` uses that to check the `ENABLE_RTA` and `debug` branches, which the plain build skips.
 
 | Constant | Default | What it gates |
 |---|---|---|
@@ -250,6 +253,7 @@ These turn conventions from `components/CLAUDE.md` and `source/CLAUDE.md` into e
 | `observe-without-on-destroy` | warning | In a `JRScreen` codebehind, an `observeField` with no matching `unobserveField` in the file. Matching follows aliases; `releaseTask(x, "field")` counts as an unobserve | The plugin file |
 | `unobserve-before-release` | warning | An `unobserveField` in `onDestroy` that runs after a release (`m.x = invalid`) of a reference the observer's handler dereferences. The fix is to move the unobserve first, not to add a guard | [ADR 0032](../adr/0032-teardown-key-guard-injected.md), the plugin file |
 | `no-direct-sdk` | warning | A `sdk.<ns>.<fn>()` call outside `source/api/ApiClient.bs` and `source/api/sdk.bs` | [api.md](api.md) |
+| `no-direct-favorite-request` | error | A `BuildMarkFavoriteRequest()` or `BuildUnmarkFavoriteRequest()` call outside `source/utils/favorites.bs` and `source/api/ApiClient.bs`. A toggle built any other way skips the `favoritesVersion` bump, so grids showing favorites keep a stale list | The plugin file |
 | `no-raw-run` | error | A Task started without `launchTask()`: `control` written with `"RUN"`, or with a value that cannot be resolved, outside `source/utils/tasks.bs` | [ADR 0031](../adr/0031-task-thread-ceiling.md) |
 | `no-task-fanout` | error | A `launchTask()` inside a loop body, directly or one same-file helper call away, unless its argument is a stable `m.` path the loop does not rebind | [ADR 0031](../adr/0031-task-thread-ceiling.md), decisions [`task-fanout-keys-on-argument`](../decisions.md#decision-id-task-fanout-keys-on-argument) and [`task-fanout-follows-helpers`](../decisions.md#decision-id-task-fanout-follows-helpers) |
 | `no-same-node-relaunch` | error | Relaunching a Task node the same function stopped; launching `m.x` with no new node assigned first; a `replaceTask()` handler that does not open with `isCurrentTaskEvent()` | [ADR 0037](../adr/0037-task-run-replacement.md), decisions [`same-node-relaunch-gate`](../decisions.md#decision-id-same-node-relaunch-gate) and [`relaunch-gate-no-stop-shapes`](../decisions.md#decision-id-relaunch-gate-no-stop-shapes) |
@@ -258,7 +262,7 @@ These turn conventions from `components/CLAUDE.md` and `source/CLAUDE.md` into e
 | `screen-lifecycle-entry` | error | A `callFunc` of a screen's `onScreenShown`, `onScreenHidden` or `hideCovered` outside `JRScreen.bs`, which skips its focus and dialog guards. `JRScene`'s swap may call `hideCovered`, and a screen may forward a hook to a nested screen from its own hook of the same name | [navigation.md](navigation.md#focus-management), the plugin file |
 | `callfunc-interface` | error | A `callFunc("x")` where `x` is defined in one of our codebehinds but declared in no component `<interface>`, a call that does nothing. `m.top.callFunc` is checked against its own component. Also runs in the test configs | The plugin file |
 | `button-row-bracket` | error | A function that mutates an overflow-managed button row without calling both `unsplitButtons()` and `applyOverflow()` | Tech debt [`button-row-model`](tech-debt.md#button-row-model), which deletes it |
-| `field-observer-wiring` | error | Five ways an interface field's wiring goes wrong: wired by both XML `onChange` and `m.top.observeField()`; an unobserve that detaches nothing; an `onChange` in a component that has `onDestroy`; an `m.top` unobserve outside `onDestroy()`; an `m.top` observe outside `init()` | [ADR 0034](../adr/0034-component-observers-init-to-ondestroy.md) |
+| `field-observer-wiring` | error | Six ways an interface field's wiring goes wrong: wired by both XML `onChange` and `m.top.observeField()`; an unobserve that detaches nothing; an `onChange` in a component that has `onDestroy`; an `m.top` unobserve outside `onDestroy()`; an `m.top` observe outside `init()`; a screen writing its own `selectedTabId` outside `init()` and `JRScreen.switchTab()` | [ADR 0034](../adr/0034-component-observers-init-to-ondestroy.md) |
 | `register-once-observer` | error | A member observed once, in `init()`, then unobserved anywhere but `onDestroy()`. Nothing re-registers it, so its handler never runs again | [ADR 0034](../adr/0034-component-observers-init-to-ondestroy.md), decision [`register-once-observer-gate`](../decisions.md#decision-id-register-once-observer-gate) |
 | `dead-code` | error | A declaration nothing in the app consumes | [Dead code](#dead-code), [ADR 0047](../adr/0047-dead-code-gate.md) |
 | `log-too-many-values` | error | An `m.log.<level>()` call with more than eight values after the message. The runtime function takes the message plus nine values and the build prepends the file and line, so a longer call builds clean and crashes at runtime. Split it into two log lines. `roku-log.cjs` reports it, and `LOG_FUNCTION_PARAMS` in that file is checked against `source/logging/Logger.bs` by a test | [logging.md](logging.md#logging-is-two-parts-and-both-are-ours) |
@@ -308,12 +312,13 @@ Not every plugin honors every marker, and an unsupported one fails silently: the
 | `unobserve-before-release` | ✅ | ✅ | ✅ | Put it on the `unobserveField` line, where the diagnostic lands |
 | `callfunc-interface` | ✅ | ✅ | ✅ | Should be rare: an undeclared target is normally a real bug |
 | `register-once-observer` | ✅ | ✅ | ✅ | `ResumeButton` carries the live suppression |
-| `duplicate-field-observer`, `ineffective-unobserve`, `undetachable-observer`, `top-unobserve-outside-ondestroy`, `top-observer-outside-init` | ✅ | ✅ | ✅ | `field-observer-wiring` reports under these five codes, so a marker naming the plugin does nothing |
+| `duplicate-field-observer`, `ineffective-unobserve`, `undetachable-observer`, `top-unobserve-outside-ondestroy`, `top-observer-outside-init`, `own-tab-outside-switch-tab` | ✅ | ✅ | ✅ | `field-observer-wiring` reports under these six codes, so a marker naming the plugin does nothing |
 | `no-direct-sdk` | ✅ | ✅ | ❌ | |
+| `no-direct-favorite-request` | ✅ | ✅ | ❌ | A whole-file opt-out would let any toggle skip the bump |
 | `no-raw-run` | ✅ | ✅ | ❌ | A whole-file opt-out would lift the thread bound from a whole file. Suppress the line and say why |
 | `no-task-fanout` | ✅ | ✅ | ❌ | Same reason as `no-raw-run` |
 | `no-same-node-relaunch` | ✅ | ✅ | ❌ | Same reason. Only for an intended relaunch; a site awaiting migration goes in `PENDING_MIGRATIONS` |
-| `no-hand-rolled-dialog` | ✅ | ✅ | ❌ | Same reason. Also matches inside a multi-line XML comment (`ItemGridOptions` is the live case) |
+| `no-hand-rolled-dialog` | ✅ | ✅ | ❌ | Same reason. Also matches inside a multi-line XML comment (the library's old options panel carried its suppression that way until it was removed) |
 | `no-namespace-const-call` | ✅ | ✅ | ✅ | Built on the program factory, which honors a whole-file marker. Prefer the line markers |
 | `jrscreen-on-destroy` | ❌ | ❌ | ✅ | The diagnostic lands on the XML component declaration |
 | `auto-abandon-promises` | ❌ | ❌ | ✅ | |
@@ -401,7 +406,7 @@ One makes it report more. A name built at runtime from a variable (`setField(nam
 
 | Group | Scripts | More in |
 |---|---|---|
-| Build | `build` (dev), `build:prod` (then [manifest hardening](#production-hardening)), `build:analysis`, `build:tests`, `build:tests-unit`, `build:tests-integration`, `build:tests-complete`, `build:tdd`, `validate` (`bsc --noEmit`) | [bsconfig variants](#bsconfig-variants) |
+| Build | `build` (dev), `build:prod` (then [manifest hardening](#production-hardening)), `build:analysis`, `build:tests`, `build:tests-unit`, `build:tests-integration`, `build:tests-complete`, `build:tdd`, `validate` (`bsc --noEmit`, then `validate:tests` and `validate:rta`) | [bsconfig variants](#bsconfig-variants) |
 | Package | `package` (sideload ZIP), `package:signed` (signed `.pkg`) | [Roku signing pipeline](#roku-signing-pipeline) |
 | Device tests | `test:unit`, `test:integration`, `test:all`, `test:complete`, `test:tdd`, `device:check` | [unit-tests-tdd.md](../dev/unit-tests-tdd.md) |
 | RTA | `test:rta`, `test:rta:tdd`, `test:rta:fast`, `test:rta:servers`, `test:rta:capture`, `demo`, `rta:restore`, `screenshots:*`, `device:status`, `device:release` | [rta-tests.md](../dev/rta-tests.md) |
@@ -412,7 +417,7 @@ One makes it report more. A name built at runtime from a variable (`setField(nam
 | Server upgrades | `docs:api-manifest`, `docs:spec-fingerprints`, `api-watch:*`, `jellyfin:matrix`, each with `:check` where one exists | [server-upgrade-automation.md](server-upgrade-automation.md) |
 | Generated assets | `icons:build`, `icons:add`, `gradients:build`, `roku-hardware:fetch`, each with `:check` | [Icon resolution pipeline](#icon-resolution-pipeline) |
 | Docs | `docs:settings`, `docs:dev-index`, `docs:features`, `docs:stale`, `docs:stale:blocking`, `docs:fact-report`, `dictionary:sentence-final` | [Doc-maintenance enforcement](#doc-maintenance-enforcement) |
-| Agent state | `catchup:state` (the JSON `/catchup` and `/ramp` read) | [`scripts/catchup-state.js`](../../scripts/catchup-state.js) |
+| Agent state | `catchup:state` (the JSON the maintainer's state briefing and `/ramp` read) | [`scripts/catchup-state.js`](../../scripts/catchup-state.js) |
 | Dead code | `dead-code:replay`, `dead-code:mutate`, `dead-code:write-only` | [Dead code](#dead-code) |
 | Changelog | `changelog:*`, run by CI only | [changelog.md](../admin/changelog.md) |
 | Install | `postinstall` (`ropm`, then `patches:apply`), `prepare` (husky) | [ropm modules](#ropm-modules) |
@@ -423,7 +428,7 @@ One makes it report more. A name built at runtime from a variable (`setField(nam
 
 | Script | Checks |
 |---|---|
-| `lint:docs` | `related-files:` paths, relative links and `tech-debt.md#` anchors across the docs, every `CLAUDE.md` outside dot-directories, and the BSC plugins. Plus the schema of `progress.md`'s frontmatter, the `decisions.md` supersede chain, the Roku store descriptions in `docs/admin/store-listing.md` (each within its length limit, each count it cites matching the app), and the frontmatter of each feature page in `docs/user/features/` ([Document a feature](../dev/feature-pages.md)). Run it through `/docs-lint` |
+| `lint:docs` | `related-files:` paths, relative links and `tech-debt.md#` anchors across the docs, every `CLAUDE.md` outside dot-directories, and the BSC plugins. Plus the schema of `progress.md`'s frontmatter, the `decisions.md` supersede chain, the Roku store descriptions in `docs/admin/store-listing.md` (each within its length limit, each count it cites matching the app), and the frontmatter of each feature page in `docs/user/features/` ([Document a feature](../dev/feature-pages.md)) |
 | `lint:voice` | The house voice and line-number citations in every tracked `.md`, as a per-file ratchet ([writing-style.md](../dev/writing-style.md#what-the-gate-checks)) |
 | `lint:comment-voice` | The house voice in the comments of tracked code, as a per-file ratchet ([writing-style.md](../dev/writing-style.md#what-the-gate-checks)) |
 | `lint:skill-placeholders` | Argument placeholders in `.claude/skills/*/SKILL.md` (`$ARGUMENTS`, `$0` to `$9`, an `arguments:` list), which Claude Code replaces at run time ([the script's header](../../scripts/lint/skill-placeholders-check.js)) |
@@ -513,7 +518,7 @@ Third-party code kept in the repo is different: JellyRock owns it, and every che
 - `dotenv` reads the checkout's `.env` and the per-user `~/.config/jellyrock/env`, through [`scripts/lib/env-config.cjs`](../../scripts/lib/env-config.cjs).
 - `husky` installs the git hooks from `prepare` on every `npm ci`.
 - `patch-package` applies the diffs in `patches/` after install. Each patch's filename pins the version it was made for. After a bump, regenerate it with `npx patch-package <package>` so the name matches the installed version.
-  - The Rooibos patch holds two fixes: coverage aggregated on write, so coverage runs stay under the render-thread watchdog ([rooibos#364](https://github.com/rokucommunity/rooibos/issues/364)), and the console reporter's `Ignored` count ([rooibos#435](https://github.com/rokucommunity/rooibos/pull/435)).
+  - The Rooibos patch holds one fix, for coverage builds only. BrighterScript finds a local variable by its statement's position, and the coverage calls Rooibos inserts shift those positions, so a local that shares its name with a namespace member was transpiled as that member ([rooibos#462](https://github.com/rokucommunity/rooibos/issues/462)). The patch makes each statement keep its original position. [`rooibos-coverage-local-names.test.js`](../../tests/scripts/unit/rooibos-coverage-local-names.test.js) fails if the patch is missing. Delete the patch when a BrighterScript release carries [brighterscript#1998](https://github.com/rokucommunity/brighterscript/pull/1998), which fixes it in the compiler.
   - The `roku-test-automation` patch stops its on-device component from crashing on an event for a client socket it already closed, which stalled every later RTA case. [`rta-closed-socket-guard.test.js`](../../tests/scripts/unit/rta-closed-socket-guard.test.js) fails if the patch is missing. Followup `rta-closed-socket-patch-upstream` in [progress.md](../progress.md) drops it once upstream guards the same code.
 
 `npm ci` and `patch-package` run only at install, so a checkout can fall behind the lockfile or a new patch with no warning. [`install-freshness.cjs`](../../scripts/lib/install-freshness.cjs) is the read-only check (`npm run check:install`). It compares `package-lock.json` with the record npm keeps in `node_modules/.package-lock.json`, and `patches/` with a hash record that `npm run patches:apply` writes after `patch-package` succeeds. It runs first in pre-push, in the session-start nudge and before each npm script that builds and deploys to a device, and before `npm run measure -- --deploy`. A stale install fails with `npm ci` as the fix. `test:rta:fast` and `test:rta:tdd` skip it, because they build nothing and deploy what is already in `build/`. It stays out of `npm run lint`, because CI installs fresh on every run.
@@ -615,7 +620,7 @@ CI and local work never share a Roku: CI uses its own device, named by an org-le
 |---|---|---|---|
 | `bsfmt --write` | ✓ | | File-scoped; the fix is re-staged |
 | `lint:bs` (bslint) | | ✓ | Needs the whole project |
-| `validate` (`bsc --noEmit`) | | ✓ | A full compile |
+| `validate` (`bsc --noEmit`) | | ✓ | Full compiles: the app, the tests and the RTA branches |
 | `lint:markdown` | ✓ | ✓ | Pre-commit fixes; pre-push re-checks changed `.md`, because rebase, cherry-pick and merge commits skip pre-commit |
 | `lint:spelling` | ✓ | ✓ | Same backstop. No auto-fix |
 | `lint:json` (jshint) | ✓ | | File-scoped |

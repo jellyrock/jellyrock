@@ -22,6 +22,32 @@ end sub
 sub onScreenHidden()
 end sub
 
+' Called when the screen comes back on top after settings were written while it was covered:
+' in Settings, or in another screen's page menu. `names` lists each changed setting once
+' (fields of m.global.user.settings). It runs before onScreenShown. A screen that reads a
+' setting once, in init, overrides this to apply the new value in place, keeping its scroll
+' position and focus. Three rules for an override:
+'   - A value the screen already uses must cost nothing: compare with it before acting, or
+'     apply it in a way that leaves an unchanged screen as it is. A name is listed for any
+'     write, the same value included, and for a change the screen made and applied itself.
+'   - Apply what is cheap here. Leave a redraw or a reload to onScreenShown with a flag, so
+'     the screen does one of them, not both.
+'   - Ignore names it does not read.
+' A theme or language change rebuilds every screen instead (settings.performSettingsExit).
+sub onSettingsChanged(_names as object)
+end sub
+
+' The one way a screen changes its own tab after init. It writes selectedTabId, so the
+' screen's own onTabChanged runs as for a press, then asks the scene to draw the new
+' selection in the tab bar now. The scene draws a screen's tabs only when it binds the
+' screen and when its tabs change, and cannot observe this field (JRScene.drawTabSelection),
+' so a bare write leaves the bar on the old tab. The build enforces it (field-observer-wiring).
+sub switchTab(tabId as string)
+  m.top.selectedTabId = tabId
+  scene = m.top.getScene()
+  if isValid(scene) then scene.callFunc("drawTabSelection", m.top)
+end sub
+
 ' Function called when the screen is being permanently removed by SceneManager
 ' Override this to clean up resources: task nodes, observers, large data structures
 ' Parent components are responsible for calling onDestroy() on children that need it
@@ -60,16 +86,19 @@ end sub
 ' their own onScreenShown / onRouteUpdate overrides.
 function onViewOpen(_params = {} as object) as dynamic
   m.global.activeRoutedView = m.top
+  markSettingsSeen()
   m.isShowFocusPending = true
   showScreenKeepingDialogFocus()
   return promises.resolve(invalid)
 end function
 
 ' Router: a previously-suspended view has returned to the top of the stack (goBack
-' uncovered it). Re-publish it as the active routed view, then restore via onScreenShown.
+' uncovered it). Re-publish it as the active routed view, hand it the settings changed while it
+' was covered, then restore via onScreenShown.
 function onViewResume(_params = {} as object) as dynamic
   m.isCoverPending = false
   m.global.activeRoutedView = m.top
+  deliverSettingsChanges()
   m.isShowFocusPending = true
   showScreenKeepingDialogFocus()
   return promises.resolve(invalid)
@@ -120,6 +149,37 @@ function ownedOpenDialog() as dynamic
   if not isValid(dialog) or not dialog.hasField("owner") then return invalid
   if not isInside(dialog.owner, m.top) or dialogHasAnswered(dialog) then return invalid
   return dialog
+end function
+
+' Note the settings as they stand now: deliverSettingsChanges reports the writes after this.
+sub markSettingsSeen()
+  m.settingsNode = currentSettingsNode()
+  m.settingsMark = 0
+  if not isValid(m.settingsNode) then return
+  mark = m.settingsNode.callFunc("changeMark")
+  if isValid(mark) then m.settingsMark = mark
+end sub
+
+' Hand onSettingsChanged the settings written since this screen last took note, when there are
+' any. A settings node replaced since (a sign-in or sign-out) is a new start, with nothing to
+' report: those rebuild the screens anyway.
+sub deliverSettingsChanges()
+  settings = currentSettingsNode()
+  if not isValid(settings) or not isValid(m.settingsNode) or not m.settingsNode.isSameNode(settings)
+    markSettingsSeen()
+    return
+  end if
+  changes = settings.callFunc("changedSince", m.settingsMark)
+  if not isValid(changes) then return
+  m.settingsMark = changes.mark
+  if changes.names.count() > 0 then onSettingsChanged(changes.names)
+end sub
+
+' The signed-in user's settings node (m.global.user.settings), or invalid.
+function currentSettingsNode() as dynamic
+  localUser = m.global.user
+  if not isValid(localUser) then return invalid
+  return localUser.settings
 end function
 
 ' Run onScreenShown without letting it take the focus from an open overlay dialog. Every screen's
@@ -225,10 +285,17 @@ end function
 ' JRScene: Star was pressed and this screen did not take the key itself: focus was in the
 ' overhang row, or the key passed through. Do what Star does on this screen, and return
 ' whether anything happened. The base opens the slide-out panel of a screen that has one
-' (an `options` node with a `panelList`: Home, the server list). A screen with its own Star
-' behavior overrides this with the function its onKeyEvent runs, so the key means the same
-' wherever focus was.
+' (an `options` node with a `panelList`: the server list, the photo viewer); on any other
+' screen Star does what the settings icon does, where that icon shows (the page's menu, or
+' Settings: JRScene.openSettingsIconFromStar). A screen whose Star means something else
+' overrides this (Settings: Star leaves it), so the key means the same wherever focus was.
 function onOptionsKey() as boolean
+  if openOptionsPanel() then return true
+  return m.top.getScene().callFunc("openSettingsIconFromStar") = true
+end function
+
+' The screen's slide-out panel, opened with its list focused; false when it has none.
+function openOptionsPanel() as boolean
   if m.top.isOptionsAvailable <> true then return false
   ' A screen can report isOptionsAvailable without owning a panel, and a panel of another
   ' kind has no list to focus.
@@ -241,6 +308,30 @@ function onOptionsKey() as boolean
   list.setFocus(true)
   return true
 end function
+
+' JRScene: the settings this page offers about itself, for the settings icon's menu. Each is
+' { id, title, options: [{ id, title }], selected, valueTitle, icon }, with translated titles,
+' `selected` the id of the option in force, an optional `valueTitle` for the menu row and an
+' optional `icon` for its gutter (source/utils/pageSettings.bs). The base offers none, and
+' the icon then opens Settings in one press. A screen only declares: the scene shows the
+' menu and the picker.
+function pageSettingsEntries() as object
+  return []
+end function
+
+' JRScene: what a new instance of this screen needs to come back as this one is, as keys for
+' its route's context (source/utils/screenReopen.bs). Asked when Settings opens over the
+' screen: a theme or language change there rebuilds every screen, and the reload opens this
+' one's route again with the answer merged in (JRScene.reloadRoutedHome). The base has
+' nothing to add. A screen with a tab answers with it, and reads it back when it opens.
+function reopenContext() as object
+  return {}
+end function
+
+' JRScene: the viewer picked `value`, an option id, for the page setting `id`, and it is not
+' the one that was selected. The screen saves it and applies it now.
+sub onPageSettingChanged(_id as string, _value as string)
+end sub
 
 ' Focus the cluster icon this screen was left by (overhangReturnIcon), when the viewer is
 ' coming back from it and the row still shows it. `consume` forgets it: the resume's

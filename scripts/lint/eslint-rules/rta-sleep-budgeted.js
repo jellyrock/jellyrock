@@ -83,7 +83,7 @@ export const BUDGETS = new Map([
   // read against. Gating either on a signal would change what is measured.
   // Plus 2 paint settles for the searchTyping and searchRecent screenshots: their gates
   // (the hints, the seeded recent list) pass before the posters and the sliding overlay paint.
-  ['tests/rta/lib/nav.js', 14],
+  ['tests/rta/lib/nav.js', 13],
   ['scripts/capture-screenshots.js', 1],
 
   // Timer-window waits: out-wait a period to prove a NON-EVENT (a dialog that must
@@ -92,6 +92,9 @@ export const BUDGETS = new Map([
   // thing being disproven.
   ['tests/rta/specs/deeplink.spec.js', 2],
   ['tests/rta/specs/genre-skeleton.spec.js', 1],
+  // Options on a search suggestion must not reach the scene and open Settings; a router
+  // navigation exposes no field, so the check out-waits one and reads the active view.
+  ['tests/rta/specs/search-navigation.spec.js', 1],
   // Sign-in must land on Home and stay there: a replay would move on from Home a moment later.
   ['tests/rta/specs/sign-in-landing.spec.js', 1],
   // A sign-in step canceled with Back must not act on its answer once it lands; no app field
@@ -119,6 +122,9 @@ export const BUDGETS = new Map([
 
   // Asynchronous teardown that no app field reports: see `retainedAfter`'s docblock.
   ['tests/rta/specs/leaks.spec.js', 1],
+  // Paint settle before each capture: posters and backdrops draw after the grid reports loaded.
+  ['tests/rta/specs/header-strip-bench.spec.js', 1],
+  ['tests/rta/specs/grid-size-bench.spec.js', 1],
 
   // Measurement windows: the dwell IS the quantity being measured, so gating it on a
   // signal would change what is measured.

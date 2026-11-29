@@ -10,14 +10,13 @@
  *
  * ## What this protects
  *
- * MEASURED by an ECP sweep of the LAN on 2026-08-10, not assumed: there are
- * THREE Rokus here, and CI does not share one with a developer.
+ * MEASURED by an ECP sweep of the LAN on 2026-08-10, not assumed: CI does not
+ * share a Roku with a developer.
  *
- *   .177  Streaming Stick 4K   local development (`.env` ROKU_IP)
- *   .178  Ultra                a personal device; occasional dev overflow
- *   .200  Streaming Stick 4K   CI only -- `secrets.ROKU_DEVICE_IP`, an ORG
- *                              secret unmodified since 2026-03-18, read by both
- *                              device workflows and by RTA
+ *   your device    local development (`.env` ROKU_IP)
+ *   a spare        occasional dev overflow
+ *   CI's device    CI only: `secrets.ROKU_DEVICE_IP`, an org secret read by
+ *                  both device workflows and by RTA
  *
  * The contention this closes is therefore LOCAL-vs-LOCAL: `test:rta`,
  * `test:unit`, `demo` and `screenshots:capture` can each grab the same device
@@ -25,7 +24,7 @@
  * fall back on, so an overlapping run there is pure corruption.
  *
  * Because the key is the device's own identity rather than a role, it ALSO
- * covers a local run pointed at CI's `.200` -- both sides then compute the same
+ * covers a local run pointed at CI's device -- both sides then compute the same
  * key. That is the only way local and CI can collide at all.
  *
  * ## Why there is no CI-yield check
@@ -33,7 +32,7 @@
  * This does not serialise a local run against CI, because they are not on the
  * same hardware. An earlier revision polled the Actions API and refused to start
  * while ANY device workflow was in flight. It was removed on purpose: its
- * observable behaviour was "you may not use .177 because CI is busy on .200" --
+ * observable behaviour was "you may not use your device because CI is busy on its own" --
  * blocking a developer from their own device to protect one nobody is touching.
  * It also carried a hardcoded workflow-filename list that rots silently on
  * rename, a 30s poll loop, and an anonymous-rate-limit workaround that existed
@@ -41,14 +40,10 @@
  *
  * That check was justified by PR #800, whose CI run went red on
  * `SessionManagement.spec.bs` -> "connects to Jellyfin stable demo server" while
- * a local `npm run test:rta` ran in the same window. The device-contention
- * reading of that incident is REFUTED by the sweep above: a `hardRelaunch()` on
- * .177 cannot reach .200. What remains is contention on the shared
- * `demo.jellyfin.org` account, or plain flake, and those are not yet
- * distinguished -- see the open followup in `docs/progress.md`. Do not re-add a
- * CI-yield check on the strength of #800 until that is settled; if the demo
- * server turns out to be the shared resource, the thing to lock is the server,
- * not the device.
+ * a local `npm run test:rta` ran in the same window. The sweep above refutes the
+ * device-contention reading: a local `hardRelaunch()` cannot reach CI's device.
+ * #800 is no reason to re-add a CI-yield check. If contention on a shared
+ * Jellyfin account ever shows up, lock the server, not the device.
  *
  * ## Why the lock lives on GitHub and not on the device
  *
@@ -112,7 +107,7 @@
  * workflows upload as an artifact.
  *
  * `RTA_REQUIRE_LOCK=1` turns degraded into a hard failure. CI does not set it:
- * CI is alone on .200, so there is no contention for the flag to protect
+ * CI is alone on its device, so there is no contention for the flag to protect
  * against, and setting it would only trade a genuine green device-test run for
  * an api.github.com blip. It stays supported as a manual override.
  *
@@ -162,6 +157,9 @@ const DEFAULT_LEASE_MS = 3 * REFRESH_MS;
  * replica routing, short enough that recovering a crashed holder stays painless.
  */
 const STEAL_CONFIRM_MS = 10 * 1000;
+
+/** How long one GitHub request may sit silent before it is cut off. */
+const REQUEST_TIMEOUT_MS = 20_000;
 
 const isCI = () => process.env.GITHUB_ACTIONS === 'true';
 
@@ -345,13 +343,19 @@ function api(pathname, opts = {}) {
  * the network, and, more importantly, so a stubbed test can never silently fall
  * through to real GitHub and start creating refs.
  */
-function httpsTransport(pathname, { method = 'GET', body, token } = {}) {
+function httpsTransport(
+  pathname,
+  { method = 'GET', body, token, timeoutMs = REQUEST_TIMEOUT_MS } = {},
+) {
   const payload = body ? JSON.stringify(body) : null;
   return new Promise((resolve, reject) => {
     const req = https.request(
       `${API}${pathname}`,
       {
         method,
+        // The global agent puts a 5 s socket timeout on every request, which
+        // would cut a slow call off before the limit below applies.
+        agent: false,
         headers: {
           accept: 'application/vnd.github+json',
           'user-agent': 'jellyrock-device-lock',
@@ -378,7 +382,7 @@ function httpsTransport(pathname, { method = 'GET', body, token } = {}) {
       },
     );
     req.on('error', (err) => reject(new Error(`${err.code || 'ERR'}: ${pathname}`)));
-    req.setTimeout(20_000, () => req.destroy(new Error(`timeout calling ${pathname}`)));
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`timeout calling ${pathname}`)));
     if (payload) req.write(payload);
     req.end();
   });
@@ -671,15 +675,35 @@ function degraded(reason, requireLock, what) {
   };
 }
 
+const RELEASE_TRIES = 3;
+const RELEASE_RETRY_MS = 250;
+// Each release try's time limit, shorter than REQUEST_TIMEOUT_MS because the
+// release runs on the way out, often from a Ctrl-C handler that waits for it.
+// Three tries then hold the exit for about 25 s at most, not a minute. A chosen
+// limit, not a measured one, with headroom over the slowest GitHub call that
+// still succeeded (5.1 s, 2026-11-20). If all three run out, the lease expires
+// on its own and `device:release` frees it at once.
+const RELEASE_TRY_MS = 8_000;
+
 async function releaseRef(repo, token, ref, tookRef) {
   if (!tookRef) return;
-  try {
-    await api(`/repos/${repo}/git/refs/${ref}`, { method: 'DELETE', token });
-  } catch {
-    // A leaked lease expires on its own once the heartbeat stops, so a failed
-    // release is not fatal.
-    console.warn('[device-lock] could not release the lock; the lease will expire on its own');
+  for (let attempt = 1; attempt <= RELEASE_TRIES; attempt++) {
+    try {
+      const { status } = await api(`/repos/${repo}/git/refs/${ref}`, {
+        method: 'DELETE',
+        token,
+        timeoutMs: RELEASE_TRY_MS,
+      });
+      // 404 and 422 both mean the ref is already gone.
+      if ((status >= 200 && status < 300) || status === 404 || status === 422) return;
+    } catch {
+      // Counts as a failed try.
+    }
+    if (attempt < RELEASE_TRIES) await new Promise((r) => setTimeout(r, RELEASE_RETRY_MS));
   }
+  // A leaked lease expires on its own once the heartbeat stops, so a failed
+  // release is not fatal.
+  console.warn('[device-lock] could not release the lock; the lease will expire on its own');
 }
 
 /**
@@ -896,6 +920,8 @@ export const _internals = {
   },
   describeHolder,
   DEFAULT_LEASE_MS,
+  REQUEST_TIMEOUT_MS,
+  RELEASE_TRY_MS,
   /** Test seam: see `httpsTransport`. Pass nothing to restore the real one. */
   setTransport: (fn) => {
     transport = fn ?? httpsTransport;

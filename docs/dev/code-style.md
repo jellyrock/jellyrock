@@ -168,7 +168,7 @@ Three things fail that test and belong elsewhere:
 - **The proof**: the reproduction, the device, the measurement behind a fix. Put it in the commit message or a journal entry (`docs/progress.md`, [`tech-debt.md`](../architecture/tech-debt.md), a decision record). Keep the rule the measurement produced.
 - **A restatement** of the line below.
 
-A copy of the evidence in a comment is a second copy, and it is the one nobody updates. The agents' version of this rule is [`prove-dont-dismiss.md`](../../.claude/rules/prove-dont-dismiss.md).
+A copy of the evidence in a comment is a second copy, and it is the one nobody updates.
 
 Comments follow the house voice too: no em dashes, no words in capitals for emphasis. See [`writing-style.md`](writing-style.md#in-code-comments).
 
@@ -259,7 +259,8 @@ Registry keys such as `"saved_servers"` and `"active_user"` are stored on users'
 | Tool | Config | Checks |
 | --- | --- | --- |
 | bsfmt | `bsfmt.json` | Indentation, comment style, import order |
-| bslint | `bslint.json` and its defaults | `function` and `sub`, parentheses around conditions, inconsistent variable casing, unused variables, unreachable code, `STOP` statements, duplicate `roRegex` patterns |
+| bslint | `bslint.json` and its defaults | `function` and `sub`, parentheses around conditions, inconsistent variable casing, unused variables, `STOP` statements, duplicate `roRegex` patterns |
+| BrighterScript | `diagnosticSeverityOverrides` in `bsconfig-base.json` | Unreachable code, raised from a hint to an error |
 | `.editorconfig` | `.editorconfig` | Indentation, line endings, trailing whitespace, final newline |
 
 Naming and line length have no tool: review checks them.

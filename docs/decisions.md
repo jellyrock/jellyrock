@@ -70,7 +70,7 @@ Every pointer resolves **within this file**. A note superseded by an *ADR* has
 no field for it — cross-tier relationships are written as prose markdown links
 (`Refines [ADR 0023](adr/0023-cold-launch-cast-producer.md)`), which the link
 checker already validates. If a note has grown ADR-grade, that promotion is a
-judgment call for [`/log decision`](../.claude/skills/log/SKILL.md), not a
+judgment call for `/log decision`, not a
 field.
 
 `npm run lint:docs` validates all of the above — unique slugs, one value per
@@ -78,7 +78,7 @@ field, the status enum, both pairs resolving and symmetric, `superseded` naming
 its successor, `withdrawn` staying terminal, and nothing pointing at itself — so
 a half-applied ritual fails at push time rather than silently. ADR supersede
 chains are prose and are **not** machine-checked. Use
-[`/log decision`](../.claude/skills/log/SKILL.md), which applies all three
+`/log decision`, which applies all three
 parts; raw markdown edits to this file are not the sanctioned path.
 
 ## decision-id: signals-backlog-scope
@@ -200,7 +200,8 @@ Ruled out: **forbidding partial supersede in notes and routing it to an ADR.** C
 ## decision-id: ws-socket-thread-release
 
 **date**: 2026-07-31
-**status**: accepted
+**status**: superseded
+**superseded-by**: `syncplay-socket-runs-in-receiver`
 **related-files**: `components/vendor/BrightWebSocket/web_socket_client/WebSocketClientTask.brs`, `components/remotecontrol/RemoteControlTask.bs`, `source/api/userAuth.bs`, `scripts/lint/socket-thread-release-check.js`, `docs/architecture/remote-control.md`
 
 A Roku OS Task thread is not released by dropping the node reference, so the vendored `WebSocketClient` — one fresh node per connect attempt — leaked a thread per reconnect toward the 100-thread hard cap (the `&h29` class in #728). Three mechanisms now release it, and the node is **single-connection** as a result: reopening after close needs a fresh one. The load-bearing detail is *where* the loop's exit test sits. `m.ws.run()` both performs the CLOSED transition and posts the final `ready_state`/`on_close`/`on_error` messages to the port, so a drained-port observation taken before `run()` says nothing about what `run()` then enqueued — an exit test placed after `run()` releases the thread with the terminal events still queued, `m.top.on_close` never lands, and `RemoteControlTask.connectAndPump` blocks forever instead of reconnecting. The test therefore sits at the head of the loop body, armed by a flag set after `run()`. `SignOut` reads the published `socketNode` into a local before stopping it, because `control = "STOP"` does not join the receiver thread and re-reading the field races `closeSocket()` clearing it.
@@ -811,7 +812,7 @@ names is the state tier 1 checks.
 
 Rejected: keeping the name and fixing the prose around it. The prose had already been written
 four times and was wrong four times, which is the evidence that the name — not the writing —
-was doing it. Related to [`intent-based-naming`](../.claude/rules/intent-based-naming.md),
+was doing it. Related to `intent-based-naming`,
 which covers naming by goal over mechanism; this is the narrower case where two nearby STATES
 share one colloquial word, so the fix is precision about which state, not intent-vs-mechanism.
 
@@ -916,6 +917,7 @@ objection entirely.
 
 **date**: 2026-08-16
 **status**: accepted
+**partially-superseded-by**: one-overhang-signed-in (how wide the user name may be)
 **related-files**: `components/ui/dropdown/JRDropdown.xml`, `components/ui/dropdown/JRDropdown.bs`, `components/JROverhang.bs`
 
 The overhang user menu's trigger label keeps a fixed `width="150"`, and long usernames
@@ -1532,7 +1534,7 @@ Ruled out: **sending it everywhere because newer servers ignore it**. An ignored
 
 Tracked prose cites a **symbol**, never a line number, and does not store a quantity the repo can derive; a number that genuinely is the point is framed as a dated measurement instead. A line number rots on any edit above it rather than only on edits to the thing described, so it decays faster than review or the contextual freshness gates ([ADR 0033](adr/0033-contextual-doc-freshness.md)) can catch — a reader re-reading the prose cannot see that a number drifted underneath it. Of a 14-reference sample taken 2026-09-17, three were already wrong: two past end-of-file, and one citing the `quickPlayNode` self-observer at a line that reads `m.trailerCheckSeq = 0`, in a doc reviewed that same day. Citing the symbol is strictly better rather than merely more durable, because a human or an agent can search the codebase for a symbol and cannot search it for a line number.
 
-Enforced as a **per-file** ratchet (`doc-citation-ratchet.js`, since cut to code comments as [`comment-voice-ratchet.js`](../scripts/lint/comment-voice-ratchet.js); Markdown citations moved to [`voice-check.sh`](../.claude/skills/log/voice-check.sh)) over the 55 grandfathered references, drained under issue #959. Ruled out: **one global total**, like `.promise-ratchet-baseline` — the population spans 13 files, so a single integer lets an unrelated cleanup fund a fresh citation elsewhere while the gate stays green, which is the slack-refill failure that ratchet's own advisory warns about. **A hard zero-tolerance gate**, which could not land without one mechanical PR rewriting 13 docs at once. **Convention with no gate**, which is what already failed — 55 accumulated under it. Deliberately NOT gated: whether a quantity is a live claim or a dated measurement, since telling them apart needs reading, so clauses 2 and 3 stay convention. Exempt by construction: fenced code blocks (a quoted transcript would be falsified by a rewrite), gitignored ephemeral prose, and append-only `AUDIT-LOG.md` records.
+Enforced as a **per-file** ratchet (`doc-citation-ratchet.js`, since cut to code comments as [`comment-voice-ratchet.js`](../scripts/lint/comment-voice-ratchet.js); Markdown citations moved to `voice-check.sh`) over the 55 grandfathered references, drained under issue #959. Ruled out: **one global total**, like `.promise-ratchet-baseline` — the population spans 13 files, so a single integer lets an unrelated cleanup fund a fresh citation elsewhere while the gate stays green, which is the slack-refill failure that ratchet's own advisory warns about. **A hard zero-tolerance gate**, which could not land without one mechanical PR rewriting 13 docs at once. **Convention with no gate**, which is what already failed — 55 accumulated under it. Deliberately NOT gated: whether a quantity is a live claim or a dated measurement, since telling them apart needs reading, so clauses 2 and 3 stay convention. Exempt by construction: fenced code blocks (a quoted transcript would be falsified by a rewrite), gitignored ephemeral prose, and append-only `AUDIT-LOG.md` records.
 
 ## decision-id: version-resume-near-level
 
@@ -2640,7 +2642,7 @@ The HLS playlist is sized against Roku's byte limit from the server's own `Trans
 **partially-superseded-by**: `syncplay-reload-reports-its-start` (its SyncPlay group skip)
 **related-files**: `components/video/VideoPlayerView.bs`, `source/utils/reencodeCheck.bs`
 
-A re-encode the server runs above the buffer bitrate is found from the server's own session and restarted once with the cap. Jellyfin copies video only when the requested bitrate is at or above the source's, so the request keeps a high bitrate for a source above the cap, and a server that cannot copy re-encodes at it: measured 2026-11-04 on a Roku Ultra with `NVENC`, 4K HEVC re-encodes at 140 Mbps with 1 s segments never left buffering, at 95 Mbps and below they played. About 4 s after the stream reaches the player, the session's `TranscodingInfo` says whether the video is copied and at what bitrate; a 120 Mbps re-encode was restarted at 94.7 Mbps and played, and an 89 Mbps copy was left alone. The restart is the re-encode retry (`retryPlayback(PlaybackErrorRetry.REENCODE_VIDEO)`), which keeps the resume point of a stream that never played. Its flag stays for the rest of the version's playback (`retryFlagsWith`), so every later reload of that version, an audio, subtitle or quality pick included, also asks for a re-encode and runs no check: a load has a cap only when even its shortest segment overflows the buffer at the source bitrate, so a copy would overflow too. Skipped in a SyncPlay group, where the reload's Ready would carry position 0. Ruled out: predicting the server's copy decision before the request (it repeats server rules that differ by version); always applying the cap (every source above about 86 Mbps would be re-encoded, copies included).
+A re-encode the server runs above the buffer bitrate is found from the server's own session and restarted once with the cap. Jellyfin copies video only when the requested bitrate is at or above the source's, so the request keeps a high bitrate for a source above the cap, and a server that cannot copy re-encodes at it: measured 2026-11-04 on a Roku Ultra with `NVENC`, 4K HEVC re-encodes at 140 Mbps with 1 s segments never left buffering, at 95 Mbps and below they played. The session's `TranscodingInfo` says whether the video is copied and at what bitrate; a 120 Mbps re-encode was restarted at 94.7 Mbps and played, and an 89 Mbps copy was left alone. The first read comes 1 s after the stream reaches the player and repeats each second while the session shows nothing to judge, eight reads at most. It was 4 s with one repeat until 2026-11-16, when a Streaming Stick 4K against Jellyfin 12.4.0 showed the encode on the session 1.5 s into a SyncPlay group's wait, and the group waited through the rest. The restart is the re-encode retry (`retryPlayback(PlaybackErrorRetry.REENCODE_VIDEO)`), which keeps the resume point of a stream that never played. Its flag stays for the rest of the version's playback (`retryFlagsWith`), so every later reload of that version, an audio, subtitle or quality pick included, also asks for a re-encode and runs no check: a load has a cap only when even its shortest segment overflows the buffer at the source bitrate, so a copy would overflow too. Skipped in a SyncPlay group, where the reload's Ready would carry position 0. Ruled out: predicting the server's copy decision before the request (it repeats server rules that differ by version); always applying the cap (every source above about 86 Mbps would be re-encoded, copies included).
 
 ## decision-id: playing-stall-shares-buffer-window
 
@@ -2778,6 +2780,16 @@ The overhang's icon cluster and the SyncPlay mark on the OSD sit a fixed gap (`o
 
 Ruled out: a fixed slot in both bars (`slot`), and leaving the overhang's old fixed slot beside a measured OSD mark (`leave`), both for the dead space; measuring the widest string the format can produce once, which would stop the movement but was declined as not worth it. Operator: `measure`, 2026-11-06; shipped in #1335.
 
+## decision-id: syncplay-pause-position-reckoned
+
+**date**: 2026-11-10
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayPlayback.bs`, `components/syncplay/SyncPlayManager.bs`, `components/video/VideoPlayerView.bs`
+
+After a pause, a SyncPlay member's `Unpause` resumes off the command's `When` by the lead the pause left, and its seek check reads a reckoned position, not the node's. A `Video` node's `position` and `positionInfo` move only on a position notification, every half second, and read stale while paused, so the manager works out where a pause stopped the node: the last known position in the current run of playing, run forward to the instant the player reports writing the pause (`syncPlayPlayback.newPausePosition`, the `pauseWritten` player event). This departs from jellyfin-web, which resumes at `When` after seeking back to the `Pause`'s position. Measured on a Stick 4K against a 12.4 server (2026-11-10): before, each pause left the member 50 to 115 ms further ahead until the 150 ms correction froze the picture, and one `Unpause` in 14 wrote a seek for a member that was in step; after, 20 rounds had no correction and no seek.
+
+Ruled out: the seek back that jellyfin-web makes on a `Pause`, since a seek on a paused node resumes it; reading the paused position from the node, since it reads stale; lowering `SETTLE_CORRECTION_MS`, which freezes the picture after nearly every pause and leaves the cause; taking the pause's time in the manager before the player writes it, which rests on nothing sitting between the two. A pause with no known position (after a stall, a seek or a load, before a notification) keeps the old behavior. Re-evaluate if Roku makes `position` live while paused, or if a camera measurement shows the node's own clocks mislead.
+
 ## decision-id: backdrop-owner-declared
 
 **date**: 2026-11-12
@@ -2812,6 +2824,286 @@ The merge cannot carry Weblate work on `Old` made since the last release: it exi
 
 Keys are named for what the string is for, not its first words. A setting description is `SettingDesc` plus a short name for the setting; followup `positive-setting-names` renames the negatively worded settings first, then derives these from `settingName` again. First applied to 75 machine-named keys, moving 695 cells with none lost.
 
+## decision-id: syncplay-frames-numbered-handoff
+
+**date**: 2026-11-15
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayInbox.bs`, `components/remotecontrol/RemoteControlTask.bs`, `components/syncplay/SyncPlayManager.bs`
+
+SyncPlay frames go from the receiver task straight to the SyncPlay manager, numbered and with the last few frames in every write, and the manager checks the field again every second while a group may be sending. Before, each frame rode `dispatchCommand` to the main thread, one write and one notification per frame, and five times a frame reached the manager about 20 seconds late (2026-11-11 to 2026-11-15, Streaming Stick 4K); in the one sighting traced end to end it arrived after the frame written behind it. Three traced runs on 2026-11-15 (9,004 frames, one with random delays at both hops) never showed it, so the hop was removed and the hand-off made not to depend on a notification at all, as the API pool does for requests.
+
+Ruled out: the straight write alone, which has nothing to catch a miss on the new hop and no line to say one happened; and a child node per frame, the API pool's own shape, which gives the same guarantee for a node made and removed per frame. Cast commands stay on the old road (followup `cast-commands-one-notification-each`). Worth checking again if a `SyncPlay frame late` warning ever names a rescue: that would show which notification is the one that goes missing.
+
+## decision-id: syncplay-socket-runs-in-receiver
+
+**date**: 2026-11-15
+**status**: accepted
+**supersedes**: `ws-socket-thread-release`
+**related-files**: `components/remotecontrol/RemoteControlTask.bs`, `components/websocket/web_socket_client/WebSocketClient.brs`, `source/api/userAuth.bs`, `scripts/lint/socket-auth-binding-check.js`
+
+The receiver task runs the adopted socket client as an object on its own thread; the client's Task wrapper and the `socketNode` field are gone. The numbered hand-off (`syncplay-frames-numbered-handoff`) did not end the late frame: a 2,000-step soak on it (2026-11-15, Streaming Stick 4K) held the group's "Playing" update about 17 seconds at steps 867 and 1989, and neither printed the late-frame warning, so both were held before the receiver had them. The one hand-off left there was the wrapper's: a node field written per message, with the receiver waiting on a port for it, the same shape as the hop already removed. Running the client in the receiver leaves no hand-off between the socket and `handleFrame`, and one thread fewer.
+
+What the old decision guarded is moot, not dropped: there is no socket Task thread to release, so its three mechanisms and `lint:socket-thread-release` went with the wrapper. Ruled out: numbering the wrapper's messages and checking its field every second (a second copy of the numbering, inside adopted code, and a crossing per second for good), and a time stamp alone (it locates, it fixes nothing). If a frame is late again with no late-frame warning, the hold is in the socket or the server, and a capture on the server side is the next step.
+
+## decision-id: syncplay-catch-up-fell-back-reloads
+
+**date**: 2026-11-15
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `source/syncplay/syncPlayPlayer.bs`, `source/syncplay/syncPlayGroup.bs`
+
+A catch-up seek that lands nearer to where it started than to its target is followed by one reload of the stream at the group's point, and a member measured in step again may ask the group to wait once more. On a transcode a few seconds old, a seek some seconds ahead came back playing from the stream's start in about 200 ms (traced 2026-11-15, Streaming Stick 4K). Both catch-ups went that way, so the member asked the group to come to it and the whole group jumped back about 13 seconds; the next time, with the ask spent, the member played on about 10.5 seconds behind. A run of `item-step, lost-seek, lost-seek` ten times failed 5 of 5 on the transcoded item before the change and passed 30 of 30 after it, with the reload written five times and no group seek.
+
+Why the node refuses that seek is not known (the server's log was not read). The reload costs that member, and the group that waits for it, some seconds: the step settled in about 19 seconds against about 11.5. Ruled out: letting the ask repeat with no reload (the group is pulled back every time), and a longer wait before the second seek (11 seconds into a stream the same seek still fell back).
+
+## decision-id: home-rows-policy-gated
+
+**date**: 2026-11-17
+**status**: accepted
+**related-files**: `source/home/homeSections.bs`, `source/utils/userPolicy.bs`, `components/home/HomeRows.bs`, `source/utils/searchOutcome.bs`
+
+A Home section the user's policy denies is left out of the section plan (`homeSections.plan`), never shown as a failed row. For a user without Live TV access, On Now and Active Recordings are dropped: the server refuses their reads (403 on both, probed 2026-11-17 against 12.4.0 with a temporary restricted user; 10.7.7 answered 200 with no items), so the failure tile's retry could never succeed. The check moved from `searchOutcome.canSearchLiveTv` to `userPolicy.hasLiveTvAccess`, shared by Home and Search. `jellyfin-web` and `jellyfin-androidtv` skip On Now the same way.
+
+Ruled out: **treating a 403 as "remove the row"**. It sends a read on every Home load that can only fail, misses older servers that answer instead of refusing, and reverses `home-row-failure-tile` for one status. Accepted: the policy is read at sign-in, so an access change made mid-session shows after the next sign-in. Re-evaluate if users report that delay.
+
+## decision-id: changelog-translations-from-locale-files
+
+**date**: 2026-11-17
+**status**: accepted
+**related-files**: scripts/changelog-syncer.js, docs/admin/changelog.md
+
+Translations get one changelog section, last above Dependencies, fed by no PR-title type. `translationLines()` writes one line counting the strings new to each translated locale file (every one but `en_US`) since the previous tag, so the draft notes, built on the release branch, and the final notes, rebuilt from `main` after the squash merge, agree. Ruled out: placing `Translated using Weblate (…)` commits by their subject. Weblate squashes several languages under the subject of one and names itself the author, and the commits leave `main`'s history with the `release-prep` squash, so translations showed in the draft as a Changed line credited to `@weblate`, then vanished from the published notes. This adds a section to [ADR 0042](adr/0042-pr-title-type-places-changelog.md)'s list without changing its rule that a PR's title type places a PR's line.
+
+Credit is the names in the `Co-authored-by` trailers of the commits that touched a translation, minus Weblate and bots. An anonymous suggestion accepted in Weblate arrives as one of those, so a line with no names credits "translators", and every line ends "on Weblate", linked, so the notes always say where to help. Re-evaluate if the count misleads: most of 3.5.0's 4,567 strings came from the other-client imports, not from Weblate.
+
+## decision-id: syncplay-resume-lag-not-carried
+
+**date**: 2026-11-20
+**status**: superseded
+**superseded-by**: `syncplay-resume-lag-carried-far`
+**related-files**: `source/syncplay/syncPlayPlayer.bs`
+
+A new stream starts its resume lag again (`syncPlayPlayer.mounted()`); the lag learned on the stream before is not carried. Carrying only a lag below zero was tried and declined: it did not leave other devices on the behavior that passed. In the new-stream records of 2026-11-18, the carried steady samples of a Streaming Stick 4K were all below zero in 6 of 13 and 2 of 10 windows, and with the carry in place in 9 of 10 (8 of 9 on an Ultra). The samples were split from repeated readings, so the counts are approximate. Each try costs 20 runs of `syncplay-controls`, on the device where the first carry failed 1 run in 14. The cost accepted: a low-end Streaming Stick holds three or four times, each under half a second, as a video starts (the user page's Known limits).
+
+If it is taken up again, size separates the devices where sign does not. Steady samples were -228 to -429 ms on the low-end Stick and -37 to +16 ms on the Stick 4K and the Ultra, so a carry gated on a lag far below zero is the shape to try. It closed followup `syncplay-hold-leaves-lead`.
+
+## decision-id: tab-strip-one-rule-dimmed
+
+**date**: 2026-11-12
+**status**: accepted
+**related-files**: `source/utils/tabStrip.bs`, `components/ui/tabbar/JRTabBar.bs`, `components/ui/tabbar/JRTab.bs`
+
+A scrolling tab strip follows one rule (`tabStrip.window`): the active tab (focused while the bar has focus, else selected) sits first in its slot with the previous tab peeking, and the strip never scrolls past its last tab. Two alternatives were ruled out. "Selected first at rest, least movement while walking" is two rules, slides the strip a second time on OK and on Down, and needs the current offset as an input. "Least movement only" opens a default tab late in the strip at the slot's right edge. A tab the slot's edge cuts is drawn dimmed. A fade to transparent was ruled out: it needs a `MaskGroup`, which the app does not use anywhere, whose cost is unmeasured, and which Roku's `maskgroup.md` says draws unmasked on a player without OpenGL. A painted gradient would show as a band, because a library draws a backdrop behind the overhang. Revisit the fade if the dimmed tab reads badly in use.
+
+Two things seen on a Roku Stick on Roku OS 16.0.4 (2026-11-12) shape the code. A tab past its slot, or past the screen's edge, never reports `renderTracking` as `full`, so `JRTab` sizes when its title is set instead of waiting for the renderer as `TextButton` does. Setting a `clippingRect` back to an empty rectangle stops the tabs drawing, so a bar that leaves its slot takes a clip the size of the screen (`JRTabBar.clearWindow`).
+
+## decision-id: library-tab-view-plus-fixed
+
+**date**: 2026-11-12
+**status**: accepted
+**related-files**: `source/GridView/gridQuery.bs`, `source/GridView/libraryTab.bs`, `source/GridView/MoviePresenter.bs`, `source/GridView/TVShowPresenter.bs`, `components/ItemGrid/BaseGridView.bs`, `components/ItemGrid/LoadItemsTask2.bs`
+
+A library tab is a view plus what is fixed on it. A presenter lists most tabs as their own view; the Favorites tab names its content tab's view with favorites fixed on, and `gridQuery.viewOfTab()` resolves the pair. Presenters are only ever handed a view id, so no presenter method learns a tab that is not a view, and the Favorites tab draws as its content tab does. `LoadItemsTask2` takes `isFavorite` apart from `filter`, so favorites combine with the played filters (asked of local servers 10.7.7 to 12.4.0 on 2026-11-12: the parameter filters alone and beside `Filters`). A library resolves its tab once, when it opens (`BaseGridView.openLibrary()`); after that only a tab press changes it, and a tab press does not write the saved tab. Refines [ADR 0056](adr/0056-library-tab-ids-and-layout.md).
+
+Favorites is a tab only in a movie or TV library, which have one content tab (Movies, Shows): it shows that tab's favorites, as the web client's movie Favorites tab does. Every list the tab does not cover keeps the Favorites filter: Collections, all of Music, Live TV, Photos and folders. A studio, network or genre opened inside a library has one view (`libraryTab.isFolder()`), so it shows its name, no tabs, and keeps the filter. Ruled out: a Favorites tab for Music now (it has no one content tab and needs rows per kind), and "one kind of item to favorite" as the rule, which a movie library's collections and a TV library's episodes contradict.
+
+## decision-id: guide-grid-no-vertical-wrap
+
+**date**: 2026-11-12
+**status**: accepted
+**related-files**: `components/liveTv/schedule.bs`, `components/ItemGrid/BaseGridView.bs`
+
+The TV guide's `TimeGrid` sets `vertFocusAnimationStyle` to `fixedFocus`. Its default, `fixedFocusWrap`, wraps Up on the first channel to the last inside the grid and keeps the key, so no screen code sees it and the overhang row (a Live TV library's tabs, search, settings) could not be reached from the guide. Measured on a Roku Ultra, 2026-11-12, with four channels: the focused channel went from the first to the fourth under the default, and Up reached the tab bar under `fixedFocus` and `floatingFocus`. Roku's `TimeGrid` reference names no wrap setting. `fixedFocus` keeps the focus row where the default has it.
+
+The cost is that the guide no longer wraps between its first and last channel. Ruled out: detecting the wrap after it happens (a guide with one or two channels cannot tell a wrap from a move), and a key other than Up for reaching the tabs from the guide only.
+
+## decision-id: favorite-toggles-bump-version
+
+**date**: 2026-11-12
+**status**: accepted
+**related-files**: `source/utils/favorites.bs`, `components/JRScene.xml`, `components/ItemGrid/BaseGridView.bs`, `source/GridView/gridQuery.bs`, `scripts/bsc-plugins/no-direct-favorite-request.cjs`
+
+Every favorite toggle builds its request through `favorites.request()`, which bumps `JRScene.favoritesVersion`. A grid that lists favorites (`gridQuery.showsFavorites`: the Favorites tab or the Favorites filter) reloads on resume, and when the Star dialog closes, only when that counter moved. The `no-direct-favorite-request` plugin fails the build on a direct `BuildMarkFavoriteRequest` or `BuildUnmarkFavoriteRequest` call anywhere else, so a new toggle site cannot skip the bump. The counter moves when the request is built, not when it succeeds: a failed request costs one extra reload, which shows the server's true state.
+
+Ruled out: reloading the Favorites tab on every return, as Home does, which loses the viewer's place when nothing changed; and bumping `contentVersion`, which would send every library grid back to the top after any favorite toggle. The TV guide is not covered: a reload does nothing on a guide already built.
+
+## decision-id: library-default-tab-precedence
+
+**date**: 2026-11-13
+**status**: accepted
+**related-files**: `source/GridView/gridQuery.bs`, `source/GridView/libraryTab.bs`, `components/ItemGrid/BaseGridView.bs`, `source/utils/session.bs`, `source/migrations.bs`
+
+A library opens on the tab picked for it on this Roku (`display.<libraryId>.defaultTab`, from the gear menu's Default tab entry), else the tab the user picked for it in the web client, else the library type's default (`gridQuery.resolveView`). The web's pick is `landing-<libraryId>` (`landing-livetv` for Live TV) in the `usersettings` display preferences, read at every sign-in into `m.global.user.config.serverLibraryLanding` and never written to the registry. The web saves its own default as an empty string, so only a real pick is followed. A tab press never changes the default, as on the web. Web tab ids are translated in one place, `libraryTab.fromServerTab`.
+
+There is no app-wide toggle for the web's picks: the gear entry's first option follows the web and any tab overrides it for that library, the pattern the playback settings' Use Web Client Setting follows. Its menu row names the tab in force alone (an entry's `valueTitle`), since the first option's own title would nest brackets there. A `landing` value saved from the old Star dialog becomes `defaultTab` unless it is a type default, which says nothing about what the viewer wants, and it wins over a stored `defaultTab` as the newer choice. `displayLiveTvLanding`, a registry copy of `landing-livetv` that nothing read, is removed. Ruled out: writing the default back to the server (a followup), and remembering the last tab, which the web does not do either.
+
+## decision-id: library-default-tab-type-defaults
+
+**date**: 2026-11-13
+**status**: accepted
+**related-files**: `source/GridView/libraryTab.bs`
+
+A library's type default is everything in it to browse: Movies, Shows, Album Artists, Channels, Photos (`libraryTab.defaultFor`); recommendation pages are Home's job. Two depart from the web client's defaults. Music opens on Album Artists, not the web's Albums: the better way to browse a music library on a TV (operator's call, 2026-11-13). Live TV opens on Channels, not the web's Programs, which the app has no tab for. A user who wants the web's tab picks it in the web client or in the gear menu.
+
+## decision-id: library-sort-saved-filters-session
+
+**date**: 2026-11-15
+**status**: accepted
+**related-files**: `source/utils/sessionFilters.bs`, `source/utils/displaySettings.bs`, `source/GridView/gridQuery.bs`, `components/data/jellyfin/JellyfinUser.xml`
+
+A library tab's sort is saved in the registry per library and tab, and its filters last for the signed-in session only, as the web client splits them. Losing a filter on a tab switch or a trip to details is what had to stop; losing it at a restart is understood. Filters sit on the user node and not the scene, because `user.Logout()` resets that node on every session end, so no exit path can leak one user's filters to the next. Ruled out: saving filters to the registry (a filter from last week narrows a library with little on screen saying so), and a scene field cleared by a call each sign-out path must remember.
+
+A sort saved before this is kept. The registry migration cannot know a library's type, so it parks a sort with no saved view under a key with no tab in it and the library moves it to its default tab when it opens. Ruled out: dropping it, which loses the common case, and writing it under every type's default key.
+
+## decision-id: library-header-strip
+
+**date**: 2026-11-15
+**status**: accepted
+**related-files**: `components/ItemGrid/LibraryHeaderStrip.bs`, `components/ItemGrid/BaseGridView.bs`, `source/utils/headerStrip.bs`, `source/GridView/librarySortMenu.bs`, `source/GridView/libraryFilterMenu.bs`, `source/GridView/libraryGrid.bs`
+
+A library's own controls and the caption for its focused item live on one header strip under the tabs (`LibraryHeaderStrip`). Its left side describes the focused item, with a metadata line built and cut as the details screen builds its info rows; its right side holds the count and the Sort and Filter chips. Where a layout has a panel of its own the strip yields: the title alone in the presentation layout, the focused program on the TV guide. Its title stays Medium on every layout, because it is a caption under the tabs and the details screen's title is that page's heading. The strip owns the count and what narrows the tab; the overhang's title, on a screen with no tabs, is the name alone, under a selected tab's underline on every screen that shows a title.
+
+Ruled out: keeping sort and filter behind the Star key, or listing them in the Star menu as well (Star does what the settings icon does, with no rule of its own on a library, and Replay then Up reaches the strip from deep in a grid); Back clearing a filter (Back always goes back; Clear filters in the Filter menu clears the filters, the voice search and the letter); flipping the sort by picking it again (an Order row makes the direction visible and lets a screen reader say it); the old panel's Favorite button for the focused item, which is not carried over (an item is marked a favorite on its own page). The portrait cell is 252 by 378 and its second row's titles may sit in the bottom margin, since the strip names the focused item inside the 5% zone; the letter rail is the one shortcut drawn in the margin.
+
+## decision-id: library-grid-three-image-sizes
+
+**date**: 2026-11-16
+**status**: accepted
+**related-files**: `source/GridView/libraryGrid.bs`, `components/ItemGrid/GridItem.bs`
+
+A library grid cell asks the server for the smallest of three fixed image sizes per shape that covers it (`libraryGrid.imageSizeFor`: portrait 180 by 270, 295 by 440, 564 by 846; square 280, 440, 564), and scales it to its own size as it loads. It used to ask for 295 by 440 at every size, which drew 324 to 564 pixel cells enlarged. A size per count was measured on the 512 MB Stick (2026-11-16) and rejected: the first request for a size the server has not made was far slower for every image (11 per row took 11.4 s to fill the first time, then about 2.8 s), and nine counts and two shapes would pay that eighteen times for about a tenth less time at the densest count. Three sizes pay it three times per shape.
+
+## decision-id: one-overhang-signed-in
+
+**date**: 2026-11-17
+**status**: accepted
+**partially-supersedes**: overhang-username-trigger-stays-fixed-width (how wide the user name may be)
+**related-files**: `components/JROverhang.bs`, `components/JRScene.bs`, `source/utils/overhangRow.bs`, `components/ui/tabbar/JRTabBar.bs`, `components/ui/tabbar/JRTab.bs`, `components/ui/dropdown/JRDropdown.bs`, `components/home/Home.bs`
+
+The overhang reads the same on every signed-in screen. Tabs are text everywhere: few views have a symbol a viewer reads at a glance, and a glyph costs a tab's width, so Home's glyphs and the tab's glyph support went. Every strip follows the one scrolling rule, and a strip that fits never moves, so the fixed mode Home used went too. The logo shows only before sign-in, decided by `JRScene` from sign-in state as the cluster is, so every signed-in screen starts at x 96. A cluster icon for the screen on show does nothing, as a selected tab does, and Star on Home does what the settings icon does; Home's side panel, whose entries the row already had, is gone.
+
+The user menu shows on Home, Settings and Search only, and never crosses the row's line (`overhangRow.LINE_X`, x 1068): a name has no known width, and the room is worth more to tabs, which keep more than half the row. A long name ends in an ellipsis; a short one leaves its room to the tabs. Ruled out: the menu on every signed-in screen (a long name would take library tabs' room), a line at exactly half the row (it gives names more room than the 300 pixel cap did), a mark on the own-screen icon (the underlined title already says it, a tint means a SyncPlay group), and Settings' status line (the menu names the user).
+
+## decision-id: page-menu-row-glyphs
+
+**date**: 2026-11-18
+**status**: accepted
+**related-files**: `source/utils/pageSettings.bs`, `components/ItemGrid/BaseGridView.bs`, `components/JRScene.bs`, `resources/icons/README.md`
+
+The settings icon's page menu gives every row a glyph, as the player's gear menu does, so the app's two settings menus read one way: they are the same overflow menu (`showOverflowMenu`). A page entry declares an optional `icon`, and **All settings** is always the gear (`pageSettings.ALL_SETTINGS_ICON`, the `settings_menu` copy at the menu's density). A library's rows: Layout `space_dashboard`, Items per row `grid_view`, Item Titles `title`, Default tab `push_pin`. The first two are both square, so they fill the same box: `icons:build` fits a glyph by its longest side, so a wide glyph draws shorter beside square ones. A pin says which tab the library opens on.
+
+Ruled out: plain text rows, the pattern a 2026-11-16 survey found inside other Jellyfin clients' view options (the player menu's precedent won); `view_quilt` with `view_module`, which looked alike, and `view_module` alone draws short and wide; `dashboard`, a 2×2 of tiles like `grid_view`; `tab`, which shows a tab rather than the choice; `bookmark`, which reads as save-for-later beside Favorites.
+
+## decision-id: settings-changed-while-covered
+
+**date**: 2026-11-18
+**status**: accepted
+**related-files**: `components/JRScreen.bs`, `components/data/jellyfin/JellyfinUserSettings.bs`, `components/ItemGrid/BaseGridView.bs`, `components/home/Home.bs`
+
+A screen covered while a setting changes (Settings opened over it, or another library's page menu) is told when it comes back. `JellyfinUserSettings.onSettingChanged` records each setting write, saved or not, and `JRScreen.onViewResume` hands the screen's `onSettingsChanged(names)` the settings written since it last took note, before `onScreenShown()`. The screen compares each with what it last used, applies cheap changes in place and leaves a redraw to `onScreenShown()` with a flag. This replaces the checks each screen made by hand on every show: `BaseGridView` called `titlesSettingChanged` and reapplied the presentation backdrop each time it was shown, and now does each only when the hook names its setting.
+
+Ruled out: a screen observing `m.global.user.settings` fields itself (the node is shared, so an `unobserveField` at teardown can remove another component's observer, as `ObserverRegistry.spec.bs` records, and a covered screen would redraw while nobody sees it); rebuilding the screen under Settings on every change, as a theme change does (loses the scroll position and focus, and fetches again); keeping the record on the scene beside `contentVersion` (the scene never sees a setting write; the settings node sees every one). A theme or language change keeps its rebuild, since colors and strings are set when each node is built.
+
+## decision-id: page-entry-from-setting
+
+**date**: 2026-11-18
+**status**: accepted
+**related-files**: `source/utils/pageSettings.bs`, `source/home/homePageSettings.bs`
+
+An app-wide setting offered on a page (Home's five, a library's Item Titles) gets its entry from the setting's own `settings.json` entry (`pageSettings.settingEntry()`), so it reads as in Settings. An integer setting is offered as steps with the value in force placed among them, as the player's Maximum Bitrate is. How many entries the menu holds is [ADR 0064](adr/0064-page-menu-flat-at-any-count.md).
+
+Ruled out: a number-entry dialog for integer settings, which is slower with a remote than a list and is what Settings is for.
+
+## decision-id: ratings-one-setting-episode-spoiler
+
+**date**: 2026-11-18
+**status**: accepted
+**related-files**: `source/utils/ratingsDisplay.bs`, `components/ItemDetails.bs`, `components/video/OSD.bs`, `source/GridView/MoviePresenter.bs`
+
+Community and Critical Ratings (`uiMoviesShowRatings`) is one app-wide setting: it shows or hides community and critic ratings on every details screen, in Grid with details and in the player. It sat under Libraries › Movies and read as a movie setting, while the details screen already applied it to every item type. Disable Community Rating for Episodes (`uiTvShowsDisableCommunityRating`) also hides an episode's ratings, on its details screen as in the player, where only the player obeyed it before. One rule, `ratingsDisplay.isShown`, serves all three. The setting names are unchanged, so nothing is migrated. A viewer with ratings off now has them off in the player on episodes too.
+
+Ruled out: each setting covering its own item type (movies, then series, seasons and episodes) with every other type always showing ratings, which would bring ratings back on shows for a viewer who had turned them off.
+
+## decision-id: star-does-settings-icon
+
+**date**: 2026-11-18
+**status**: accepted
+**related-files**: `components/JRScreen.bs`, `components/JRScene.bs`, `components/settings/settings.bs`
+
+On a signed-in screen, Star does what the overhang's settings icon does, unless the screen gives Star a meaning of its own. `JRScreen.onOptionsKey` opens the screen's slide-out panel when it has one (the server list, the photo viewer), and otherwise calls `JRScene.openSettingsIconFromStar`, which opens the page's menu or Settings while the cluster shows; before sign-in and on a player Star does nothing. Settings keeps Star as its way out (`leaveScreen()`), so Star toggles Settings. Details and search, where Star did nothing, now open Settings.
+
+Ruled out: Star doing nothing on Settings, as its own settings icon does there, which would leave the key dead on the one screen where users press it to go back; a per-screen override on each screen, which Home and the library had, and which left details and search behind.
+
+## decision-id: validate-inactive-branches
+
+**date**: 2026-11-24
+**status**: accepted
+**related-files**: `bsconfig-validate-rta.json`, `package.json`, `scripts/lint/ci-parity-check.js`
+
+`npm run validate` ends with a second type-check of the app, `validate:rta`, over `bsconfig-validate-rta.json`. That config extends `bsconfig.json` and turns `ENABLE_RTA` and `debug` on through `compilerOptions.manifest.bs_const`. BrighterScript reports nothing inside an inactive `#if` branch, the committed manifest has both flags off, and the RTA deploy turns `ENABLE_RTA` on in the staged manifest after the compiler has finished, so that code reached a device unchecked. The variable tracking in bslint caught an undefined name there on alpha.56 and skips inactive branches from alpha.58 (measured 2026-11-24 with a call to a missing function planted in an `#if debug` block: 186 `uninitialized-variable` errors on alpha.56, none on alpha.58). `validate-rta-pass.test.js` fails if the override stops making those branches active.
+
+Ruled out: compiling the RTA build with the flag on, which changes how every RTA, measurement and screenshot build is produced and runs only when someone runs RTA, so CI would still miss a mistake; and leaving the device's own compile as the only check. Not covered: the test configs, and the `#else` side of the `perfTiming` blocks. The pass took about 10 s (measured 2026-11-24 with `time npm run validate:rta`, alpha.56).
+
+## decision-id: header-strip-count-digit-box
+
+**date**: 2026-11-25
+**status**: accepted
+**related-files**: `components/ItemGrid/LibraryHeaderStrip.bs`, `source/utils/headerStrip.bs`
+
+The library header strip's count ends at the row's right edge, with the Sort and Filter chips before it, so the count's width places the chips. Its box is the count with every digit of the place drawn as the font's widest digit, and the text is right-aligned in it (`headerStrip.reservedPosition`, `LibraryHeaderStrip.countBoxWidth()`). The chips then move only when the place gains or loses a digit: in a library of 12,000 items, four times from start to end.
+
+Sizing the box by the text moved the chips on most focus steps: Roku's system font has proportional digits, and Roku's `Font` node has no tabular-digit setting. Measured 2026-11-25 on a Streaming Stick 4K: "1 of 240" is 101 pixels wide, "9 of 240" 104, "10 of 240" 119 and "11 of 240" 114. Sizing it by the total holds the chips still but leaves about 60 pixels empty beside "1 of 12000". Moving the count back before the chips undoes the choice in #1418 to place it as a row's counter sits on Home.
+
+## decision-id: video-frame-first-image
+
+**date**: 2026-11-26
+**status**: accepted
+**related-files**: `source/utils/rowItemImage.bs`, `components/ItemGrid/GridItem.bs`
+
+A video or a music video shows its Primary image first in every row and in a wide grid cell (`getRowItemImageUrl()`, through `getItemPosterUrl()`), and in a wide slot its Thumb, then its Backdrop, only when it has no Primary. Its Primary is its own 16:9 frame, as an episode's is: on a 12.4 server (2026-11-26), 105 of the 107 videos and music videos with a Primary had a wide one, and none had a Thumb or a Backdrop. The wide grid cell asks the rows' picker, so Home, Search, Favorites and a library show one picture for an item. The library pages of jellyfin-web also put Primary first (`getCardImageUrl`, read 2026-11-26).
+
+Ruled out: wide art first, the order rows had copied from the Home rows of jellyfin-web, which lets one list mix frames with title cards on a server that fetched a Thumb for some items; and Primary first in the grid alone, which lets a row and a library differ. Movies and shows keep wide art first in a wide slot, since their Primary is a 2:3 poster. Revisit if a wide surface needs art without text for a video.
+
+## decision-id: generic-library-tabs
+
+**date**: 2026-11-26
+**status**: accepted
+**related-files**: `source/GridView/GenericPresenter.bs`, `source/GridView/libraryGrid.bs`, `source/home/latestRows.bs`
+
+The libraries `GenericPresenter` draws get tabs by type (#1439). The Collections library has Collections and Favorites, and the Playlists library has Playlists and Favorites. A music video library has Folders, Music Videos and Favorites, and opens on Folders, the view it had before. Favorites is the Music Videos list with favorites fixed on, so it finds a video in any folder. This changes the line in #1439 that gave these libraries their content and Favorites only: the operator chose the three tabs on 2026-11-26. A home video library keeps one view until #935, and a mixed library and a plain folder keep one view.
+
+Ruled out for music videos: folders alone, which leaves no flat list to sort by date or shuffle and makes Favorites ask a different question than its content tab; and a flat list alone, which drops the grouping by artist a library on disk has. The cells follow the art (`libraryGrid.shapeForLibrary()`): wide for music videos and home videos, square for playlists, a portrait for the rest, a mixed library included. Home's Latest row for a mixed library is a portrait for the same reason (`latestRows.slotSizeFor()`); it was wide.
+
+## decision-id: syncplay-resume-lag-carried-far
+
+**date**: 2026-11-28
+**status**: accepted
+**supersedes**: `syncplay-resume-lag-not-carried`
+**related-files**: `source/syncplay/syncPlayPlayer.bs`
+
+A new stream keeps a resume-lag learner whose lag in use is at or below `RESUME_LAG_CARRY_BELOW_MS` (-150 ms) and starts any other empty (`syncPlayPlayer.mounted()`). The gate is on size, which the earlier note named as the shape to try: a low-end Streaming Stick's lags sit near -250 to -340 ms, and on a Streaming Stick 4K and an Ultra the carry never fired in a 300-step soak each (2026-11-28). On the low-end Stick a 300-step soak went from 142 holds to 40, and from 40 events with more than one hold to 5, with every step at rest and the hold budget never spent (2026-11-27 and 2026-11-28). On the Stick 4K, 20 runs of `syncplay-controls` passed 20 of 20 against 19 of 20 for `main`, run in turn.
+
+The cost accepted: the low-end Stick rests looser, with 43% of playing steps within 50 ms against 63%, and more steps over 100 ms behind. Its plain resume lands loosely with or without the carry, and the holds the carry removes were what trimmed it. Fewer freezes were ranked above a tighter rest, which one viewer on one screen cannot perceive. Ruled out: carrying the steady learner only (73 holds and no tighter), a starting value from the device tier table (one 512 MB model measured), and lowering the ahead bar on capable devices, which would add small holds for tightness. The first group stream after launch still learns from nothing. Not measured: any 512 MB model other than the one low-end Streaming Stick, and a transcoded stream against a direct-play one on the same device.
+
+## decision-id: syncplay-ahead-member-waits
+
+**date**: 2026-11-28
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `source/syncplay/syncPlayGroup.bs`
+
+A paused member ahead of the group waits for it, up to `aheadWaitMaxMs`, which now reads `CATCH_UP_LEAD_MAX_MS` (6000 ms) where it was a literal 5000. A catch-up may seek that far ahead, so a member it lands ahead needs no second seek and no ask to the group. Past the wait the member seeks back. With nothing left to try it resumes once and is not held again (`leftAhead`) until a reading in step or a group command. After its own ask to the group it writes nothing until the group's command answers, the request fails or the request limit passes. Before this, a member ahead that `catchUp()` could not help was resumed where it stood, which is right only for a member behind.
+
+Evidence: one control soak on a Streaming Stick 4K (2026-11-28, at `dc6f0555`). Three catch-ups at the 6000 ms lead landed 5310 to 5427 ms ahead after slow seeks. One ended with four holds and the member left 5325 ms ahead; two ended with a Seek sent to every member, one of them for a 300 ms time offset pick. Ruled out: a wait with no ceiling (a member 60 s ahead would sit frozen for 60 s), and keeping 5000 (it keeps the group-wide Seek). The cost accepted: a paused member 5 to 6 s ahead waits where it sought back. Not reproduced on a device: four unit cases failed first, and 300-step soaks before and after (2026-11-28) passed without reaching that band. Not changed: the lead itself, sized on the slowest of the last five seeks.
+
+## decision-id: syncplay-clock-step-rule
+
+**date**: 2026-11-28
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayOffset.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A clock step is a new time-sync round that disagrees with the best round by more than both rounds' uncertainties (`syncPlayOffset.isStep()`). The older rounds are then dropped and the step is counted and logged. A round's uncertainty (`uncertaintyMs()`) is half its delay, `STAMP_RESOLUTION_MS`, and `DRIFT_ALLOWANCE_PPM` of its age, as the Network Time Protocol ages a sample. The estimator catches the step itself; intervals stay on the wall clock until a counted step shows on a device (followup `syncplay-intervals-on-wall-clock`). Which round is the estimate stays the shortest delay (followup `syncplay-clock-estimate-stairs-under-drift`).
+
+Ruled out: uncertainty as half the delay alone. Replayed over the project's recorded time-sync lines (2026-11-28), it called drift a step in 3 of 2,426 burst-to-burst comparisons, for example a best offset of 69 ms then 53 ms with 7 ms delays. Also ruled out: a fixed slack in milliseconds, which fits one drift rate and one round age. The allowance is the Linux kernel's ceiling on a clock's frequency correction, read from its manual and not measured on a Roku; the steepest drift recorded was about 60 parts per million, if bursts were 60 s apart. The cost accepted: a step smaller than the grown uncertainty, up to about 100 ms against a round three minutes old, goes unseen. Not reproduced on a device: unit cases failed first, and 300-step soaks on a Streaming Stick 4K and a low-end Stick (2026-11-28) counted no step. Reopen if a device or server drifts faster than the allowance without stepping.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
@@ -2836,3 +3128,4 @@ convergence (audit-before-migrate). Old `decision-id` references resolve here:
 | `rta-functional-tests-vitest` | [ADR 0017](adr/0017-rta-functional-tests-vitest.md) |
 | `episode-queue-starts-fresh` | [ADR 0038](adr/0038-queue-arrival-starts-fresh.md) |
 | `bare-array-bodies-accept-items-wrapper` | [ADR 0039](adr/0039-list-endpoint-shape-in-pool.md) |
+| `page-menu-flat-no-entry-cap` | [ADR 0064](adr/0064-page-menu-flat-at-any-count.md) |

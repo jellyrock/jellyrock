@@ -169,14 +169,14 @@ import "pkg:/source/utils/tasks.bs"
     return CreateObject("roSGNode", "ServerReachableTask")
   end function
 
-  function seedLedger(store as object, depth as integer) as void
+  sub seedLedger(store as object, depth as integer)
     seeded = []
     for i = 1 to depth
       seeded.push(freshTask())
     end for
     if not store.hasField("taskLedger") then store.addField("taskLedger", "array", false)
     store["taskLedger"] = seeded
-  end function
+  end sub
 
   function benchRecord(store as object, depth as integer, iterations as integer) as float
     seedLedger(store, depth)
@@ -473,6 +473,38 @@ import "pkg:/source/utils/tasks.bs"
       globalUs: globalUs,
       sinkLen: Len(sinkL) + Len(sinkT) + Len(sinkG)
     }
+  end function
+
+#else
+
+  ' The interface in TaskLedgerBench.xml names these seven, so they exist in every build.
+  ' Without ENABLE_RTA nothing calls them, and each returns an empty result.
+  function runCell(_args as object) as object
+    return invalid
+  end function
+
+  function liveCount() as object
+    return invalid
+  end function
+
+  function ledgerCost() as object
+    return invalid
+  end function
+
+  function resetLedgerCost() as boolean
+    return false
+  end function
+
+  function selfLaunchAndCount() as object
+    return invalid
+  end function
+
+  function gaaProbe() as boolean
+    return false
+  end function
+
+  function gaaProbeResult() as object
+    return invalid
   end function
 
 #end if

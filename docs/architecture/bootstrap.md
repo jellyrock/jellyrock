@@ -8,7 +8,7 @@ related-files:
   - source/utils/memoryMonitor.bs
   - components/JRScene.xml
   - components/JRScene.bs
-last-reviewed: 2026-11-12
+last-reviewed: 2026-11-27
 ---
 
 # Bootstrap and lifecycle
@@ -115,9 +115,10 @@ The app has one scene for its whole life, `components/JRScene.xml`, which extend
 | `loadingKind` | string | The `LoadingKind` of the scene's spinner, which picks the stage text under it. |
 | `backdropMode` | string | Where backdrops show: a `BackdropMode` value (`enabled`, `details` or `disabled`). Empty until the first backdrop request after sign-in (a user with a token) reads the user's settings (`currentBackdropMode()`); a forced clear empties it again. |
 | `exit` | bool | Set true to close the app. |
-| `userMenuAction` | string | Set from the overhang's user dropdown (relayed by `JRScene.onOverhangUserMenuAction`) and from Home's options panel; `main.bs` passes it to `handleMenuAction()`. |
+| `userMenuAction` | string | Set from the overhang's user dropdown, on Home, Settings and Search (relayed by `JRScene.onOverhangUserMenuAction`); `main.bs` passes it to `handleMenuAction()`. |
 | `preLoginIntent` | string | A sign-in screen sets it; `main.bs` passes it to `handlePreLoginIntent()`. |
 | `contentVersion` | int | Bumped when a view changes server content (an item delete). A grid suspended under it reloads on resume when the number differs. |
+| `favoritesVersion` | int | Bumped by every favorite toggle, through `favorites.request()`. A grid that lists favorites (the Favorites tab, or the Favorites filter) reloads on resume, and when the options dialog closes, when the number differs. |
 | `testToast` | string | Shows a test toast when set from the console (see [`debug-tools.md`](debug-tools.md)). |
 
 Its `callFunc` functions:
@@ -218,7 +219,7 @@ Both carry a `contentId` and may carry a `mediaType` and an `itemName`. `content
 `resolveDeepLink()` fetches the item before navigating, because the id came from outside. The remote stays live during the fetch, and Back cancels it.
 
 - **Not found:** a toast, and nothing navigates.
-- **A library or folder:** its grid opens directly.
+- **A library or folder:** its grid opens directly, on the tab the link names when the library offers it (`tab=<id>`, carried in the route's context).
 - **Anything else:** the details route opens with `?deeplink=<action>`. `ItemDetails` then shows the item for `open`, or starts the action (`play`, `shuffle`, `trailer`, `instantmix`).
 
 Back from the player then goes to details, then Home.

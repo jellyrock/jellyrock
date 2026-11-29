@@ -9,7 +9,7 @@ related-files:
   - components/data/Constants.xml
   - components/data/jellyfin/AppInfo.xml
   - components/data/jellyfin/DeviceInfo.xml
-last-reviewed: 2026-10-27
+last-reviewed: 2026-11-15
 ---
 
 # Global state
@@ -32,7 +32,7 @@ m.global
 │   ├── remoteChannelStatus     "" until RemoteControlTask settles (serverCapabilities.bs)
 │   ├── resumePolicy            invalid until ItemDetails first needs it (versionResume.bs)
 │   └── encodingPolicy          invalid until Home's session check or a video load (serverCapabilities.bs)
-├── user                  JellyfinUser: id, name, authToken, fontScaleFactor
+├── user                  JellyfinUser: id, name, authToken, fontScaleFactor, libraryFilters
 │   ├── settings          JellyfinUserSettings, every per-user setting (see settings.md)
 │   ├── config            JellyfinUserConfiguration, the server's profile for the user
 │   └── policy            JellyfinUserPolicy, the server's permissions for the user
@@ -60,7 +60,7 @@ m.global
 ├── queueManager          QueueManager
 ├── audioPlayer           AudioPlayer, which extends Video
 ├── remoteControlTask     RemoteControlTask, created here and started by Home after sign-in
-├── syncPlayManager       SyncPlayManager, the SyncPlay coordinator; its frames come from remoteDispatch
+├── syncPlayManager       SyncPlayManager, the SyncPlay coordinator; its frames come from RemoteControlTask
 ├── debug                 DebugFlags                  #if debug
 └── rtaSkeletonHoldMs, rtaFailRequests, …             #if ENABLE_RTA (test hooks)
 │
@@ -105,11 +105,12 @@ The XML is the one place a reader finds every field and its type, without search
 
 ## The user: `m.global.user`
 
-`setGlobals()` creates the `JellyfinUser` node with empty `settings`, `config` and `policy` children. `user.Login()` in `source/utils/session.bs` fills it at sign-in, and `user.Logout()` replaces all three children with new empty nodes.
+`setGlobals()` creates the `JellyfinUser` node with empty `settings`, `config` and `policy` children. `user.Login()` in `source/utils/session.bs` fills it at sign-in, and `user.Logout()` resets the node's own fields and replaces all three children with new empty nodes.
 
 - **`settings`** holds every per-user setting. Defaults come from `settings/settings.json`, saved values from the registry, and a write to a field is saved for you. [`settings.md`](settings.md) has the whole lifecycle.
 - **`config` and `policy`** come from the server's user record at sign-in (`transformUserConfiguration()` and `transformUserPolicy()`). JellyRock never writes them back.
-- **`fontScaleFactor`** is set by `calculateFontScaleFactor()` in `main.bs` when `uiFontFallback` is on. It scales text drawn in the downloaded fallback font, and `JRLabel`, `JRButtons` and the other `JR*` text components read it.
+- **`libraryFilters`** holds each library tab's filters for the signed-in session, as `{ "<libraryId>/<tab>": { <category>: [values] } }`. `source/utils/sessionFilters.bs` is its only reader and writer, and `gridQuery.build()` turns one tab's entry into a request. It lives here, and not on the scene, because session state for a user must end with the session: `user.Logout()` resets every field of this node, and every sign-out, user switch and server switch runs it, so no exit path has to remember to clear it. It is never saved, so an app restart clears it too. Read it from the render thread only.
+- **`fontScaleFactor`** is set by `calculateFontScaleFactor()` in `main.bs` when `uiFontFallback` is on. It scales text drawn in the downloaded fallback font, and `JRLabel` and the other `JR*` text components read it.
 
 ## Constants: `m.global.constants`
 
@@ -169,7 +170,7 @@ m.global.audioPlayer.control = "play"
 
 - **`sceneManager`** no longer moves between screens; the router does that ([`navigation.md`](navigation.md)). It keeps the theme refresh, `reloadHome`, the background image, the clock reset and the `isDialogOpen` query.
 - **`queueManager`** owns the play queue and starts playback ([`playback.md`](playback.md)).
-- **`syncPlayManager`** (`components/syncplay/`) coordinates a SyncPlay group: `remoteDispatch.dispatchSyncPlay` writes each parsed frame to its `frame` field, it schedules the group's commands on a Timer against the clock offset its `TimeSyncTask` measures, and drives the player through `PlayerHostView.handleTransport`. `PlayerHostView` and `VideoPlayerView` read its `following` field and send it their events through `playerEvent`, so it never observes the player ([`playback.md`](playback.md#syncplay-the-player-follows-the-group)). `userAuth.SignOut` resets it, which leaves the group. `QueueManager.playQueue` asks it `claimPlay` while in a group, so a video play goes to the group and its answer loads it. Its `notice` field is what the viewer is told (`JRScene` turns it into a toast through `syncPlayMenu.toastFor`), and the user's registry remembers the group while in one, so the next launch can end a membership the app exit left behind (`leaveStaleMembership`).
+- **`syncPlayManager`** (`components/syncplay/`) coordinates a SyncPlay group: `RemoteControlTask.sendSyncPlayFrame` writes each parsed frame, numbered, to its `frames` field ([`remote-control.md`](remote-control.md#threading-a-task-owns-the-transport-the-main-thread-dispatches)), it schedules the group's commands on a Timer against the clock offset its `TimeSyncTask` measures, and drives the player through `PlayerHostView.handleTransport`. `PlayerHostView` and `VideoPlayerView` read its `following` field and send it their events through `playerEvent`, so it never observes the player ([`playback.md`](playback.md#syncplay-the-player-follows-the-group)). `userAuth.SignOut` resets it, which leaves the group. `QueueManager.playQueue` asks it `claimPlay` while in a group, so a video play goes to the group and its answer loads it. Its `notice` field is what the viewer is told (`JRScene` turns it into a toast through `syncPlayMenu.toastFor`), and the user's registry remembers the group while in one, so the next launch can end a membership the app exit left behind (`leaveStaleMembership`).
 - **`audioPlayer`** is the one audio player. It sits on `m.global` and not on a screen, so the stream outlives the `/audio` view's own node, but every way out of that view stops it (Back, `AudioPlayerView.exitAudioPlayback()`, a deep link, a move to a video in a mixed queue). `AudioPlayerView` reads it from `m.global.audioPlayer` and observes its `state` and `position`.
 
 ## Debug flags: `m.global.debug`

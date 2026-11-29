@@ -74,16 +74,18 @@ namespace tests
     @it("keeps only the last eight rounds")
     function _()
       est = syncPlayOffset.newEstimator()
-      ' A fast early round with offset 1, then nine slow rounds with offset 50: once the fast one
-      ' leaves the ring, the estimate moves to 50.
+      ' A fast early round with offset 1 and delay 2, then slow rounds with offset 5 and delay 60
+      ' (((35 - 0) + (35 - 60)) / 2 = 5): they sit inside the fast round's uncertainty, so they
+      ' are no clock step. Once the fast one leaves the ring, the estimate moves to 5.
       syncPlayOffset.addRound(est, 0&, 2&, 2&, 2&)
       for i = 1 to 7
-        syncPlayOffset.addRound(est, 0&, 60&, 60&, 20&)
+        syncPlayOffset.addRound(est, 0&, 35&, 35&, 60&)
       end for
       m.assertEqual(est.offsetMs, 1&)
-      syncPlayOffset.addRound(est, 0&, 60&, 60&, 20&)
+      syncPlayOffset.addRound(est, 0&, 35&, 35&, 60&)
       m.assertEqual(est.measurements.count(), 8)
-      m.assertEqual(est.offsetMs, 50&)
+      m.assertEqual(est.offsetMs, 5&)
+      m.assertEqual(est.steps, 0)
     end function
 
     @it("reset() drops every round")
@@ -91,6 +93,205 @@ namespace tests
       est = syncPlayOffset.newEstimator()
       syncPlayOffset.addRound(est, 0&, 2&, 2&, 2&)
       syncPlayOffset.reset(est)
+      m.assertFalse(est.hasEstimate)
+      m.assertEqual(est.measurements.count(), 0)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("uncertaintyMs()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is half a fresh round's delay, truncated, plus the stamp resolution")
+    function _()
+      ' 7 \ 2 = 3, and every stamp is a whole millisecond (2 ms).
+      round = { offsetMs: 0&, delayMs: 7&, atMs: 1000& }
+      m.assertEqual(syncPlayOffset.uncertaintyMs(round, 1000&), 5&)
+    end function
+
+    @it("grows by the drift allowance of the round's age")
+    function _()
+      ' 60,000 ms at 500 ppm is 30 ms.
+      round = { offsetMs: 0&, delayMs: 7&, atMs: 1000& }
+      m.assertEqual(syncPlayOffset.uncertaintyMs(round, 61000&), 35&)
+    end function
+
+    @it("gains nothing from a round stamped after now")
+    function _()
+      round = { offsetMs: 0&, delayMs: 7&, atMs: 1000& }
+      m.assertEqual(syncPlayOffset.uncertaintyMs(round, 500&), 5&)
+    end function
+
+    @it("counts a negative delay as 0")
+    function _()
+      ' -1 is the only negative delay a kept round can have.
+      round = { offsetMs: 0&, delayMs: -1&, atMs: 1000& }
+      m.assertEqual(syncPlayOffset.uncertaintyMs(round, 1000&), 2&)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a clock step")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' Feeds one round with the stated offset and delay (offset above 0), received at atMs. The server's
+    ' reception and transmission are equal, at t0 + k with k = offset + (delay + 1) \ 2, so that
+    ' ((k) + (k - delay)) \ 2 = offset: for a delay of 7 and an offset of 69, k = 73 and
+    ' (73 + 66) \ 2 = 69.
+    private function feed(est as object, offsetMs as longinteger, delayMs as longinteger, atMs as longinteger) as object
+      t0 = atMs - delayMs
+      k = offsetMs + ((delayMs + 1&) \ 2)
+      return syncPlayOffset.addRound(est, t0, t0 + k, t0 + k, atMs)
+    end function
+
+    @it("is not seen in the recorded drift: 69 ms, then 53 ms a minute later")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 69&, 7&, 1000000&)
+      m.assertEqual(est.offsetMs, 69&)
+      m.feed(est, 53&, 7&, 1060000&)
+      m.assertEqual(est.steps, 0)
+      m.assertEqual(est.measurements.count(), 2)
+    end function
+
+    @it("is not seen in a slow device's wide rounds")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      ' Delays of 71 and 84 ms, a few seconds apart, offsets 41 ms apart.
+      m.feed(est, 100&, 71&, 1000000&)
+      m.feed(est, 59&, 84&, 1004000&)
+      m.assertEqual(est.steps, 0)
+      m.assertEqual(est.measurements.count(), 2)
+    end function
+
+    @it("drops the older rounds and is counted")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 100&, 7&, 1001000&)
+      m.feed(est, 100&, 7&, 1002000&)
+      m.assertEqual(est.measurements.count(), 3)
+      m.feed(est, 500&, 7&, 1003000&)
+      m.assertEqual(est.steps, 1)
+      m.assertEqual(est.measurements.count(), 1)
+      m.assertEqual(est.offsetMs, 500&)
+    end function
+
+    @it("recovers when the step round has a longer delay than the old best")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 100&, 7&, 1001000&)
+      m.feed(est, 100&, 7&, 1002000&)
+      ' A second later the clock moved: offset 500, and a delay of 40 ms, longer than the old best.
+      m.feed(est, 500&, 40&, 1003000&)
+      m.assertEqual(est.steps, 1)
+      m.assertEqual(est.measurements.count(), 1)
+      m.assertEqual(est.offsetMs, 500&)
+      m.assertEqual(est.delayMs, 40&)
+    end function
+
+    @it("is not seen when the offsets differ by exactly the two uncertainties")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      ' Rounds a second apart, both with a delay of 7: each uncertainty is 7 \ 2 + 2 = 5, and the
+      ' age term is 1000 * 500 \ 1000000 = 0, so the sum is 10 and a gap of 10 is not past it.
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 110&, 7&, 1001000&)
+      m.assertEqual(est.steps, 0)
+      m.assertEqual(est.measurements.count(), 2)
+    end function
+
+    @it("is seen when the offsets differ by one more than the two uncertainties")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      ' The same rounds with a gap of 11, one past the sum of 10.
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 111&, 7&, 1001000&)
+      m.assertEqual(est.steps, 1)
+      m.assertEqual(est.measurements.count(), 1)
+    end function
+
+    @it("counts two steps twice")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 500&, 7&, 1001000&)
+      m.feed(est, 1000&, 7&, 1002000&)
+      m.assertEqual(est.steps, 2)
+      m.assertEqual(est.offsetMs, 1000&)
+    end function
+
+    @it("is kept by reset(), which zeroes the uncertainty")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 500&, 7&, 1001000&)
+      m.assertEqual(est.steps, 1)
+      m.assertTrue(est.uncertaintyMs > 0&)
+      syncPlayOffset.reset(est)
+      m.assertEqual(est.steps, 1)
+      m.assertEqual(est.uncertaintyMs, 0&)
+    end function
+
+    @it("leaves the estimate carrying its uncertainty at the newest round")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 69&, 7&, 1000000&)
+      m.feed(est, 53&, 9&, 1060000&)
+      ' The best round is the first (delay 7), 60,000 ms old at the second's receive time.
+      m.assertEqual(est.delayMs, 7&)
+      m.assertEqual(est.uncertaintyMs, syncPlayOffset.uncertaintyMs(est.best, 1060000&))
+      m.assertEqual(est.uncertaintyMs, 35&)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a round a clock moved under")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' Three agreeing rounds at offset 100, a second apart.
+    private function threeAgreeing() as object
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 100&, 7&, 1001000&)
+      m.feed(est, 100&, 7&, 1002000&)
+      return est
+    end function
+
+    @it("is ignored when its delay is -2")
+    function _()
+      est = m.threeAgreeing()
+      ' Device receive 2 ms before device send, server reception and transmission equal: delay -2.
+      syncPlayOffset.addRound(est, 2000000&, 2000500&, 2000500&, 1999998&)
+      m.assertEqual(est.measurements.count(), 3)
+      m.assertEqual(est.offsetMs, 100&)
+      m.assertEqual(est.delayMs, 7&)
+      ' Unchanged: the best round (delay 7) was 2000 ms old at the third round, 5 + 1 ms.
+      m.assertEqual(est.uncertaintyMs, 6&)
+      m.assertEqual(est.steps, 0)
+    end function
+
+    @it("is kept when its delay is -1")
+    function _()
+      est = m.threeAgreeing()
+      ' Device receive 1 ms before device send: delay -1.
+      syncPlayOffset.addRound(est, 2000000&, 2000500&, 2000500&, 1999999&)
+      m.assertEqual(est.measurements.count(), 4)
+    end function
+
+    @it("counts one clock move as one step")
+    function _()
+      est = m.threeAgreeing()
+      ' A round a clock moved under (delay -2), then a clean round at offset 500 with a 7 ms delay.
+      syncPlayOffset.addRound(est, 1002500&, 1003000&, 1003000&, 1002498&)
+      m.feed(est, 500&, 7&, 1003000&)
+      m.assertEqual(est.steps, 1)
+      m.assertEqual(est.offsetMs, 500&)
+      m.assertEqual(est.measurements.count(), 1)
+    end function
+
+    @it("leaves an estimator with no estimate without one")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      syncPlayOffset.addRound(est, 2000000&, 2000500&, 2000500&, 1999998&)
       m.assertFalse(est.hasEstimate)
       m.assertEqual(est.measurements.count(), 0)
     end function
@@ -106,6 +307,16 @@ namespace tests
       m.assertTrue(syncPlayOffset.addUtcTimeResponse(est, 1792788447791&, 1792788447797&, body))
       m.assertEqual(est.offsetMs, 83&)
       m.assertEqual(est.delayMs, 6&)
+    end function
+
+    @it("returns false and adds nothing for a round whose delay is -2 or less")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      ' Device send 1010, device receive 1000, server reception equal to transmission: delay -10.
+      body = { RequestReceptionTime: "2026-10-23T20:47:27.8772777Z", ResponseTransmissionTime: "2026-10-23T20:47:27.8772777Z" }
+      m.assertFalse(syncPlayOffset.addUtcTimeResponse(est, 1010&, 1000&, body))
+      m.assertFalse(est.hasEstimate)
+      m.assertEqual(est.measurements.count(), 0)
     end function
 
     @it("adds nothing when a server time does not parse")

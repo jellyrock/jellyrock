@@ -1,24 +1,25 @@
 import "pkg:/source/api/ApiClient.bs"
 import "pkg:/source/api/apiPool.bs"
 import "pkg:/source/api/apiPromise.bs"
-import "pkg:/source/enums/HomeAction.bs"
+import "pkg:/source/home/homePageSettings.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/remotecontrol/remoteProtocol.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/deviceCapabilities.bs"
 import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/screenReopen.bs"
 import "pkg:/source/utils/serverCapabilities.bs"
 import "pkg:/source/utils/tasks.bs"
 import "pkg:/source/utils/textureManager.bs"
 import "pkg:/source/utils/translate.bs"
+import "pkg:/source/utils/watchBadge.bs"
 
 sub init()
   m.log = new log.Logger("Home")
   m.log.verbose("init")
 
   m.isFirstRun = true
-  m.top.isOptionsAvailable = true
 
   ' HomeRows starts in XML as the default tab content
   m.homeRows = m.top.findNode("homeRows")
@@ -41,91 +42,81 @@ sub init()
   ' Only toggle active on screen show/hide.
   initVoiceBox()
 
-  ' Tab configuration: a glyph beside each title, outlined until the tab is selected
+  ' Tab configuration: text tabs, as on every screen with tabs
   m.top.overhangTabs = [
-    { title: translate(translationKeys.LabelHome), id: "home", icon: "pkg:/images/icons/home_outline_$$RES$$.png", selectedIcon: "pkg:/images/icons/home_$$RES$$.png" },
-    { title: translate(translationKeys.LabelFavorites), id: "favorites", icon: "pkg:/images/icons/heart_outline_$$RES$$.png", selectedIcon: "pkg:/images/icons/heart_$$RES$$.png" }
+    { title: translate(translationKeys.LabelHome), id: "home" },
+    { title: translate(translationKeys.LabelFavorites), id: "favorites" }
   ]
   m.top.selectedTabId = "home"
   m.top.observeField("selectedTabId", "onTabChanged")
 
-  ' Home is mounted by the router, so it self-wires its overhang title and the options
-  ' side-panel menu.
+  ' Home is mounted by the router, so it self-wires its overhang title.
   m.top.overhangTitle = translate(translationKeys.LabelHome)
 
   ' Overhang config: declarative fields projected onto the overhang by JRScene (registerOverhangData).
-  m.top.isLogoVisible = true
   m.top.shouldShowUserDropdown = true
-
-  buildOptionsMenu()
 end sub
 
-' Build the options side-panel (search / settings / change user / change server / sign out).
-' The buttons are observed by Home itself; onSidePanelOption routes them. Navigation actions
-' go through the router, session actions up to main.bs.
-sub buildOptionsMenu()
-  sidepanel = m.top.findNode("options")
-  if not isValid(sidepanel) then return
-  m.optionsPanel = sidepanel
-  sidepanel.observeField("closeSidePanel", "onCloseSidePanel")
+' JRScreen hook: the tab on show, so the reload after a theme or language change comes back
+' to it (openOnRouteTab reads it).
+function reopenContext() as object
+  context = {}
+  context[screenReopen.TAB] = m.activeTabId
+  return context
+end function
 
-  menu = [
-    { title: translate(translationKeys.ButtonSearch), id: HomeAction.OPEN_SEARCH },
-    { title: translate(translationKeys.LabelSettings), id: HomeAction.OPEN_SETTINGS },
-    { title: translate(translationKeys.LabelChangeUser), id: HomeAction.CHANGE_USER },
-    { title: translate(translationKeys.LabelChangeServer), id: HomeAction.CHANGE_SERVER },
-    { title: translate(translationKeys.ButtonSignOut), id: HomeAction.SIGN_OUT }
-  ]
-  options = []
-  for each entry in menu
-    o = CreateObject("roSGNode", "OptionsButton")
-    o.title = entry.title
-    o.id = entry.id
-    o.observeField("optionSelected", "onSidePanelOption")
-    options.push(o)
+' Open on the tab the route names, when it is one of Home's and not the one on show. The
+' reload after a theme or language change is the one caller that names one. Home is built
+' on its first tab, so this switches as a tab press does (onTabChanged).
+sub openOnRouteTab()
+  tabId = screenReopen.tabOf(m.top.route)
+  if tabId = "" or tabId = m.activeTabId then return
+  for each entry in m.top.overhangTabs
+    if entry.id = tabId
+      switchTab(tabId)
+      return
+    end if
   end for
-  m.optionButtons = options
-  sidepanel.options = options
 end sub
 
-' Route a Home menu action. Navigation actions resolve through the router on the
-' render thread; session-ending actions (change user/server, sign out) are emitted
-' as userMenuAction for main.bs, which tears down the routed Home and re-enters the
-' login flow IN PLACE via reenterLogin (see handleMenuAction).
-sub handleHomeMenuAction(actionId as string)
-  if actionId = HomeAction.OPEN_SEARCH or actionId = HomeAction.OPEN_SETTINGS
-    path = "/search"
-    if actionId = HomeAction.OPEN_SETTINGS then path = "/settings"
-    ' Through the scene, not a bare sgrouter.navigateTo: after Back from search, onScreenShown
-    ' focuses the search icon before the router ends the Back navigation, and an OK pressed then
-    ' is refused as "already in progress". JRScene.navigateThenFocus retries that refusal once the
-    ' router is idle, so the press is not lost.
-    m.top.getScene().callFunc("routerNavigate", path)
-  else
-    ' Session-reset (change user/server, sign out) needs main.bs to re-enter the login flow.
-    ' Set it on the SCENE, which main.bs observes via its message port. Observing a routed
-    ' view's field via port never delivered (the relay defect), but a scene field does (same
-    ' channel as `exit`).
-    m.top.getScene().userMenuAction = actionId
+' JRScreen hook: the settings icon's menu (homePageSettings.entries). settings.json is read
+' when the menu first opens and kept for Home's life.
+function pageSettingsEntries() as object
+  if not isValid(m.settingsTree) then m.settingsTree = GetConfigTree()
+  return homePageSettings.entries(m.settingsTree, m.global.user.settings, m.activeTabId)
+end function
+
+' JRScreen hook: the viewer picked a value in Home's menu. It is saved as Settings saves it,
+' then applied on screen the way a change made in Settings is (applyHomeSetting).
+sub onPageSettingChanged(id as string, value as string)
+  if not homePageSettings.isHomeSetting(id) then return
+  user.settings.Save(id, value)
+  applyHomeSetting(id, true)
+end sub
+
+' JRScreen hook: settings written while Home was covered. The reload onScreenShown runs on
+' every return covers the settings a load reads, so only Row Layout applies here, and the
+' watch badge, which the cells on show redraw now instead of when that reload lands.
+sub onSettingsChanged(names as object)
+  for each name in names
+    if homePageSettings.isHomeSetting(name) then applyHomeSetting(name, false)
+  end for
+  if inArray(names, "uiTvShowsDisableUnwatchedCount") and isValid(m.activeContent) and isValid(m.activeContent.content)
+    watchBadge.sync(m.activeContent.content)
   end if
 end sub
 
-' Options side-panel button pressed: close the panel, then route the action.
-sub onSidePanelOption(msg)
-  button = msg.getRoSGNode()
-  panel = m.top.findNode("options")
-  if isValid(panel) then panel.visible = false
-  handleHomeMenuAction(button.id)
-end sub
-
-' Options side-panel closed without a selection: restore focus to content.
-sub onCloseSidePanel()
-  if isValid(m.top.lastFocus)
-    m.top.lastFocus.setFocus(true)
-  else if isValid(m.activeContent)
-    m.activeContent.setFocus(true)
-  else
-    m.top.setFocus(true)
+' Apply one of Home's settings to what is on screen. Row Layout lays the rows out again
+' (applyRowLayoutSetting leaves a layout already applied as it is). The others are read by
+' each load, and a reload gives every cell a new item, so the rows draw with the new value:
+' at once when Home is on show, else by the reload onScreenShown runs.
+' @param {boolean} isOnShow - Home is on screen now, not coming back from under another screen
+sub applyHomeSetting(name as string, isOnShow as boolean)
+  if not isValid(m.activeContent) then return
+  if name = "uiRowLayout"
+    m.activeContent.callFunc("applyRowLayoutSetting")
+  else if isOnShow
+    refresh()
   end if
 end sub
 
@@ -172,7 +163,9 @@ sub onScreenShown()
   ' fire-and-forget side effect.
   if m.isFirstRun
     m.isFirstRun = false
-    loadLibraries()
+    ' A tab the route names replaces the first tab's rows before they load anything
+    openOnRouteTab()
+    if m.activeTabId = "home" then loadLibraries()
     SubmitSideEffect(GetApi().BuildPostSessionCapabilitiesRequest(getDeviceCapabilities()))
     ' Learn which plugins the server has, so plugin-dependent buttons are known
     ' before the user reaches a detail screen.
@@ -470,18 +463,6 @@ sub onDestroy()
 
   m.top.unobserveField("selectedTabId")
   m.top.unobserveField("quickPlayNode")
-
-  ' Release the options side-panel observers wired in buildOptionsMenu
-  if isValid(m.optionsPanel)
-    m.optionsPanel.unobserveField("closeSidePanel")
-    m.optionsPanel = invalid
-  end if
-  if isValid(m.optionButtons)
-    for each o in m.optionButtons
-      o.unobserveField("optionSelected")
-    end for
-    m.optionButtons = invalid
-  end if
 
   ' Release voice box, matching BaseGridView: never set voiceEnabled=false,
   ' only unobserve and release the reference.

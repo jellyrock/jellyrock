@@ -10,7 +10,7 @@ related-files:
   - components/home/Home.bs
   - components/ItemGrid/BaseGridView.bs
   - source/utils/playKind.bs
-last-reviewed: 2026-11-08
+last-reviewed: 2026-11-28
 ---
 
 # The user journey
@@ -95,7 +95,7 @@ The Home route has `clearStackOnResolve`, so opening it drops the sign-in screen
 
 ## Home
 
-`components/home/Home.xml` extends `JRScreen`. Its children are a `VoiceTextEditBox` for voice search, `HomeRows` (the rows) and an `OptionsSlider` (the side menu). Its overhang tabs are **Home**, which shows `HomeRows`, and **Favorites**, which shows `FavoritesRows`.
+`components/home/Home.xml` extends `JRScreen`. Its children are a `VoiceTextEditBox` for voice search and `HomeRows` (the rows). Its overhang tabs are **Home**, which shows `HomeRows`, and **Favorites**, which shows `FavoritesRows`. Star does what the settings icon does (`Home.onOptionsKey()`).
 
 `HomeRows` builds rows for Continue Watching, Next Up, On Now, My Media, Active Recordings and "Recently Added in" each library, in the order the user's home sections set. Each section loads through its own `LoadItemsTask` (started with `replaceTask`), except the "Recently Added in" rows, which `LoadLatestRowsTask` loads together over `apiPipeline`. `HomeRow` is a `ContentNode`: the data for one row, not a view.
 
@@ -125,15 +125,19 @@ The route sets `presenterType` (`loadLibraryFromRoute()`), and `onPresenterTypeC
 | `livetv` | `LiveTVPresenter` |
 | anything else | `GenericPresenter` |
 
+`GenericPresenter` draws every library without a presenter of its own, and any folder. It keeps one list per library type: the Collections library and the Playlists library each get their content tab and Favorites, a music video library gets Folders, Music Videos and Favorites, and each gets the sorts and filters its list honors. A home video or mixed library, and a folder, has one view and no tabs.
+
 A new library type needs a presenter, not a change to the grid. The same folder holds the grid's paging and query helpers (`gridPaging`, `gridPage`, `gridQuery`).
 
 Picking an item calls `routeForItem()` and navigates in `BaseGridView.onLibrarySelection()`: details for an item, another `/library/:id` for a nested folder or genre.
 
 ### Covered, then back
 
-Like every route, `/library/:id` uses `suspendMode: "show"`. Opening an item leaves the grid in the outlet, hidden, with its focus, and Back shows it again with the cursor where the user left it. On that return it checks `m.scene.contentVersion` and loads again if an item was deleted meanwhile, so a deleted item does not stay in the grid.
+Like every route, `/library/:id` uses `suspendMode: "show"`. Opening an item leaves the grid in the outlet, hidden, with its focus, and Back shows it again with the cursor where the user left it. On that return it checks `m.scene.contentVersion` and loads again if an item was deleted meanwhile, so a deleted item does not stay in the grid. A grid that lists favorites (the Favorites tab, or the Favorites filter) also loads again when `m.scene.favoritesVersion` moved, so an item removed from favorites on its details screen leaves it.
 
-Backing out of the library destroys the grid ([ADR 0029](../adr/0029-destroy-routed-screens-on-pop.md)). Opening it again loads from the start, with a spinner and the first tile focused. The view, sort and filter choice survives, because it lives in the registry (`getLibraryDisplaySetting`). A saved view applies only while the presenter still offers it (`gridQuery.resolveView`), since the same library on an older server may not have it. The fallback stays in memory only, so the saved choice comes back when the server offers it again.
+Backing out of the library destroys the grid ([ADR 0029](../adr/0029-destroy-routed-screens-on-pop.md)). Opening it again loads from the start, with a spinner and the first tile focused. It opens on its default tab, not the last one shown: the tab picked on this Roku (the `defaultTab` display setting, from the settings icon's page menu), else the tab picked in the web client, else the library type's own (`gridQuery.resolveView`). One opening can be asked for another tab, which wins and is never saved: a deep link's `tab`, and the tab the library was on when a theme or language change rebuilt it ([`navigation.md`](navigation.md#the-overhang-row-up-down-and-the-cluster)). A saved tab applies only while the presenter still offers it, since the same library on an older server may not have it; the fallback stays in memory only, so the saved choice comes back when the server offers it again. The layout, sort and filter survive too, because they live in the registry (`getLibraryDisplaySetting`).
+
+A view is a tab, named by a JellyRock id (`movies`, `shows`, `networks`; `source/GridView/libraryTab.bs`). The ids are the app's own, so a tab the web client lacks is added like any other; most match the web client's ids where it has the same tab. The one value read from the server's display preferences, the web's default tab, is translated into these ids where it is read (`libraryTab.fromServerTab`), so a rename on the web side never changes a stored setting. How a tab is drawn is a second axis, the `layout` setting (`libraryLayout`): a movie library's Movies tab draws as the presentation panel or the poster grid, and the presenters take the layout as a parameter beside the view. The layout is saved per library and view (`libraryLayout.settingKey`), so a pick changes only the tab on show, and it is chosen from the settings icon's page menu ([navigation.md](navigation.md#the-overhang-row-up-down-and-the-cluster)).
 
 ### Loading pages
 
@@ -280,7 +284,7 @@ When the player's state becomes `finished`, `PlayerHostView.onPlayerStateChange(
 
 Two `finished` states are not the end of playback and return before any of that: a reload in place (`isReloading`: a retry, or a track, quality or version change), and an error dialog that owns the exit (`errorDialogOwnsExit`). Both reach this handler because the player itself called `stop`, and that stop arrived as `finished` rather than `stopped`. [`playback.md`](playback.md) covers the second.
 
-Whether the user backs out (`goBack`, then `beforeViewClose`, then `onDestroy`) or the queue ends, `PlayerHostView.destroyPlayer()` sets the player's `control` to `"stop"`, so Jellyfin records the stop before the player is destroyed.
+When the user backs out (`goBack`, then `beforeViewClose`, then `onDestroy`), the queue moves to another item or the queue ends, `PlayerHostView.destroyPlayer()` has the player report its stop (`reportTeardownStop()`) and then sets its `control` to `"stop"`, so Jellyfin records the stop before the player is destroyed. A player that already reported its end, as on **Back**, reports nothing more.
 
 ## Known cruft
 

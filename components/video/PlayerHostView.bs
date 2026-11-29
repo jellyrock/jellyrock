@@ -135,7 +135,7 @@ sub mountPlayer(isLiveRestart = false as boolean)
   end if
 end sub
 
-' Tear down the current player child (stop -> report stop to Jellyfin -> onDestroy -> remove).
+' Tear down the current player child (report the stop to Jellyfin -> stop -> onDestroy -> remove).
 sub destroyPlayer()
   m.stillWatchingPending = false
   m.stillWatchingPausedForAnswer = false
@@ -147,8 +147,10 @@ sub destroyPlayer()
     m.view.unobserveField("selectVideoSourcePressed")
     ' Before the stop: a SyncPlay member that leaves its player uninvited halts here.
     syncPlayHooks.notify({ kind: "unmounted" })
-    ' Stop so the player reports a stop playstate to Jellyfin (Video.onDestroy alone
-    ' does not). Unobserving state first means the stop won't re-enter onPlayerStateChange.
+    ' The player reports its own end first: the stop below does not reach its `state` observer
+    ' here, and neither does Video.onDestroy. Then stop it, so nothing keeps decoding.
+    ' Unobserving state first means the stop won't re-enter onPlayerStateChange.
+    m.view.callFunc("reportTeardownStop")
     m.view.control = "stop"
     m.view.callFunc("onDestroy")
     m.top.removeChild(m.view)
@@ -240,7 +242,8 @@ end sub
 ' ===========================================================================
 sub onPlayerStateChange()
   state = LCase(m.view.state)
-  syncPlayHooks.notify({ kind: "state", state: state, position: m.view.position })
+  ' With whether the viewer is scrubbing: the Video node pauses itself for the trick-play bar.
+  syncPlayHooks.notify({ kind: "state", state: state, position: m.view.position, scrubbing: m.view.trickPlayBar.visible })
   if state = "playing" then onStillWatchingPlaying()
   if state <> "finished" then return
 
@@ -371,7 +374,6 @@ sub onLiveStreamStalled()
 
   progressMs = currentMountProgressMs()
   if liveRestartOnStall(m.liveRestart, progressMs)
-    m.view.callFunc("reportStallStop")
     restartLiveChannel()
   else
     currentItem = m.global.queueManager.callFunc("getCurrentItem")

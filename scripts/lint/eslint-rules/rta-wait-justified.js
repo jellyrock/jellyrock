@@ -79,6 +79,26 @@ import { calleeName, walkAst } from './_shared.js';
  */
 const VERIFIED_SETTLE_KEYPATHS = new Set([
   '#buttons.buttonFocused',
+  // `ItemDetails` writes it each time it draws the item (the tagline, or "" when Hide
+  // Taglines is on or the item has none), and it holds until the next draw. Terminal, not a
+  // pulse. Read against the app source 2026-11-23.
+  '#itemDescription.tagline',
+  // `LibraryHeaderStrip.onContentChanged` sets it from what `BaseGridView.updateStrip` hands
+  // over on a focus move or a load, and it holds until the next one. Terminal, not a pulse.
+  // Read against the app source 2026-11-15.
+  '#headerStrip.#title.text',
+  // The same write as the title's: `onContentChanged` sets it from `updateStrip`, which says
+  // what narrows the tab at a letter press, a voice search and a load. It holds until the next
+  // one. Terminal. Read against the app source 2026-11-16.
+  '#headerStrip.#narrowedBy.text',
+  // The same write again: `onContentChanged` sets the count from the place and total that
+  // `updateStrip` hands over on a focus move or a load, "" while the setting is off. It holds
+  // until the next one. Terminal. Read against the app source 2026-11-25.
+  '#headerStrip.#count.text',
+  // `LibraryHeaderStrip.applyChip` sets it from what `BaseGridView.updateStripChips` hands over
+  // at a load or a voice search, and nothing else writes it. Terminal. Read against the app
+  // source 2026-11-16.
+  '#headerStrip.#filterChip.visible',
   // Not an app field: the title of the picker's content node, which `sign-in-waits.spec.js`
   // sets as a marker over ODC. `SetServerScreen.onScanForServersComplete` replaces the content
   // with a fresh node whose title is empty, and nothing writes the old node again, so "the
@@ -122,6 +142,22 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // gate is `navSubtitlePanel`, which only runs on a fixture whose user can manage
   // subtitles (see `subtitlePanel` in tests/rta/screens.js).
   '#subtitlePanel.visible',
+  // `ItemDetails.updateFavoriteButton` sets it from the item on content load, and
+  // `ItemDetails.toggleFavorite` writes it once, after the server's answer (or reverts it on a
+  // failure). Nothing else writes it, so each state holds until the next press: terminal, not a
+  // pulse. Because the write follows the response, `false` after an unfavorite also means the
+  // server has applied it. Read against the app source 2026-11-12.
+  '#favoriteButton.isButtonSelected',
+  // `JRTabBar.onTabReady` sets it true once every tab has sized, and only a tabs change that
+  // rebuilds the tabs sets it false again: terminal for a given set of tabs. Read against the
+  // app source 2026-11-12. `tab-strip.spec.js` waits on it after setting the tabs.
+  '#overhang.#tabBar.isReady',
+  // The Animation that slides a scrolling tab strip. `JRTabBar.applyWindow` starts it in the
+  // same handler that moves focus, and `stopped` then holds until the next key: terminal.
+  // It also reads `stopped` before any slide, so `tab-strip.spec.js` waits on it only after
+  // it has seen the focus change that would have started one. Read against the app source
+  // 2026-11-12.
+  '#overhang.#scrollAnimation.state',
   // `JROverhangIconBar` writes the cluster icon's `isActive` when it builds the entry and in
   // `updateEntry`, both from `JRScene.applySyncPlayIcon` on each inGroup change and screen
   // change: terminal, held until the membership changes again. `syncplay-menu.spec.js` waits
@@ -156,18 +192,18 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // and Playing are held until the next request to the group. `syncplay-controls.spec.js`
   // waits on them after the Roku's own Play key.
   'syncPlayManager.groupState',
-  // `SyncPlayManager.scheduleCommand` sets the last group command and publishes it; each later
+  // `SyncPlayManager.onCommand` sets the last group command and publishes it; each later
   // command is newer, so its `emittedAtMs` never returns to an earlier value within a membership.
   // `syncplay-controls.spec.js` waits for it to differ from a value read before a key press.
   'syncPlayManager.sync.lastCommand.emittedAtMs',
   // The whole command, read in one piece so its name, `emittedAtMs` and position belong to one
-  // command. `SyncPlayManager.scheduleCommand` replaces it on each command, so a Seek is
+  // command. `SyncPlayManager.onCommand` replaces it on each command, so a Seek is
   // overwritten by the Unpause that follows it (the Seek is not terminal): the one wait on it
   // (`syncplay-controls.spec.js`'s Replay case) accepts the Seek or that Unpause, both
-  // carrying the replay's position. Read against the app source 2026-11-01 (scheduleCommand,
-  // onCommand's halted branch, the join and leave resets).
+  // carrying the replay's position. Read against the app source 2026-11-14 (onCommand, its
+  // halted branch, the join and leave resets).
   'syncPlayManager.sync.lastCommand',
-  // `SyncPlayManager.scheduleCommand` sets the last group command and publishes it; it holds until
+  // `SyncPlayManager.onCommand` sets the last group command and publishes it; it holds until
   // the group's next command, and in the `beforeAll` of `syncplay-controls.spec.js` nothing sends
   // one between the Unpause and the first case.
   'syncPlayManager.sync.lastCommand.command',
@@ -175,19 +211,28 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // only grows, so "above the count read before" cannot revert. `syncplay-controls.spec.js` waits
   // on it for the first restart's load.
   'syncPlayManager.sync.loadCount',
-  // `SyncPlayManager.onCorrectionTimer` counts each drift correction that ran to its resume, and
+  // `SyncPlayManager.converge` counts each correction of this member's own once it has ended, and
   // `publish` writes the count; it only grows, so "above the count read before" cannot revert.
   // `syncplay-controls.spec.js` waits on it after each time offset pick.
   'syncPlayManager.sync.correctionsDone',
-  // `SyncPlayManager.publish` writes whether a drift correction is under way (`m.correction` set
-  // when one starts, dropped when it ends or a command replaces it). The waited-for `false` is
+  // `SyncPlayManager.carryOut` counts each time offset pick the comparison found the member
+  // already in step (the `settled` action, once per pick since `applied` clears `pickPending`),
+  // and `publish` writes the count; it only grows, so "above the count read before" cannot
+  // revert. `syncplay-controls.spec.js` waits on it, beside `correctionsDone`, after each pick.
+  'syncPlayManager.sync.picksSettled',
+  // `SyncPlayManager.publish` writes whether a correction is under way (`correctionInFlight`: the
+  // player model holds a seek or a pause owned by a hold). The waited-for `false` is
   // terminal: it holds until the next drift arms a correction, which the step's own seek is what
   // would cause, so a tick cannot miss it. `syncplay-reload.spec.js` waits on it before that seek.
   'syncPlayManager.sync.correctionInFlight',
-  // `SyncPlayManager.report` counts each Ready this member sends, and `publish` writes the count; it
+  // `SyncPlayManager.sendRequest` counts each Ready this member sends, and `publish` writes the count; it
   // only grows, so "above the count read before" cannot revert. `syncplay-reload.spec.js` waits on it
   // for a reload's Ready, which a group command answering the reload's Buffering can come before.
   'syncPlayManager.sync.readiesSent',
+  // `SyncPlayManager.converge` counts each seek still buffering when its landing budget ran out, and
+  // `publish` writes the count; it only grows, so "above the count read before" cannot revert.
+  // `syncplay-correction.spec.js` waits on it for the seek it gave a short budget.
+  'syncPlayManager.sync.slowSeeks',
   // The same record's emission time (ODC lowercases the key): it only grows, since each command
   // that replaces `lastCommand` was emitted later (`syncPlayState.acceptsCommand` drops a command
   // from before the playing item changed), so "newer than the one read before" cannot revert.
@@ -213,14 +258,21 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // (`followAgain`, a join) or a halt (`haltFollowing`, a leave) moves: false holds until the next
   // follow. `syncplay-menu.spec.js` waits on it after Back during a catch-up's load.
   'syncPlayManager.following',
-  // `SyncPlayManager.checkSettle` publishes the drift from the group on every position
-  // notification while an Unpause is in force (every 0.5 s, in RTA builds only: `#if ENABLE_RTA`), and a group command or a Buffering
-  // report clears it. Past its thresholds the manager corrects it, and it then holds inside them,
+  // `SyncPlayManager.publish` writes `groupId` from the membership state, which only a GroupJoined
+  // or a GroupLeft/NotInGroup frame moves: a group's id holds until this member leaves it.
+  // `syncplay-menu.spec.js` waits on it to know a join of one group arrived, where the icon and
+  // the group's name can still be an earlier group's.
+  'syncPlayManager.groupId',
+  // `SyncPlayManager.publishedDriftMs` gives the drift from the group, published after every event
+  // in RTA builds (`#if ENABLE_RTA` in `converge`); it is unknown unless the node plays with a
+  // measured position and the group plays. Past its thresholds the manager corrects it, and it then holds inside them,
   // so "inside the thresholds" is recurrent, not a pulse. `syncplay-controls.spec.js` and
   // `syncplay-correction.spec.js` wait on it.
   'syncPlayManager.sync.playbackDiffMs',
-  // `SyncPlayManager.publish` writes the ready tracker's phase. `rebuffering` holds until the node
-  // next plays, which `syncplay-correction.spec.js` writes itself after waiting on it.
+  // `SyncPlayManager.publish` writes what the player is doing (`trackerPhase`, from the player
+  // model's activity). The waited-for `ready` covers playing and paused alike, so it holds until
+  // the next load, seek or stall. `syncplay-correction.spec.js` and `syncplay-reload.spec.js`
+  // wait on it.
   'syncPlayManager.sync.trackerPhase',
   // `AppWaitHost.publish` rewrites the whole map on each wait's begin and end, and nothing else
   // writes it: an empty map holds until the next wait begins. `syncplay-menu.spec.js` waits on
@@ -253,6 +305,22 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // until the viewer acts or the screen changes: terminal, not a pulse. Read against the app
   // source 2026-10-26, every write site.
   '#overhang.#status.text',
+  // `JROverhang.onCurrentUserChanged` is the only writer: true when the scene, binding a
+  // screen (`JRScene.applyOverhangUserDropdown`), hands it the signed-in user's name, false
+  // when it hands an empty one. It holds for the screen's whole visit: terminal, not a
+  // pulse. Read against the app source 2026-11-17, every write site.
+  '#overhang.#userDropdown.visible',
+  // `JRDropdown.sizeTriggerButton` is the only writer of the width, run when the trigger
+  // renders or its name, avatar or maxWidth changes. The name changes only when the scene binds
+  // a screen. maxWidth can change after that: `JROverhang.layout` sets it on every layout
+  // input, and the SyncPlay icon arriving once the push channel's status is known
+  // (`JRScene.applySyncPlayIcon`), or the clock shown or hidden, narrows or widens it, so a
+  // long name's width can step once after the screen opens. Each value holds until the next
+  // such input: terminal, not a pulse, so a poll for the final value still sees it. The
+  // trigger's text is set by `JROverhang.onCurrentUserChanged` alone, at the binding. Read
+  // against the app source 2026-11-18, every write site.
+  '#overhang.#userDropdown.triggerWidth',
+  '#overhang.#userDropdown.triggerText',
   // `SearchScreen.init` sets the help text, `showHelpText` replaces it with "No results for …"
   // for an answered empty search (submitted, or live while the keyboard is open), and
   // `onQueryChanged` writes the help text back only when the viewer empties the query. Each
@@ -319,6 +387,18 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // a pulse. Read against the app source 2026-10-23.
   '#optionList.content.0.title',
   '#optionList.itemFocused',
+  // Roku's MarkupGrid sets it as focus moves between cells. BaseGridView writes it only
+  // through jumpToItem and animateToItem (jumpToFirstItem, on Replay), and it then holds
+  // until the next key or the next content swap: terminal, not a pulse. The grid keeps its
+  // last value while unfocused, so gate on focus inside `#itemGrid` first. Read against
+  // the app source 2026-11-15.
+  '#itemGrid.itemFocused',
+  // `BaseGridView.configureBackdrop` sets it on each load to whether the view on show draws
+  // the presentation panel, and only an empty or a failed load clears it after that: held
+  // until the layout, the view or the content changes, so a poll cannot miss it. Read
+  // against the app source 2026-11-12 (`configureBackdrop` and the two clears in the load
+  // handlers).
+  '#presentationInfo.visible',
   '#osd.visible',
   '#quickConnectCode.text',
   '#scrollContent.translation',
@@ -358,6 +438,15 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   'audioPlayer.state',
   'itemId',
   'loadState',
+  // A screen's selected tab, read off the active view. BaseGridView and Home write it only
+  // through a tab press (the overhang proxies the bar's selection) and once when a library
+  // opens, so it holds until the next tab press. Read 2026-11-12 against JRScene's
+  // onOverhangTabSelected and BaseGridView.openLibrary.
+  'selectedTabId',
+  // The library a grid screen shows, read off the active view. BaseGridView.loadLibraryFromRoute
+  // sets `parentItem` once, when the screen opens, so the id holds for the screen's life and
+  // changes only when another screen becomes the active one. Read 2026-11-12.
+  'parentItem.id',
   // Roku's `Video.position`, read off the player by id. While the video plays it only
   // climbs, so a `>= target` predicate stays true once true. Read 2026-10-02 against the
   // one gate using it (playback-notifications.spec.js, which seeks before it waits). A

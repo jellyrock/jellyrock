@@ -69,7 +69,8 @@
     <function name="showLiveStreamStoppedError" />
     <function name="showLiveStreamStalledError" />
     <function name="liveProgressMs" />
-    <function name="reportStallStop" />
+    <function name="reportTeardownStop" />
+    <function name="reloadAtCurrentPosition" />
   </interface>
 
   <children>

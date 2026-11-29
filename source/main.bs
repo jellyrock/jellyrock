@@ -38,6 +38,8 @@ sub Main (args as dynamic) as void
   ' flipped to true only by the RTA screenshot deploy, so prod / store builds
   ' compile this out at device load (it never ships enabled).
   #if ENABLE_RTA
+    ' roku-test-automation injects RTA_OnDeviceComponent at deploy time, so no file defines it at build time.
+    ' bs:disable-next-line unknown-rosgnode
     m.rtaOnDeviceComponent = createObject("roSGNode", "RTA_OnDeviceComponent")
   #end if
 
@@ -392,12 +394,10 @@ sub calculateFontScaleFactor()
 
 end sub
 
-' Shared handler for menu actions from both the OptionsSlider and the user dropdown.
-' OPEN_SEARCH / OPEN_SETTINGS are not handled here: Home navigates to those routes directly
-' (navigateTo runs on the render thread, which main.bs is not). Only the session-ending
-' actions remain. Each tears down the routed Home (resetRouter) and re-enters the login flow
-' in place (reenterLogin), with no `goto appStart`, since the pre-login flow is routed and driven
-' by the same unified event loop.
+' The user menu's actions (Home, Settings and Search show it), all session-ending. Each tears
+' down the routed stack (resetRouter) and re-enters the login flow in place (reenterLogin),
+' with no `goto appStart`, since the pre-login flow is routed and driven by the same unified
+' event loop.
 sub handleMenuAction(actionId as string)
   if actionId = HomeAction.CHANGE_SERVER
     startLoadingSpinner()

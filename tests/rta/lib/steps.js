@@ -1263,6 +1263,28 @@ export function overhangWalkKey(focused, iconId) {
   return ecp.Key.Right;
 }
 
+/** Whether focus is on an element of the overhang row: a cluster icon, the tab bar, or the
+ * user menu (Home, Settings and Search). */
+export const focusIsInOverhangRow = (f) =>
+  f?.node?.subtype === 'JROverhangIcon' ||
+  f?.node?.subtype === 'JRTabBar' ||
+  f?.node?.subtype === 'JRDropdown';
+
+/**
+ * From a screen's top: Up until the overhang row holds focus. Where it lands is the screen's
+ * to say (`overhangRow.entryElement`): the tab bar on a screen with tabs (Home, a library),
+ * else the user menu where it shows (Settings, Search), else the first cluster icon. A caller that needs one of them walks on from there
+ * (`walkOverhangRowTo`).
+ */
+export async function enterOverhangRow(label) {
+  await waitFocused(focusIsInOverhangRow, {
+    timeout: 15000,
+    interval: 350,
+    action: walkFocusUntil(ecp.Key.Up, focusIsInOverhangRow),
+    label: `the overhang row from ${label}`,
+  });
+}
+
 /**
  * Walk the overhang row until the icon with id `iconId` holds focus.
  *
@@ -1359,6 +1381,31 @@ export const readPlayer = (itemId) => async (keyPath) =>
       )
       .catch(() => ({}))
   ).value;
+
+/**
+ * Opens the trick-play bar on the playing video with three Right presses, one library wait apart:
+ * trick mode steps once per press it sees, and presses sent back to back read as one (Stick 4K,
+ * 2026-10-28). The OSD stays up until five seconds after the last key press (`inactiveTimeout` in
+ * `VideoPlayerView.xml`), and while it is up the player sends Right to the OSD and the bar does
+ * not open. So the presses wait for the OSD to be down first: a step that leaves it up over
+ * playing video (the Play key's pause, then another member's resume) is otherwise pressed at
+ * too early.
+ * @param {string} itemId the playing item, which the player node is stamped with
+ */
+export async function openTrickPlayBar(itemId) {
+  const read = readPlayer(itemId);
+  await waitFor('#osd.visible', (v) => v === false, {
+    read,
+    timeout: 15000,
+    label: 'the OSD down before the Right presses, so they reach the trick-play bar',
+  });
+  await ecp.sendKeypressSequence([ecp.Key.Right, ecp.Key.Right, ecp.Key.Right], { wait: 400 });
+  await waitFor('trickPlayBar.visible', (v) => v === true, {
+    read,
+    timeout: 10000,
+    label: 'the trick-play bar up after three Right presses',
+  });
+}
 
 /**
  * Wait for the OSD to come up after playback starts.

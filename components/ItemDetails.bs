@@ -13,6 +13,7 @@ import "pkg:/source/utils/appWaits.bs"
 import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/dialogs.bs"
+import "pkg:/source/utils/favorites.bs"
 import "pkg:/source/utils/infoRowFit.bs"
 import "pkg:/source/utils/itemImageUrl.bs"
 import "pkg:/source/utils/liveTv.bs"
@@ -24,6 +25,7 @@ import "pkg:/source/utils/people.bs"
 import "pkg:/source/utils/placeholderImage.bs"
 import "pkg:/source/utils/playKind.bs"
 import "pkg:/source/utils/probedStreams.bs"
+import "pkg:/source/utils/ratingsDisplay.bs"
 import "pkg:/source/utils/remoteSubtitles.bs"
 import "pkg:/source/utils/screenReadiness.bs"
 import "pkg:/source/utils/screenWaits.bs"
@@ -366,11 +368,20 @@ sub onScreenShown()
   if m.isFirstRun
     m.isFirstRun = false
   else
-    ' Don't refresh when closing OverviewDialog
-    if not isValid(m.top.lastFocus) or m.top.lastFocus.id <> "itemDescription"
+    ' Don't refresh when closing OverviewDialog, unless a setting changed while this screen
+    ' was covered: the refresh is what draws the screen with it (onSettingsChanged).
+    if m.isSettingsRefreshDue = true or not isValid(m.top.lastFocus) or m.top.lastFocus.id <> "itemDescription"
       m.top.refreshItemDetailsData = not m.top.refreshItemDetailsData
     end if
   end if
+  m.isSettingsRefreshDue = false
+end sub
+
+' JRScreen hook, called before onScreenShown: settings were written while this screen was
+' covered. The screen reads its settings as it draws the item, so the next show refreshes it
+' wherever the focus was saved.
+sub onSettingsChanged(_names as object)
+  m.isSettingsRefreshDue = true
 end sub
 
 sub onScreenHidden()
@@ -1165,11 +1176,7 @@ sub toggleFavorite()
 
   ' Read the desired state from the button (writing itemContent would trigger a full rebuild).
   newState = not favoriteButton.isButtonSelected
-  if newState
-    req = GetApi().BuildMarkFavoriteRequest(item.id)
-  else
-    req = GetApi().BuildUnmarkFavoriteRequest(item.id)
-  end if
+  req = favorites.request(item.id, newState, m.top.getScene())
   favoriteButton.isLoading = true
 
   ' Carry the button + intended state through the promise context (no closures in BS).
@@ -2371,19 +2378,22 @@ sub fitInfoRow(group as object)
 end sub
 
 ' displayRatingNodes: Community + critic rating chips shared across every rateable item type's
-' Row 1. Both are gated behind uiMoviesShowRatings and only render when the value is present
+' Row 1. Both follow ratingsDisplay.isShown and only render when the value is present
 ' (> 0), so it's safe to call for any type: types without a rating from the server
 ' show nothing. Values are passed explicitly (rather than reading item.* directly) so callers
 ' that need a parent-series fallback (Season) can resolve the value first.
-sub displayRatingNodes(userSettings as object, communityRating as float, criticRating as float)
-  if userSettings.uiMoviesShowRatings and communityRating > 0
+' @param {boolean} isEpisode - an episode, which the episode spoiler setting also hides ratings on
+sub displayRatingNodes(userSettings as object, communityRating as float, criticRating as float, isEpisode = false as boolean)
+  if not ratingsDisplay.isShown(userSettings, isEpisode) then return
+
+  if communityRating > 0
     communityRatingNode = CreateObject("roSGNode", "CommunityRating")
     communityRatingNode.id = "communityRating"
     communityRatingNode.rating = communityRating
     displayInfoNode(communityRatingNode)
   end if
 
-  if userSettings.uiMoviesShowRatings and criticRating > 0
+  if criticRating > 0
     criticRatingNode = CreateObject("roSGNode", "CriticRating")
     criticRatingNode.id = "criticRating"
     criticRatingNode.rating = criticRating
@@ -2721,7 +2731,7 @@ sub populateInfoGroupEpisode(item as object, userSettings as object)
     displayInfoNode(ratingNode)
   end if
 
-  displayRatingNodes(userSettings, item.communityRating, item.criticRating)
+  displayRatingNodes(userSettings, item.communityRating, item.criticRating, true)
 
   if item.runTimeTicks > 0
     runtimeNode = createInfoLabel("runtime")

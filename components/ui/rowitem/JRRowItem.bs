@@ -243,7 +243,7 @@ sub renderStandardItem(item as object, slotWidth as float, posterHeight as float
   end if
 
   usesHomeEpisodeArt = m.top.usesHomeEpisodeArt
-  art = getRowItemArt(item, int(slotWidth), int(posterHeight), usesHomeEpisodeArt)
+  art = getRowItemArt(item, int(slotWidth), int(posterHeight), usesHomeEpisodeArt, userSettings, useEpisodeImages)
   posterUri = getRowItemImageUrl(item, int(slotWidth), int(posterHeight), userSettings, useEpisodeImages, usesHomeEpisodeArt)
 
   ' Guard posterUri <> "" to avoid appending to an empty string, which would produce
@@ -555,6 +555,15 @@ sub setupTextureObserver()
   if m.contentRoot.hasField("focusedColumns")
     m.contentRoot.observeField("focusedColumns", "onFocusedColumnsChanged")
   end if
+  ' The watch badge setting changed while this cell kept its item (watchBadge.sync)
+  if m.contentRoot.hasField("watchBadgeHidden")
+    m.contentRoot.observeField("watchBadgeHidden", "onWatchBadgeHiddenChanged")
+  end if
+end sub
+
+' The poster draws its badge again from the data it holds.
+sub onWatchBadgeHiddenChanged()
+  m.poster.callFunc("redrawWatchBadge")
 end sub
 
 ' Returns this cell's row index by finding its row node in the content root's children.

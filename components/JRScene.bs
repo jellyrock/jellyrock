@@ -9,10 +9,13 @@ import "pkg:/source/syncplay/syncPlayQueue.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/appWaits.bs"
 import "pkg:/source/utils/backdrop.bs"
+import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/dialogs.bs"
 import "pkg:/source/utils/loadingStages.bs"
 import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/pageSettings.bs"
 import "pkg:/source/utils/refusedNavigation.bs"
+import "pkg:/source/utils/screenReopen.bs"
 import "pkg:/source/utils/serverCapabilities.bs"
 import "pkg:/source/utils/session.bs"
 import "pkg:/source/utils/translate.bs"
@@ -96,6 +99,11 @@ sub init()
   ' The SyncPlay menu's open dialog and its rows (openSyncPlayMenu); one at a time.
   m.syncPlayDialog = invalid
   m.syncPlayRows = invalid
+  ' The settings icon's page menu or its picker, whichever is up (openPageMenu), and what
+  ' it was built from: { view, entries, ids, isFromIcon } for the menu, { view, entry, values,
+  ' isFromIcon } for a picker.
+  m.pageMenuDialog = invalid
+  m.pageMenu = invalid
   ' The pressed-action wait of the menu's group-list fetch, and the count that names each fetch.
   m.syncPlayWait = invalid
   m.syncPlayFetchCount = 0
@@ -397,10 +405,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     ' is a screen already torn down.
     if isRouterNavigating() then return true
     returnFocusFromOverhangRow()
-    view = getActiveView()
-    ' A closed screen has released what its hook reads (isClosed): the navigation check above
-    ' covers the close the router is still working through, this covers any other.
-    if isValid(view) and view.isSubType("JRScreen") and view.isClosed <> true then view.callFunc("onOptionsKey")
+    ' The navigation check above covers the close the router is still working through;
+    ' activeOpenScreen covers any other.
+    screen = activeOpenScreen()
+    if isValid(screen) then screen.callFunc("onOptionsKey")
     return true
   end if
 
@@ -812,7 +820,11 @@ sub onDeepLinkResolved()
   item = content[0]
   itemRoute = routeForItem(item)
   if not args.isPlayback and isValid(itemRoute) and itemRoute.name = "library"
-    navigateThenFocus(itemRoute, { item: item })
+    ' The tab the link names rides with the node. Only this branch reads it: a tab on a
+    ' link to anything else is ignored. The library decides whether it offers that tab.
+    context = { item: item }
+    if isValidAndNotEmpty(args.tab) then context[screenReopen.TAB] = args.tab
+    navigateThenFocus(itemRoute, context)
     return
   end if
 
@@ -895,27 +907,34 @@ end sub
 ' is a component change, so clearStackOnResolve rebuilds Home from scratch: it
 ' picks up the new theme constants / reloaded translations. Settings opened from another
 ' screen (m.settingsOrigin) then navigates on to that route, so the viewer lands where they
-' were, on a fresh instance (its scroll position is not kept) with Home under it.
+' were, on a fresh instance with Home under it. The origin's context holds what that screen
+' asked to come back with (JRScreen.reopenContext: the tab it was on); its scroll position is
+' not kept. Home as the origin is opened with its own context, so it returns to its tab too.
 sub reloadRoutedHome()
   origin = m.settingsOrigin
   m.settingsOrigin = invalid
-  if not isValid(origin) or origin.path = "/"
+  if not isValid(origin)
     sgrouter.navigateTo("/")
+    return
+  end if
+  if origin.path = "/"
+    navigateChainStep([origin], 0)
     return
   end if
   navigateChainStep(["/", origin], 0)
 end sub
 
-' The active view's route as a chain step ({ path, context }), or invalid when it has none
-' or is a player: a player starts its queue when it mounts, and the reload has already
+' The active view's route as a chain step ({ path, context }), with what the screen asks to
+' be reopened with merged into the context (JRScreen.reopenContext), or invalid when it has
+' none or is a player: a player starts its queue when it mounts, and the reload has already
 ' closed the one that was playing, so a reload never returns to one.
 function routeOfActiveView() as object
   view = getActiveView()
   if not isValid(view) or not isValid(view.route) or not isValid(view.route.path) then return invalid
   if appWaits.isPlaybackScreen(view) then return invalid
-  context = view.route.context
-  if not isValid(context) then context = {}
-  return { path: view.route.path, context: context }
+  answer = invalid
+  if view.isSubType("JRScreen") then answer = view.callFunc("reopenContext")
+  return { path: view.route.path, context: screenReopen.contextFor(view.route.context, answer) }
 end function
 
 ' Sign-out / change-user / change-server: tear down the whole routed stack before main.bs
@@ -984,6 +1003,9 @@ sub onActiveRoutedViewChanged()
     else
       m.previousRoutedView.visible = false
     end if
+    ' A page dialog was about the screen now covered or closed. Its handler does nothing
+    ' for a close the viewer did not make, so nothing is lost by forgetting it here.
+    releasePageMenu()
     unregisterOverhangData(m.previousRoutedView)
   end if
 
@@ -1056,8 +1078,7 @@ sub registerOverhangData(group as object)
 
     ' Set tabs BEFORE the title so onTabsChanged can hide the title before it
     ' renders with text. This prevents a visible title-to-tab transition flash.
-    m.overhang.selectedTabId = group.selectedTabId
-    m.overhang.tabs = group.overhangTabs
+    projectOverhangTabs(group)
     group.observeField("overhangTabs", "updateOverhangTabs")
     m.overhang.observeField("selectedTabId", "onOverhangTabSelected")
 
@@ -1066,12 +1087,11 @@ sub registerOverhangData(group as object)
     m.overhang.status = group.overhangStatus
     group.observeField("overhangStatus", "updateOverhangStatus")
 
-    ' Logo / icons / user-dropdown: projected from the view's declared fields so they update in
-    ' the SAME frame as tabs/title (no transition flicker). Screens declare these; they never poke
-    ' the overhang node directly. currentUser is derived from the global user so screens only say
-    ' whether the dropdown shows.
-    m.overhang.isLogoVisible = group.isLogoVisible
-    group.observeField("isLogoVisible", "updateOverhangLogo")
+    ' Logo / icons / user-dropdown: set in the SAME frame as tabs/title (no transition flicker).
+    ' The wordmark shows only before sign-in, on screens with no tabs or title, so it is the
+    ' scene's to decide, as the cluster is below. currentUser is derived from the global user
+    ' so screens only say whether the dropdown shows.
+    m.overhang.isLogoVisible = not user.IsAuthenticated()
 
     m.overhang.isClockVisible = resolveClockVisible(group.isClockVisible)
     group.observeField("isClockVisible", "updateOverhangClock")
@@ -1097,7 +1117,6 @@ sub unregisterOverhangData(group as object)
     group.unobserveField("overhangStatus")
     group.unobserveField("overhangTabs")
     group.unobserveField("isOverhangVisible")
-    group.unobserveField("isLogoVisible")
     group.unobserveField("isClockVisible")
     group.unobserveField("shouldShowUserDropdown")
     m.overhang.unobserveField("selectedTabId")
@@ -1110,10 +1129,6 @@ end sub
 
 sub updateOverhangStatus(msg)
   m.overhang.status = msg.getData()
-end sub
-
-sub updateOverhangLogo(msg)
-  m.overhang.isLogoVisible = msg.getData()
 end sub
 
 sub updateOverhangClock(msg)
@@ -1146,8 +1161,40 @@ sub updateOverhangVisible(msg)
   m.overhang.visible = msg.getData()
 end sub
 
+' A screen's tabs changed after the scene bound it (a library declares its tabs once it
+' has its item).
 sub updateOverhangTabs(msg)
-  m.overhang.tabs = msg.getData()
+  projectOverhangTabs(msg.getRoSGNode())
+end sub
+
+' The one projection of a screen's tabs onto the overhang: the selection, then the tabs,
+' together and in that order, at bind and whenever the tabs change. The bar reads the
+' selection when the tabs arrive, so tabs sent alone would be
+' drawn with the previous screen's selection. A screen therefore sets selectedTabId
+' before overhangTabs. Once bound, the selection written here comes back through
+' onOverhangTabSelected to the screen's own selectedTabId, so a screen's handler ignores
+' the tab it already shows.
+sub projectOverhangTabs(group as object)
+  m.overhang.selectedTabId = group.selectedTabId
+  m.overhang.tabs = group.overhangTabs
+end sub
+
+' Draw a screen's own change of tab in the tab bar now (callFunc target of JRScreen.switchTab).
+'
+' The projection above runs when a screen is bound and when its tabs change, and a tab press
+' travels the other way. A screen can also change its own selection while it stays on show:
+' a library when a link names a tab (BaseGridView.onRouteUpdate), and Home when it opens on
+' the tab its route names (Home.openOnRouteTab). The screen asks for the redraw itself, so
+' the bar is right at once, in or out of a navigation, and keeps the tabs it already shows.
+' The scene does not observe the screen's selectedTabId for this: unobserving it on a screen
+' that is covered would also remove that screen's own observer (ObserverRegistry.spec.bs).
+' Only the active screen is drawn: a covered screen's change is drawn when it is bound again,
+' and one whose tabs are not declared yet gets its selection drawn with them.
+sub drawTabSelection(group as object)
+  if not isValid(group) or not group.isSubType("JRGroup") then return
+  if not group.isSameNode(m.global.activeRoutedView) then return
+  if not isValidAndNotEmpty(group.overhangTabs) then return
+  if m.overhang.selectedTabId <> group.selectedTabId then projectOverhangTabs(group)
 end sub
 
 ' Proxy overhang tab selection back to the active routed view's selectedTabId.
@@ -1166,6 +1213,16 @@ end sub
 ' wants, handles a cluster press itself (onOverhangAction).
 ' ---------------------------------------------------------------------------
 
+' The active screen, for calling one of its hooks: invalid when the active view is not a
+' JRScreen, or is one that has closed. A closed screen has released what its hooks read
+' (JRScreen.beforeViewClose sets isClosed), and it stays the active view until the router
+' opens the next one.
+function activeOpenScreen() as dynamic
+  view = getActiveView()
+  if isValid(view) and view.isSubType("JRScreen") and view.isClosed <> true then return view
+  return invalid
+end function
+
 ' A cluster icon was pressed. The active screen gets it first; else search and settings
 ' open through the router, and the screen the viewer leaves keeps the icon's id
 ' (overhangReturnIcon), so it focuses that icon again on return. The id lives on the screen,
@@ -1175,12 +1232,28 @@ end sub
 ' still in flight, and routerNavigate retries it.
 sub onOverhangIconAction()
   id = m.overhang.iconAction
-  view = getActiveView()
-  if isValid(view) and view.isSubType("JRScreen") and view.callFunc("onOverhangAction", id) = true then return
+  screen = activeOpenScreen()
+  if isValid(screen)
+    if screen.callFunc("onOverhangAction", id) = true then return
+  end if
   if id = "syncplay"
     openSyncPlayMenu()
     return
   end if
+  if id = "settings"
+    openPageMenu("", true)
+    return
+  end if
+  openClusterRoute(id)
+end sub
+
+' Open the screen a cluster icon stands for. The icon for the screen already on show does
+' nothing, as a selected tab does: the screen's underlined title already says where the
+' viewer is. `isFromIcon` is whether the icon itself was pressed: the screen being left then
+' notes it, so the viewer comes back to the icon. Star opens the same route from the screen
+' (JRScreen.onOptionsKey, through openSettingsIconFromStar), and the viewer comes back to
+' where Star was pressed.
+sub openClusterRoute(id as string, isFromIcon = true as boolean)
   path = ""
   if id = "search"
     path = "/search"
@@ -1191,9 +1264,119 @@ sub onOverhangIconAction()
     m.log.warn("overhang icon with no route", id)
     return
   end if
-  if isValid(view) and view.isSubType("JRScreen") then view.overhangReturnIcon = id
+  active = routeOfActiveView()
+  if isValid(active) and active.path = path then return
+  view = getActiveView()
+  if isFromIcon and isValid(view) and view.isSubType("JRScreen") then view.overhangReturnIcon = id
   routerNavigate(path)
 end sub
+
+' ---------------------------------------------------------------------------
+' Page settings: the settings icon's menu
+'
+' A screen declares the settings that belong to it (JRScreen.pageSettingsEntries); this
+' presents them. With none, the icon opens Settings as it always did. With some, a menu
+' hangs from the icon: the page's entries, then All settings. An entry opens a list of its
+' options, Back there returns to the menu on that entry's row, and a pick that changes the
+' value goes to the screen (JRScreen.onPageSettingChanged). source/utils/pageSettings.bs
+' builds the rows.
+' ---------------------------------------------------------------------------
+
+' The one way the page menu opens.
+' @param {string} focusEntryId - the row to focus, for Back from that entry's picker
+' @param {boolean} isFromIcon - the settings icon was pressed, rather than Star on the
+'   screen: Settings, if it opens, then returns to the icon (openClusterRoute)
+sub openPageMenu(focusEntryId = "" as string, isFromIcon = false as boolean)
+  view = activeOpenScreen()
+  entries = invalid
+  if isValid(view) then entries = view.callFunc("pageSettingsEntries")
+  menu = pageSettings.menuRows(entries)
+  anchor = m.overhang.callFunc("iconAnchor", "settings")
+  if menu.ids.count() = 0 or not isValid(anchor)
+    ' Back from a picker asked for the menu again: with nothing to show, it only closes.
+    if focusEntryId = "" then openClusterRoute("settings", isFromIcon)
+    return
+  end if
+
+  focusIndex = 0
+  for i = 0 to menu.ids.count() - 1
+    if menu.ids[i] = focusEntryId then focusIndex = i
+  end for
+
+  m.pageMenu = { view: view, entries: entries, ids: menu.ids, isFromIcon: isFromIcon }
+  m.pageMenuDialog = showOverflowMenu(translate(translationKeys.LabelSettings), menu.labels, "onPageMenuResult", anchor, menu.icons, focusIndex)
+  claimPageDialogForScreen(view)
+end sub
+
+' Star on a screen that gives it no meaning of its own does what the settings icon does
+' (JRScreen.onOptionsKey): the page's menu, or Settings. Only where the icon is on show: before
+' sign-in and on a player there is none, and Star there does nothing.
+' @return {boolean} whether the icon's action ran
+function openSettingsIconFromStar() as boolean
+  if not m.overhang.visible or m.overhang.isClusterVisible <> true then return false
+  openPageMenu()
+  return true
+end function
+
+' The page's dialogs belong to the screen they are about, so they end when another screen
+' covers it (JRScreen.endOwnedDialog), although the scene presents them.
+sub claimPageDialogForScreen(view as object)
+  if isValid(m.pageMenuDialog) then m.pageMenuDialog.owner = view
+end sub
+
+' Forget the page dialog on show and what it was built from. They hold the screen they are
+' about, so a screen that closes under them (JRScreen.beforeViewClose abandons the dialog,
+' and no result comes) is let go at the screen swap.
+sub releasePageMenu()
+  m.pageMenuDialog = invalid
+  m.pageMenu = invalid
+end sub
+
+sub onPageMenuResult()
+  dialog = m.pageMenuDialog
+  menu = m.pageMenu
+  releasePageMenu()
+  if not isValid(dialog) or not isValid(menu) then return
+
+  ' Only a user's pick acts, never a close that code made.
+  rowId = overflowMenuSelection(dialog.result, menu.ids)
+  if rowId = "" or not isActivePageMenuView(menu.view) then return
+
+  if rowId = pageSettings.ALL_SETTINGS
+    openClusterRoute("settings", menu.isFromIcon)
+    return
+  end if
+
+  entry = pageSettings.findEntry(menu.entries, rowId)
+  if not isValid(entry) then return
+  list = pageSettings.picker(entry)
+  focusIndex = list.selectedIndex
+  if focusIndex < 0 then focusIndex = 0
+  ' Straight from this handler: the picker takes over from the menu, focus target included.
+  m.pageMenu = { view: menu.view, entry: entry, values: list.values, isFromIcon: menu.isFromIcon }
+  m.pageMenuDialog = showListDialog(list.title, list.labels, "onPageSettingPicked", focusIndex, list.selectedIndex)
+  claimPageDialogForScreen(menu.view)
+end sub
+
+sub onPageSettingPicked()
+  dialog = m.pageMenuDialog
+  picker = m.pageMenu
+  releasePageMenu()
+  if not isValid(dialog) or not isValid(picker) or not isActivePageMenuView(picker.view) then return
+
+  outcome = pageSettings.pickOutcome(dialog.result, picker.entry, picker.values)
+  if outcome.action = pageSettings.PICK_REOPEN
+    openPageMenu(picker.entry.id, picker.isFromIcon)
+  else if outcome.action = pageSettings.PICK_CHANGE
+    picker.view.callFunc("onPageSettingChanged", picker.entry.id, outcome.value)
+  end if
+end sub
+
+' Whether the screen a page dialog was opened for is still the one on show.
+function isActivePageMenuView(view as object) as boolean
+  active = getActiveView()
+  return isValid(view) and isValid(active) and active.isSameNode(view)
+end function
 
 ' ---------------------------------------------------------------------------
 ' SyncPlay: the cluster icon's menu

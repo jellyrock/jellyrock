@@ -37,7 +37,7 @@ tests/source/
 tests/components/            ← test-only components, mapped to components/tests in the test builds
 ```
 
-A test-only component exists for a suite that must run inside a component scope (Rooibos `@SGNode`) when the real component has side effects in `init()`. `WebSocketClientHarness` loads the vendored socket client's scripts on a plain `Node`, because the client's own component extends `Task` and starts a socket loop that a test node would inherit as a thread that never ends.
+A test-only component exists for a suite that must run inside a component scope (Rooibos `@SGNode`) when the real component has side effects in `init()`. `WebSocketClientHarness` loads the adopted socket client's scripts on a plain `Node`, because the component that uses them, `RemoteControlTask`, is a `Task` whose scope a suite cannot borrow.
 
 ### `BaseTestSuite`
 
@@ -60,7 +60,7 @@ Each `test:` script builds one test app with `bsc`, then runs it through `script
 | `npm run test:unit` | `bsconfig-tests-unit.json` | Unit tests, except `measurement` |
 | `npm run test:integration` | `bsconfig-tests-integration.json` | Integration tests, except `migration` and `registry` |
 | `npm run test:all` | `bsconfig-tests.json` | Everything except `migration`, `registry` and `measurement`. CI's gating run uses this. |
-| `npm run test:complete` | `bsconfig-tests-complete.json` | Everything, with code coverage recorded |
+| `npm run test:complete` | `bsconfig-tests-complete.json` | Everything except `measurement`, with code coverage recorded |
 
 Each has a `build:` twin that only builds (`build:tdd`, `build:tests-unit`, `build:tests-integration`, `build:tests`, `build:tests-complete`). None of them watches for changes.
 
@@ -70,7 +70,7 @@ Each has a `build:` twin that only builds (`build:tdd`, `build:tests-unit`, `bui
 
 `run-roku-tests.js` claims the device, sideloads the test app, reads the Rooibos output from the debug console and exits with the result.
 
-**A PASS whose summary does not add up fails the run.** Every test Rooibos counts in `Total` must land in exactly one of `Passed`, `Crashed`, `Failed` or `Ignored`. The runner reads the summary ([`scripts/lib/rooibos-summary.cjs`](../../scripts/lib/rooibos-summary.cjs)) and exits 1 when a counted test was never reported. Upstream Rooibos leaves a test that is `@ignore`d on its own out of `Ignored` (an ignored group or suite is counted), so such a test showed up nowhere behind a green run. A patch in `patches/` makes the console report print the real count, sent upstream as [rokucommunity/rooibos#435](https://github.com/rokucommunity/rooibos/pull/435), which also brings back the `IGNORED TESTS:` list. The gate is what notices if a counted test ever goes unreported again.
+**A PASS whose summary does not add up fails the run.** Every test Rooibos counts in `Total` must land in exactly one of `Passed`, `Crashed`, `Failed` or `Ignored`. The runner reads the summary ([`scripts/lib/rooibos-summary.cjs`](../../scripts/lib/rooibos-summary.cjs)) and exits 1 when a counted test was never reported. Rooibos before 6.0.0-alpha.57 left a test that is `@ignore`d on its own out of `Ignored` (an ignored group or suite was counted), so such a test showed up nowhere behind a green run. Rooibos now prints the real count and the `IGNORED TESTS:` list ([rokucommunity/rooibos#435](https://github.com/rokucommunity/rooibos/pull/435)). The gate is what notices if a counted test ever goes unreported again.
 
 **The device is claimed before the sideload.** The runner holds a lock on the device ([`scripts/device-lock.js`](../../scripts/device-lock.js)) until the run ends. Rooibos runs need it more than RTA does: they have no registry snapshot to restore, so an overlapping run corrupts the other one, and the sideload alone restarts whatever the other run was driving. The lock prevents clashes between local runs: a second terminal running `test:rta`, `demo`, `screenshots:capture` or `package:signed` against the same Roku, or a VS Code `F5` session, which holds the lock until it ends. CI drives its own Roku, so it cannot clash with a local run unless someone points `ROKU_IP` at CI's device, which the lock also covers because it keys on the device's identity. A run that finds the lock taken stops at once and names the holder. How the lock works, and why it lives on a git ref and not on the device: [`rta-tests.md`](../dev/rta-tests.md#the-device-lock).
 

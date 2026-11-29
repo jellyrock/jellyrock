@@ -853,6 +853,22 @@ function resetFixtureReadings() {
 }
 
 /**
+ * Host readings for the open run (see `scripts/lib/host-probe.js`), kept in memory for the
+ * same reason as the fixture readings above. They only describe the machine a local server
+ * runs on, and never decide anything here.
+ */
+let hostReadings = [];
+
+/** Record one host reading. */
+export function recordHostReading(reading) {
+  if (reading) hostReadings.push(reading);
+}
+
+function resetHostReadings() {
+  hostReadings = [];
+}
+
+/**
  * The whole-run view: the wall-clock window, whether it straddled a reset, the
  * outcome, and the failures.
  *
@@ -869,6 +885,7 @@ export function summarizeRun({
   recoveries = [],
   resolutions = { audited: 0, ambiguous: [], notPresented: [] },
   fixture = [],
+  host = [],
   run,
   what,
   variant,
@@ -971,6 +988,9 @@ export function summarizeRun({
     // third leg of "app vs. harness vs. fixture", which was the one with no instrument.
     // Omitted when empty, on the same grounds as `assertions` above.
     fixture: fixture.length ? fixture : undefined,
+    // How the HOST was doing around the run, taken only when the server runs on this
+    // machine. Omitted when empty, on the same grounds as `fixture`.
+    host: host.length ? host : undefined,
     // Steps the harness worked around. Omitted when empty, on the same grounds as
     // `assertions` above: an ordinary line stays unchanged and older ledger entries
     // stay comparable. Present, it is what makes "how often does the retry fire"
@@ -1300,6 +1320,7 @@ export function beginRun({ lock, run, cumulative = false, runnerArgs = [] }) {
   resetRecoveries();
   resetResolutions();
   resetFixtureReadings();
+  resetHostReadings();
   // Closed over rather than re-read at close time, so a handle always folds the run
   // it was handed. Note the LIMIT of that: `activeRunDir` and the `closedSummary`
   // guard below are module state, so this makes a handle carry the right VALUES, but
@@ -1422,6 +1443,7 @@ export function endRun({
     recoveries: readRecoveries(),
     resolutions: foldResolutions(readResolutions()),
     fixture: fixtureReadings,
+    host: hostReadings,
     cumulative,
   });
   closedSummary = summary;

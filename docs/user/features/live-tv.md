@@ -17,8 +17,8 @@ Watch the live channels your Jellyfin server offers, see what's on now and later
 ## Browse channels and the TV guide
 
 1. Open your **Live TV** library from Home.
-2. Press the options button (**\***) on the remote to switch between **Channels**, a grid of channel logos, and **TV Guide**, a schedule of every channel. JellyRock remembers the view you picked.
-3. In either view, the options button also filters the list to your favorite channels.
+2. Use the tabs at the top of the screen to switch between **Channels**, a grid of channel logos, and **TV Guide**, a schedule of every channel.
+3. On either tab, **Filter** in the row under the tabs narrows the list to your favorite channels.
 
 In the TV guide, move through channels and time with the arrows, and press **OK** on a program to see its details below the guide. From there:
 
@@ -51,7 +51,7 @@ Your server saves each recording. Which library it shows up in depends on how yo
 
 ## On the Home screen
 
-Home has two Live TV rows when they have something to show:
+Home has two Live TV rows when your account has Live TV access and they have something to show:
 
 - **On Now**: programs airing now. Select one to open its page.
 - **Active Recordings**: what your server is recording right now.
@@ -60,7 +60,7 @@ Both are part of the standard Home arrangement. By default Home follows your web
 
 ## Settings
 
-- [Home Row Size](../app-settings.md#uiHomeRowLimit): how many items the **On Now** and **Active Recordings** rows load.
+- [Max Items per Row](../app-settings.md#uiHomeRowLimit): how many items the **On Now** and **Active Recordings** rows load.
 - [Use Web Client's Home Section Arrangement](../app-settings.md#uiHomeUseWebArrangement): whether Home follows your web client's row order, which decides whether the Live TV rows show.
 
 ## Troubleshooting

@@ -121,13 +121,13 @@ jobs:
           ROKU_PASSWORD: ${{ secrets.ROKU_DEVICE_PASSWORD }}
         run: npm run test:rta
 
-      # The run record, always: this is the only way a `.200` sample leaves the
-      # runner. The ledger is the flake baseline's surface, and `.200` is the device
-      # the baseline is specified on; but a local run cannot drive `.200` (its
-      # dev-server password is an org secret, not the one in `.env`) and holding its
-      # lock from a workstation makes CI's own device jobs THROW rather than queue.
-      # So `.200` samples come from dispatching this workflow, and they are only
-      # readable if the record comes back with them.
+      # The run record, always: this is the only way a sample from CI's device
+      # leaves the runner. The ledger is the flake baseline's surface, and CI's
+      # device is the one the baseline is specified on; but a local run cannot drive
+      # it (its dev-server password is an org secret, not the one in `.env`) and
+      # holding its lock from a workstation makes CI's own device jobs THROW rather
+      # than queue. So its samples come from dispatching this workflow, and they are
+      # only readable if the record comes back with them.
       #
       # `if: always()` because a RED run is the interesting sample: `outcome` now
       # separates `failed` from `crashed` from `passed`, and a baseline that only

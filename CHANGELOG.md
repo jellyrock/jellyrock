@@ -9,6 +9,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
+- (library) A deep link can name a library tab, and a reload returns to it ([#1465](https://github.com/jellyrock/jellyrock/pull/1465)) by [@cewert](https://github.com/cewert)
+- (library) Tabs and art-shaped cells beyond movie, TV and music ([#1450](https://github.com/jellyrock/jellyrock/pull/1450)) by [@cewert](https://github.com/cewert)
+- (library) Show the library's name; end the count at the edge ([#1447](https://github.com/jellyrock/jellyrock/pull/1447)) by [@cewert](https://github.com/cewert)
+- (ui) Home settings menu; ratings, taglines, Star follow one rule ([#1413](https://github.com/jellyrock/jellyrock/pull/1413)) by [@cewert](https://github.com/cewert)
+- (ui) One overhang on signed-in screens; library menu icons ([#1405](https://github.com/jellyrock/jellyrock/pull/1405)) by [@cewert](https://github.com/cewert)
+- (library) Items per row and item titles from a library's menu ([#1400](https://github.com/jellyrock/jellyrock/pull/1400)) by [@cewert](https://github.com/cewert)
+- (library) Header strip with Sort and Filter; titles underlined ([#1398](https://github.com/jellyrock/jellyrock/pull/1398)) by [@cewert](https://github.com/cewert)
+- (library) Sort saved per tab; filters kept for the session ([#1392](https://github.com/jellyrock/jellyrock/pull/1392)) by [@cewert](https://github.com/cewert)
+- (dialogs) Position line on long lists; a checklist mode ([#1390](https://github.com/jellyrock/jellyrock/pull/1390)) by [@cewert](https://github.com/cewert)
+- (library) Default tab from a Roku pick or the web client's ([#1375](https://github.com/jellyrock/jellyrock/pull/1375)) by [@cewert](https://github.com/cewert)
+- (library) Library views as overhang tabs, with a Favorites tab ([#1374](https://github.com/jellyrock/jellyrock/pull/1374)) by [@cewert](https://github.com/cewert)
+- (library) Layout menu on the settings icon; letter filter kept ([#1371](https://github.com/jellyrock/jellyrock/pull/1371)) by [@cewert](https://github.com/cewert)
+- (library) Separate tabs from layouts, photo toggles in Settings ([#1326](https://github.com/jellyrock/jellyrock/pull/1326)) by [@cewert](https://github.com/cewert)
+
+### Changed
+
+- (library) Draw Genres rows at the shared row size ([#1464](https://github.com/jellyrock/jellyrock/pull/1464)) by [@cewert](https://github.com/cewert)
+- (syncplay) Move the resume lag onto a shared learned-value helper ([#1463](https://github.com/jellyrock/jellyrock/pull/1463)) by [@cewert](https://github.com/cewert)
+- (library) Remove two pieces of dead library code ([#1451](https://github.com/jellyrock/jellyrock/pull/1451)) by [@cewert](https://github.com/cewert)
+- (overhang) Roomier tab focus box; a long tab strip can scroll ([#1368](https://github.com/jellyrock/jellyrock/pull/1368)) by [@cewert](https://github.com/cewert)
+- (syncplay) Stay in step with a new engine; rejoin a lost group ([#1355](https://github.com/jellyrock/jellyrock/pull/1355)) by [@cewert](https://github.com/cewert)
+
+### Fixed
+
+- (syncplay) Recover from a clock step at the next time sync ([#1471](https://github.com/jellyrock/jellyrock/pull/1471)) by [@cewert](https://github.com/cewert)
+- (syncplay) Wait for the group when a member lands far ahead ([#1469](https://github.com/jellyrock/jellyrock/pull/1469)) by [@cewert](https://github.com/cewert)
+- (playback) Report a stream's end when another item replaces it ([#1468](https://github.com/jellyrock/jellyrock/pull/1468)) by [@cewert](https://github.com/cewert)
+- (syncplay) Hold a low-end Roku less often as each video starts ([#1466](https://github.com/jellyrock/jellyrock/pull/1466)) by [@cewert](https://github.com/cewert)
+- (posters) Redraw watch badges on screen when the setting changes ([#1461](https://github.com/jellyrock/jellyrock/pull/1461)) by [@cewert](https://github.com/cewert)
+- (home) Blur only an episode's own image, not the show's art ([#1460](https://github.com/jellyrock/jellyrock/pull/1460)) by [@cewert](https://github.com/cewert)
+- (ui) Covered Search and details screens, and empty music Genres ([#1417](https://github.com/jellyrock/jellyrock/pull/1417)) by [@cewert](https://github.com/cewert)
+- (settings) A setting changed in Settings reaches the screen below ([#1410](https://github.com/jellyrock/jellyrock/pull/1410)) by [@cewert](https://github.com/cewert)
+- (syncplay) Stop a short lander resuming late after a second Seek ([#1412](https://github.com/jellyrock/jellyrock/pull/1412)) by [@cewert](https://github.com/cewert)
+
+### Dependencies
+
+- Update vitest from v5.1.0 to v5.1.2 ([#1409](https://github.com/jellyrock/jellyrock/pull/1409), [#1449](https://github.com/jellyrock/jellyrock/pull/1449)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Update lint-staged from v17.6.1 to v17.6.2 ([#1414](https://github.com/jellyrock/jellyrock/pull/1414)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Update markdownlint-cli2 from v0.24.1 to v0.24.2 ([#1411](https://github.com/jellyrock/jellyrock/pull/1411)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Update actions/setup-java action to v6.3.0 ([#1399](https://github.com/jellyrock/jellyrock/pull/1399)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Update eslint from v10.14.0 to v10.15.0 ([#1380](https://github.com/jellyrock/jellyrock/pull/1380)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Move to BrighterScript and Rooibos alpha.58, with fixes ([#1421](https://github.com/jellyrock/jellyrock/pull/1421)) by [@cewert](https://github.com/cewert)
+
+## [3.5.0](https://github.com/jellyrock/jellyrock/compare/v3.4.0...v3.5.0) - 2026-11-18
+
+### Summary
+
+Adds an Only on item details option for backdrops, so they skip browsing and show on an item's page. Fixes the wrong audio track playing in MKV and MP4 files, a crash on Star from the overhang, and Live TV rows that never loaded for users without Live TV access. The list below has 1 more fix.
+
+### Added
+
 - (ui) Item-details-only backdrops; Movies pane obeys the setting ([#1365](https://github.com/jellyrock/jellyrock/pull/1365)) by [@cewert](https://github.com/cewert)
 
 ### Changed
@@ -17,13 +68,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (home) Hide the Live TV rows from users without Live TV access ([#1403](https://github.com/jellyrock/jellyrock/pull/1403)) by [@cewert](https://github.com/cewert)
 - (playback) Play and name the audio track picked in an `MP4` ([#1383](https://github.com/jellyrock/jellyrock/pull/1383)) by [@cewert](https://github.com/cewert)
 - (playback) Play the MKV audio track the viewer picked ([#1382](https://github.com/jellyrock/jellyrock/pull/1382)) by [@cewert](https://github.com/cewert)
 - (ui) Star from the overhang no longer crashes the app ([#1372](https://github.com/jellyrock/jellyrock/pull/1372)) by [@cewert](https://github.com/cewert)
 - (syncplay) Reload where the group is; load a mid-reload restart ([#1354](https://github.com/jellyrock/jellyrock/pull/1354)) by [@cewert](https://github.com/cewert)
 
+### Translations
+
+- 4,567 new or updated strings in 94 languages by Charles Ewert on [Weblate](https://translate.jellyrock.app/projects/jellyrock/roku/)
+
 ### Dependencies
 
+- Update lint-staged from v17.6.0 to v17.6.1 ([#1395](https://github.com/jellyrock/jellyrock/pull/1395)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update prettier from v3.9.10 to v3.10.1 ([#1363](https://github.com/jellyrock/jellyrock/pull/1363)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update dotenv from v18.0.9 to v18.0.10 ([#1342](https://github.com/jellyrock/jellyrock/pull/1342)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update actions/setup-java action to v6.2.0 ([#1347](https://github.com/jellyrock/jellyrock/pull/1347)) by [@renovate[bot]](https://github.com/apps/renovate)
