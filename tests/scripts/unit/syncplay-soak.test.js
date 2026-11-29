@@ -9,6 +9,7 @@ import {
   parseConsole,
   parseStepsFile,
   runOptions,
+  shouldRunBranch,
 } from '../../../scripts/syncplay-soak.js';
 
 const sample = path.join(import.meta.dirname, 'fixtures/syncplay-soak/sample');
@@ -57,6 +58,20 @@ describe('pairRefusal', () => {
 
   it('allows a clean tree on a branch', () => {
     expect(pairRefusal({ porcelain: '', branch: 'feat/x\n' })).toBeNull();
+  });
+});
+
+describe('shouldRunBranch', () => {
+  const ok = { code: 0, hasRecord: true, interrupted: false };
+  it('runs the branch after a base run, even one that ended non-zero', () => {
+    expect(shouldRunBranch(ok)).toBe(true);
+    expect(shouldRunBranch({ ...ok, code: 1 })).toBe(true);
+  });
+
+  it('skips it after a refusal, an interruption or a missing record', () => {
+    expect(shouldRunBranch({ ...ok, code: 3 })).toBe(false);
+    expect(shouldRunBranch({ ...ok, interrupted: true })).toBe(false);
+    expect(shouldRunBranch({ ...ok, hasRecord: false })).toBe(false);
   });
 });
 

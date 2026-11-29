@@ -102,6 +102,16 @@ export function pairOptions(argv, readFile = readText) {
 }
 
 /**
+ * Whether `pair` goes on to the branch run. A base run that ended non-zero (a frozen step)
+ * is still a result, so only a refusal, an interruption or a missing record stops the pair.
+ *
+ * @param {{ code: number, hasRecord: boolean, interrupted: boolean }} base
+ */
+export function shouldRunBranch({ code, hasRecord, interrupted }) {
+  return !interrupted && code !== 3 && hasRecord;
+}
+
+/**
  * Whether `pair` may start, from the tree's state. Returns the refusal, or null.
  *
  * @param {{ porcelain: string, branch: string }} git - `git status --porcelain` and `git branch --show-current`
@@ -250,6 +260,18 @@ const git = (args) =>
   );
 
 /** Run the soak child once, teeing its output to `logFile`; resolves `{ code, output }`. */
+/**
+ * A signal never switches the checkout or exits under a running soak: the child (the RTA
+ * runner) is still putting the device back, which takes a while. The handler flags the
+ * interruption and forwards the signal; the run returns when the child closes.
+ */
+let interrupted = false;
+let activeChild = null;
+function onSignal(signal) {
+  interrupted = true;
+  activeChild?.kill(signal);
+}
+
 function runChild(env, logFile) {
   return new Promise((resolve) => {
     const log = fs.createWriteStream(logFile);
@@ -262,9 +284,14 @@ function runChild(env, logFile) {
       output += chunk;
       log.write(chunk);
     };
+    activeChild = child;
+    if (interrupted) child.kill('SIGTERM');
     child.stdout.on('data', tee);
     child.stderr.on('data', tee);
-    child.on('close', (code) => log.end(() => resolve({ code: code ?? 1, output })));
+    child.on('close', (code) => {
+      activeChild = null;
+      log.end(() => resolve({ code: code ?? 1, output }));
+    });
   });
 }
 
@@ -334,8 +361,15 @@ export async function runSoak(options) {
     let result;
     for (let attempt = 1; attempt <= LOCK_TRIES; attempt++) {
       result = await runChild(childEnv, path.join(dir, 'run.log'));
-      if (!result.output.includes('is in use by')) break;
+      if (interrupted || !result.output.includes('is in use by')) break;
       await sleep(LOCK_RETRY_MS);
+    }
+
+    if (interrupted) {
+      console.error(
+        '[syncplay:soak] Interrupted: the soak child has stopped, and no host.json is written for this run.',
+      );
+      return 130;
     }
 
     const records = newestSince(
@@ -411,34 +445,35 @@ async function pair(argv) {
       console.error(`[syncplay:soak] could not switch back to ${branch}: ${e.message}`);
     }
   };
-  const onSignal = () => {
-    back();
-    process.exit(130);
-  };
-  process.on('SIGINT', onSignal);
-  process.on('SIGTERM', onSignal);
-  let code;
+  let baseCode;
+  let branchCode = 0;
   try {
     await git(['switch', '--detach', options.base]);
-    code = await runSoak({ ...options, label: 'base' });
+    baseCode = await runSoak({ ...options, label: 'base' });
   } finally {
     back();
   }
-  if (code === 0 || code === undefined) {
-    code = await runSoak({ ...options, label: 'branch' });
+  const hasRecord = fs.existsSync(path.join(options.out, 'base', 'record.jsonl'));
+  if (shouldRunBranch({ code: baseCode, hasRecord, interrupted })) {
+    branchCode = await runSoak({ ...options, label: 'branch' });
   } else {
-    console.error('[syncplay:soak] The base run did not finish, so the branch run is skipped.');
+    console.error(
+      '[syncplay:soak] The base run was refused, interrupted or left no record, so the branch run is skipped.',
+    );
   }
   analyze(
     [path.join(options.out, 'base'), path.join(options.out, 'branch')].filter((d) =>
       fs.existsSync(path.join(d, 'record.jsonl')),
     ),
   );
-  return code;
+  if (interrupted) return 130;
+  return baseCode === 3 ? 3 : Math.max(baseCode, branchCode);
 }
 
 if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1])}`) {
   const [verb, ...rest] = process.argv.slice(2);
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
   try {
     let code = 0;
     if (verb === 'run') code = await runSoak(runOptions(rest));

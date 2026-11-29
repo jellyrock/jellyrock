@@ -570,10 +570,10 @@ npm run syncplay:soak -- pair --base origin/main --out <dir>
 npm run syncplay:soak -- analyze <dir>/base <dir>/branch
 ```
 
-- `run` needs `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` for a server on this machine, and `RTA_TRANSCODE_DIR` set to that server's transcode folder (the plain RTA runner records a host reading too when it is set). It runs the `mix` case, 300 steps and seed 1 unless `--rounds`, `--seed` or `--steps-file` say otherwise, and keeps the run log, the step record, the device console and `host.json` in `<dir>/<label>/`.
+- `run` needs `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` for a server on this machine, and `RTA_TRANSCODE_DIR` set to that server's transcode folder (the plain RTA runner records a host reading too for a server on this machine, with the folder's file count when the variable is set). It runs the `mix` case, 300 steps and seed 1 unless `--rounds`, `--seed` or `--steps-file` say otherwise, and keeps the run log, the step record, the device console and `host.json` in `<dir>/<label>/`.
 - Three causes refuse a start, with exit code 3 and the reason in plain words: a transcode folder that holds files (the message gives the command to clear it, and a leftover file is a finding to look at first), something already playing on the server, and a server that does not answer. `run` waits up to half a minute for a stopped stream's files to go before it refuses.
 - A finished run is labeled, never refused or thrown away: `leftover-transcode`, `server-task` (a scheduled task ran in or touched the window), `clock-unsynchronized`, `cpu-hog` (a process other than the server, its encoder or the runner using most of a core) and `load` (the 1-minute load average at or above the core count). `analyze` prints the marks at the end of each row. These marks only label a run until one shows measured harm.
-- `pair` runs `--base` first on a detached checkout and then the branch you started on, so a branch is compared with `main` on the same night. It refuses a dirty tree or a detached `HEAD`, and always switches back to the branch.
+- `pair` runs `--base` first on a detached checkout and then the branch you started on, so a branch is compared with `main` on the same night. It refuses a dirty tree or a detached `HEAD`, and always switches back to the branch. The branch run is skipped only when the base run was refused, interrupted or left no record: a base run with a frozen step is still a result.
 
 ## Notes
 

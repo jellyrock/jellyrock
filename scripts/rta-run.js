@@ -178,7 +178,8 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 // a flake baseline could not tell from a full suite. `--watch` is left out of it on
 // purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
 // A host reading, only for a server on this machine (a remote server's host says nothing about it).
-// It never refuses and never fails a run. No token is available here, so the two server fields
+// It never refuses and never fails a run. No token is available here, so no server is asked (an
+// unauthenticated request would only be refused and logged) and the two server fields
 // read null; `npm run syncplay:soak` signs in and reads them.
 async function recordHost(phase) {
   let local = false;
@@ -190,7 +191,6 @@ async function recordHost(phase) {
   if (!local) return;
   recordHostReading(
     await probeHost({
-      serverUrl: RTA_CONFIG.server.url,
       transcodeDir: process.env.RTA_TRANSCODE_DIR,
       phase,
     }),
