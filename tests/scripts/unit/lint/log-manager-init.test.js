@@ -1,23 +1,10 @@
-// Tests for scripts/lint/log-manager-init-check.js: the static guard on the
-// roku-log manager's single initialization site.
-//
-// Pure layer: hand-written source strings exercise each rule. Plus a smoke pass
-// over the REAL committed JRScene.bs / globals.bs / components tree, so moving
-// the init call, adding a second one, or introducing a bootstrap-window Logger
-// fails here. That last case has no other automated cover: bsconfig-tests-unit
-// excludes source/Main.bs and BaseTestSuite provisions its own rLog, so a broken
-// app-side init is invisible to Rooibos.
+// Check the log manager's initialization site in fixtures and in the app.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { resolve, join, basename, sep } from 'node:path';
+import { resolve, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  check,
-  bootstrapNodeTypes,
-  SCENE_REL,
-  GLOBALS_REL,
-} from '../../../../scripts/lint/log-manager-init-check.js';
+import { check, SCENE_REL } from '../../../../scripts/lint/log-manager-init-check.js';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '..', '..', '..', '..', '..');
 
@@ -36,39 +23,11 @@ sub init()
 end sub
 `;
 
-const GOOD_GLOBALS = `
-sub setGlobals()
-  serverNode = CreateObject("roSGNode", "JellyfinServer")
-  settingsNode = CreateObject("roSGNode", "JellyfinUserSettings")
-  m.global.addFields({ server: serverNode })
-end sub
-
-sub setGlobalNodes()
-  ' created AFTER show() — safe to log
-  m.global.addFields({ sceneManager: CreateObject("roSGNode", "SceneManager") })
-end sub
-`;
-
-/** Baseline inputs: one clean scene + globals, no other files. */
+/** Start from a scene that initializes its manager in the right place. */
 function baseline(extraFiles = {}) {
   const files = new Map([[SCENE_REL, GOOD_SCENE], ...Object.entries(extraFiles)]);
-  return { files, globals: GOOD_GLOBALS, scene: GOOD_SCENE };
+  return { files, scene: GOOD_SCENE };
 }
-
-describe('bootstrapNodeTypes', () => {
-  it('extracts only the node types created inside setGlobals()', () => {
-    const types = bootstrapNodeTypes(GOOD_GLOBALS);
-    expect([...types].sort()).toEqual(['JellyfinServer', 'JellyfinUserSettings']);
-  });
-
-  it('does not bleed into setGlobalNodes()', () => {
-    expect(bootstrapNodeTypes(GOOD_GLOBALS).has('SceneManager')).toBe(false);
-  });
-
-  it('returns null when setGlobals() is absent', () => {
-    expect(bootstrapNodeTypes('sub somethingElse()\nend sub\n')).toBeNull();
-  });
-});
 
 describe('rule 1 — exactly one initializeLogManager call site', () => {
   it('passes on the canonical shape', () => {
@@ -93,7 +52,7 @@ end sub
   it('flags the manager going missing entirely', () => {
     const noInit = 'sub init()\n  m.log = new log.Logger("JRScene")\nend sub\n';
     const files = new Map([[SCENE_REL, noInit]]);
-    const problems = check({ files, globals: GOOD_GLOBALS, scene: noInit });
+    const problems = check({ files, scene: noInit });
     expect(problems.some((p) => p.includes('no `log.initializeLogManager` call'))).toBe(true);
   });
 
@@ -105,13 +64,13 @@ sub init()
 end sub
 `;
     const files = new Map([[SCENE_REL, commentedOut]]);
-    const problems = check({ files, globals: GOOD_GLOBALS, scene: commentedOut });
+    const problems = check({ files, scene: commentedOut });
     expect(problems.some((p) => p.includes('no `log.initializeLogManager` call'))).toBe(true);
   });
 });
 
-describe('rule 2 — init call is the first statement', () => {
-  it('flags a Logger constructed ahead of the manager', () => {
+describe('manager initialization is the first statement in init()', () => {
+  it('flags moving the manager initialization after another statement', () => {
     const lateInit = `
 sub init()
   m.log = new log.Logger("JRScene")
@@ -119,7 +78,7 @@ sub init()
 end sub
 `;
     const files = new Map([[SCENE_REL, lateInit]]);
-    const problems = check({ files, globals: GOOD_GLOBALS, scene: lateInit });
+    const problems = check({ files, scene: lateInit });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain('not the first statement');
     expect(problems[0]).toContain('new log.Logger');
@@ -130,43 +89,25 @@ end sub
   });
 });
 
-describe('rule 3 — no Logger in the bootstrap window', () => {
-  it('flags a NEW setGlobals() node that builds a Logger', () => {
-    const globals = GOOD_GLOBALS.replace(
-      'm.global.addFields({ server: serverNode })',
-      'thing = CreateObject("roSGNode", "NewBootstrapThing")',
-    );
-    const problems = check({
-      files: new Map([
-        [SCENE_REL, GOOD_SCENE],
-        [
-          'components/data/NewBootstrapThing.bs',
-          'sub init()\n  m.log = new log.Logger("NewBootstrapThing")\nend sub\n',
-        ],
-      ]),
-      globals,
-      scene: GOOD_SCENE,
-    });
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain('NewBootstrapThing');
-    expect(problems[0]).toContain('before the log manager can exist');
-  });
-
-  it('does not flag the documented JellyfinUserSettings exception', () => {
+describe('logging after startup', () => {
+  it('allows a bootstrap node to construct a Logger for later calls', () => {
     const problems = check(
       baseline({
-        'components/data/jellyfin/JellyfinUserSettings.bs':
-          'sub init()\n  m.log = new log.Logger("JellyfinUserSettings")\nend sub\n',
-      }),
-    );
-    expect(problems).toEqual([]);
-  });
+        'source/utils/globals.bs': `
+sub setGlobals()
+  serverNode = CreateObject("roSGNode", "JellyfinServer")
+  m.global.addFields({ server: serverNode })
+end sub
+`,
+        'components/data/jellyfin/JellyfinServer.bs': `
+sub init()
+  m.log = new log.Logger("JellyfinServer")
+end sub
 
-  it('does not flag a node created in setGlobalNodes() (post-show)', () => {
-    const problems = check(
-      baseline({
-        'components/data/SceneManager.bs':
-          'sub init()\n  m.log = new log.Logger("SceneManager")\nend sub\n',
+sub reportReady()
+  m.log.info("Ready")
+end sub
+`,
       }),
     );
     expect(problems).toEqual([]);
@@ -192,7 +133,6 @@ describe('smoke — the real committed tree', () => {
     collect('source', files);
     const problems = check({
       files,
-      globals: readFileSync(join(REPO_ROOT, GLOBALS_REL), 'utf8'),
       scene: readFileSync(join(REPO_ROOT, SCENE_REL), 'utf8'),
     });
     expect(problems).toEqual([]);
@@ -201,13 +141,5 @@ describe('smoke — the real committed tree', () => {
   it('JRScreen.bs really has no initializeLogManager call', () => {
     const src = readFileSync(join(REPO_ROOT, 'components/JRScreen.bs'), 'utf8');
     expect(src).not.toContain('initializeLogManager');
-  });
-
-  it('JellyfinUserSettings is still created in setGlobals (allowlist stays justified)', () => {
-    const types = bootstrapNodeTypes(readFileSync(join(REPO_ROOT, GLOBALS_REL), 'utf8'));
-    expect(types.has('JellyfinUserSettings')).toBe(true);
-    expect(basename('components/data/jellyfin/JellyfinUserSettings.bs', '.bs')).toBe(
-      'JellyfinUserSettings',
-    );
   });
 });

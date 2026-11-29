@@ -15,9 +15,9 @@ JellyRock logs through its own logger in `source/logging/`, adopted from roku-lo
 
 ## 1. The log manager is already set up
 
-`JRScene.init()` sets up the log manager for the whole app, and it must stay the only place that does. Don't add `log.initializeLogManager` to your component: `npm run lint:log-manager-init` fails the build if you do. A second call does nothing at best (`addFields` ignores a field that exists). At worst it breaks logging without any sign: a component built before the manager exists logs nothing, at any level, for the rest of the run.
+`JRScene.init()` sets up the log manager for the whole app. `npm run lint:log-manager-init` checks that the call comes first in `init()` and that no other file calls `log.initializeLogManager`.
 
-`JRScene.init()` is the earliest point the manager can exist, because of a platform limit. `log_Log` creates a `Timer` when it starts, and the main thread can't create a `Timer` before `m.screen.show()`. So no logger works during startup: everything in `setGlobals()`, and `main.bs` up to `show()`. Use `print` in `source/main.bs`. In `source/utils/globals.bs`, `print` is allowed only inside its `#if debug` block. The details and device measurements are in [architecture/logging.md](../architecture/logging.md).
+You can create a Logger before the scene exists. It drops calls made before the manager exists and attaches on its first call after that. For messages you need during startup, use `print` where the build allows it: in `source/main.bs` and in the `#if debug` block of `source/utils/globals.bs`. See [why the manager cannot start earlier](../architecture/logging.md#why-it-cannot-start-earlier).
 
 The manager takes these settings:
 
@@ -85,7 +85,6 @@ The logger converts the values to text, so you don't have to. The exception: a `
 ## Rules
 
 - **Don't set up the log manager yourself.** `JRScene.init()` owns it, and `lint:log-manager-init` enforces that.
-- **Don't create a `log.Logger` in anything built before the scene exists** (`setGlobals()`, early `main.bs`). It stores `invalid` and never logs. Use `print` where it is allowed.
 - **Import the logger** in every file that logs.
 - **Create one logger per component or class**, so each line shows where it came from.
 - **Pick the level by the table above**, so filtering works.

@@ -6,7 +6,7 @@ related-files:
   - components/logging/Log.bs
   - source/logging/Logger.bs
   - scripts/bsc-plugins/roku-log.cjs
-last-reviewed: 2026-11-06
+last-reviewed: 2026-11-29
 ---
 
 # Logging
@@ -54,9 +54,11 @@ A call is written when its level number is at most the manager's level: `0` erro
 
 ### Why the start must come first
 
-`new log.Logger()` looks up `m.global.rLog` once and keeps it, and every level method starts with `if m.rLog = invalid then return`. So a component whose `init()` runs before the manager exists logs nothing, ever, at any level, with no error. The `NO LOGGER FOUND` fallback in the library is never reached by the level methods.
+`new log.Logger()` looks for `m.global.rLog` and copies the manager's settings. A component whose `init()` runs before the manager exists has no manager to copy, so its Logger holds none. Each level method then looks again on its next call (`Logger.attach()`), and writes from the first call after the manager exists. The lines it was asked to write before that are lost: they are not kept and not replayed, and nothing reports them. A Logger that already holds a manager reads nothing more from `m.global` per line. The `NO LOGGER FOUND` fallback in the library is gone.
 
-The start used to live in `JRScreen.init()`, on the assumption that a screen always starts first. It does not: `setGlobalNodes()` runs before the first screen mounts, so `JRScene` itself, `RemoteControlTask`, `SceneManager`, `QueueManager` and `SideEffectTask` never wrote a log line. `JRScreen` no longer starts the manager, and `npm run lint:log-manager-init` ([`log-manager-init-check.js`](../../scripts/lint/log-manager-init-check.js)) keeps it that way: one call, in `JRScene.bs`, as the first statement of its `init()`. No unit test can catch this: the test suites skip `Main()` and set up their own `rLog`.
+Before this, a Logger built early never looked again and logged nothing, ever, at any level. `AppWaitHost` and the Logger in `JellyfinUserSettings` are the two known cases; nobody has measured whether there are others. Observed 2026-11-17 on a Streaming Stick 4K: no `AppWaitHost` line reached the console while a playback-start wait was seen rejected. After the change, the same component's `App wait failed` line printed. That the cause was the single look is inferred from the code, and the before and after runs are the evidence.
+
+The start used to live in `JRScreen.init()`, on the assumption that a screen always starts first. It does not: `setGlobalNodes()` runs before the first screen mounts, so `JRScene` itself, `RemoteControlTask`, `SceneManager`, `QueueManager` and `SideEffectTask` never wrote a log line. Starting the manager in `JRScene.init()` keeps that gap as short as the platform allows. `npm run lint:log-manager-init` ([`log-manager-init-check.js`](../../scripts/lint/log-manager-init-check.js)) checks that the call is first in `JRScene.init()` and that no other file calls it. The Rooibos suites supply their own manager, so they do not check where the app starts it.
 
 ### Why it cannot start earlier
 
@@ -84,9 +86,9 @@ So `m.screen.show()` is the point to sync on: it does not return until `JRScene.
 
 ### The startup window has no logger
 
-Nodes created in `setGlobals()`, which `Main()` calls, are built before any manager can exist, so their `m.log` never writes. Today that is `JellyfinUserSettings`: its `init()` line and the startup `enableAutoSync` call are lost. Nothing shows it at run time, because `user.Login()` creates a new `JellyfinUserSettings` after the scene is up, and that one logs normally.
+Nodes created in `setGlobals()`, which `Main()` calls, are built before any manager can exist, so every line their `m.log` is asked to write before the scene is up is lost. Today that is `JellyfinUserSettings`: its `init()` line and the startup `enableAutoSync` call. Its Logger attaches on its first call after the manager exists. Nothing shows the loss at run time, and `user.Login()` creates a new `JellyfinUserSettings` after the scene is up, which holds the manager from its first line.
 
-**Do not create a `log.Logger` in anything built before the scene exists.** Use `print` there, as `main.bs` does. `lint:log-manager-init` fails on a new one; `JellyfinUserSettings` is its one recorded exception. If you add a global node that logs, check its output on a device: a silent logger looks the same as a quiet one.
+For a diagnostic that must appear before the manager exists, see the [logging guide](../dev/logging.md#1-the-log-manager-is-already-set-up).
 
 ## Masking what a line could leak
 

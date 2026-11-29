@@ -13,6 +13,7 @@ import net from 'node:net';
 import path from 'node:path';
 
 export const CONSOLE_PORT = 8085;
+export const CONSOLE_CAPTURE_GAP = '[rta] console capture disconnected';
 const RECONNECT_DELAY_MS = 1000;
 export const MAX_RECONNECTS = 20;
 export const KEEP_SERVER_CONSOLES = 12;
@@ -120,6 +121,14 @@ export function startConsoleCapture({
     log(`[rta] console capture: ${why}; the run goes on`);
   };
 
+  function append(chunk) {
+    try {
+      fs.appendFileSync(file, chunk);
+    } catch {
+      // A full disk must not fail the run.
+    }
+  }
+
   function open() {
     if (closed) return;
     let s;
@@ -133,16 +142,12 @@ export function startConsoleCapture({
     s.on('connect', () => {
       attempt = 0;
     });
-    s.on('data', (chunk) => {
-      try {
-        fs.appendFileSync(file, chunk);
-      } catch {
-        // A full disk must not fail the run.
-      }
-    });
+    s.on('data', append);
     s.on('error', (e) => complain(`connection error (${e.code || e.message})`));
     s.on('close', () => {
       if (closed) return;
+      // A reconnect can replay old lines. Mark the gap before appending them.
+      append(`\n${CONSOLE_CAPTURE_GAP}\n`);
       attempt += 1;
       const delay = reconnectDelay(attempt);
       if (delay === null) return complain('gave up reconnecting');

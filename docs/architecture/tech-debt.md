@@ -268,6 +268,13 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 ### Low
 
+#### `early-logger-lines-lost`
+
+- **area**: [`source/logging/Logger.bs`](../../source/logging/Logger.bs) (`Logger.attach()`), [`components/JRScene.bs`](../../components/JRScene.bs) (`init`), [`source/utils/globals.bs`](../../source/utils/globals.bs) (`setGlobals`)
+- **issue**: A `log.Logger` built before the log manager exists now attaches once the manager does, but every line it was asked to write before then is dropped: nothing buffers or replays them. Nodes created in `setGlobals()` build their Logger before `JRScene.init()` can create the manager, so their startup lines are lost. Nobody has counted how many Loggers are built this early, or how many lines they drop.
+- **severity**: Low. The known cases lose only startup lines, and each Logger writes normally from its first call after the manager exists.
+- **direction**: First list the early-built Loggers and count the lines they write before the manager exists. If the loss matters, buffer a bounded number of lines in the Logger and replay them on attach.
+
 #### `syncplay-soak-signal-and-git-untested`
 
 - **area**: [`scripts/syncplay-soak.js`](../../scripts/syncplay-soak.js) (the signal handler `onSignal`, and the git switching in `pair`)
