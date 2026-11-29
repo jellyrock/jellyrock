@@ -259,7 +259,6 @@ const git = (args) =>
     execFile('git', args, (err, stdout) => (err ? reject(err) : resolve(stdout.trim()))),
   );
 
-/** Run the soak child once, teeing its output to `logFile`; resolves `{ code, output }`. */
 /**
  * A signal never switches the checkout or exits under a running soak: the child (the RTA
  * runner) is still putting the device back, which takes a while. The handler flags the
@@ -272,6 +271,7 @@ function onSignal(signal) {
   activeChild?.kill(signal);
 }
 
+/** Run the soak child once, teeing its output to `logFile`; resolves `{ code, output }`. */
 function runChild(env, logFile) {
   return new Promise((resolve) => {
     const log = fs.createWriteStream(logFile);
