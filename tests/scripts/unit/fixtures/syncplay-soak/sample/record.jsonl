@@ -1,0 +1,8 @@
+{"step": "reset"}
+{"step": "seek", "to": "playing", "outcome": "ok", "end": {"drift": 10}, "notPlayingMs": 1200}
+{"step": "pause", "to": "playing", "outcome": "ok", "end": {"drift": -45}, "notPlayingMs": 800}
+{"step": "seek", "to": "playing", "outcome": "ok", "end": {"drift": 80}, "notPlayingMs": 2000}
+{"step": "resume", "to": "paused", "outcome": "ok", "end": {"drift": 5}, "notPlayingMs": 0}
+{"step": "seek", "to": "playing", "outcome": "failed", "end": {"drift": 200}, "notPlayingMs": 500}
+{"step": "pause", "to": "playing", "outcome": "ok", "end": {"drift": -120}, "notPlayingMs": 1500}
+{"note": "not a step"}

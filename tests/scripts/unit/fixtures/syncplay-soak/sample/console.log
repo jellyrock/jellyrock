@@ -1,0 +1,10 @@
+comparison wrote pause owner hold driftMs -120 byPick false
+comparison wrote resume owner hold driftMs 5 byPick false
+comparison wrote pause owner hold driftMs -60 byPick false
+comparison wrote pause owner hold driftMs unknown byPick false
+comparison wrote seek owner group driftMs 0 byPick false
+comparison wrote pause owner hold driftMs -300 byPick true
+comparison wrote pause owner hold driftMs -90 byPick false
+comparison wrote seek owner catchUp driftMs 40 byPick false
+comparison wrote seek owner catchup driftMs 41 byPick false
+holds did not bring the member in step

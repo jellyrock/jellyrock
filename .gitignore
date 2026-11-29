@@ -1,5 +1,7 @@
 .env
 *.log
+# A test fixture may be a log: without this, git add skips it with no message.
+!tests/**/fixtures/**/*.log
 # BrightScript 
 dist/apps
 out/

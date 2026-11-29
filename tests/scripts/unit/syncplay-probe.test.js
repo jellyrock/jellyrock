@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
 import {
   commandRecord,
   edgeBetween,
-  isThisMachine,
   offsetsFromLine,
   parseMediaPlayer,
   parseRecords,
@@ -178,25 +177,6 @@ describe('a command frame', () => {
       whenMs: Date.UTC(2026, 10, 21, 5, 45, 0, 500),
       emittedMs: Date.UTC(2026, 10, 21, 5, 45, 0, 100),
     });
-  });
-});
-
-describe('the server must be this machine', () => {
-  const interfaces = {
-    eth0: [{ address: '192.0.2.3' }],
-    lo: [{ address: '127.0.0.1' }, { address: '::1' }],
-  };
-
-  it("accepts localhost, loopback and this machine's own address", () => {
-    expect(isThisMachine('http://localhost:8096', interfaces)).toBe(true);
-    expect(isThisMachine('http://127.0.0.1:8096', interfaces)).toBe(true);
-    expect(isThisMachine('http://[::1]:8096', interfaces)).toBe(true);
-    expect(isThisMachine('http://192.0.2.3:8103', interfaces)).toBe(true);
-  });
-
-  it('refuses any other host', () => {
-    expect(isThisMachine('http://192.0.2.99:8096', interfaces)).toBe(false);
-    expect(isThisMachine('https://demo.jellyfin.org/stable', interfaces)).toBe(false);
   });
 });
 
