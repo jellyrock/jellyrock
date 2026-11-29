@@ -474,11 +474,10 @@ async function pair(argv) {
       '[syncplay:soak] The base run was refused, interrupted or left no record, so the branch run is skipped.',
     );
   }
-  analyze(
-    [path.join(options.out, 'base'), path.join(options.out, 'branch')].filter((d) =>
-      fs.existsSync(path.join(d, 'record.jsonl')),
-    ),
+  const done = [path.join(options.out, 'base'), path.join(options.out, 'branch')].filter((d) =>
+    fs.existsSync(path.join(d, 'record.jsonl')),
   );
+  if (done.length) analyze(done);
   if (interrupted) return 130;
   return baseCode === 3 ? 3 : Math.max(baseCode, branchCode);
 }

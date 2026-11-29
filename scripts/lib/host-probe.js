@@ -42,6 +42,16 @@ export const CPU_HOG_PCPU = 90;
 export const SOAK_OWN_COMMANDS = ['jellyfin', 'ffmpeg', 'node'];
 
 /**
+ * Files the server keeps in its own transcode folder, which are not a stream's leftovers.
+ * Jellyfin from 10.11 on creates an empty `.jellyfin-transcode` there and creates it again
+ * after it is deleted, so counting it would refuse every start and mark every run.
+ */
+export const TRANSCODE_MARKER_FILES = ['.jellyfin-transcode'];
+
+/** "1 file", "2 files". */
+const filesText = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
+
+/**
  * Whether a server URL's host is this machine.
  *
  * @param {string} serverUrl
@@ -204,7 +214,7 @@ export async function probeHost({
     run('timedatectl', ['show', '-p', 'NTPSynchronized', '--value'], timeoutMs),
     transcodeDir
       ? fs.readdir(transcodeDir).then(
-          (names) => ({ count: names.length }),
+          (names) => ({ count: names.filter((n) => !TRANSCODE_MARKER_FILES.includes(n)).length }),
           (e) => ({ error: e.message }),
         )
       : Promise.resolve({ error: 'no transcode folder named' }),
@@ -245,7 +255,7 @@ export function refusals(reading, transcodeDir = '<the transcode folder>') {
     );
   } else if (reading.transcodeFiles > 0) {
     reasons.push(
-      `The transcode folder holds ${reading.transcodeFiles} files. A leftover file is a finding: look at what left it before clearing it. A full folder slowed soaks before. To clear it, run: find ${transcodeDir} -mindepth 1 -delete`,
+      `The transcode folder holds ${filesText(reading.transcodeFiles)}. A leftover file is a finding: look at what left it before clearing it. A full folder slowed soaks before. To clear it, run: find ${transcodeDir} -mindepth 1 -delete`,
     );
   }
   if (reading.playingSessions === null || reading.playingSessions === undefined) {
@@ -266,9 +276,7 @@ export function refusals(reading, transcodeDir = '<the transcode folder>') {
 export function marks({ start, end }) {
   const out = [];
   if (end.transcodeFiles > 0) {
-    out.push(
-      `leftover-transcode: ${end.transcodeFiles} ${end.transcodeFiles === 1 ? 'file' : 'files'} left after this run`,
-    );
+    out.push(`leftover-transcode: ${filesText(end.transcodeFiles)} left after this run`);
   }
 
   const taskNames = new Set([...(start.runningTasks ?? []), ...(end.runningTasks ?? [])]);

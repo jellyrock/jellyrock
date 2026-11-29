@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   CPU_HOG_PCPU,
+  TRANSCODE_MARKER_FILES,
   isThisMachine,
   marks,
   parseTop,
@@ -106,7 +107,8 @@ describe('refusals', () => {
   it('refuses a non-empty transcode folder, with the count and the clear command', () => {
     const r = refusals(reading({ transcodeFiles: 848 }), '/some/transcodes');
     expect(r).toHaveLength(1);
-    expect(r[0]).toContain('848');
+    expect(r[0]).toContain('holds 848 files.');
+    expect(refusals(reading({ transcodeFiles: 1 }))[0]).toContain('holds 1 file.');
     expect(r[0]).toContain('find /some/transcodes -mindepth 1 -delete');
   });
 
@@ -251,6 +253,13 @@ describe('probeHost', () => {
     const r = await probeHost({ serverUrl: base, transcodeDir: dir, timeoutMs: 300 });
     expect(Date.now() - started).toBeLessThan(3000);
     expect(r.playingSessions).toBeNull();
+  });
+
+  it("leaves the server's own marker out of the transcode count", async () => {
+    fs.writeFileSync(path.join(dir, TRANSCODE_MARKER_FILES[0]), '');
+    expect((await probeHost({ serverUrl: base, transcodeDir: dir })).transcodeFiles).toBe(0);
+    fs.writeFileSync(path.join(dir, 'seg0.ts'), '');
+    expect((await probeHost({ serverUrl: base, transcodeDir: dir })).transcodeFiles).toBe(1);
   });
 
   it('reads null for a missing or unset transcode folder', async () => {
