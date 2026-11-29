@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-11-29: test(syncplay): Add a soak runner with a host guard
 - 2026-11-29: fix(syncplay): Recover from a clock step at the next time sync
 - 2026-11-28: fix(syncplay): Wait for the group when a member lands far ahead
 - 2026-11-28: fix(playback): Report a stream's end when another item replaces it
