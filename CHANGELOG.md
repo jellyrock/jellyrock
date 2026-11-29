@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (logging) Attach a `Logger` built before the log manager ([#1473](https://github.com/jellyrock/jellyrock/pull/1473)) by [@cewert](https://github.com/cewert)
 - (syncplay) Recover from a clock step at the next time sync ([#1471](https://github.com/jellyrock/jellyrock/pull/1471)) by [@cewert](https://github.com/cewert)
 - (syncplay) Wait for the group when a member lands far ahead ([#1469](https://github.com/jellyrock/jellyrock/pull/1469)) by [@cewert](https://github.com/cewert)
 - (playback) Report a stream's end when another item replaces it ([#1468](https://github.com/jellyrock/jellyrock/pull/1468)) by [@cewert](https://github.com/cewert)
