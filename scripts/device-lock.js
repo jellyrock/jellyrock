@@ -41,14 +41,10 @@
  *
  * That check was justified by PR #800, whose CI run went red on
  * `SessionManagement.spec.bs` -> "connects to Jellyfin stable demo server" while
- * a local `npm run test:rta` ran in the same window. The device-contention
- * reading of that incident is REFUTED by the sweep above: a `hardRelaunch()` on
- * .177 cannot reach .200. What remains is contention on the shared
- * `demo.jellyfin.org` account, or plain flake, and those are not yet
- * distinguished -- see the open followup in `docs/progress.md`. Do not re-add a
- * CI-yield check on the strength of #800 until that is settled; if the demo
- * server turns out to be the shared resource, the thing to lock is the server,
- * not the device.
+ * a local `npm run test:rta` ran in the same window. The sweep above refutes the
+ * device-contention reading: a local `hardRelaunch()` cannot reach CI's device.
+ * #800 is no reason to re-add a CI-yield check. If contention on a shared
+ * Jellyfin account ever shows up, lock the server, not the device.
  *
  * ## Why the lock lives on GitHub and not on the device
  *
