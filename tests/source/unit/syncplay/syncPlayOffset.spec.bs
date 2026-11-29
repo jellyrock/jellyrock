@@ -175,6 +175,20 @@ namespace tests
       m.assertEqual(est.offsetMs, 500&)
     end function
 
+    @it("recovers when the step round has a longer delay than the old best")
+    function _()
+      est = syncPlayOffset.newEstimator()
+      m.feed(est, 100&, 7&, 1000000&)
+      m.feed(est, 100&, 7&, 1001000&)
+      m.feed(est, 100&, 7&, 1002000&)
+      ' A second later the clock moved: offset 500, and a delay of 40 ms, longer than the old best.
+      m.feed(est, 500&, 40&, 1003000&)
+      m.assertEqual(est.steps, 1)
+      m.assertEqual(est.measurements.count(), 1)
+      m.assertEqual(est.offsetMs, 500&)
+      m.assertEqual(est.delayMs, 40&)
+    end function
+
     @it("is not seen when the offsets differ by exactly the two uncertainties")
     function _()
       est = syncPlayOffset.newEstimator()

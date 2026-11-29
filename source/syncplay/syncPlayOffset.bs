@@ -29,8 +29,10 @@ namespace syncPlayOffset
   ' counted as a step, and the older rounds are dropped.
   const DRIFT_ALLOWANCE_PPM = 500
 
-  ' Every stamp is a whole millisecond, so a round's offset is off by up to 1 ms and its halved
-  ' delay reads up to 1 ms short.
+  ' Every stamp is a whole millisecond. The four stamps' errors partly cancel, so together they
+  ' move a round's offset by under 1 ms against half its delay. The two integer halvings (the
+  ' offset's in measure(), the delay's in uncertaintyMs()) add up to half a millisecond each. That
+  ' is under 2 ms in all, so two clean rounds never read as a step.
   const STAMP_RESOLUTION_MS = 2
 
   ' Whole-millisecond stamps can read a real round's delay as low as -1. A lower delay means a
