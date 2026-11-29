@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeFolder,
   analyzeRun,
+  defaultRecordName,
   attemptStep,
   outFolderRefusal,
   outFolderTrackedRefusal,
@@ -99,6 +100,32 @@ describe('settledReading', () => {
     const w = waits();
     expect((await settledReading(readings(2), w.wait, () => true)).transcodeFiles).toBe(2);
     expect(w.calls).toEqual([]);
+  });
+});
+
+describe('defaultRecordName', () => {
+  const f = (name, mtimeMs) => ({ name, mtimeMs });
+  const rec = (seed, stamp) => `syncplay-stress-mix-seed${seed}-comparison-${stamp}.jsonl`;
+
+  it('finds nothing in an empty folder', () => {
+    expect(defaultRecordName([], 1, 1000)).toBeNull();
+  });
+
+  it('finds the one record written after the start', () => {
+    expect(defaultRecordName([f(rec(1, 'a'), 2000)], 1, 1000)).toBe(rec(1, 'a'));
+  });
+
+  it('takes the newest of two written after the start', () => {
+    const list = [f(rec(1, 'a'), 2000), f(rec(1, 'b'), 3000)];
+    expect(defaultRecordName(list, 1, 1000)).toBe(rec(1, 'b'));
+  });
+
+  it('ignores records written before the start', () => {
+    expect(defaultRecordName([f(rec(1, 'a'), 500)], 1, 1000)).toBeNull();
+  });
+
+  it("ignores another seed's record", () => {
+    expect(defaultRecordName([f(rec(2, 'a'), 2000)], 1, 1000)).toBeNull();
   });
 });
 

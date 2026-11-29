@@ -151,6 +151,23 @@ export function pairRefusal({ porcelain, branch }) {
 }
 
 /**
+ * The record a checkout that does not know `RTA_STRESS_RECORD` wrote to the default place: the
+ * newest file of this seed that was written at or after the attempt began.
+ *
+ * @param {Array<{ name: string, mtimeMs: number }>} candidates - the files of `.device-runs/`
+ * @param {number} seed
+ * @param {number} startedMs - when the attempt that ran was spawned
+ * @returns {string | null} the file name, or null
+ */
+export function defaultRecordName(candidates, seed, startedMs) {
+  const own = new RegExp(`^syncplay-stress-mix-seed${seed}-.*\\.jsonl$`);
+  const found = candidates
+    .filter((c) => own.test(c.name) && c.mtimeMs >= startedMs)
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return found.length ? found[0].name : null;
+}
+
+/**
  * Whether a run folder may be written. A folder that already holds anything is refused: the
  * runner never deletes a run, and a second run into it would mix two runs' files.
  *
@@ -460,6 +477,7 @@ export async function runSoak(options) {
     let start;
     let result;
     let sawLockRefusal = false;
+    let spawnedAt = 0;
     for (let attempt = 1; attempt <= LOCK_TRIES; attempt++) {
       if (interrupted) break;
       start = await settledReading(() => probe('start'), interruptibleSleep, stopped);
@@ -477,6 +495,7 @@ export async function runSoak(options) {
         continue;
       }
       fs.mkdirSync(dir, { recursive: true });
+      spawnedAt = Date.now();
       result = await runChild(childEnv, path.join(dir, 'run.log'));
       sawLockRefusal = !interrupted && isLockRefusal(result.output);
       if (!sawLockRefusal) break;
@@ -497,6 +516,21 @@ export async function runSoak(options) {
     }
 
     let code = result.code;
+    if (!fs.existsSync(recordFile)) {
+      const defaults = '.device-runs';
+      const names = fs.existsSync(defaults) ? fs.readdirSync(defaults) : [];
+      const found = defaultRecordName(
+        names.map((name) => ({ name, mtimeMs: fs.statSync(path.join(defaults, name)).mtimeMs })),
+        options.seed,
+        spawnedAt,
+      );
+      if (found) {
+        fs.copyFileSync(path.join(defaults, found), recordFile);
+        console.error(
+          '[syncplay:soak] The checkout under test does not know RTA_STRESS_RECORD, so its record was found by name and time.',
+        );
+      }
+    }
     if (!fs.existsSync(recordFile)) {
       console.error('[syncplay:soak] ERROR: the soak wrote no record file; nothing to analyze.');
       code ||= 1;
