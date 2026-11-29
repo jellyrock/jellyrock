@@ -10,14 +10,13 @@
  *
  * ## What this protects
  *
- * MEASURED by an ECP sweep of the LAN on 2026-08-10, not assumed: there are
- * THREE Rokus here, and CI does not share one with a developer.
+ * MEASURED by an ECP sweep of the LAN on 2026-08-10, not assumed: CI does not
+ * share a Roku with a developer.
  *
- *   .177  Streaming Stick 4K   local development (`.env` ROKU_IP)
- *   .178  Ultra                a personal device; occasional dev overflow
- *   .200  Streaming Stick 4K   CI only -- `secrets.ROKU_DEVICE_IP`, an ORG
- *                              secret unmodified since 2026-03-18, read by both
- *                              device workflows and by RTA
+ *   your device    local development (`.env` ROKU_IP)
+ *   a spare        occasional dev overflow
+ *   CI's device    CI only: `secrets.ROKU_DEVICE_IP`, an org secret read by
+ *                  both device workflows and by RTA
  *
  * The contention this closes is therefore LOCAL-vs-LOCAL: `test:rta`,
  * `test:unit`, `demo` and `screenshots:capture` can each grab the same device
@@ -25,7 +24,7 @@
  * fall back on, so an overlapping run there is pure corruption.
  *
  * Because the key is the device's own identity rather than a role, it ALSO
- * covers a local run pointed at CI's `.200` -- both sides then compute the same
+ * covers a local run pointed at CI's device -- both sides then compute the same
  * key. That is the only way local and CI can collide at all.
  *
  * ## Why there is no CI-yield check
@@ -33,7 +32,7 @@
  * This does not serialise a local run against CI, because they are not on the
  * same hardware. An earlier revision polled the Actions API and refused to start
  * while ANY device workflow was in flight. It was removed on purpose: its
- * observable behaviour was "you may not use .177 because CI is busy on .200" --
+ * observable behaviour was "you may not use your device because CI is busy on its own" --
  * blocking a developer from their own device to protect one nobody is touching.
  * It also carried a hardcoded workflow-filename list that rots silently on
  * rename, a 30s poll loop, and an anonymous-rate-limit workaround that existed
@@ -108,7 +107,7 @@
  * workflows upload as an artifact.
  *
  * `RTA_REQUIRE_LOCK=1` turns degraded into a hard failure. CI does not set it:
- * CI is alone on .200, so there is no contention for the flag to protect
+ * CI is alone on its device, so there is no contention for the flag to protect
  * against, and setting it would only trade a genuine green device-test run for
  * an api.github.com blip. It stays supported as a manual override.
  *
