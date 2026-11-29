@@ -19,6 +19,8 @@
  *   instead of the seeded pick (`RTA_STRESS_ROUNDS` is then the list's length, and not needed).
  *   Each name must be in `MIX_STEPS` and start in the state the step before it ended in, from a
  *   playing group, or the run fails before it starts.
+ *   `RTA_STRESS_RECORD=<file>` names the mix record's path instead of the default
+ *   `.device-runs/` file, so a wrapper (`npm run syncplay:soak`) knows where it is.
  *
  * One pass of a race proves little: a wedge that shows in one round of twenty is a real find, and
  * twenty clean rounds are not a pass. Count rounds, and read the summary line, not the verdict.
@@ -584,11 +586,13 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
       // Named for its start time too: a second run of one seed must never replace the first's
       // record.
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const file = path.join(
-        process.cwd(),
-        '.device-runs',
-        `syncplay-stress-mix-seed${SEED}-${engine}-${stamp}.jsonl`,
-      );
+      const file =
+        process.env.RTA_STRESS_RECORD ||
+        path.join(
+          process.cwd(),
+          '.device-runs',
+          `syncplay-stress-mix-seed${SEED}-${engine}-${stamp}.jsonl`,
+        );
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, '');
       console.log(`[STRESS] writing ${file}`);

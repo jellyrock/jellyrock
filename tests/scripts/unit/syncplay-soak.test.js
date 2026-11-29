@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeFolder,
   analyzeRun,
+  attemptStep,
+  outFolderRefusal,
+  outFolderTrackedRefusal,
   pairOptions,
   pairRefusal,
   parseConsole,
@@ -11,6 +14,7 @@ import {
   runOptions,
   settledReading,
   shouldRunBranch,
+  signInRefusal,
 } from '../../../scripts/syncplay-soak.js';
 
 const sample = path.join(import.meta.dirname, 'fixtures/syncplay-soak/sample');
@@ -88,6 +92,63 @@ describe('settledReading', () => {
     const w = waits();
     expect((await settledReading(readings(2), w.wait)).transcodeFiles).toBe(2);
     expect(w.calls.reduce((a, b) => a + b, 0)).toBe(30000);
+  });
+
+  it('returns the last reading at once when stopped', async () => {
+    const w = waits();
+    expect((await settledReading(readings(2), w.wait, () => true)).transcodeFiles).toBe(2);
+    expect(w.calls).toEqual([]);
+  });
+});
+
+describe('outFolderRefusal', () => {
+  it('allows a folder that does not exist or is empty', () => {
+    expect(outFolderRefusal(null, '/runs/a')).toBeNull();
+    expect(outFolderRefusal([], '/runs/a')).toBeNull();
+  });
+
+  it('refuses a folder that holds anything, naming it', () => {
+    const r = outFolderRefusal(['record.jsonl'], '/runs/a');
+    expect(r).toContain('/runs/a');
+    expect(r).toContain('never deletes');
+  });
+});
+
+describe('outFolderTrackedRefusal', () => {
+  it('allows a folder outside the repository, or one git ignores', () => {
+    expect(outFolderTrackedRefusal({ insideRepo: false, ignored: false })).toBeNull();
+    expect(outFolderTrackedRefusal({ insideRepo: true, ignored: true })).toBeNull();
+  });
+
+  it('refuses a folder inside the repository that git does not ignore', () => {
+    const r = outFolderTrackedRefusal({ insideRepo: true, ignored: false });
+    expect(r).toContain('auth tokens');
+    expect(r).toContain('.device-runs/');
+  });
+});
+
+describe('attemptStep', () => {
+  it('runs on a quiet host', () => {
+    expect(attemptStep({ reasons: [], sawLockRefusal: false })).toBe('run');
+    expect(attemptStep({ reasons: [], sawLockRefusal: true })).toBe('run');
+  });
+
+  it('refuses a busy host the first time', () => {
+    expect(attemptStep({ reasons: ['x'], sawLockRefusal: false })).toBe('refuse');
+  });
+
+  it('waits on a busy host once the device lock has turned the run away', () => {
+    expect(attemptStep({ reasons: ['x'], sawLockRefusal: true })).toBe('wait');
+  });
+});
+
+describe('signInRefusal', () => {
+  it('names the status or the error code, never the request', () => {
+    expect(signInRefusal({ status: 401 })).toContain('(401)');
+    expect(signInRefusal({ status: null, cause: { code: 'ECONNREFUSED' } })).toContain(
+      '(ECONNREFUSED)',
+    );
+    expect(signInRefusal(new Error('POST http://192.0.2.1/x -> boom'))).not.toContain('192.0.2.1');
   });
 });
 

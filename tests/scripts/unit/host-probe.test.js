@@ -14,6 +14,7 @@ import {
   parseTasks,
   probeHost,
   refusals,
+  shellQuote,
 } from '../../../scripts/lib/host-probe.js';
 
 const reading = (over = {}) => ({
@@ -31,11 +32,35 @@ const reading = (over = {}) => ({
 });
 
 describe('isThisMachine', () => {
-  const interfaces = { eth0: [{ address: '192.0.2.3' }], lo: [{ address: '127.0.0.1' }] };
-  it('accepts localhost and this machine, refuses others', () => {
+  const interfaces = {
+    eth0: [{ address: '192.0.2.3' }],
+    lo: [{ address: '127.0.0.1' }, { address: '::1' }],
+  };
+
+  it("accepts localhost, loopback and this machine's own address", () => {
     expect(isThisMachine('http://localhost:8096', interfaces)).toBe(true);
+    expect(isThisMachine('http://127.0.0.1:8096', interfaces)).toBe(true);
+    expect(isThisMachine('http://[::1]:8096', interfaces)).toBe(true);
     expect(isThisMachine('http://192.0.2.3:8103', interfaces)).toBe(true);
+  });
+
+  it('refuses any other host', () => {
     expect(isThisMachine('http://192.0.2.99:8096', interfaces)).toBe(false);
+    expect(isThisMachine('https://demo.jellyfin.org/stable', interfaces)).toBe(false);
+  });
+});
+
+describe('shellQuote', () => {
+  it('wraps a plain path in single quotes', () => {
+    expect(shellQuote('/some/transcodes')).toBe("'/some/transcodes'");
+  });
+
+  it('keeps a space inside the one word', () => {
+    expect(shellQuote('/some dir/transcodes')).toBe("'/some dir/transcodes'");
+  });
+
+  it("writes an embedded single quote as '\\''", () => {
+    expect(shellQuote("/it's/here")).toBe("'/it'\\''s/here'");
   });
 });
 
@@ -109,7 +134,7 @@ describe('refusals', () => {
     expect(r).toHaveLength(1);
     expect(r[0]).toContain('holds 848 files.');
     expect(refusals(reading({ transcodeFiles: 1 }))[0]).toContain('holds 1 file.');
-    expect(r[0]).toContain('find /some/transcodes -mindepth 1 -delete');
+    expect(r[0]).toContain("find '/some/transcodes' -mindepth 1 -delete");
   });
 
   it('refuses while something is playing, naming it', () => {
@@ -184,6 +209,30 @@ describe('marks', () => {
     expect(marks({ ...quiet, start: reading({ topCpu: own }) })).toEqual([]);
   });
 
+  it('names each reading that could not be taken, once, with its reason', () => {
+    const blind = {
+      cpuError: 'top failed',
+      clockSynchronized: null,
+      transcodeFiles: null,
+      transcodeError: 'EACCES',
+      playingSessions: null,
+      runningTasks: null,
+      serverError: 'status 403',
+    };
+    const m = marks({
+      start: reading(blind),
+      end: reading({ ...blind, phase: 'end', at: '2026-01-01T01:00:00.000Z' }),
+    });
+    expect(m).toEqual([
+      'unread: processes (top failed), clock, transcode folder (EACCES), sessions (status 403), tasks (status 403)',
+    ]);
+  });
+
+  it('names a reading that failed at only one phase', () => {
+    const m = marks({ ...quiet, end: { ...quiet.end, clockSynchronized: null } });
+    expect(m).toEqual(['unread: clock']);
+  });
+
   it('marks a load average at or above the core count', () => {
     const m = marks({ ...quiet, end: { ...quiet.end, loadAvg: [4, 1, 1] } });
     expect(m[0]).toMatch(/^load:/);
@@ -197,6 +246,12 @@ describe('probeHost', () => {
   let mode = 'ok';
   let base;
   const hang = new Set();
+  const topText = `top - 22:00:02 up 1 day,  2 users,  load average: 1.00, 1.00, 1.00
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+    22 someone   20   0 5435476 382344  79228 S 25.5   1.2 264:47.25 busy-loop
+`;
+  const exec = async (cmd) => (cmd === 'top' ? topText : 'yes\n');
 
   beforeEach(async () => {
     mode = 'ok';
@@ -231,18 +286,37 @@ describe('probeHost', () => {
 
   it('reads the server and the transcode folder', async () => {
     fs.writeFileSync(path.join(dir, 'a.ts'), '');
-    const r = await probeHost({ serverUrl: base, token: 't', transcodeDir: dir, phase: 'start' });
+    const r = await probeHost({
+      serverUrl: base,
+      token: 't',
+      transcodeDir: dir,
+      phase: 'start',
+      exec,
+    });
     expect(r.phase).toBe('start');
     expect(r.transcodeFiles).toBe(1);
     expect(r.playingSessions).toEqual([{ client: 'A', deviceName: 'tv' }]);
     expect(r.runningTasks).toEqual(['Scan']);
     expect(r.cores).toBeGreaterThan(0);
-    expect(Array.isArray(r.topCpu)).toBe(true);
+    expect(r.topCpu).toEqual([{ pid: 22, pcpu: 25.5, comm: 'busy-loop' }]);
+    expect(r.clockSynchronized).toBe(true);
+  });
+
+  it('reads the process list and the clock as unread when the commands fail', async () => {
+    const r = await probeHost({ transcodeDir: dir, exec: async () => null });
+    expect(r.topCpu).toBeNull();
+    expect(r.cpuError).toBe('top failed');
+    expect(r.clockSynchronized).toBeNull();
+  });
+
+  it('runs the real commands and still resolves', async () => {
+    const r = await probeHost({ transcodeDir: dir });
+    expect(Array.isArray(r.topCpu) || r.cpuError !== undefined).toBe(true);
   });
 
   it('reads null for the server fields when it answers 500', async () => {
     mode = '500';
-    const r = await probeHost({ serverUrl: base, transcodeDir: dir });
+    const r = await probeHost({ serverUrl: base, transcodeDir: dir, exec });
     expect(r.playingSessions).toBeNull();
     expect(r.serverError).toBe('status 500');
   });
@@ -250,22 +324,26 @@ describe('probeHost', () => {
   it('resolves inside the timeout when the server never answers', async () => {
     mode = 'hang';
     const started = Date.now();
-    const r = await probeHost({ serverUrl: base, transcodeDir: dir, timeoutMs: 300 });
+    const r = await probeHost({ serverUrl: base, transcodeDir: dir, timeoutMs: 300, exec });
     expect(Date.now() - started).toBeLessThan(3000);
     expect(r.playingSessions).toBeNull();
   });
 
   it("leaves the server's own marker out of the transcode count", async () => {
     fs.writeFileSync(path.join(dir, TRANSCODE_MARKER_FILES[0]), '');
-    expect((await probeHost({ serverUrl: base, transcodeDir: dir })).transcodeFiles).toBe(0);
+    expect((await probeHost({ serverUrl: base, transcodeDir: dir, exec })).transcodeFiles).toBe(0);
     fs.writeFileSync(path.join(dir, 'seg0.ts'), '');
-    expect((await probeHost({ serverUrl: base, transcodeDir: dir })).transcodeFiles).toBe(1);
+    expect((await probeHost({ serverUrl: base, transcodeDir: dir, exec })).transcodeFiles).toBe(1);
   });
 
   it('reads null for a missing or unset transcode folder', async () => {
-    const missing = await probeHost({ serverUrl: base, transcodeDir: path.join(dir, 'nope') });
+    const missing = await probeHost({
+      serverUrl: base,
+      transcodeDir: path.join(dir, 'nope'),
+      exec,
+    });
     expect(missing.transcodeFiles).toBeNull();
     expect(missing.transcodeError).toBeDefined();
-    expect((await probeHost({ serverUrl: base })).transcodeFiles).toBeNull();
+    expect((await probeHost({ serverUrl: base, exec })).transcodeFiles).toBeNull();
   });
 });

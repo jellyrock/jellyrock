@@ -557,6 +557,7 @@ RTA_STRESS_ROUNDS=150 RTA_STRESS_CASE=mix RTA_STRESS_SEED=1 npm run test:rta -- 
 - Each step is one JSON line in `.device-runs/syncplay-stress-mix-seed<seed>-comparison-<start time>.jsonl`: how long it took to settle, how long the node was not playing, every drift reading, and how many corrections, group Seeks, Ready reports and loads it caused.
 - The run's device console holds the rest: `request answered` and `request failed` carry how long each SyncPlay request took, and `unpause reaches this member` how long a paused member waits for the group. The next run replaces `console.log` in the run folder, so copy it out after each run.
 - A clean run's console has no `Compiling 'JellyRock'` line between its first `SyncPlayManager` line and its last: the run's own compiles come before the steps (two, or three when the run deploys) and after them (two). One between them is another session's deploy, and the run is void.
+- `RTA_STRESS_RECORD` names the record file instead of the default `.device-runs/` path. `npm run syncplay:soak` sets it, so it reads the run's own record and never guesses which file is newest.
 - `RTA_STRESS_POLL_MS` sets how often a step is sampled (100 by default). Each sample is seven reads the app answers on its render thread, so a run at 1000 checks that the sampling is not what a result measures.
 - The group's second item can take another playback path than the first (a transcode beside a direct play), so read a measurement per item (`end.itemIndex`).
 
@@ -571,9 +572,17 @@ npm run syncplay:soak -- analyze <dir>/base <dir>/branch
 ```
 
 - `run` needs `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` for a server on this machine, and `RTA_TRANSCODE_DIR` set to that server's transcode folder (the plain RTA runner records a host reading too for a server on this machine, with the folder's file count when the variable is set). It runs the `mix` case, 300 steps and seed 1 unless `--rounds`, `--seed` or `--steps-file` say otherwise, and keeps the run log, the step record, the device console and `host.json` in `<dir>/<label>/`.
-- Three causes refuse a start, with exit code 3 and the reason in plain words: a transcode folder that holds files (not counting the server's own `.jellyfin-transcode` marker, and the message gives the command to clear it, and a leftover file is a finding to look at first), something already playing on the server, and a server that does not answer. `run` waits up to half a minute for a stopped stream's files to go before it refuses.
-- A finished run is labeled, never refused or thrown away: `leftover-transcode` (files still in the transcode folder half a minute after the run), `server-task` (a scheduled task ran in or touched the window), `clock-unsynchronized`, `cpu-hog` (a process other than the server, its encoder or the runner using most of a core) and `load` (the 1-minute load average at or above the core count). `analyze` prints the marks at the end of each row. These marks only label a run until one shows measured harm.
-- `pair` runs `--base` first on a detached checkout and then the branch you started on, so a branch is compared with `main` on the same night. It refuses a dirty tree or a detached `HEAD`, and always switches back to the branch. The branch run is skipped only when the base run was refused, interrupted or left no record: a base run with a frozen step is still a result.
+- These refuse a start, with exit code 3 and the reason in plain words:
+  - A missing variable from the list above.
+  - A server that is not on this machine.
+  - A run folder (`<dir>/<label>`) that already holds files. The runner never deletes a run.
+  - A `--out` inside the repository that git does not ignore, because [the device console](#the-device-console-of-a-run) holds auth tokens. `.device-runs/` is ignored.
+  - A server that does not answer or turns the sign-in down.
+  - Leftover transcode files. The server's own `.jellyfin-transcode` marker is not counted, and the message gives the command to clear them.
+  - Something already playing on the server.
+- `run` waits up to half a minute for a stopped stream's files to go before it refuses. When the device lock is held by another run, it waits and reads the host again before each new try, because the run that held the lock may have left files behind.
+- A finished run is labeled, never refused or thrown away: `leftover-transcode` (files still in the transcode folder half a minute after the run), `server-task` (a scheduled task ran in or touched the window), `clock-unsynchronized`, `cpu-hog` (a process other than the server, its encoder or the runner using most of a core), `load` (the 1-minute load average at or above the core count) and `unread` (a reading that could not be taken, such as the process list, so `marks: none` means every reading was taken and was clean). `analyze` prints the marks at the end of each row. These marks only label a run until one shows measured harm.
+- `pair` runs `--base` first on a detached checkout and then the branch you started on, so a branch is compared with `main` on the same night. It refuses a dirty tree, a detached `HEAD`, a `base` or `branch` folder that already holds files and an `--out` the run would refuse, all before it switches, and it always switches back to the branch. The branch run is skipped only when the base run was refused, interrupted or left no record: a base run with a frozen step is still a result.
 
 ## Notes
 

@@ -26,6 +26,7 @@ import './lib/load-env.cjs';
 import { resolveServer } from '../tests/rta/config.js';
 import { authenticate, postJson, tokenHeader } from '../tests/rta/lib/jellyfin.js';
 import { isThisMachine, marks, probeHost, refusals } from './lib/host-probe.js';
+import { isLockRefusal } from './rta-servers.js';
 
 /** The role this tool signs in under, so its server session never collides with a suite's. */
 const ROLE = 'syncplay-soak';
@@ -38,15 +39,17 @@ const TRANSCODE_POLL_MS = 5000;
  * A reading once the server has had time to remove a stopped stream's files: while the
  * transcode folder holds files and the settle time has not passed, wait and read again.
  * Used for both readings, so a `leftover-transcode` mark means files that outlived the wait.
+ * When `stopped` turns true (a signal came in), the last reading is returned at once.
  *
  * @param {() => Promise<{ transcodeFiles: number | null }>} read
  * @param {(ms: number) => Promise<void>} wait
+ * @param {() => boolean} [stopped]
  */
-export async function settledReading(read, wait) {
+export async function settledReading(read, wait, stopped = () => false) {
   let reading = await read();
   for (
     let waited = 0;
-    reading.transcodeFiles > 0 && waited < TRANSCODE_SETTLE_MS;
+    reading.transcodeFiles > 0 && waited < TRANSCODE_SETTLE_MS && !stopped();
     waited += TRANSCODE_POLL_MS
   ) {
     await wait(TRANSCODE_POLL_MS);
@@ -143,6 +146,56 @@ export function pairRefusal({ porcelain, branch }) {
   if (!branch.trim())
     return 'HEAD is detached. Switch to a branch first: pair needs one to come back to.';
   return null;
+}
+
+/**
+ * Whether a run folder may be written. A folder that already holds anything is refused: the
+ * runner never deletes a run, and a second run into it would mix two runs' files.
+ *
+ * @param {string[] | null} entries - the folder's entries, or null when it does not exist
+ * @param {string} dir - the folder, for the message
+ * @returns {string | null} the refusal, or null
+ */
+export function outFolderRefusal(entries, dir) {
+  if (!entries || !entries.length) return null;
+  return `The run folder ${dir} already holds files. The runner never deletes a run: pick another --out or --label, or remove the folder yourself.`;
+}
+
+/**
+ * Whether `--out` may hold a run. The device console has auth tokens in it, so a folder inside
+ * the repository must be one git ignores.
+ *
+ * @param {{ insideRepo: boolean, ignored: boolean }} where
+ * @returns {string | null} the refusal, or null
+ */
+export function outFolderTrackedRefusal({ insideRepo, ignored }) {
+  if (!insideRepo || ignored) return null;
+  return 'The --out folder is inside the repository and git does not ignore it. A run keeps the device console, which holds auth tokens. Use a folder outside the repository, or one git ignores such as .device-runs/.';
+}
+
+/**
+ * What one attempt at the device lock does next, from the host reading's refusals.
+ * A busy host is refused at once, unless the device lock already turned this run away: then
+ * the host is read again after the wait, since the soak that held the lock may have left
+ * something behind.
+ *
+ * @param {{ reasons: string[], sawLockRefusal: boolean }} state
+ * @returns {'run' | 'wait' | 'refuse'}
+ */
+export function attemptStep({ reasons, sawLockRefusal }) {
+  if (!reasons.length) return 'run';
+  return sawLockRefusal ? 'wait' : 'refuse';
+}
+
+/**
+ * The refusal for a server that did not answer or turned the sign-in down. It names the
+ * status or the error code, never the request or the password.
+ *
+ * @param {{ status?: number | null, cause?: { code?: string }, code?: string }} err
+ */
+export function signInRefusal(err) {
+  const why = err?.status ?? err?.cause?.code ?? err?.code ?? 'no reason given';
+  return `The server did not answer or turned the sign-in down (${why}). Check RTA_SERVER_URL, RTA_SERVER_USER and RTA_SERVER_PASS.`;
 }
 
 /** Python's `round`: halves go to the even neighbor. `analyze.py` used it for its percentile index. */
@@ -306,7 +359,6 @@ function runChild(env, logFile) {
       log.write(chunk);
     };
     activeChild = child;
-    if (interrupted) child.kill('SIGTERM');
     child.stdout.on('data', tee);
     child.stderr.on('data', tee);
     child.on('close', (code) => {
@@ -316,16 +368,24 @@ function runChild(env, logFile) {
   });
 }
 
-function newestSince(dir, pattern, sinceMs) {
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => pattern.test(f))
-    .map((f) => ({ f: path.join(dir, f), t: fs.statSync(path.join(dir, f)).mtimeMs }))
-    .filter((x) => x.t >= sinceMs)
-    .sort((a, b) => a.t - b.t)
-    .map((x) => x.f);
+/** Where `--out` stands against the repository: inside it, and whether git ignores it. */
+async function outFolderWhere(out) {
+  const root = await git(['rev-parse', '--show-toplevel']);
+  const rel = path.relative(root, path.resolve(out));
+  const insideRepo = !rel.startsWith('..') && !path.isAbsolute(rel);
+  if (!insideRepo) return { insideRepo, ignored: false };
+  // A file below the folder, so a pattern for a folder matches though the folder is not made yet.
+  const ignored = await new Promise((resolve, reject) =>
+    execFile('git', ['check-ignore', '-q', path.join(rel, 'x')], (err) => {
+      if (!err) resolve(true);
+      else if (err.code === 1) resolve(false);
+      else reject(err);
+    }),
+  );
+  return { insideRepo, ignored };
 }
+
+const entriesOf = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : null);
 
 /** Run one guarded soak. Resolves the exit code: the child's, or 3 for a refusal. */
 export async function runSoak(options) {
@@ -343,8 +403,22 @@ export async function runSoak(options) {
     );
     return 3;
   }
+  const dir = path.resolve(options.out, options.label);
+  const folderRefusal =
+    outFolderTrackedRefusal(await outFolderWhere(options.out)) ??
+    outFolderRefusal(entriesOf(dir), dir);
+  if (folderRefusal) {
+    console.error(`[syncplay:soak] Refusing to start: ${folderRefusal}`);
+    return 3;
+  }
 
-  const session = await authenticate(server, { role: ROLE });
+  let session;
+  try {
+    session = await authenticate(server, { role: ROLE });
+  } catch (e) {
+    console.error(`[syncplay:soak] Refusing to start: ${signInRefusal(e)}`);
+    return 3;
+  }
   const probe = (phase) =>
     probeHost({
       serverUrl: session.serverUrl,
@@ -352,30 +426,44 @@ export async function runSoak(options) {
       transcodeDir: env.RTA_TRANSCODE_DIR,
       phase,
     });
+  const stopped = () => interrupted;
   try {
-    const start = await settledReading(() => probe('start'), sleep);
-    const reasons = refusals(start, env.RTA_TRANSCODE_DIR);
-    if (reasons.length) {
-      console.error('[syncplay:soak] Refusing to start:');
-      for (const r of reasons) console.error(`  - ${r}`);
-      return 3;
-    }
-
-    const dir = path.join(options.out, options.label);
-    fs.mkdirSync(dir, { recursive: true });
-    const startedAt = Date.now();
+    const recordFile = path.join(dir, 'record.jsonl');
     const childEnv = {
       RTA_STRESS_CASE: 'mix',
       RTA_STRESS_ROUNDS: String(options.rounds),
       RTA_STRESS_SEED: String(options.seed),
+      RTA_STRESS_RECORD: recordFile,
+      RTA_CONSOLE_LOG: path.join(dir, 'console.log'),
     };
     if (options.steps) childEnv.RTA_STRESS_STEPS = options.steps;
 
+    // The host is read before every attempt: a soak that held the device lock may have left
+    // files in the transcode folder by the time this one gets it.
+    let start;
     let result;
+    let sawLockRefusal = false;
     for (let attempt = 1; attempt <= LOCK_TRIES; attempt++) {
+      if (interrupted) break;
+      start = await settledReading(() => probe('start'), sleep, stopped);
+      const reasons = refusals(start, env.RTA_TRANSCODE_DIR);
+      const step = attemptStep({ reasons, sawLockRefusal });
+      if (interrupted) break;
+      if (step === 'refuse' || (step === 'wait' && attempt === LOCK_TRIES)) {
+        console.error('[syncplay:soak] Refusing to start:');
+        for (const r of reasons) console.error(`  - ${r}`);
+        return 3;
+      }
+      if (step === 'wait') {
+        console.error('[syncplay:soak] The server is still busy after the wait. Waiting again.');
+        await sleep(LOCK_RETRY_MS);
+        continue;
+      }
+      fs.mkdirSync(dir, { recursive: true });
       result = await runChild(childEnv, path.join(dir, 'run.log'));
-      if (interrupted || !result.output.includes('is in use by')) break;
-      await sleep(LOCK_RETRY_MS);
+      sawLockRefusal = !interrupted && isLockRefusal(result.output);
+      if (!sawLockRefusal) break;
+      if (attempt < LOCK_TRIES) await sleep(LOCK_RETRY_MS);
     }
 
     if (interrupted) {
@@ -384,25 +472,20 @@ export async function runSoak(options) {
       );
       return 130;
     }
+    if (sawLockRefusal) {
+      console.error(
+        `[syncplay:soak] Refusing to start: the device stayed in use through ${LOCK_TRIES} tries.`,
+      );
+      return 3;
+    }
 
-    const records = newestSince(
-      '.device-runs',
-      new RegExp(`^syncplay-stress-mix-seed${options.seed}-.*\\.jsonl$`),
-      startedAt,
-    );
     let code = result.code;
-    if (records.length) fs.copyFileSync(records.at(-1), path.join(dir, 'record.jsonl'));
-    else {
+    if (!fs.existsSync(recordFile)) {
       console.error('[syncplay:soak] ERROR: the soak wrote no record file; nothing to analyze.');
       code ||= 1;
     }
-    const consoleRoot = path.join('.device-runs', 'rta', 'runs');
-    for (const file of walk(consoleRoot).filter((f) => /^console.*\.log$/.test(path.basename(f)))) {
-      if (fs.statSync(file).mtimeMs >= startedAt)
-        fs.copyFileSync(file, path.join(dir, path.basename(file)));
-    }
 
-    const end = await settledReading(() => probe('end'), sleep);
+    const end = await settledReading(() => probe('end'), sleep, stopped);
     const runMarks = marks({ start, end });
     fs.writeFileSync(
       path.join(dir, 'host.json'),
@@ -432,13 +515,6 @@ export async function runSoak(options) {
   }
 }
 
-function walk(dir) {
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-}
-
 /** Soak `--base`, then the branch, on the same night; always back on the branch at the end. */
 async function pair(argv) {
   const options = pairOptions(argv);
@@ -448,6 +524,20 @@ async function pair(argv) {
   });
   if (refusal) {
     console.error(`[syncplay:soak] ${refusal}`);
+    return 3;
+  }
+  const folderRefusal =
+    outFolderTrackedRefusal(await outFolderWhere(options.out)) ??
+    outFolderRefusal(
+      entriesOf(path.resolve(options.out, 'base')),
+      path.resolve(options.out, 'base'),
+    ) ??
+    outFolderRefusal(
+      entriesOf(path.resolve(options.out, 'branch')),
+      path.resolve(options.out, 'branch'),
+    );
+  if (folderRefusal) {
+    console.error(`[syncplay:soak] Refusing to start: ${folderRefusal}`);
     return 3;
   }
   const branch = await git(['branch', '--show-current']);

@@ -159,24 +159,7 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
     process.exit(1);
   });
 }
-// Opens the run record: stamps the wall-clock origin and clears the previous
-// run's failure records. The origin matters rather than being decorative: the
-// demo server resets on the hour, so a suite starting after roughly 46 minutes
-// past the hour has that reset land MID-RUN and fail as an unrelated-looking nav
-// timeout. (A full pass measured 13.6 min and 13.7 min on `.177` on 2026-08-11,
-// which puts the threshold 13.7 minutes before the hour.) The Vitest child reads
-// the origin back to stamp each failure; the close reports the window.
-//
-// `cumulative` is declared HERE rather than at the fold, because the fold is not
-// always ours to make: the process-exit net in `run-record.js` closes a run the
-// entry point never got to close (the abandon path below), and it can only know a
-// watch session spans many iterations if the OPEN said so.
-//
-// `runnerArgs` is what makes a SCOPED run readable as one. Everything this file
-// forwards to Vitest narrows what ran (`-t`, a spec filter, `--shard`), and none of
-// it shows up in `variant`, so before this a `test:rta:fast -- -t "…"` appended a line
-// a flake baseline could not tell from a full suite. `--watch` is left out of it on
-// purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
+
 // A host reading, only for a server on this machine (a remote server's host says nothing about it).
 // It never refuses and never fails a run. No token is available here, so no server is asked (an
 // unauthenticated request would only be refused and logged) and the two server fields
@@ -197,6 +180,24 @@ async function recordHost(phase) {
   );
 }
 
+// Opens the run record: stamps the wall-clock origin and clears the previous
+// run's failure records. The origin matters rather than being decorative: the
+// demo server resets on the hour, so a suite starting after roughly 46 minutes
+// past the hour has that reset land MID-RUN and fail as an unrelated-looking nav
+// timeout. (A full pass measured 13.6 min and 13.7 min on `.177` on 2026-08-11,
+// which puts the threshold 13.7 minutes before the hour.) The Vitest child reads
+// the origin back to stamp each failure; the close reports the window.
+//
+// `cumulative` is declared HERE rather than at the fold, because the fold is not
+// always ours to make: the process-exit net in `run-record.js` closes a run the
+// entry point never got to close (the abandon path below), and it can only know a
+// watch session spans many iterations if the OPEN said so.
+//
+// `runnerArgs` is what makes a SCOPED run readable as one. Everything this file
+// forwards to Vitest narrows what ran (`-t`, a spec filter, `--shard`), and none of
+// it shows up in `variant`, so before this a `test:rta:fast -- -t "…"` appended a line
+// a flake baseline could not tell from a full suite. `--watch` is left out of it on
+// purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
 const run = beginRun({ lock, run: runName, cumulative: watch, runnerArgs: passthrough });
 
 // Take the fixture's pulse BEFORE the suite, and again after it. A red run against a

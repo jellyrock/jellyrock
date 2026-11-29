@@ -171,6 +171,16 @@ function getJson(urlStr, token, timeoutMs) {
   });
 }
 
+/**
+ * A path as one shell word, safe to paste: single quotes, an embedded single quote written
+ * as `'\''`.
+ *
+ * @param {string} text
+ */
+export function shellQuote(text) {
+  return `'${String(text).replaceAll("'", "'\\''")}'`;
+}
+
 /** Run a command, resolving its stdout or null; never throws. */
 function run(cmd, args, timeoutMs) {
   return new Promise((resolve) => {
@@ -185,7 +195,8 @@ function run(cmd, args, timeoutMs) {
 /**
  * One reading of the host. Resolves on every path and never throws.
  *
- * @param {{ serverUrl?: string, token?: string, transcodeDir?: string, phase?: string, timeoutMs?: number }} [opts]
+ * @param {{ serverUrl?: string, token?: string, transcodeDir?: string, phase?: string, timeoutMs?: number, exec?: (cmd: string, args: string[], timeoutMs: number) => Promise<string | null> }} [opts]
+ *   `exec` runs the `top` and `timedatectl` commands; a test passes a fake.
  */
 export async function probeHost({
   serverUrl,
@@ -193,6 +204,7 @@ export async function probeHost({
   transcodeDir,
   phase = 'probe',
   timeoutMs = 10000,
+  exec = run,
 } = {}) {
   const reading = {
     phase,
@@ -210,8 +222,8 @@ export async function probeHost({
 
   const base = serverUrl ? (serverUrl.endsWith('/') ? serverUrl : `${serverUrl}/`) : '';
   const [topOut, clock, files, sessions, tasks] = await Promise.all([
-    run('top', ['-b', '-n', '2', '-d', '0.5', '-o', '%CPU', '-w', '512'], timeoutMs),
-    run('timedatectl', ['show', '-p', 'NTPSynchronized', '--value'], timeoutMs),
+    exec('top', ['-b', '-n', '2', '-d', '0.5', '-o', '%CPU', '-w', '512'], timeoutMs),
+    exec('timedatectl', ['show', '-p', 'NTPSynchronized', '--value'], timeoutMs),
     transcodeDir
       ? fs.readdir(transcodeDir).then(
           (names) => ({ count: names.filter((n) => !TRANSCODE_MARKER_FILES.includes(n)).length }),
@@ -255,7 +267,7 @@ export function refusals(reading, transcodeDir = '<the transcode folder>') {
     );
   } else if (reading.transcodeFiles > 0) {
     reasons.push(
-      `The transcode folder holds ${filesText(reading.transcodeFiles)}. A leftover file is a finding: look at what left it before clearing it. A full folder slowed soaks before. To clear it, run: find ${transcodeDir} -mindepth 1 -delete`,
+      `The transcode folder holds ${filesText(reading.transcodeFiles)}. A leftover file is a finding: look at what left it before clearing it. A full folder slowed soaks before. To clear it, run: find ${shellQuote(transcodeDir)} -mindepth 1 -delete`,
     );
   }
   if (reading.playingSessions === null || reading.playingSessions === undefined) {
@@ -310,5 +322,50 @@ export function marks({ start, end }) {
       break;
     }
   }
+
+  const unread = unreadReadings(start, end);
+  if (unread.length) out.push(`unread: ${unread.join(', ')}`);
+  return out;
+}
+
+/**
+ * Each reading that could not be taken at either phase, once, with the reason when there is one.
+ * Without this, a run with no marks could mean a host nobody managed to read.
+ */
+function unreadReadings(start, end) {
+  const both = [start, end];
+  const missing = (key) => both.some((r) => r[key] === null || r[key] === undefined);
+  const reasonOf = (pick) => both.map(pick).find(Boolean);
+  const named = (name, reason) => (reason ? `${name} (${reason})` : name);
+  const out = [];
+  if (both.some((r) => r.cpuError))
+    out.push(
+      named(
+        'processes',
+        reasonOf((r) => r.cpuError),
+      ),
+    );
+  if (missing('clockSynchronized')) out.push('clock');
+  if (missing('transcodeFiles'))
+    out.push(
+      named(
+        'transcode folder',
+        reasonOf((r) => r.transcodeError),
+      ),
+    );
+  if (missing('playingSessions'))
+    out.push(
+      named(
+        'sessions',
+        reasonOf((r) => r.serverError),
+      ),
+    );
+  if (missing('runningTasks'))
+    out.push(
+      named(
+        'tasks',
+        reasonOf((r) => r.serverError),
+      ),
+    );
   return out;
 }
