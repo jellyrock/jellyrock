@@ -14,6 +14,7 @@ import {
   runOptions,
   settledReading,
   shouldRunBranch,
+  sleepUnless,
   signInRefusal,
 } from '../../../scripts/syncplay-soak.js';
 
@@ -97,6 +98,31 @@ describe('settledReading', () => {
   it('returns the last reading at once when stopped', async () => {
     const w = waits();
     expect((await settledReading(readings(2), w.wait, () => true)).transcodeFiles).toBe(2);
+    expect(w.calls).toEqual([]);
+  });
+});
+
+describe('sleepUnless', () => {
+  const waits = () => {
+    const calls = [];
+    return { calls, wait: async (ms) => calls.push(ms) };
+  };
+
+  it('waits the whole time when never stopped', async () => {
+    const w = waits();
+    await sleepUnless(1000, () => false, { slice: 250, wait: w.wait });
+    expect(w.calls.reduce((a, b) => a + b, 0)).toBe(1000);
+  });
+
+  it('returns after the first slice once stopped', async () => {
+    const w = waits();
+    await sleepUnless(1000, () => w.calls.length >= 1, { slice: 250, wait: w.wait });
+    expect(w.calls).toEqual([250]);
+  });
+
+  it('returns at once when already stopped', async () => {
+    const w = waits();
+    await sleepUnless(1000, () => true, { slice: 250, wait: w.wait });
     expect(w.calls).toEqual([]);
   });
 });

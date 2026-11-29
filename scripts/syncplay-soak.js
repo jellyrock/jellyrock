@@ -14,8 +14,10 @@
  * start on a cause with measured harm (`refusals()` in `lib/host-probe.js`); after the soak it
  * labels the run with causes that may have skewed it (`marks()`). A marked run is kept.
  *
- * The runner wraps `syncplay-stress` as it is, so earlier records stay comparable. It never
- * touches the soak spec or the app, and it never deletes anything in the transcode folder.
+ * The runner wraps `syncplay-stress` as it is, so earlier records stay comparable. It runs the
+ * spec unchanged and only names where the console and the record go (`RTA_CONSOLE_LOG`,
+ * `RTA_STRESS_RECORD`). It never touches the app, and it never deletes anything in the transcode
+ * folder.
  */
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -328,6 +330,21 @@ function analyze(dirs) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Sleep `ms`, in slices, and return as soon as `stopped()` is true, so a signal ends a wait
+ * within one slice instead of when the whole wait is over.
+ *
+ * @param {number} ms
+ * @param {() => boolean} stopped
+ * @param {{ slice?: number, wait?: (ms: number) => Promise<void> }} [opts]
+ */
+export async function sleepUnless(ms, stopped, { slice = 250, wait = sleep } = {}) {
+  for (let left = ms; left > 0 && !stopped(); left -= slice) {
+    await wait(Math.min(slice, left));
+  }
+}
+const interruptibleSleep = (ms) => sleepUnless(ms, () => interrupted);
 const git = (args) =>
   new Promise((resolve, reject) =>
     execFile('git', args, (err, stdout) => (err ? reject(err) : resolve(stdout.trim()))),
@@ -445,7 +462,7 @@ export async function runSoak(options) {
     let sawLockRefusal = false;
     for (let attempt = 1; attempt <= LOCK_TRIES; attempt++) {
       if (interrupted) break;
-      start = await settledReading(() => probe('start'), sleep, stopped);
+      start = await settledReading(() => probe('start'), interruptibleSleep, stopped);
       const reasons = refusals(start, env.RTA_TRANSCODE_DIR);
       const step = attemptStep({ reasons, sawLockRefusal });
       if (interrupted) break;
@@ -456,14 +473,14 @@ export async function runSoak(options) {
       }
       if (step === 'wait') {
         console.error('[syncplay:soak] The server is still busy after the wait. Waiting again.');
-        await sleep(LOCK_RETRY_MS);
+        await interruptibleSleep(LOCK_RETRY_MS);
         continue;
       }
       fs.mkdirSync(dir, { recursive: true });
       result = await runChild(childEnv, path.join(dir, 'run.log'));
       sawLockRefusal = !interrupted && isLockRefusal(result.output);
       if (!sawLockRefusal) break;
-      if (attempt < LOCK_TRIES) await sleep(LOCK_RETRY_MS);
+      if (attempt < LOCK_TRIES) await interruptibleSleep(LOCK_RETRY_MS);
     }
 
     if (interrupted) {
@@ -485,7 +502,7 @@ export async function runSoak(options) {
       code ||= 1;
     }
 
-    const end = await settledReading(() => probe('end'), sleep, stopped);
+    const end = await settledReading(() => probe('end'), interruptibleSleep, stopped);
     const runMarks = marks({ start, end });
     fs.writeFileSync(
       path.join(dir, 'host.json'),
