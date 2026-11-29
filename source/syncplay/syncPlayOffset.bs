@@ -12,14 +12,36 @@
 ' HTTPS round carries the TLS handshake (690 ms and 411 ms on the two test devices, 2026-10-23)
 ' and loses on delay by itself, so nothing drops it by hand. Measured on the Stick 4K on
 ' 2026-10-23, the estimate's spread was 5 ms over HTTP and about 60 ms over HTTPS.
+'
+' Each round also has an uncertainty: half its delay, the stamp resolution, and an allowance for
+' the two clocks drifting apart that grows with the round's age (uncertaintyMs()). A new round
+' that disagrees with the best by more than both uncertainties together is a clock step, not
+' drift: the older rounds describe a clock that no longer exists, so they are dropped and the
+' step is counted. Which round is the estimate stays the shortest delay. A round whose delay reads
+' below what whole-millisecond stamps allow had a clock move during it, and is ignored.
 namespace syncPlayOffset
 
   const RING_SIZE = 8
   const BURST_INTERVAL_SECONDS = 60
 
+  ' How fast two clocks may move apart, in parts per million, before the gap counts as a clock
+  ' step. It is the Linux kernel's ceiling on a clock's frequency correction. A drift beyond it is
+  ' counted as a step, and the older rounds are dropped.
+  const DRIFT_ALLOWANCE_PPM = 500
+
+  ' Every stamp is a whole millisecond. The four stamps' errors partly cancel, so together they
+  ' move a round's offset by under 1 ms against half its delay. The two integer halvings (the
+  ' offset's in measure(), the delay's in uncertaintyMs()) add up to half a millisecond each. That
+  ' is under 2 ms in all, so two clean rounds never read as a step.
+  const STAMP_RESOLUTION_MS = 2
+
+  ' Whole-millisecond stamps can read a real round's delay as low as -1. A lower delay means a
+  ' clock moved during the round, so its offset is off by half the move.
+  const LOWEST_REAL_DELAY_MS = -1
+
   ' A fresh estimator: no rounds, no estimate, no extra offset.
   function newEstimator() as object
-    return { measurements: [], offsetMs: 0&, delayMs: 0&, hasEstimate: false, extraOffsetMs: 0& }
+    return { measurements: [], best: invalid, offsetMs: 0&, delayMs: 0&, uncertaintyMs: 0&, steps: 0, hasEstimate: false, extraOffsetMs: 0& }
   end function
 
   ' The viewer's own correction, in ms, added to the measured offset in every conversion (web's
@@ -36,37 +58,72 @@ namespace syncPlayOffset
     return { offsetMs: offset&, delayMs: delay& }
   end function
 
-  ' Add one round and recompute the estimate. Returns the estimator (mutated in place).
+  ' Whether a measured round can be real: its delay is no lower than whole-millisecond stamps allow.
+  function isRealRound(round as object) as boolean
+    return round.delayMs >= LOWEST_REAL_DELAY_MS
+  end function
+
+  ' How far a round's offset may be off, in ms, as of nowMs: half its delay, the stamp resolution,
+  ' and the drift allowance over the round's age.
+  function uncertaintyMs(round as object, nowMs as longinteger) as longinteger
+    delay& = round.delayMs
+    if delay& < 0 then delay& = 0
+    age& = nowMs - round.atMs
+    if age& < 0 then age& = 0
+    return delay& \ 2 + STAMP_RESOLUTION_MS + age& * DRIFT_ALLOWANCE_PPM \ 1000000
+  end function
+
+  ' Whether a new round disagrees with the best by more than both their uncertainties at nowMs.
+  function isStep(best as object, round as object, nowMs as longinteger) as boolean
+    gap& = best.offsetMs - round.offsetMs
+    if gap& < 0 then gap& = -gap&
+    return gap& > uncertaintyMs(best, nowMs) + uncertaintyMs(round, nowMs)
+  end function
+
+  ' Add one round and recompute the estimate. A round that is not real is ignored. A round that
+  ' is a clock step drops the older ones first. Returns the estimator (mutated in place).
   function addRound(estimator as object, txDeviceMs as longinteger, rxServerMs as longinteger, txServerMs as longinteger, rxDeviceMs as longinteger) as object
-    estimator.measurements.push(measure(txDeviceMs, rxServerMs, txServerMs, rxDeviceMs))
+    round = measure(txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)
+    if not isRealRound(round) then return estimator
+    round.atMs = rxDeviceMs
+    if estimator.hasEstimate and isStep(estimator.best, round, rxDeviceMs)
+      estimator.measurements = []
+      estimator.steps++
+    end if
+    estimator.measurements.push(round)
     if estimator.measurements.count() > RING_SIZE then estimator.measurements.shift()
     best = invalid
     for each candidate in estimator.measurements
       if best = invalid or candidate.delayMs < best.delayMs then best = candidate
     end for
+    estimator.best = best
     estimator.offsetMs = best.offsetMs
     estimator.delayMs = best.delayMs
+    estimator.uncertaintyMs = uncertaintyMs(best, rxDeviceMs)
     estimator.hasEstimate = true
     return estimator
   end function
 
   ' Add a round from a GetUtcTime response body ({ RequestReceptionTime, ResponseTransmissionTime })
   ' and the device's send and receive stamps. Returns false, and adds nothing, when either server
-  ' time fails to parse.
+  ' time fails to parse or the round is not real (isRealRound()).
   function addUtcTimeResponse(estimator as object, txDeviceMs as longinteger, rxDeviceMs as longinteger, body as object) as boolean
     if not isValid(body) then return false
     rxServerMs = syncPlayTime.parseServerTimeMs(body.RequestReceptionTime)
     txServerMs = syncPlayTime.parseServerTimeMs(body.ResponseTransmissionTime)
     if rxServerMs = invalid or txServerMs = invalid then return false
+    if not isRealRound(measure(txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)) then return false
     addRound(estimator, txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)
     return true
   end function
 
-  ' Drop every round (a server switch, a rejoin).
+  ' Drop every round (a server switch, a rejoin). The step count stays: it counts for the app run.
   sub reset(estimator as object)
     estimator.measurements = []
+    estimator.best = invalid
     estimator.offsetMs = 0&
     estimator.delayMs = 0&
+    estimator.uncertaintyMs = 0&
     estimator.hasEstimate = false
   end sub
 

@@ -3094,6 +3094,16 @@ A paused member ahead of the group waits for it, up to `aheadWaitMaxMs`, which n
 
 Evidence: one control soak on a Streaming Stick 4K (2026-11-28, at `dc6f0555`). Three catch-ups at the 6000 ms lead landed 5310 to 5427 ms ahead after slow seeks. One ended with four holds and the member left 5325 ms ahead; two ended with a Seek sent to every member, one of them for a 300 ms time offset pick. Ruled out: a wait with no ceiling (a member 60 s ahead would sit frozen for 60 s), and keeping 5000 (it keeps the group-wide Seek). The cost accepted: a paused member 5 to 6 s ahead waits where it sought back. Not reproduced on a device: four unit cases failed first, and 300-step soaks before and after (2026-11-28) passed without reaching that band. Not changed: the lead itself, sized on the slowest of the last five seeks.
 
+## decision-id: syncplay-clock-step-rule
+
+**date**: 2026-11-28
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayOffset.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A clock step is a new time-sync round that disagrees with the best round by more than both rounds' uncertainties (`syncPlayOffset.isStep()`). The older rounds are then dropped and the step is counted and logged. A round's uncertainty (`uncertaintyMs()`) is half its delay, `STAMP_RESOLUTION_MS`, and `DRIFT_ALLOWANCE_PPM` of its age, as the Network Time Protocol ages a sample. The estimator catches the step itself; intervals stay on the wall clock until a counted step shows on a device (followup `syncplay-intervals-on-wall-clock`). Which round is the estimate stays the shortest delay (followup `syncplay-clock-estimate-stairs-under-drift`).
+
+Ruled out: uncertainty as half the delay alone. Replayed over the project's recorded time-sync lines (2026-11-28), it called drift a step in 3 of 2,426 burst-to-burst comparisons, for example a best offset of 69 ms then 53 ms with 7 ms delays. Also ruled out: a fixed slack in milliseconds, which fits one drift rate and one round age. The allowance is the Linux kernel's ceiling on a clock's frequency correction, read from its manual and not measured on a Roku; the steepest drift recorded was about 60 parts per million, if bursts were 60 s apart. The cost accepted: a step smaller than the grown uncertainty, up to about 100 ms against a round three minutes old, goes unseen. Not reproduced on a device: unit cases failed first, and 300-step soaks on a Streaming Stick 4K and a low-end Stick (2026-11-28) counted no step. Reopen if a device or server drifts faster than the allowance without stepping.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

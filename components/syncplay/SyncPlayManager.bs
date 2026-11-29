@@ -947,12 +947,15 @@ sub onTimeSyncResults(event as object)
   rows = event.getData()
   m.timeSyncTask = releaseTask(m.timeSyncTask, "results")
   added = 0
+  stepsBefore = m.estimator.steps
   if type(rows) = "roArray"
     for each row in rows
       if syncPlayOffset.addUtcTimeResponse(m.estimator, row.txDeviceMs, row.rxDeviceMs, row.body) then added++
     end for
   end if
   m.log.info("time sync", "rounds", added, "offsetMs", m.estimator.offsetMs.toStr(), "delayMs", m.estimator.delayMs.toStr())
+  m.log.info("time sync estimate", "uncertaintyMs", m.estimator.uncertaintyMs.toStr(), "steps", m.estimator.steps)
+  if m.estimator.steps > stepsBefore then m.log.warn("clock step seen, older rounds dropped", "steps", m.estimator.steps, "offsetMs", m.estimator.offsetMs.toStr())
   if not m.state.inGroup then return
   ' A reopened socket's question is answered once a round reaches the server. A server that is
   ' still starting refuses the rounds and the Ping alike, so until then the burst is paced as
