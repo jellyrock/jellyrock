@@ -144,7 +144,9 @@ describe('marks', () => {
   it('marks a leftover transcode file', () => {
     const m = marks({ ...quiet, end: { ...quiet.end, transcodeFiles: 3 } });
     expect(m).toHaveLength(1);
-    expect(m[0]).toMatch(/^leftover-transcode.*3/);
+    expect(m[0]).toBe('leftover-transcode: 3 files left after this run');
+    const one = marks({ ...quiet, end: { ...quiet.end, transcodeFiles: 1 } });
+    expect(one[0]).toBe('leftover-transcode: 1 file left after this run');
   });
 
   it('marks a task running at a reading, or ended between them', () => {

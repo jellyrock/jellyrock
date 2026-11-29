@@ -266,7 +266,9 @@ export function refusals(reading, transcodeDir = '<the transcode folder>') {
 export function marks({ start, end }) {
   const out = [];
   if (end.transcodeFiles > 0) {
-    out.push(`leftover-transcode: ${end.transcodeFiles} files left after this run`);
+    out.push(
+      `leftover-transcode: ${end.transcodeFiles} ${end.transcodeFiles === 1 ? 'file' : 'files'} left after this run`,
+    );
   }
 
   const taskNames = new Set([...(start.runningTasks ?? []), ...(end.runningTasks ?? [])]);

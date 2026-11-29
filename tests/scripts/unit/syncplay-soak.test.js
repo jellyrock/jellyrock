@@ -9,6 +9,7 @@ import {
   parseConsole,
   parseStepsFile,
   runOptions,
+  settledReading,
   shouldRunBranch,
 } from '../../../scripts/syncplay-soak.js';
 
@@ -58,6 +59,35 @@ describe('pairRefusal', () => {
 
   it('allows a clean tree on a branch', () => {
     expect(pairRefusal({ porcelain: '', branch: 'feat/x\n' })).toBeNull();
+  });
+});
+
+describe('settledReading', () => {
+  const readings = (...counts) => {
+    let i = 0;
+    return async () => ({ transcodeFiles: counts[Math.min(i++, counts.length - 1)] });
+  };
+  const waits = () => {
+    const calls = [];
+    return { calls, wait: async (ms) => calls.push(ms) };
+  };
+
+  it('does not wait for a folder that is already empty', async () => {
+    const w = waits();
+    expect((await settledReading(readings(0), w.wait)).transcodeFiles).toBe(0);
+    expect(w.calls).toEqual([]);
+  });
+
+  it('reads again after the server clears a file', async () => {
+    const w = waits();
+    expect((await settledReading(readings(1, 0), w.wait)).transcodeFiles).toBe(0);
+    expect(w.calls).toHaveLength(1);
+  });
+
+  it('returns the count after the whole wait when files stay', async () => {
+    const w = waits();
+    expect((await settledReading(readings(2), w.wait)).transcodeFiles).toBe(2);
+    expect(w.calls.reduce((a, b) => a + b, 0)).toBe(30000);
   });
 });
 

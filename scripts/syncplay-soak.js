@@ -34,6 +34,27 @@ const ROLE = 'syncplay-soak';
 const TRANSCODE_SETTLE_MS = 30000;
 const TRANSCODE_POLL_MS = 5000;
 
+/**
+ * A reading once the server has had time to remove a stopped stream's files: while the
+ * transcode folder holds files and the settle time has not passed, wait and read again.
+ * Used for both readings, so a `leftover-transcode` mark means files that outlived the wait.
+ *
+ * @param {() => Promise<{ transcodeFiles: number | null }>} read
+ * @param {(ms: number) => Promise<void>} wait
+ */
+export async function settledReading(read, wait) {
+  let reading = await read();
+  for (
+    let waited = 0;
+    reading.transcodeFiles > 0 && waited < TRANSCODE_SETTLE_MS;
+    waited += TRANSCODE_POLL_MS
+  ) {
+    await wait(TRANSCODE_POLL_MS);
+    reading = await read();
+  }
+  return reading;
+}
+
 /** The device lock is retried this often, this many times, as the throwaway wrappers did. */
 const LOCK_RETRY_MS = 60000;
 const LOCK_TRIES = 30;
@@ -332,15 +353,7 @@ export async function runSoak(options) {
       phase,
     });
   try {
-    let start = await probe('start');
-    for (
-      let waited = 0;
-      start.transcodeFiles > 0 && waited < TRANSCODE_SETTLE_MS;
-      waited += TRANSCODE_POLL_MS
-    ) {
-      await sleep(TRANSCODE_POLL_MS);
-      start = await probe('start');
-    }
+    const start = await settledReading(() => probe('start'), sleep);
     const reasons = refusals(start, env.RTA_TRANSCODE_DIR);
     if (reasons.length) {
       console.error('[syncplay:soak] Refusing to start:');
@@ -389,7 +402,7 @@ export async function runSoak(options) {
         fs.copyFileSync(file, path.join(dir, path.basename(file)));
     }
 
-    const end = await probe('end');
+    const end = await settledReading(() => probe('end'), sleep);
     const runMarks = marks({ start, end });
     fs.writeFileSync(
       path.join(dir, 'host.json'),
