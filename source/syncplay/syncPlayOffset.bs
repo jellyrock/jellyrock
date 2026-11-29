@@ -80,8 +80,8 @@ namespace syncPlayOffset
     return gap& > uncertaintyMs(best, nowMs) + uncertaintyMs(round, nowMs)
   end function
 
-  ' Add one round and recompute the estimate. A round that is not real is ignored. A round that is a clock step drops the older ones
-  ' first. Returns the estimator (mutated in place).
+  ' Add one round and recompute the estimate. A round that is not real is ignored. A round that
+  ' is a clock step drops the older ones first. Returns the estimator (mutated in place).
   function addRound(estimator as object, txDeviceMs as longinteger, rxServerMs as longinteger, txServerMs as longinteger, rxDeviceMs as longinteger) as object
     round = measure(txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)
     if not isRealRound(round) then return estimator
