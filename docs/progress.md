@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-11-28
+last-updated: 2026-11-29
 ---
 
 # Progress
@@ -1503,6 +1503,14 @@ Closes with a rule change that has a unit case that failed first and the two-dev
 #### SyncPlay intervals use the wall clock, not a monotonic timer `[fid: syncplay-intervals-on-wall-clock]` `[captured 2026-11-28]` `[project: syncplay]`
 
 SyncPlay measures every interval on the wall clock (`syncPlayTime.nowMs()`). A monotonic timer for intervals was put off on 2026-11-27 because no clock step had been seen. Reopen it when a `clock step seen` line (a counted step from `syncPlayOffset.addRound()`) shows on a real device.
+
+#### SyncPlay clock estimate picks the shortest delay, so under drift it moves in 10 to 16 ms stairs `[fid: syncplay-clock-estimate-stairs-under-drift]` `[captured 2026-11-29]` `[project: syncplay]` `[touches: source/syncplay/syncPlayOffset.bs#addRound]`
+
+`syncPlayOffset.addRound()` uses the round with the shortest delay among the last `RING_SIZE` rounds. When the device's and the server's clocks drift apart, that round stays the estimate until it leaves the ring, and the group's line then jumps at once. Recorded example (2026-11-11, one console's `time sync` lines, best offset per burst in ms): 74, 73, 73, 69, 53, 53, 53, 48, 38, 38, 38, 33, 33, 27, with every round's delay at 7 ms.
+
+The fix is to pick the round with the smallest `syncPlayOffset.uncertaintyMs()` at the newest round's time, so a fresh round beats an old one once the old one's age allowance outgrows the difference in delay. The step rule that added `uncertaintyMs()` left the pick alone on purpose (operator, 2026-11-28: `later`), because the pick decides where every member plays and earns its own measurement.
+
+Why not now: it needs a before-and-after run with the outside probe (`npm run syncplay:probe`) on the Stick 4K and the low-end Stick, read with the test server's transcode folder cleared, and a unit case that failed first. Closes with that change merged, or a recorded no.
 
 ### api
 
