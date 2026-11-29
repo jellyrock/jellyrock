@@ -268,6 +268,13 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 ### Low
 
+#### `syncplay-soak-signal-and-git-untested`
+
+- **area**: [`scripts/syncplay-soak.js`](../../scripts/syncplay-soak.js) (the signal handler `onSignal`, and the git switching in `pair`)
+- **issue**: Only the pure decisions are unit-tested (`shouldRunBranch`, `pairRefusal`). A signal during a soak, or a failed git switch in `pair`, can leave the checkout on the wrong ref or a child running, and no test would catch a regression.
+- **severity**: Low. Only a maintainer runs the tool, and a wrong checkout shows in `git status`.
+- **direction**: Drive the runner against a throwaway git repo and a stub child, then send it `SIGINT` and `SIGTERM` and check the branch and the exit code.
+
 #### `user-policy-xml-defaults-diverge`
 
 - **area**: [`components/data/jellyfin/JellyfinUserPolicy.xml`](../../components/data/jellyfin/JellyfinUserPolicy.xml), [`source/data/SessionDataTransformer.bs`](../../source/data/SessionDataTransformer.bs) (`transformUserPolicy`)
