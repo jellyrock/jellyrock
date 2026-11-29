@@ -3104,6 +3104,16 @@ A clock step is a new time-sync round that disagrees with the best round by more
 
 Ruled out: uncertainty as half the delay alone. Replayed over the project's recorded time-sync lines (2026-11-28), it called drift a step in 3 of 2,426 burst-to-burst comparisons, for example a best offset of 69 ms then 53 ms with 7 ms delays. Also ruled out: a fixed slack in milliseconds, which fits one drift rate and one round age. The allowance is the Linux kernel's ceiling on a clock's frequency correction, read from its manual and not measured on a Roku; the steepest drift recorded was about 60 parts per million, if bursts were 60 s apart. The cost accepted: a step smaller than the grown uncertainty, up to about 100 ms against a round three minutes old, goes unseen. Not reproduced on a device: unit cases failed first, and 300-step soaks on a Streaming Stick 4K and a low-end Stick (2026-11-28) counted no step. Reopen if a device or server drifts faster than the allowance without stepping.
 
+## decision-id: syncplay-clock-pick-shortest-delay
+
+**date**: 2026-11-29
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayOffset.bs`
+
+The SyncPlay clock estimate stays the round with the shortest delay among the last 8 (`syncPlayOffset.addRound()`). It is the rule of RFC 5905's clock filter, which keeps 8 samples and picks the lowest delay. A round's uncertainty feeds the step rule and the log, not the pick.
+
+Ruled out: picking the smallest `uncertaintyMs()` aged at 500 parts per million. Measured 2026-11-29 on a Streaming Stick 4K, a low-end Stick and an Ultra (every raw round of one 300-step soak each, replayed at the app's pace against a line through the fast rounds), its error's 95th percentile was 17.3, 9.1 and 4.9 ms against 2.5, 2.2 and 1.9 ms, because it takes a fresh slow round over an older fast one. Aging at 15 or 50, the newest of equal delays and a drift-carried line were no better than the reference could resolve. Drift in those runs was 1 to 8 parts per million. Not tested: a remote server, a server over HTTPS, a device with fast drift. Steps counted on the `time sync estimate` log line would be the evidence to look again.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
