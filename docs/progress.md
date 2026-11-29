@@ -1510,16 +1510,6 @@ A `clock step seen` line (a counted step from `syncPlayOffset.addRound()`) does 
 
 The first task when it reopens: prove on a device that `roTimespan` does not jump when the wall clock is set. Roku's reference pages for it say only that it measures from a mark. Once that holds, a step can be attributed by logging how far the wall clock moved against the timer since the last burst.
 
-#### SyncPlay clock estimate picks the shortest delay, so under drift it moves in 10 to 16 ms stairs `[fid: syncplay-clock-estimate-stairs-under-drift]` `[captured 2026-11-29]` `[project: syncplay]` `[touches: source/syncplay/syncPlayOffset.bs#addRound]`
-
-`syncPlayOffset.addRound()` uses the round with the shortest delay among the last `RING_SIZE` rounds. When the device's and the server's clocks drift apart, that round stays the estimate until it leaves the ring, and the group's line then jumps at once. Recorded example (2026-11-11, one console's `time sync` lines, best offset per burst in ms): 74, 73, 73, 69, 53, 53, 53, 48, 38, 38, 38, 33, 33, 27, with every round's delay at 7 ms.
-
-The same pick also hides a small clock step. A step under what the step rule can see (about 100 ms against a round three minutes old) leaves the estimate on the old round until it leaves the ring, because a newer round with an equal delay never wins the pick. That raises this entry's rank: it is the fix for both.
-
-The fix is to pick the round with the smallest `syncPlayOffset.uncertaintyMs()` at the newest round's time, so a fresh round beats an old one once the old one's age allowance outgrows the difference in delay. The step rule that added `uncertaintyMs()` left the pick alone on purpose (operator, 2026-11-28: `later`), because the pick decides where every member plays and earns its own measurement.
-
-Why not now: it needs a before-and-after run with the outside probe (`npm run syncplay:probe`) on the Stick 4K and the low-end Stick, read with the test server's transcode folder cleared, and a unit case that failed first. Closes with that change merged, or a recorded no.
-
 ### api
 
 #### Tier-1 API task loops (`ApiTask.runApiLoop` / `ApiQueueTask.runQueueLoop`) are persistent continuous-server loops that die permanently on an uncaught error, silently stalling the pool for the session — the same failure mode #744 fixed for `SideEffectTask` via per-request `try/catch`. Consider adding equivalent per-request isolation to the Tier-1 loops. This is pre-existing (not introduced by #744) and deferred to keep #744 scoped. `[fid: api-task-loops-die-permanently]` `[captured 2026-07-25]` `[touches: components/api/ApiTask.bs#runApiLoop, components/api/ApiQueueTask.bs#runQueueLoop]`
