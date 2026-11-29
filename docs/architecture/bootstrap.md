@@ -8,7 +8,7 @@ related-files:
   - source/utils/memoryMonitor.bs
   - components/JRScene.xml
   - components/JRScene.bs
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-29
 ---
 
 # Bootstrap and lifecycle
@@ -128,7 +128,7 @@ Its `callFunc` functions:
 
 ### What `JRScene.bs` does
 
-- **Starts the `roku-log` log manager**, as the first statement of `init()`. A `log.Logger` made before the manager exists stays silent forever. It cannot start earlier: the manager creates a `Timer`, which fails on the main thread before `show()`. So everything made in `setGlobals()`, and `main.bs` up to `show()`, logs with `print`. See [`logging.md`](logging.md).
+- **Starts the `roku-log` log manager**, as the first statement of `init()`. See [when a Logger can start writing](logging.md#starting-the-log-manager).
 - **Owns the router:** `initRouter()` brings it up on the first navigation, registers the routes and watches the active routed view to drive the overhang. `resetRouter()` tears it down on a session reset. [`navigation.md`](navigation.md) has the detail.
 - **Runs the spinner:** `onIsLoadingChanged()` and `showLoadingStage()` decide what the spinner and its two labels show.
 - **Shows backdrops:** `setBackgroundImage()` puts the image on `imageFader`, a `BackdropFader` that does the crossfade, and skips an unchanged image. `refreshBackdropSetting()` reads the setting again: Home calls it when shown, and Settings when the setting changes. `forceBackdrop` shows one whatever the setting, for the sign-in splash screen. In `details` mode only an item screen's write shows (the writer passes its subtype as `owner`, and `isItemBackdropOwner()` in `source/utils/backdrop.bs` holds the list); any other write becomes a clear. So a browse screen must write its backdrop when it is shown again, as Home, the library grid, search and Settings do, or an item's backdrop stays up when Back returns to it.
