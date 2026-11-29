@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest';
 import {
   commandRecord,
   edgeBetween,
-  isThisMachine,
   offsetsFromLine,
   parseMediaPlayer,
   parseRecords,
@@ -21,6 +20,7 @@ import {
   summarize,
   summaryLine,
 } from '../../../scripts/syncplay-probe.js';
+import { isThisMachine } from '../../../scripts/lib/host-probe.js';
 
 const fixture = path.join(import.meta.dirname, 'fixtures/syncplay-probe/ultra-group-seeks.jsonl');
 

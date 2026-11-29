@@ -43,11 +43,13 @@ import { fileURLToPath } from 'node:url';
 import { setupRtaEnv, deployRtaBuild, relaunch } from '../tests/rta/lib/driver.js';
 import { snapshotRegistry, readSnapshotFile } from '../tests/rta/lib/registry.js';
 import { probeFixture } from './lib/fixture-probe.js';
+import { isThisMachine, probeHost } from './lib/host-probe.js';
 import { RTA_CONFIG } from '../tests/rta/config.js';
 import {
   beginRun,
   readFailures,
   recordFixtureReading,
+  recordHostReading,
   RUN_OUTCOMES,
   wasBlocked,
 } from './run-record.js';
@@ -175,6 +177,26 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 // it shows up in `variant`, so before this a `test:rta:fast -- -t "…"` appended a line
 // a flake baseline could not tell from a full suite. `--watch` is left out of it on
 // purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
+// A host reading, only for a server on this machine (a remote server's host says nothing about it).
+// It never refuses and never fails a run. No token is available here, so the two server fields
+// read null; `npm run syncplay:soak` signs in and reads them.
+async function recordHost(phase) {
+  let local = false;
+  try {
+    local = isThisMachine(RTA_CONFIG.server.url);
+  } catch {
+    // a malformed server URL is the fixture probe's to report
+  }
+  if (!local) return;
+  recordHostReading(
+    await probeHost({
+      serverUrl: RTA_CONFIG.server.url,
+      transcodeDir: process.env.RTA_TRANSCODE_DIR,
+      phase,
+    }),
+  );
+}
+
 const run = beginRun({ lock, run: runName, cumulative: watch, runnerArgs: passthrough });
 
 // Take the fixture's pulse BEFORE the suite, and again after it. A red run against a
@@ -183,6 +205,7 @@ const run = beginRun({ lock, run: runName, cumulative: watch, runnerArgs: passth
 // costs one round trip) but never allowed to fail the run: `probeFixture` resolves on
 // every path, and nothing here reads its result to decide anything.
 recordFixtureReading(await probeFixture(RTA_CONFIG.server.url, { phase: 'start' }));
+await recordHost('start');
 
 // Copy the device console to a file for the whole run (the deploy included, so the new
 // build's first lines are kept). `RTA_CONSOLE_LOG` lets a wrapper choose the path.
@@ -319,6 +342,7 @@ const exitCode = await new Promise((resolve) => {
 // rather than the next one's. A fixture that was fine at the start and sick at the end is
 // the shape that most often reads as "the app broke halfway through".
 recordFixtureReading(await probeFixture(RTA_CONFIG.server.url, { phase: 'end' }));
+await recordHost('end');
 
 // A RED run is then read once more, and only ever downgraded: if the child recorded a
 // dependency failure, the run is `blocked` rather than `failed`: it never put the app

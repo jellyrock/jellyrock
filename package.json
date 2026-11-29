@@ -145,6 +145,7 @@
     "rta:restore": "node scripts/rta-restore.js",
     "device:check": "node scripts/device-check.js",
     "syncplay:probe": "node scripts/syncplay-probe.js",
+    "syncplay:soak": "node scripts/syncplay-soak.js",
     "jellyfin:matrix": "node scripts/jellyfin-matrix.js",
     "measure": "node scripts/measure.js",
     "measure:compare": "node scripts/measure-compare.js",

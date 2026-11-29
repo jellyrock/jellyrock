@@ -34,11 +34,11 @@
  * It cannot see the TV's output delay.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import './lib/load-env.cjs';
+import { isThisMachine } from './lib/host-probe.js';
 import { resolveServer } from '../tests/rta/config.js';
 import {
   authenticate,
@@ -172,20 +172,6 @@ export function summaryLine(label, summary) {
   if (!summary) return `${label}: no usable steps`;
   const { edges, median, p10, p90, min, max, stdev } = summary;
   return `${label}: ${edges} steps, median ${median} ms, p10 ${p10}, p90 ${p90}, min ${min}, max ${max}, stdev ${stdev} (positive is ahead)`;
-}
-
-/**
- * Whether a server URL's host is this machine.
- *
- * @param {string} serverUrl
- * @param {ReturnType<typeof os.networkInterfaces>} interfaces
- */
-export function isThisMachine(serverUrl, interfaces = os.networkInterfaces()) {
-  const host = new URL(serverUrl).hostname.replace(/^\[|\]$/g, '');
-  if (host === 'localhost') return true;
-  return Object.values(interfaces)
-    .flat()
-    .some((i) => i?.address === host);
 }
 
 /**

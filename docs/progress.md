@@ -366,6 +366,14 @@ To close: clone into the per-user cache folder (`${XDG_CACHE_HOME:-$HOME/.cache}
 
 [`scripts/device-lock.js`](../scripts/device-lock.js)'s `status` command prints `held by …` for any lock ref that exists and never compares the ref's date with `DEFAULT_LEASE_MS`. Only `acquireDeviceLock` applies the lease, through `stealIfExpired()`. So after a failed release (followup `release-ref-swallows-failed-delete`) the status line keeps saying `held` for as long as nobody starts a run. Seen 2026-11-18 on a Streaming Stick 4K: a `test:rta` run ended with its lock leaked, and a background series that waited for `npm run device:status` to print `free` stalled about three hours, with no holder process alive. Whether a new run at that point would have taken the expired lease was not tried: `npm run device:release` cleared it. **Close it by** having `status` read the lease clock and print an expired lease as such (for example `expired lease of …; the next run takes it`), so a script or agent that waits on the status line is not blocked by a dead holder. Not fixed now: it changes what a shared command prints and needs a unit case through the `setTransport` seam.
 
+#### No run has measured the gap between two Roku devices in one SyncPlay group `[fid: syncplay-two-rokus-gap-unmeasured]` `[captured 2026-11-29]` `[project: syncplay]` `[touches: scripts/syncplay-probe.js]`
+
+The SyncPlay project's goal is about 40 ms between two Roku devices in one home. `npm run syncplay:probe` reads one Roku against the group's line, and no recorded run has measured two of them in one group against each other (operator, 2026-11-28: not measured, as far as known).
+
+The fix is to have the probe poll two devices in one group and report the gap between them, each stamped on this machine's clock, on the Stick 4K and one other device.
+
+Why not now: it needs a second device, which takes the operator's yes for each run, and the soak guard comes first so the reading is taken on a clean server. Closes with that reading recorded, or a recorded no.
+
 ### components
 
 #### The `cell-load` counters are silently zeroed whenever a screen replaces its content root, so any measurement of a session that does so under-reports. `[fid: cell-load-counters-zeroed-by-root-swap]` `[captured 2026-08-22]`

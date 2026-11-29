@@ -1007,6 +1007,19 @@ describe('the run outcome — whether the suite actually ran', () => {
       expect(s.assertions).toEqual({ moviesLibraryGenres: 12 });
     });
 
+    it('carries host readings onto the summary and leaves no key when there are none', () => {
+      const reading = { phase: 'start', transcodeFiles: 0 };
+      const s = summarizeRun({
+        ...at,
+        run: 'test:rta',
+        outcome: RUN_OUTCOMES.PASSED,
+        host: [reading],
+      });
+      expect(s.host).toEqual([reading]);
+      const none = summarizeRun({ ...at, run: 'test:rta', outcome: RUN_OUTCOMES.PASSED });
+      expect(JSON.parse(JSON.stringify(none))).not.toHaveProperty('host');
+    });
+
     it('round-trips through its own file, separate from failures', () => {
       // The two streams must not share a file: these are written by assertions that
       // PASSED, and folding them into `failures.jsonl` would confuse both readers.
