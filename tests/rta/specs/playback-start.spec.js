@@ -6,7 +6,7 @@
  * whichever stop ran last:
  *
  *  - Back mid-start from details or from a grid takes the spinner with it, and leaves the
- *    remote live;
+ *    remote live. The details case also checks the wait rejection reaches the console;
  *  - before any player exists the start holds the remote (AppWaitHost): Back cancels it and
  *    shows the screen Play was pressed on again, as Back from the player does, so a Series
  *    "Play all" never begins; and a second press is ignored rather than starting a second
@@ -26,8 +26,11 @@
  * backed out to the grid. Before the start held the remote, Back from a start with no player
  * yet left the screen Play was pressed on, one step further back than Back from the player.
  */
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
+import { CONSOLE_CAPTURE_GAP } from '../../../scripts/lib/console-capture.js';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
@@ -74,6 +77,9 @@ const HOLD_MS = 8000;
 const SLOW_LIBRARY_MS = 20000;
 // Far longer than the spec waits for the slot to come back, so only a stop can free it.
 const HELD_LIBRARY_MS = 90000;
+const APP_LAUNCH = /^------ Running dev '[^\r\n]*\r?\n/gm;
+const WAIT_REJECTED =
+  /^INFO file:\/\/[^\r\n]*[/\\]AppWaitHost\.bs:\d+[ \t]+App wait failed kind playbackStart\b[^\r\n]*\r?\n/m;
 
 let ctx;
 
@@ -128,7 +134,34 @@ async function expectStartEndedOn(label) {
   expect(await activeScreenShows(), `${label} shown again`).toBe(true);
 }
 
+async function playbackStartConsoleStatus(file, launchOffset, backOffset) {
+  const chunks = [];
+  for await (const chunk of createReadStream(file, { start: launchOffset })) {
+    chunks.push(chunk);
+  }
+  const capture = Buffer.concat(chunks);
+  const beforeBackLength = backOffset - launchOffset;
+  const beforeBack = capture.subarray(0, beforeBackLength).toString();
+  const afterBack = capture.subarray(beforeBackLength).toString();
+  if (
+    capture.length < beforeBackLength ||
+    beforeBack.includes(CONSOLE_CAPTURE_GAP) ||
+    afterBack.includes(CONSOLE_CAPTURE_GAP)
+  ) {
+    return 'console capture interrupted';
+  }
+  if (beforeBack.match(APP_LAUNCH)?.length !== 1 || afterBack.match(APP_LAUNCH)) {
+    return 'console capture did not see one fresh app launch before Back';
+  }
+  return WAIT_REJECTED.test(afterBack)
+    ? 'AppWaitHost logged the rejection'
+    : 'AppWaitHost rejection missing';
+}
+
 it('Back mid-start from details ends the start', async () => {
+  const consoleFile = process.env.RTA_CONSOLE_LOG;
+  expect(consoleFile, 'the RTA runner supplies the device console capture path').toBeTruthy();
+  const launchOffset = (await stat(consoleFile)).size;
   await freshApp();
   await failRequests([{ prefix: 'playbackInfo', kind: 'slow', ms: HOLD_MS, times: 1 }]);
   await startPlayback(ctx);
@@ -136,9 +169,16 @@ it('Back mid-start from details ends the start', async () => {
   expect(await getVal('#spinner.visible'), 'spinner up while the start waits').toBe(true);
   expect(await getVal('isRemoteDisabled'), 'a start does not lock the whole remote').toBe(false);
 
+  const backOffset = (await stat(consoleFile)).size;
   await press(ecp.Key.Back);
   await waitActive('ItemDetails', 'back on details');
   await expectStartEndedOn('details');
+  await expect
+    .poll(() => playbackStartConsoleStatus(consoleFile, launchOffset, backOffset), {
+      message: 'the playback-start rejection should reach the current app console after Back',
+      timeout: 5000,
+    })
+    .toBe('AppWaitHost logged the rejection');
 });
 
 // Play on a song's own details opens the audio player, as a song tapped anywhere else does.

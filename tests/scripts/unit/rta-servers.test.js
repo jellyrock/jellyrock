@@ -88,7 +88,7 @@ describe('console capture', () => {
     cap.close();
     expect(sock.destroy).toHaveBeenCalled();
   });
-  it('reconnects after a drop and appends', () => {
+  it('marks a capture gap before appending after a reconnect', () => {
     vi.useFakeTimers();
     const file = path.join(tmp(), 'console.log');
     const socks = [];
@@ -104,7 +104,7 @@ describe('console capture', () => {
     vi.advanceTimersByTime(1500);
     expect(socks).toHaveLength(2);
     socks[1].emit('data', Buffer.from('two\n'));
-    expect(fs.readFileSync(file, 'utf8')).toBe('one\ntwo\n');
+    expect(fs.readFileSync(file, 'utf8')).toBe('one\n\n[rta] console capture disconnected\ntwo\n');
     cap.close();
     socks[1].emit('close');
     vi.advanceTimersByTime(5000);

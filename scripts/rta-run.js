@@ -250,7 +250,7 @@ child = spawn(
     cwd: repoRoot,
     stdio: 'inherit',
     detached: true,
-    env: { ...process.env, RTA_RUNNER: '1', ...run.env },
+    env: { ...process.env, RTA_RUNNER: '1', ...run.env, RTA_CONSOLE_LOG: consoleFile },
   },
 );
 stopBeforeSpawn();
