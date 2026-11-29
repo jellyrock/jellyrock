@@ -17,7 +17,8 @@
 ' the two clocks drifting apart that grows with the round's age (uncertaintyMs()). A new round
 ' that disagrees with the best by more than both uncertainties together is a clock step, not
 ' drift: the older rounds describe a clock that no longer exists, so they are dropped and the
-' step is counted. Which round is the estimate stays the shortest delay.
+' step is counted. Which round is the estimate stays the shortest delay. A round whose delay reads
+' below what whole-millisecond stamps allow had a clock move during it, and is ignored.
 namespace syncPlayOffset
 
   const RING_SIZE = 8
@@ -31,6 +32,10 @@ namespace syncPlayOffset
   ' Every stamp is a whole millisecond, so a round's offset is off by up to 1 ms and its halved
   ' delay reads up to 1 ms short.
   const STAMP_RESOLUTION_MS = 2
+
+  ' Whole-millisecond stamps can read a real round's delay as low as -1. A lower delay means a
+  ' clock moved during the round, so its offset is off by half the move.
+  const LOWEST_REAL_DELAY_MS = -1
 
   ' A fresh estimator: no rounds, no estimate, no extra offset.
   function newEstimator() as object
@@ -51,6 +56,11 @@ namespace syncPlayOffset
     return { offsetMs: offset&, delayMs: delay& }
   end function
 
+  ' Whether a measured round can be real: its delay is no lower than whole-millisecond stamps allow.
+  function isRealRound(round as object) as boolean
+    return round.delayMs >= LOWEST_REAL_DELAY_MS
+  end function
+
   ' How far a round's offset may be off, in ms, as of nowMs: half its delay, the stamp resolution,
   ' and the drift allowance over the round's age.
   function uncertaintyMs(round as object, nowMs as longinteger) as longinteger
@@ -68,10 +78,11 @@ namespace syncPlayOffset
     return gap& > uncertaintyMs(best, nowMs) + uncertaintyMs(round, nowMs)
   end function
 
-  ' Add one round and recompute the estimate. A round that is a clock step drops the older ones
+  ' Add one round and recompute the estimate. A round that is not real is ignored. A round that is a clock step drops the older ones
   ' first. Returns the estimator (mutated in place).
   function addRound(estimator as object, txDeviceMs as longinteger, rxServerMs as longinteger, txServerMs as longinteger, rxDeviceMs as longinteger) as object
     round = measure(txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)
+    if not isRealRound(round) then return estimator
     round.atMs = rxDeviceMs
     if estimator.hasEstimate and isStep(estimator.best, round, rxDeviceMs)
       estimator.measurements = []
@@ -93,12 +104,13 @@ namespace syncPlayOffset
 
   ' Add a round from a GetUtcTime response body ({ RequestReceptionTime, ResponseTransmissionTime })
   ' and the device's send and receive stamps. Returns false, and adds nothing, when either server
-  ' time fails to parse.
+  ' time fails to parse or the round is not real (isRealRound()).
   function addUtcTimeResponse(estimator as object, txDeviceMs as longinteger, rxDeviceMs as longinteger, body as object) as boolean
     if not isValid(body) then return false
     rxServerMs = syncPlayTime.parseServerTimeMs(body.RequestReceptionTime)
     txServerMs = syncPlayTime.parseServerTimeMs(body.ResponseTransmissionTime)
     if rxServerMs = invalid or txServerMs = invalid then return false
+    if not isRealRound(measure(txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)) then return false
     addRound(estimator, txDeviceMs, rxServerMs, txServerMs, rxDeviceMs)
     return true
   end function

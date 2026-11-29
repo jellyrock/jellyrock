@@ -81,7 +81,7 @@ Three things about the manager are easy to get wrong:
 
 `syncPlayOffset.bs` keeps the last few rounds and uses the one with the shortest delay, as jellyfin-web does. A join starts a burst of `FIRST_SYNC_ROUNDS`, and later bursts of `SYNC_ROUNDS` follow at `syncPlayOffset.nextBurstSeconds()`. After a burst that has an estimate, the manager posts a `Ping` with half the measured round trip.
 
-Each round has an uncertainty (`syncPlayOffset.uncertaintyMs()`): half its delay, the stamp resolution, and an allowance for the two clocks drifting apart that grows with the round's age. A new round that disagrees with the best by more than both uncertainties together is a clock step, not drift. The older rounds describe a clock that no longer exists, so `addRound()` drops them, counts the step and the manager logs it. The estimate is still the round with the shortest delay, and the uncertainty feeds only the step rule and the log.
+Each round has an uncertainty (`syncPlayOffset.uncertaintyMs()`): half its delay, the stamp resolution, and an allowance for the two clocks drifting apart that grows with the round's age. A new round that disagrees with the best by more than both uncertainties together is a clock step, not drift. The older rounds describe a clock that no longer exists, so `addRound()` drops them, counts the step and the manager logs it. The estimate is still the round with the shortest delay, and the uncertainty feeds only the step rule and the log. A round whose delay reads lower than whole-millisecond stamps allow means a clock moved during it, and `addRound()` ignores it (`syncPlayOffset.isRealRound()`).
 
 Until the first estimate, the group model answers "unknown" and the member applies no command. The viewer's SyncPlay Time Offset setting is added to every conversion (`syncPlayOffset.setExtraOffsetMs()`).
 
@@ -272,7 +272,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 | The resume lag's band, sample count and carry limit | `RESUME_LAG_MIN_MS`, `RESUME_LAG_MAX_MS`, `RESUME_LAG_SAMPLES`, `RESUME_LAG_CARRY_BELOW_MS` | `syncPlayPlayer.bs` |
 | Seek samples kept | `SEEK_SAMPLES` | `syncPlayPlayer.bs` |
 | Clock rounds kept, and the burst pace | `RING_SIZE`, `BURST_INTERVAL_SECONDS` | `syncPlayOffset.bs` |
-| What counts as a clock step: the drift allowed between two clocks (the Linux kernel's ceiling on a clock's frequency correction) and a stamp's resolution | `DRIFT_ALLOWANCE_PPM`, `STAMP_RESOLUTION_MS` | `syncPlayOffset.bs` |
+| What counts as a clock step: the drift allowed between two clocks (the Linux kernel's ceiling on a clock's frequency correction) and a stamp's resolution | `DRIFT_ALLOWANCE_PPM`, `STAMP_RESOLUTION_MS`, `LOWEST_REAL_DELAY_MS` | `syncPlayOffset.bs` |
 | Rounds per burst, actions per event | `FIRST_SYNC_ROUNDS`, `SYNC_ROUNDS`, `CONVERGE_ROUNDS` | `SyncPlayManager.bs` |
 | Frames written together, and the late-frame log | `WINDOW`, `LATE_MS` | `syncPlayInbox.bs` |
 | Rejoins after a lost membership | `REJOIN_LIMIT`, `REJOIN_WINDOW_MS` | `syncPlayState.bs` |
