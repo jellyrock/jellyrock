@@ -1558,6 +1558,10 @@ function filterCodecProfileConditions(codecProfiles as object, propertiesToRemov
   return filteredProfiles
 end function
 
+' Keep vtt first. Jellyfin converts an external subtitle to the first format listed
+' here, and LoadCaptionTask fetches only a .vtt URL, so moving another format ahead
+' of vtt breaks custom subtitles for every external track.
+' deviceCapabilities-subtitleProfile.spec.bs pins the order.
 function getSubtitleProfiles() as object
   subtitleProfiles = []
 
