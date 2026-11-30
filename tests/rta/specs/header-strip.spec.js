@@ -23,6 +23,7 @@ import {
   focusLibraryChip,
   listDialogRows,
   navLibraryByType,
+  pressGridTile,
   selectLibraryTab,
   waitGridLoaded,
   waitSettingsScreen,
@@ -421,20 +422,23 @@ it('a screen with no tabs is titled with its name alone, underlined as a selecte
   await openMovies('header strip title reference', 'movies', testCtx);
   const tabLine = await getVal('#overhang.#tabContainer.0.#buttonIndicator.sceneBoundingRect()');
 
-  // A playlists or collections library has one view, so it shows a title in the tabs' place
-  const library = (libraries || []).find((l) =>
-    ['playlists', 'boxsets'].includes(l.collectionType),
-  );
-  if (!library) testCtx.skip('server has no playlists or collections library');
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'header strip title');
-  await waitHome();
-  await navLibraryByType(library.collectionType, library.id);
-  await waitGridLoaded('the one-view library');
-  await waitFocusInside('#itemGrid', { label: 'the one-view library: focus on the grid' });
+  // A studio opened inside the movie library has one view, so it shows a title in the tabs' place
+  await openMovies('header strip one-view screen', 'studios', testCtx);
+  if ((await getActiveVal('#itemGrid.content.getChildCount()')) < 1)
+    testCtx.skip('the movie library lists no studios');
+  const libraryId = libraryIdFor(libraries, 'movies');
+  await pressGridTile(0);
+  await waitFor('parentItem.id', (id) => typeof id === 'string' && id !== '' && id !== libraryId, {
+    label: 'the studio opened',
+    timeout: 20000,
+    read: getActiveVal,
+  });
+  await waitGridLoaded('the one-view screen');
+  await waitFocusInside('#itemGrid', { label: 'the one-view screen: focus on the grid' });
+  const name = await getActiveVal('parentItem.title');
+  expect(typeof name === 'string' && name !== '', 'the studio has a name').toBe(true);
 
-  expect(await getVal('#overhang.#title.text'), 'the title is the name alone').toBe(library.name);
+  expect(await getVal('#overhang.#title.text'), 'the title is the name alone').toBe(name);
   expect(
     await getActiveVal('#headerStrip.#libraryName.visible'),
     'the strip does not repeat the name the title gives',
@@ -452,8 +456,8 @@ it('a screen with no tabs is titled with its name alone, underlined as a selecte
   expect(titleLine.height, 'and its weight').toBe(tabLine.height);
 
   // A letter narrows the tab: the strip says so, and the title stays the name
-  await pickFirstLetter('the one-view library');
-  expect(await getVal('#overhang.#title.text'), 'the title does not repeat it').toBe(library.name);
+  await pickFirstLetter('the one-view screen');
+  expect(await getVal('#overhang.#title.text'), 'the title does not repeat it').toBe(name);
 });
 
 it('Replay then Up reaches the strip from deep in the grid', async (testCtx) => {
