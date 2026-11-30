@@ -38,6 +38,10 @@
          declared here: JRScene's overhang controller applies it on top of this field for
          every screen. -->
     <field id="isClockVisible" type="boolean" value="true" />
+    <!-- The line under the overhang title. Defaults TRUE: a screen's title says where the
+         viewer is, as a selected tab does. A screen whose title says something else (the
+         audio player's artist and song) turns it off. -->
+    <field id="isOverhangTitleUnderlined" type="boolean" value="true" />
     <!-- The user menu: Home, Settings and Search set it. The name has no known width, so the
          other screens leave its room to their tabs. -->
     <field id="shouldShowUserDropdown" type="boolean" value="false" />

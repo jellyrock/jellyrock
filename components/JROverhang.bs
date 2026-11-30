@@ -135,6 +135,10 @@ sub onStatusChanged()
   layout()
 end sub
 
+sub onIsTitleUnderlinedChanged()
+  layout()
+end sub
+
 ' ============================================
 ' USER DROPDOWN
 ' ============================================
@@ -518,11 +522,12 @@ end sub
 ' The line under the title, as wide as its text and no wider than the title's slot (a
 ' longer title is cut at the slot's end). It sits where a selected tab's underline does
 ' (underlineTop), so a screen with a title and a screen with tabs mark the viewer's place
-' the same way. Hidden with the title, and under a title with no text.
+' the same way. Hidden with the title, under a title with no text, and on a screen whose
+' title is not where the viewer is (isTitleUnderlined).
 sub layoutTitleUnderline(titleX as integer, titleWidth as integer)
   textWidth = snapToGrid(-int(-m.titleMeasure.localBoundingRect().width))
   if textWidth > titleWidth then textWidth = titleWidth
-  if not m.title.visible or textWidth <= 0
+  if not m.title.visible or not m.top.isTitleUnderlined or textWidth <= 0
     m.titleUnderline.visible = false
     return
   end if

@@ -69,6 +69,8 @@ sub init()
   m.syncPlayGroupsTimer = m.top.findNode("syncPlayGroupsTimer")
   m.syncPlayGroupsTimer.observeField("fire", "pollSyncPlayGroups")
   m.syncPlayGroupsTimer.duration = syncPlayMenu.GROUPS_POLL_MS / 1000#
+  m.focusRecoveryTimer = m.top.findNode("focusRecoveryTimer")
+  m.focusRecoveryTimer.observeField("fire", "onFocusRecoveryDue")
   ' The navigation the router refused that waits for the router to go idle (navigateThenFocus);
   ' invalid when none does.
   m.pendingNavigation = invalid
@@ -527,6 +529,24 @@ sub initRouter()
     route.suspendMode = "show"
   end for
   sgrouter.addRoutes(routes)
+end sub
+
+' JRScreen.handleFocus: focus left the active screen and no node holds it. The router reports
+' that from inside the focus change that dropped it, and a screen that takes focus there leaves
+' Roku with two nodes reporting hasFocus(), one drawn focused for good. So the screen gets
+' focus back here, one message-loop turn later, and only if nothing has taken it meanwhile:
+' a setFocus(false) followed by a setFocus(true) elsewhere needs no recovery at all.
+sub recoverFocusSoon()
+  m.focusRecoveryTimer.control = "stop"
+  m.focusRecoveryTimer.control = "start"
+end sub
+
+sub onFocusRecoveryDue()
+  if isRouterNavigating() then return
+  focused = getDeepestFocusedNode(m.top)
+  if isValid(focused) and not focused.isSameNode(m.top) then return
+  view = getActiveView()
+  if isValid(view) and view.isSubType("JRScreen") then view.callFunc("handleFocus", {})
 end sub
 
 ' Back-arbiter helper: is the router mid-navigation right now? Reads the public routerState
@@ -1086,6 +1106,8 @@ sub registerOverhangData(group as object)
     group.observeField("overhangTitle", "updateOverhangTitle")
     m.overhang.status = group.overhangStatus
     group.observeField("overhangStatus", "updateOverhangStatus")
+    m.overhang.isTitleUnderlined = group.isOverhangTitleUnderlined
+    group.observeField("isOverhangTitleUnderlined", "updateOverhangTitleUnderline")
 
     ' Logo / icons / user-dropdown: set in the SAME frame as tabs/title (no transition flicker).
     ' The wordmark shows only before sign-in, on screens with no tabs or title, so it is the
@@ -1115,6 +1137,7 @@ sub unregisterOverhangData(group as object)
   if isValid(group) and group.isSubType("JRGroup")
     group.unobserveField("overhangTitle")
     group.unobserveField("overhangStatus")
+    group.unobserveField("isOverhangTitleUnderlined")
     group.unobserveField("overhangTabs")
     group.unobserveField("isOverhangVisible")
     group.unobserveField("isClockVisible")
@@ -1129,6 +1152,10 @@ end sub
 
 sub updateOverhangStatus(msg)
   m.overhang.status = msg.getData()
+end sub
+
+sub updateOverhangTitleUnderline(msg)
+  m.overhang.isTitleUnderlined = msg.getData()
 end sub
 
 sub updateOverhangClock(msg)

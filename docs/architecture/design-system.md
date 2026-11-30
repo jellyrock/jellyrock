@@ -31,7 +31,7 @@ related-files:
   - components/ItemGrid/LibraryHeaderStrip.bs
   - components/ItemGrid/LibraryHeaderStrip.xml
   - source/utils/headerStrip.bs
-last-reviewed: 2026-11-25
+last-reviewed: 2026-11-29
 ---
 
 # Design system
@@ -70,7 +70,7 @@ One row, the same elements in the same order on every screen that shows them (`J
 | User dropdown (`JRDropdown`) | a 42 pixel avatar, the name, a 24 pixel chevron, 9 pixels apart, in a 78 pixel box with 9 pixels at the sides | The box hugs its content, the name's width rounded up onto the grid; the box never crosses the row's line (below), so a long name is cut with an ellipsis. The name drops 3 pixels in its box, as a text box does (below) |
 | Logo | 180 by 39 at y 51 | Shown while no user is signed in (the sign-in screens, which have no tabs or title), decided by `JRScene`, not declared by a screen. Its capitals and baseline sit on the tab text's |
 | Text box (tabs, the title, the clock) | the row's 78 pixels, 3 pixels below the row's top (y 30 to 108) | A label centers its line box, and caps and digits sit about 7% of the font size above that box's middle, so text in this box centers on the row's line. The title takes the same box as a tab's text, so it sits where the tabs' text does |
-| Title (`JROverhang` `title`) | the Large font in primary color in the tabs' place, shown on a screen with no tabs, with a 6 pixel `colorSecondary` line under its text (`overhangRow.TITLE_UNDERLINE`) | The name of what was opened and nothing else: a library screen's count and what narrows it are on its header strip. The line is a selected tab's underline, placed by the same arithmetic (`underlineTop` in `source/utils/textMetrics.bs`), so the row marks where the viewer is the same way with tabs or without. It is as wide as the text, never wider than the title's slot, and not focusable |
+| Title (`JROverhang` `title`) | the Large font in primary color in the tabs' place, shown on a screen with no tabs, with a 6 pixel `colorSecondary` line under its text (`overhangRow.TITLE_UNDERLINE`) | The name of what was opened and nothing else: a library screen's count and what narrows it are on its header strip. The line is a selected tab's underline, placed by the same arithmetic (`underlineTop` in `source/utils/textMetrics.bs`), so the row marks where the viewer is the same way with tabs or without. It is as wide as the text, never wider than the title's slot, and not focusable. A screen whose title is not where the viewer is (the audio player's artist and song) turns the line off with `isOverhangTitleUnderlined` |
 | Status (`JROverhang` `status`) | the Large font in secondary color, 9 pixels (`TITLE_STATUS_GAP`) after the title's text, taking what the slot has left | A screen's state next to its name, never a control: the search screen's submitted query while its keyboard is closed. Scrolls when long; hidden when the title alone fills the slot |
 | Clock | right-aligned at x 1824 in a 150 pixel slot, in the text box (`Clock`'s `boxY` and `boxHeight`, whose defaults are the video player's) | Everything else is placed from the slot's left edge |
 | Box gap | none between tabs, whose boxes touch (`TAB_SPACING`), 6 pixels on the right (before the dropdown, before and inside the cluster) | A tab's padding is its air, and a glyph's canvas pads the glyph, so the two give one visible rhythm; the row's elements line up from the right edge in, so the cluster sits at the same place on every screen |

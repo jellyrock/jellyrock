@@ -31,6 +31,9 @@
     <!-- A screen's status in secondary text after the title, "" for none: the search
          screen's submitted query while its keyboard is closed. -->
     <field id="status" type="string" onChange="onStatusChanged" />
+    <!-- Whether the title has its underline: projected from the active view's
+         isOverhangTitleUnderlined by JRScene's overhang controller. -->
+    <field id="isTitleUnderlined" type="boolean" value="true" onChange="onIsTitleUnderlinedChanged" />
     <field id="isVisible" value="true" type="boolean" onChange="onIsVisibleChanged" />
     <field id="isMoveAnimationDisabled" value="false" type="boolean" />
     <!-- The wordmark: JRScene shows it while no user is signed in (the sign-in screens),

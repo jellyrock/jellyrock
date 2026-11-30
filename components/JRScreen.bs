@@ -222,7 +222,9 @@ end function
 ' Router: take remote focus. The router also calls this with routerFocused = false when focus
 ' LEFT its outlet (to the overhang, a dialog or AppWaitHost). Taking focus then would steal it
 ' back, so that notice is ignored while another node holds focus. The call right after the view
-' is shown takes focus, and a stranded focus (on the bare scene) is still recovered. An open
+' is shown takes focus. A stranded focus (on the bare scene) is recovered by the scene one turn
+' later (JRScene.recoverFocusSoon), never here: this notice arrives inside the focus change
+' that dropped it, and focusing a node from in there leaves two nodes reporting focus. An open
 ' overlay dialog beats both: while one holds focus this returns false whatever routerFocused says.
 ' Any later call leaves focus on the overhang row when it holds it: the router claims focus once a
 ' navigation settles, and a viewer who pressed Up meanwhile would be pulled back into the screen.
@@ -233,7 +235,8 @@ function handleFocus(data = {} as object) as boolean
   ' A navigation settling under a dialog (a cast's details screen loading behind the dialog its
   ' play raised) must not pull the remote off it. The dialog returns focus itself when it closes.
   if isOverlayDialogFocused() then return false
-  if not wasShowPending and isValid(data) and data.routerFocused = false and isFocusHeldElsewhere()
+  if not wasShowPending and isValid(data) and data.routerFocused = false
+    if not isFocusHeldElsewhere() then m.top.getScene().callFunc("recoverFocusSoon")
     return false
   end if
   if not wasShowPending and isOverhangRowFocused()

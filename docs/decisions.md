@@ -3114,6 +3114,16 @@ The SyncPlay clock estimate stays the round with the shortest delay among the la
 
 Ruled out: picking the smallest `uncertaintyMs()` aged at 500 parts per million. Measured 2026-11-29 on a Streaming Stick 4K, a low-end Stick and an Ultra (every raw round of one 300-step soak each, replayed at the app's pace against a line through the fast rounds), its error's 95th percentile was 17.3, 9.1 and 4.9 ms against 2.5, 2.2 and 1.9 ms, because it takes a fresh slow round over an older fast one. Aging at 15 or 50, the newest of equal delays and a drift-carried line were no better than the reference could resolve. Drift in those runs was 1 to 8 parts per million. Not tested: a remote server, a server over HTTPS, a device with fast drift. Steps counted on the `time sync estimate` log line would be the evidence to look again.
 
+## decision-id: lost-focus-recovered-next-turn
+
+**date**: 2026-11-29
+**status**: accepted
+**related-files**: `components/JRScene.bs`, `components/JRScreen.bs`
+
+When focus leaves the active screen for no node, the screen gets it back one message-loop turn later (`JRScene.recoverFocusSoon()`, called from `JRScreen.handleFocus()`), and only if nothing has taken it meanwhile. sgRouter reports the loss from inside the focus change that dropped it, and a screen that focused a node there left Roku with two nodes reporting `hasFocus()`, one drawn focused until it was focused again (a library's Genres tab left the header strip's chip that way). Measured 2026-11-29 on a Streaming Stick 4K: in a bare node tree on the scene, `setFocus(false)` left no node focused or stuck, so the nested restore is the cause, not the platform.
+
+Ruled out: banning `setFocus(false)` with a build gate. The player's OSD needs it: during a key event the button is handling, `setFocus(true)` on `VideoPlayerView` did not take focus from the OSD button, and only `osd.setFocus(false)` first emptied it (measured the same day; the ban broke every OSD and playback RTA case). With the restore deferred, a `setFocus(false)` followed by a `setFocus(true)` needs no recovery at all.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

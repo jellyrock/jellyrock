@@ -2,7 +2,7 @@ namespace tests
 
   ' JRScreen.handleFocus against the real component, mounted in the test scene: focus only moves
   ' between nodes in the scene. The router's "focus left the outlet" notice must not steal focus
-  ' from another node, but must still recover a stranded focus.
+  ' from another node, and leaves a stranded focus for JRScene to recover a turn later.
   @suite("JRScreen - handleFocus and the router's focus-left notice")
   class JRScreenFocusTests extends tests.BaseTestSuite
 
@@ -61,13 +61,16 @@ namespace tests
       m.assertTrue(m.overlay.hasFocus())
     end function
 
-    @it("takes the focus when it is stranded on the scene")
+    ' The notice arrives inside the focus change that stranded the focus, and focusing a node
+    ' from in there leaves two nodes reporting focus. The screen asks JRScene to recover it a
+    ' turn later instead; the Rooibos scene has no recoverFocusSoon, so the focus stays put.
+    @it("leaves a stranded focus on the scene for JRScene to recover, and reports it did not take it")
     function _()
       m.mountedIn.setFocus(true)
       taken = m.screen.callFunc("handleFocus", { routerFocused: false })
-      m.assertTrue(taken)
-      m.assertTrue(m.screen.isInFocusChain())
-      m.assertFalse(m.mountedIn.hasFocus())
+      m.assertFalse(taken)
+      m.assertTrue(m.mountedIn.hasFocus(), "no node is focused inside the notice")
+      m.assertFalse(m.screen.isInFocusChain())
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

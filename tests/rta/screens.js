@@ -308,6 +308,8 @@ export const SCREENS = [
     capture: { eligible: true, store: true },
   },
   { name: 'home', state: 'home', assert: waitHome, capture: { eligible: true, store: true } },
+  // No `view` on purpose: the store image is the Movies library as a viewer first opens it,
+  // on the app's default tab and layout (the reset before each screen clears any saved one).
   {
     name: 'libraryGrid',
     state: 'home',
@@ -467,7 +469,8 @@ export const SCREENS = [
   // The landing view is seeded deterministically (display.<id>.defaultTab) so the
   // capture never depends on whatever view is stickily persisted on the device.
   // `view.collectionType` is stable; the library id is resolved at runtime.
-  // (Movies "Presentation" view == the store `libraryGrid`, so it isn't duplicated.)
+  // The Movies tab here is seeded; the store `libraryGrid` is not, so it shows the library
+  // as a viewer first opens it (the default tab and layout).
   // Seeded by tab id (source/GridView/libraryTab.bs).
   vw('moviesLibraryGrid', navLibraryGrid, 'movies', 'movies'),
   vw('moviesLibraryStudios', navLibraryGrid, 'movies', 'studios'),
@@ -494,7 +497,7 @@ export const SCREENS = [
   vw('musicArtistDetails', navMusicDetail, 'music', 'artists'),
   vw('audioDetails', navAudioDetails, 'music', 'albums'),
   vw('playlistDetails', navPlaylistDetails, 'playlists', ''),
-  // Person detail (movie -> Cast & Crew extras row -> first person) + the grid
-  // options dialog (View / Sort / Filter). Both chain through the movie/grid navs.
+  // Person detail (movie -> Cast & Crew extras row -> first person), chained through the
+  // movie navs.
   { name: 'personDetails', state: 'home', nav: navPersonDetails, capture: { eligible: true } },
 ];

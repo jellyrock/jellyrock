@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-11-29
+last-updated: 2026-11-30
 ---
 
 # Progress
@@ -2101,6 +2101,18 @@ A teardown right after a stream is handed to the node was forced once with a thr
 Still checked by reading only, and worth a case each: voice "stop", sign-out while playing, and the stall detector's call site (`PlayerHostView.onLiveStreamStalled()`), whose separate report was removed because `restartLiveChannel()` now makes it. A dead encoder ends the stream, so it takes the "stream ended" restart and never reaches that call site; a stall needs a playlist that stops growing while the connection stays up.
 
 Why not now: it needs a design choice (a request recorder in the RTA build, or a reader of the server's `Sessions`), and the Live TV cases need a live fixture running beside the test server.
+
+#### Capture every library tab, each screen's settings menu, and the Sort and Filter menus in the screenshot set `[fid: screenshots-every-tab-and-menu]` `[captured 2026-11-30]` `[touches: tests/rta/screens.js, tests/rta/lib/nav.js]`
+
+The screenshot set shows each library on one tab per gallery entry, and the store `libraryGrid` shot on the app's default tab and layout (kept unseeded on purpose, so it matches what a viewer first sees). Since the library views refactor (#1374, #1398, #1450) a library has more surfaces than that, and none of them is captured: every tab of every library type (Collections, Playlists and music video libraries gained their own tabs and cell shapes in #1450 and have no gallery screens), the settings menu each screen opens from the gear (the page menu: layout, items per row, titles, default tab), and a library's Sort and Filter menus from the header strip chips.
+
+Wanted by the maintainer (2026-11-29): capture all tabs, the settings menu on every screen, and the Sort and Filter menus, so the gallery shows what users actually see. Close it by adding those screens to `tests/rta/screens.js` with navs in `tests/rta/lib/nav.js` (each one then also runs as a functional test), seeding only what a screen needs to be deterministic.
+
+#### Star on the Collections library opens Settings although it has two tabs and a grid `[fid: collections-star-opens-settings-unexplained]` `[captured 2026-11-30]` `[touches: tests/rta/specs/header-strip.spec.js, components/ItemGrid/BaseGridView.bs#pageSettingsEntries]`
+
+On a Streaming Stick 4K (2026-11-29), the RTA case "Star on a screen with no page settings opens Settings, as the settings icon does" in `tests/rta/specs/header-strip.spec.js` passes on the Collections library: Star reaches the Settings screen (its `#versionLabel` gate). The case's comment says why ("a collections library has one view and one layout"), and that premise is stale: since #1450 the Collections library has two tabs (Collections and Favorites). Reading `BaseGridView.pageSettingsEntries()`, a screen showing the item grid also offers the cells-per-row entry, and more than one view adds the default-tab entry, so Star should open the page menu there through `JRScene.openPageMenu()`.
+
+Not checked: what `pageSettingsEntries()` actually returns on the Collections library on a device, and why the page menu does not open. Either the app offers no page settings there (a gap: the user cannot pick its default tab or items per row from Star), or the case reaches Settings for another reason and checks less than it says. Find out on a device first, then fix the app or re-aim the case at a screen that has no page settings, and correct the comment.
 
 ### docs
 
