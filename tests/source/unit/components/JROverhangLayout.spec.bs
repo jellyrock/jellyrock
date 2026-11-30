@@ -100,6 +100,19 @@ namespace tests
       m.assertFalse(m.overhang.findNode("titleUnderline").visible)
     end function
 
+    @it("draw no line under a title the screen marks as not underlined, and draw it again when allowed")
+    function _()
+      m.overhang.tabs = []
+      m.overhang.title = "Artist / Song"
+      line = m.overhang.findNode("titleUnderline")
+      m.assertTrue(line.visible, "underlined by default")
+      m.overhang.isTitleUnderlined = false
+      m.assertFalse(line.visible, "no line once the screen turns it off")
+      m.assertTrue(m.overhang.findNode("title").visible, "the title itself still shows")
+      m.overhang.isTitleUnderlined = true
+      m.assertTrue(line.visible, "the line comes back")
+    end function
+
     @it("keep the cluster CLOCK_GAP left of the clock's digits, on the grid, at every width")
     function _()
       cluster = m.overhang.findNode("cluster")

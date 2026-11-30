@@ -20,6 +20,8 @@ sub init()
   m.log = new log.Logger("AudioPlayerView")
 
   m.top.isOptionsAvailable = false
+  ' The title is the artist and song, not where the viewer is, so it has no underline
+  m.top.isOverhangTitleUnderlined = false
   ' Reaching this screen is where an audio playback start goes (appWaits.leftBehind).
   m.top.isPlaybackScreen = true
   m.isInScrubMode = false

@@ -21,7 +21,7 @@ related-files:
   - source/utils/appWaits.bs
   - components/AppWaitHost.bs
   - components/AppWaitHost.xml
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-29
 ---
 
 # Navigation (sgRouter)
@@ -59,6 +59,7 @@ Scene
 | `lastFocus` | node | The element that had focus when the view was last suspended |
 | `overhangTitle` | string | Title in the top bar |
 | `overhangStatus` | string | Dim text after the title: the screen's state (the search screen's submitted query while its keyboard is closed) |
+| `isOverhangTitleUnderlined` | bool, default true | Draw the line under the title. The audio player turns it off: its title is the artist and song, not where the viewer is |
 | `overhangTabs` | array | The tab bar's entries, `{ id, title }`: the screen's views as text tabs. Every strip follows one rule ([design-system.md](design-system.md#a-tab-strip-that-can-outgrow-its-slot)) |
 | `selectedTabId` | string, `alwaysNotify` | The selected view |
 | `isOverhangVisible` | bool, default true | Show the top bar (false during playback) |

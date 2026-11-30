@@ -1086,6 +1086,8 @@ sub registerOverhangData(group as object)
     group.observeField("overhangTitle", "updateOverhangTitle")
     m.overhang.status = group.overhangStatus
     group.observeField("overhangStatus", "updateOverhangStatus")
+    m.overhang.isTitleUnderlined = group.isOverhangTitleUnderlined
+    group.observeField("isOverhangTitleUnderlined", "updateOverhangTitleUnderline")
 
     ' Logo / icons / user-dropdown: set in the SAME frame as tabs/title (no transition flicker).
     ' The wordmark shows only before sign-in, on screens with no tabs or title, so it is the
@@ -1115,6 +1117,7 @@ sub unregisterOverhangData(group as object)
   if isValid(group) and group.isSubType("JRGroup")
     group.unobserveField("overhangTitle")
     group.unobserveField("overhangStatus")
+    group.unobserveField("isOverhangTitleUnderlined")
     group.unobserveField("overhangTabs")
     group.unobserveField("isOverhangVisible")
     group.unobserveField("isClockVisible")
@@ -1129,6 +1132,10 @@ end sub
 
 sub updateOverhangStatus(msg)
   m.overhang.status = msg.getData()
+end sub
+
+sub updateOverhangTitleUnderline(msg)
+  m.overhang.isTitleUnderlined = msg.getData()
 end sub
 
 sub updateOverhangClock(msg)
