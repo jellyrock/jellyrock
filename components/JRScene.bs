@@ -531,12 +531,6 @@ sub initRouter()
   sgrouter.addRoutes(routes)
 end sub
 
-' Back-arbiter helper: is the router mid-navigation right now? Reads the public routerState
-' field DIRECTLY (no observer). The routerState observer coalesces rapid writes and reliably
-' drops the terminal NavigationEnd (proven on device), so a mirrored flag wedges true; a field
-' READ never coalesces, so the field always holds the true latest state. A navigation runs
-' through NavigationStart to NavigationEnd; any non-terminal type means a nav is in flight,
-' a terminal type (or no router/state yet) means idle.
 ' JRScreen.handleFocus: focus left the active screen and no node holds it. The router reports
 ' that from inside the focus change that dropped it, and a screen that takes focus there leaves
 ' Roku with two nodes reporting hasFocus(), one drawn focused for good. So the screen gets
@@ -555,6 +549,12 @@ sub onFocusRecoveryDue()
   if isValid(view) and view.isSubType("JRScreen") then view.callFunc("handleFocus", {})
 end sub
 
+' Back-arbiter helper: is the router mid-navigation right now? Reads the public routerState
+' field DIRECTLY (no observer). The routerState observer coalesces rapid writes and reliably
+' drops the terminal NavigationEnd (proven on device), so a mirrored flag wedges true; a field
+' READ never coalesces, so the field always holds the true latest state. A navigation runs
+' through NavigationStart to NavigationEnd; any non-terminal type means a nav is in flight,
+' a terminal type (or no router/state yet) means idle.
 function isRouterNavigating() as boolean
   router = sgrouter.getRouter()
   if not isValid(router) or not isValid(router.routerState) then return false
