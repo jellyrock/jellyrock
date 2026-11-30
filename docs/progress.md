@@ -1117,6 +1117,22 @@ History: the deferred-filter path came with `31006879` (#1398), and the early re
 
 Not checked: that a deep link is actually routed while a checklist is open; how often this happens on real devices.
 
+#### The TV guide's first left edge can land off the half hour `[fid: guide-first-edge-off-half-hour]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#init]`
+
+In one device run on 2026-11-30 (Stick 4K, local 12.4 server, while building `5b346b40`), the guide's `leftEdgeTargetTime` read 1796065410 five seconds after the guide opened. That is `contentStartTime` (the guide's creation time minus 30 minutes, set in `Schedule.init()`), 210 s past the half hour, and an edge like that draws the time header's labels over each other, with no refresh involved. Two other first opens the same day read an edge on the half hour (14:00 at 14:06, 1:00 pm at 1:11 pm).
+
+Why not now: it was seen once, and the cause is not known. To close: find when the firmware aligns the first edge, and if it sometimes doesn't, set `contentStartTime` on a half hour in `init()` (`guidePrograms.floorToHalfHour()` exists), then check a first open on a device.
+
+Not checked: whether the reading was taken before the firmware aligned the edge, and what that run's screen showed.
+
+#### TV guide rows past the schedule's end can say Loading while another row says No schedule information `[fid: guide-rows-loading-past-schedule]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#updateNoProgramsText]`
+
+On a Stick 4K against the local 12.4 guide fixture (2026-11-30, 8 s after a favorites refresh), the cells past the last program (7 pm) read "Loading…" on rows 1 to 3 while row 0 read "No schedule information". `Schedule.updateNoProgramsText` sets one `channelNoDataText` for the whole grid, so the mixed text suggests the `TimeGrid` shows it per row from some other state. A row that says "Loading…" for data that will never come misleads the viewer.
+
+Why not now: seen once, not reproduced, and not caused by the refresh work. To close: reproduce with the guide fixture (programs end a few hours out), find which state picks each row's text, and make rows with no data left to load say "No schedule information".
+
+Not checked: whether it happens without a refresh, and whether it clears on its own.
+
 ### source
 
 #### `inferServerUrl` (in `source/utils/misc.bs`, called from `loginRouter.bs` `onServerSubmitted` — its only call site) runs a synchronous `roUrlTransfer` probe loop up to 15 seconds during server connect. **Corrected 2026-08-15: this blocks the MAIN thread, not the render thread.** `onServerSubmitted` is reached through `handlePreLoginIntent`, which `main.bs`'s event loop dispatches, and `loginRouter.bs` is main-thread code throughout (its own header says so). The original entry named the render thread and a line number that had drifted. Same *synchronous-probe* class as #550 `A2` (fixed for the deep-link server-switch probe via `ServerReachableTask`), but a different thread, so the severity argument differs: it stalls the app's event loop rather than the render thread's frame loop. Out of scope for the current navigation-hardening project (migration cleanup not surfaced by the #550 review). Fix: move the probe to a Task like `ServerReachableTask`. The `preLogin` ledger now measures this span as the `infer` fill, so the 15 s ceiling is observable rather than theoretical. `[fid: infer-server-url-synchronous]` `[captured 2026-08-15]` `[touches: source/utils/misc.bs#inferServerUrl, source/loginRouter.bs#onServerSubmitted]`

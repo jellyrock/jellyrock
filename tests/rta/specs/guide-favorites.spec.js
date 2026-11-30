@@ -189,19 +189,57 @@ async function focusedProgramStart() {
   return getActiveVal(`#scheduleGrid.content.${row}.${index}.PlayStart`);
 }
 
-/** Right in the guide until the focus is on a program at least `hours` from now. */
-async function focusHoursAhead(hours) {
-  const target = Math.floor(Date.now() / 1000) + hours * 3600;
-  const isAhead = (start) => typeof start === 'number' && start >= target;
-  await waitFor('#scheduleGrid.programFocused', isAhead, {
-    label: `the guide on a program ${hours} hours ahead`,
-    timeout: 30000,
-    interval: 600,
-    read: focusedProgramStart,
-    action: async () => {
-      if (!isAhead(await focusedProgramStart())) await press(ecp.Key.Right);
+/** The start and length, in seconds, of each program in a guide row, in order. */
+async function rowPrograms(row) {
+  const count = (await getActiveVal(`#scheduleGrid.content.${row}.getChildCount()`)) ?? 0;
+  const programs = [];
+  for (let index = 0; index < count; index++) {
+    const [start, length] = await getActiveVals([
+      `#scheduleGrid.content.${row}.${index}.PlayStart`,
+      `#scheduleGrid.content.${row}.${index}.PlayDuration`,
+    ]);
+    programs.push({ start, length });
+  }
+  return programs;
+}
+
+/**
+ * Right in the guide until the focus is `count` programs past the one on now in its row.
+ * The target is counted from the row itself, because the server's guide fixture holds
+ * programs only for the hours after it was set up, so a fixed offset from the clock can
+ * fall past its end.
+ */
+async function focusProgramsPastNow(count = 2) {
+  const row = await focusedRow();
+  const programs = await rowPrograms(row);
+  const now = Math.floor(Date.now() / 1000);
+  const nowIndex = programs.findIndex(
+    ({ start, length }) =>
+      typeof start === 'number' &&
+      typeof length === 'number' &&
+      start <= now &&
+      now < start + length,
+  );
+  if (nowIndex < 0 || nowIndex + count >= programs.length)
+    throw new Error(
+      `the guide fixture has no program ${count} past now; run epg-fixture.sh up again`,
+    );
+  const target = nowIndex + count;
+  const programIndex = () => getActiveVal('#scheduleGrid.programFocused');
+  await waitFor(
+    '#scheduleGrid.programFocused',
+    (index) => typeof index === 'number' && index >= target,
+    {
+      label: `the guide on the program ${count} past now`,
+      timeout: 30000,
+      interval: 600,
+      read: programIndex,
+      action: async () => {
+        const index = await programIndex();
+        if (typeof index !== 'number' || index < target) await press(ecp.Key.Right);
+      },
     },
-  });
+  );
   return focusedProgramStart();
 }
 
@@ -230,8 +268,8 @@ it('All filter: a channel favorited while covered moves to the top and the focus
   const [, , third, fourth] = before;
 
   await focusGuideRow(2);
-  // Later in the day, so a refresh that went back to now would show
-  const aheadStart = await focusHoursAhead(3);
+  // Two programs past now, so a refresh that went back to now would show
+  const aheadStart = await focusProgramsPastNow();
   const aheadEdge = await getActiveVal('#scheduleGrid.leftEdgeTargetTime');
   await coverWithSettings();
   await favorite(fourth, true);
