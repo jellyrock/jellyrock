@@ -90,6 +90,10 @@ sub init()
   ' memory of what was asked for.
   m.channelQuery = invalid
 
+  ' Where the focus returns to once a refreshChannels reload has the channel list back, while that
+  ' is pending: { id, row } of the channel the viewer was on, else invalid (applyRefocus).
+  m.refocus = invalid
+
   ' Guard: onChange handlers must not start tasks before startLoading() sets the query
   m.loadingInitialized = false
 
@@ -138,10 +142,25 @@ end sub
 ' Rebuilds the guide for the current m.channelQuery: forgets every channel and program, and
 ' loads the list from its first page.
 sub reloadChannels()
+  ' A filter or search change starts from the top, and so does any reload that is not a refresh
+  m.refocus = invalid
   resetPrograms()
   m.scheduleGrid.content = createObject("roSGNode", "ContentNode")
   beginChannelsWait()
   runChannelsPage(0)
+end sub
+
+' Reloads the channel list for the query it already has and puts the focus back on the channel
+' the viewer was on (or the row it was on, clamped, when that channel left the list). For a
+' favorite that changed while the guide was covered: the list lists favorites first, and the
+' Favorites filter lists only them. Called by BaseGridView on return.
+sub refreshChannels()
+  if not m.loadingInitialized then return
+  row = m.scheduleGrid.channelFocused
+  id = ""
+  if row >= 0 and row < m.channelIds.count() then id = m.channelIds[row]
+  reloadChannels()
+  m.refocus = { id: id, row: row }
 end sub
 
 ' BaseGridView forwards onScreenShown / onScreenHidden: the guide is its child, not a routed view.
@@ -227,6 +246,7 @@ sub onChannelsLoaded(event as object)
   if channels.count() = 0 and isFirstPage
     ' No channels at all: end the wait and restore focus so user can navigate back
     m.channelsComplete = true
+    m.refocus = invalid
     endChannelsWait()
     m.scheduleGrid.showLoadingDataFeedback = false
     m.scheduleGrid.setFocus(true)
@@ -266,8 +286,21 @@ sub onChannelsLoaded(event as object)
     m.channelsComplete = true
   end if
 
+  applyRefocus()
+
   ' A page can complete a block the focus is waiting on
   reconcilePrograms()
+end sub
+
+' Puts the focus back where refreshChannels found it, once the rebuilt list can say where that
+' is (guidePrograms.refocusRow). Until then the refocus stays pending, so a page that fails and
+' is retried still lands on it. Row 0 is where the rebuilt grid starts, so no jump is needed.
+sub applyRefocus()
+  if not isValid(m.refocus) then return
+  row = guidePrograms.refocusRow(m.channelIds, m.refocus.id, m.refocus.row, m.channelsComplete)
+  if row < 0 then return
+  m.refocus = invalid
+  if row > 0 then m.scheduleGrid.jumpToChannel = row
 end sub
 
 ' A failed channel page is not the end of the list: keep the rows already here and fetch the
@@ -597,6 +630,9 @@ function isoFromSeconds(seconds as integer) as string
 end function
 
 sub onChannelFocused()
+  ' A rebuilt grid reports only -1 and 0 on its way to its first page, so a row above 0 while a
+  ' refocus is pending is the viewer moving: the refocus drops, and the viewer is not pulled back.
+  if isValid(m.refocus) and m.scheduleGrid.channelFocused > 0 then m.refocus = invalid
   reconcilePrograms()
 end sub
 

@@ -282,11 +282,18 @@ sub onScreenShown()
     ' the scene's content-freshness token since we last
     ' loaded, our cached grid is stale: re-fetch so deleted items don't linger as
     ' selectable ghosts. A grid that shows favorites does the same when a favorite toggled
-    ' (see favoritesStale). Unchanged tokens = no reload, so the resume stays cheap.
+    ' (see favoritesStale). The guide refreshes itself instead (guideFavoritesStale), keeping its
+    ' focus. Unchanged tokens = no reload, so the resume stays cheap.
     ' A reload draws the grid again too, so it covers a relayout that is due.
     scene = m.top.getScene()
     isRelayoutDue = m.isRelayoutDue
     m.isRelayoutDue = false
+    ' The guide has no grid query to judge by: it reloads its channels in place (favoritesStale is
+    ' false while it shows).
+    if guideFavoritesStale()
+      m.lastFavoritesVersion = scene.favoritesVersion
+      m.tvGuide.callFunc("refreshChannels")
+    end if
     if isValid(scene) and (scene.contentVersion <> m.lastContentVersion or favoritesStale() or m.isFilterReloadDue)
       reloadGridItems()
     else if isRelayoutDue
@@ -521,7 +528,17 @@ end sub
 function favoritesStale() as boolean
   scene = m.top.getScene()
   if not isValid(scene) then return false
+  ' Not while the guide shows: m.gridQuery is the last grid tab's query, which says nothing about it
+  if isValid(m.tvGuide) then return false
   return gridQuery.showsFavorites(m.gridQuery) and scene.favoritesVersion <> m.lastFavoritesVersion
+end function
+
+' Whether the guide is up and a favorite toggled since it last loaded. The guide marks every
+' favorite channel and lists them first on any filter, so unlike a grid it is stale on all of them.
+function guideFavoritesStale() as boolean
+  scene = m.top.getScene()
+  if not isValid(scene) or not isValid(m.tvGuide) then return false
+  return scene.favoritesVersion <> m.lastFavoritesVersion
 end function
 
 ' Full reset + reload of the grid. Used by a sort or filter change, a tab press and the

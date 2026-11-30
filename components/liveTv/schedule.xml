@@ -25,5 +25,6 @@
     <field id="hostScreen" type="node" />
     <function name="startLoading" />
     <function name="isAtTop" />
+    <function name="refreshChannels" />
   </interface>
 </component>
