@@ -1134,6 +1134,12 @@ Why not now: seen once, not reproduced, and not caused by the refresh work. To c
 
 Not checked: whether it happens without a refresh, and whether it clears on its own.
 
+#### The guide's catch-up to now is untested when the row's programs have not loaded `[fid: guide-catch-up-unloaded-row-untested]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#catchUpToNow, components/liveTv/schedule.bs#applyRefocusProgram]`
+
+`Schedule.catchUpToNow()` moves a guide whose focused program has ended to the program on now. When that row's programs are not loaded yet, it parks the jump in `m.refocusProgram`, and `Schedule.applyRefocusProgram()` finishes it when the block lands. That branch has no device test: in the long run on 2026-11-30 (Stick 4K, local 12.4 guide fixture, branch `fix/guide-follows-clock`), the next program was already loaded, so the jump happened at once. The favorites refresh with an ended program (`Schedule.refreshChannels()`) was not run on a device either.
+
+Why not now: reaching it needs a watch long enough to pass the loaded block, on a guide whose programs span the whole watch. To close: a device run that returns to the guide after the loaded programs run out, with a screenshot showing the focus and the header strip on the program on now.
+
 ### source
 
 #### `inferServerUrl` (in `source/utils/misc.bs`, called from `loginRouter.bs` `onServerSubmitted` — its only call site) runs a synchronous `roUrlTransfer` probe loop up to 15 seconds during server connect. **Corrected 2026-08-15: this blocks the MAIN thread, not the render thread.** `onServerSubmitted` is reached through `handlePreLoginIntent`, which `main.bs`'s event loop dispatches, and `loginRouter.bs` is main-thread code throughout (its own header says so). The original entry named the render thread and a line number that had drifted. Same *synchronous-probe* class as #550 `A2` (fixed for the deep-link server-switch probe via `ServerReachableTask`), but a different thread, so the severity argument differs: it stalls the app's event loop rather than the render thread's frame loop. Out of scope for the current navigation-hardening project (migration cleanup not surfaced by the #550 review). Fix: move the probe to a Task like `ServerReachableTask`. The `preLogin` ledger now measures this span as the `infer` fill, so the 15 s ceiling is observable rather than theoretical. `[fid: infer-server-url-synchronous]` `[captured 2026-08-15]` `[touches: source/utils/misc.bs#inferServerUrl, source/loginRouter.bs#onServerSubmitted]`
