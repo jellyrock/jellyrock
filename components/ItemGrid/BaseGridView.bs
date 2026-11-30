@@ -2154,6 +2154,12 @@ end sub
 
 sub onVoiceFilter()
   if m.voiceBox.text <> ""
+    ' "All" ends the search rather than searching for the word
+    if gridQuery.isClearSearch(m.voiceBox.text)
+      clearVoiceSearch()
+      return
+    end if
+
     ' Route voice search to TV Guide when it's active
     if isValid(m.tvGuide)
       m.tvGuide.searchTerm = m.voiceBox.text
@@ -2199,6 +2205,31 @@ sub onVoiceFilter()
     end if
 
     ' The Filter chip shows while anything narrows the tab, and the strip says what does
+    updateStripChips()
+    updateStrip(invalid)
+  end if
+end sub
+
+' The viewer said "All": the voice search ends, and the tab lists again with its filters. Writing
+' the voice box runs onVoiceFilter again, which ignores empty text. A tab with no search in force
+' is not reloaded, so the viewer keeps their place.
+sub clearVoiceSearch()
+  m.voiceBox.text = ""
+  if isValid(m.tvGuide)
+    m.tvGuide.searchTerm = ""
+    updateStripChips()
+    updateStrip(invalid)
+    m.tvGuide.lastFocus.setFocus(true)
+    return
+  end if
+
+  isSearching = false
+  if isValid(m.gridQuery) then isSearching = textOrEmpty(m.gridQuery.searchTerm).trim() <> ""
+  if isSearching
+    ' A voice search sends " " as its letter (onVoiceFilter); the tab goes back to none
+    m.nameStartsWith = ""
+    reloadGridItems()
+  else
     updateStripChips()
     updateStrip(invalid)
   end if

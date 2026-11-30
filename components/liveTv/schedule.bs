@@ -196,22 +196,13 @@ sub channelFilterSet()
   end if
 end sub
 
-'Voice Search set
+' Voice search set. BaseGridView sends "" for a spoken "All" (gridQuery.isClearSearch).
 sub channelsearchTermSet()
   ' Don't start tasks before startLoading() has configured paging fields
   if not m.loadingInitialized then return
 
   m.scheduleGrid.jumpToChannel = 0
-  allWord = LCase(translate(translationKeys.LabelAll))
-  'Reset filter if user says all
-  if LCase(m.top.searchTerm) = allWord or m.channelQuery.searchTerm = allWord
-    ' The query first: clearing m.top.searchTerm below re-enters this handler, which must then
-    ' find nothing to change.
-    m.channelQuery.searchTerm = ""
-    m.top.searchTerm = ""
-    reloadChannels()
-    'filter if the searterm is not invalid
-  else if isValid(m.top.searchTerm) and LCase(m.channelQuery.searchTerm) <> LCase(m.top.searchTerm)
+  if isValid(m.top.searchTerm) and LCase(m.channelQuery.searchTerm) <> LCase(m.top.searchTerm)
     m.channelQuery.searchTerm = m.top.searchTerm
     reloadChannels()
   end if

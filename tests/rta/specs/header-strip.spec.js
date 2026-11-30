@@ -31,6 +31,7 @@ import {
 import {
   focusIsInside,
   getActiveVal,
+  getActiveVals,
   getVal,
   press,
   resendUntilFocusInside,
@@ -352,6 +353,37 @@ it('a voice search brings the Filter chip to a tab with no filter category', asy
   expect(await getActiveVal('#headerStrip.#narrowedBy.text'), 'the strip names the search').toBe(
     'Filtered by: a',
   );
+});
+
+it('saying "All" ends a voice search and lists the tab again', async (testCtx) => {
+  await openTabWithNoFilterCategory('header strip voice all', testCtx);
+  const before = await getActiveVal('#genreList.content.getChildCount()');
+  expect(before, 'the Genres tab lists genres').toBeGreaterThan(0);
+
+  await odc.setValue({ base: 'scene', keyPath: '#VoiceBox.text', value: 'a' });
+  await waitFor('#headerStrip.#filterChip.visible', (v) => v === true, {
+    label: 'the Filter chip, for the search',
+    timeout: 10000,
+    read: getActiveVal,
+  });
+
+  await odc.setValue({ base: 'scene', keyPath: '#VoiceBox.text', value: 'All' });
+  await waitFor('#headerStrip.#filterChip.visible', (v) => v === false, {
+    label: 'the Filter chip gone: nothing narrows the tab',
+    timeout: 10000,
+    read: getActiveVal,
+  });
+  await waitFor('#genreList.content.getChildCount()', (n) => n === before, {
+    label: 'every genre listed again',
+    timeout: 20000,
+    read: getActiveVal,
+  });
+  const [narrowedBy, spoken] = await getActiveVals([
+    '#headerStrip.#narrowedBy.text',
+    '#VoiceBox.text',
+  ]);
+  expect(narrowedBy, 'the strip names no search').toBe('');
+  expect(spoken, 'the voice box is cleared').toBe('');
 });
 
 it('a library with tabs names itself left of Sort, and its count ends at the right edge', async (testCtx) => {

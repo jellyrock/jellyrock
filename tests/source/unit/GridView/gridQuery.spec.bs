@@ -583,6 +583,25 @@ namespace tests
       m.assertFalse(gridQuery.showsFavorites(invalid))
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("isClearSearch()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is true for the word All in the app's language, however it is cased or spaced")
+    function _()
+      for each spoken in ["All", "all", "ALL", "  all  "]
+        m.assertTrue(gridQuery.isClearSearch(spoken), "'" + spoken + "' did not clear the search")
+      end for
+    end function
+
+    @it("is false for a search that only contains the word, and for no text")
+    function _()
+      for each spoken in ["allison", "all movies", "ball", "", "   "]
+        m.assertFalse(gridQuery.isClearSearch(spoken), "'" + spoken + "' cleared the search")
+      end for
+      m.assertFalse(gridQuery.isClearSearch(invalid), "invalid cleared the search")
+    end function
+
   end class
 
 end namespace
