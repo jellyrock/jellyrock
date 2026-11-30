@@ -2160,9 +2160,6 @@ sub onVoiceFilter()
     prepareDataLoad(false)
     m.nameStartsWith = " "
     query = buildGridQuery(m.nameStartsWith, voiceSearchTerm)
-    ' Force recursive and searchTerm for voice search even if the presenter changed them
-    query.isRecursive = true
-    query.searchTerm = voiceSearchTerm
     setGridQuery(query)
     startGridRun(0, false)
 

@@ -17,7 +17,8 @@ namespace gridQuery
   ' The query for a fresh load: the defaults, then whatever the presenter sets for its view.
   ' Presenters receive a plain AA and assign fields on it exactly as they would on a
   ' LoadItemsTask2 node. Built from scratch every time, so nothing a presenter set for one
-  ' view carries into the next.
+  ' view carries into the next. A search term makes the query recursive, over what the
+  ' presenter set.
   '
   ' @param state - { nameStartsWith, searchTerm, sortField, sortAscending, filters,
   '   isFavorite }; `filters` is the tab's filter map (see "The filter map" below), and
@@ -49,6 +50,9 @@ namespace gridQuery
     if isValid(presenter)
       presenter.configureLoadTask(query, parentItem, view)
     end if
+    ' A search spans the library's whole tree, whatever the presenter chose. Without recursion
+    ' the server's total ignores the term, and a term that matches nothing returns the folder.
+    if textOrEmpty(query.searchTerm).trim() <> "" then query.isRecursive = true
     return query
   end function
 
