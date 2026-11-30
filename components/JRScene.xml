@@ -24,6 +24,9 @@
     <!-- Reads the SyncPlay group list for the cluster icon's badge while one could show
          (syncPlayMenu.pollsGroups). -->
     <Timer id="syncPlayGroupsTimer" repeat="true" />
+    <!-- Gives focus back to the active screen one message-loop turn after it left the screen
+         for nowhere (recoverFocusSoon). -->
+    <Timer id="focusRecoveryTimer" repeat="false" duration="0.001" />
     <Toast id="toast" visible="false" />
     <!-- Used to calculate m.global.user.fontScaleFactor -->
     <Label id="defaultFont" text="" visible="false" />
@@ -77,6 +80,9 @@
     <!-- A screen whose Star key does what the settings icon does calls this: the page menu
          where the screen declares page settings, Settings where it declares none -->
     <function name="openSettingsIconFromStar" />
+    <!-- JRScreen.handleFocus: focus left the active screen for no node; give it back after the
+         focus change that dropped it has finished -->
+    <function name="recoverFocusSoon" />
     <!-- Test hook, in every build: set from BrightScript console to test toasts. Format: "type|message"
          Example: m.top.getScene().testToast = "error|Something went wrong" -->
     <field id="testToast" type="string" value="" alwaysNotify="true" />

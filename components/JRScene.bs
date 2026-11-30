@@ -69,6 +69,8 @@ sub init()
   m.syncPlayGroupsTimer = m.top.findNode("syncPlayGroupsTimer")
   m.syncPlayGroupsTimer.observeField("fire", "pollSyncPlayGroups")
   m.syncPlayGroupsTimer.duration = syncPlayMenu.GROUPS_POLL_MS / 1000#
+  m.focusRecoveryTimer = m.top.findNode("focusRecoveryTimer")
+  m.focusRecoveryTimer.observeField("fire", "onFocusRecoveryDue")
   ' The navigation the router refused that waits for the router to go idle (navigateThenFocus);
   ' invalid when none does.
   m.pendingNavigation = invalid
@@ -535,6 +537,24 @@ end sub
 ' READ never coalesces, so the field always holds the true latest state. A navigation runs
 ' through NavigationStart to NavigationEnd; any non-terminal type means a nav is in flight,
 ' a terminal type (or no router/state yet) means idle.
+' JRScreen.handleFocus: focus left the active screen and no node holds it. The router reports
+' that from inside the focus change that dropped it, and a screen that takes focus there leaves
+' Roku with two nodes reporting hasFocus(), one drawn focused for good. So the screen gets
+' focus back here, one message-loop turn later, and only if nothing has taken it meanwhile:
+' a setFocus(false) followed by a setFocus(true) elsewhere needs no recovery at all.
+sub recoverFocusSoon()
+  m.focusRecoveryTimer.control = "stop"
+  m.focusRecoveryTimer.control = "start"
+end sub
+
+sub onFocusRecoveryDue()
+  if isRouterNavigating() then return
+  focused = getDeepestFocusedNode(m.top)
+  if isValid(focused) and not focused.isSameNode(m.top) then return
+  view = getActiveView()
+  if isValid(view) and view.isSubType("JRScreen") then view.callFunc("handleFocus", {})
+end sub
+
 function isRouterNavigating() as boolean
   router = sgrouter.getRouter()
   if not isValid(router) or not isValid(router.routerState) then return false
