@@ -956,12 +956,6 @@ A movie or TV library has a Favorites tab since the library tabs work: its conte
 
 Build it as rows per kind (albums, album artists, artists, songs), the way Home's Favorites tab is (`FavoritesRows`), not as one grid. Not done with the tabs work because it is a new surface with its own loading, not a view with a filter fixed on. To close: `MusicPresenter.getOptions()` lists a `favorites` tab, the grid view draws it as rows, the Favorites filter leaves the lists it covers, and `docs/user/features/favorites.md` says so.
 
-#### The TV guide filtered to Favorites does not refresh after a channel's favorite changes elsewhere `[fid: guide-favorites-filter-goes-stale]` `[captured 2026-11-13]` `[touches: components/liveTv/schedule.bs,components/ItemGrid/BaseGridView.bs]`
-
-A Live TV library's guide, filtered to Favorites, keeps its old channel list after a channel is added to or removed from favorites elsewhere (for example from the player while watching it) and the viewer comes back. The favorites counter (decision `favorite-toggles-bump-version`) cannot cover it: `BaseGridView.favoritesStale()` reads `m.gridQuery`, which the guide path never builds, and a reload would do nothing anyway, because `BaseGridView.showTVGuide()` returns early when the guide already exists. Found by reading the code on 2026-11-12, not run on a device.
-
-To close: give the guide a refresh of its own channel list (`Schedule` already reloads channels when its filter changes), call it on resume when the guide's filter is Favorites and `favoritesVersion` moved, and add an RTA case that toggles a channel favorite through the server and checks the guide on return.
-
 #### Home's Favorites tab refetches on every return even when no favorite changed `[fid: home-favorites-skip-unchanged-reload]` `[captured 2026-11-13]` `[touches: components/home/Home.bs#refresh,components/home/FavoritesRows.bs#loadFavorites]` `[ride-along]`
 
 Home's Favorites tab reloads from the server on every return to Home (`Home.refresh()` calls `FavoritesRows.loadFavorites()`), even when no favorite changed. Since decision `favorite-toggles-bump-version`, every favorite toggle bumps `JRScene.favoritesVersion` through `favorites.request()`, so Home could skip the request when the counter has not moved since its last load, as `BaseGridView.favoritesStale()` does for the library grids. The win is one fewer request per return to Home while its Favorites tab is up; `FavoritesRows` already updates rows in place, so the viewer's place is kept either way.
@@ -1048,14 +1042,6 @@ With focus on a library's letter rail, Star does nothing: the page menu does not
 Seen on a Streaming Stick 4K (Roku OS 16.0.4) on 2026-11-23 during the review of the library screens branch: with key tracing in `Alpha.onKeyEvent` and `BaseGridView.onKeyEvent`, a Left onto the rail printed in both and the Star press after it printed in neither, so the key never leaves the rail's `LabelList` (`alphaMenu` in `components/ItemGrid/Alpha.xml`). Not checked: whether Roku's `LabelList` takes the key by design, and whether `main` behaves the same (its Star dialog used the same path).
 
 Why not now: the key cannot be caught above a node that keeps it, so the fix is a rail built on another node (a `MarkupList`, as the other lists are) or a different way to hand the key on, and the rail's future is already open in `letter-rail-filter-outside-safe-zone`. To close: Star on the rail opens the page menu, with an RTA case in `page-settings.spec.js` that presses it there.
-
-#### A library voice search stops searching the whole tree after a reload `[fid: voice-search-loses-recursion-on-reload]` `[captured 2026-11-23]` `[touches: components/ItemGrid/BaseGridView.bs#buildGridQuery]`
-
-A voice search in a library whose presenter does not search its whole tree (a folder, a collection, home videos, photos) searches everything at first, then only the folder's direct children after any reload. `BaseGridView.onVoiceFilter()` sets `isRecursive = true` on the query it builds, and every later load goes through `loadView()`, which builds the query again from the voice text alone (`buildGridQuery(m.nameStartsWith, m.voiceBox.text)`), so the results shrink after a sort or filter change, or on return from details when a reload is due.
-
-Found by reading the code on 2026-11-23, during the review of the library screens branch; not reproduced on a device (an RTA case would need to set the voice box's text). The same shape is on `main`; the branch adds reload triggers (the Filter chip, the favorites check on resume).
-
-Why not now: it needs a test that drives the voice box, and the fix belongs where the query is built (`buildGridQuery` deciding recursion from the search text), which every load uses. To close: a reload with voice text on keeps searching the whole tree, covered by a spec.
 
 #### A movie library's Genres and Studios tabs offer sorts and filters their lists ignore `[fid: movie-genres-studios-tabs-offer-movie-sorts]` `[captured 2026-11-23]` `[touches: source/GridView/MoviePresenter.bs#getOptions, source/GridView/TVShowPresenter.bs#getOptions, components/ItemGrid/BaseGridView.bs#onItemDataLoaded, tests/rta/specs/library-tabs.spec.js]` `[related: fid:page-menu-describes-previous-tab-while-loading]`
 
@@ -2108,6 +2094,12 @@ Wanted by the maintainer (2026-11-29): capture all tabs, the settings menu on ev
 On a Streaming Stick 4K (2026-11-29), the RTA case "Star on a screen with no page settings opens Settings, as the settings icon does" in `tests/rta/specs/header-strip.spec.js` passes on the Collections library: Star reaches the Settings screen (its `#versionLabel` gate). The case's comment says why ("a collections library has one view and one layout"), and that premise is stale: since #1450 the Collections library has two tabs (Collections and Favorites). Reading `BaseGridView.pageSettingsEntries()`, a screen showing the item grid also offers the cells-per-row entry, and more than one view adds the default-tab entry, so Star should open the page menu there through `JRScene.openPageMenu()`.
 
 Not checked: what `pageSettingsEntries()` actually returns on the Collections library on a device, and why the page menu does not open. Either the app offers no page settings there (a gap: the user cannot pick its default tab or items per row from Star), or the case reaches Settings for another reason and checks less than it says. Find out on a device first, then fix the app or re-aim the case at a screen that has no page settings, and correct the comment.
+
+#### The `ScheduleLoadingWait` spec prints Rendezvous aborted for `LoadChannelsTask` `[fid: schedule-loading-wait-spec-rendezvous]` `[captured 2026-11-30]` `[touches: tests/source/unit/components/liveTv/ScheduleLoadingWait.spec.bs]`
+
+`ScheduleLoadingWait.spec.bs` passes, but its run prints `BRIGHTSCRIPT: ERROR: roSGNode.<lookup>: Rendezvous aborted for LoadChannelsTask`: 3 times on 2026-11-30 on a Stick 4K, at commit `c92fc33f`, before the guide refresh work (46/46 passed). The spec starts a real `LoadChannelsTask` on the harness; likely the Task is still reading its node when the test ends, not confirmed. It is noise today, and the shape of noise that hides a real error in the same output, as `details-refresh-rendezvous-aborted` describes for the details screen.
+
+Why not now: it needs a choice of how the spec should stop the Task (stub it, or let its run end first) and a device run to confirm the lines go. Closes when the spec's run prints no `Rendezvous aborted` line.
 
 ### docs
 
