@@ -41,7 +41,7 @@ import fs from 'node:fs';
 import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, favoriteItemTypes } from '../lib/jellyfin.js';
+import { authenticate, favoriteItemTypes, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { failRequests } from '../lib/failRequests.js';
@@ -246,7 +246,24 @@ it('a Recently Added row that fails on first load shows the failed tile, not a s
   expect(latestRows(snap).filter(isFailedTile)).toHaveLength(1);
 });
 
-it('OK on a failed Recently Added row shows the spinner at once and loads it, even when the libraries fail again', async () => {
+/**
+ * Waits for a retried Recently Added row to load. A row the server answers with no items is
+ * dropped, so on a timeout ask the server: no recent items means the fixture is thin and the
+ * case skips, any items means the app failed and the timeout is rethrown unchanged.
+ */
+async function waitRetriedRowLoaded(testCtx, failedId, opts) {
+  try {
+    await waitHomeRows((s) => hasItems(homeRow(s, failedId)), opts);
+  } catch (err) {
+    const libraryId = failedId.replace(/^latest_/, '');
+    const url = `${session.serverUrl}/Users/${session.userId}/Items/Latest?ParentId=${libraryId}&Limit=1`;
+    const latest = await getJson(url, tokenHeader(session.token));
+    if (latest.length > 0) throw err;
+    testCtx.skip(`the demo server has no recent items in library ${libraryId}`);
+  }
+}
+
+it('OK on a failed Recently Added row shows the spinner at once and loads it, even when the libraries fail again', async (testCtx) => {
   await freshApp();
   await firstLoadWith([{ prefix: 'latestRow-', kind: 'http', status: 500, times: 1 }]);
   const snap = await waitHomeRows((s) => settled(s) && latestRows(s).some(isFailedTile), {
@@ -265,12 +282,10 @@ it('OK on a failed Recently Added row shows the spinner at once and loads it, ev
     label: `${failedId} showed the spinner after OK`,
     timeout: 2500,
   });
-  await waitHomeRows((s) => hasItems(homeRow(s, failedId)), {
-    label: `${failedId} loaded after OK`,
-  });
+  await waitRetriedRowLoaded(testCtx, failedId, { label: `${failedId} loaded after OK` });
 });
 
-it('OK on a failed Recently Added row while the rest are still loading spins it, then loads it when the run ends', async () => {
+it('OK on a failed Recently Added row while the rest are still loading spins it, then loads it when the run ends', async (testCtx) => {
   await freshApp();
   // The first row fails at once; the rest are held for 8 s, so the run is still going.
   await firstLoadWith([
@@ -305,7 +320,7 @@ it('OK on a failed Recently Added row while the rest are still loading spins it,
 
   // Let the retry through at full speed; the held answers are already on their way.
   await failRequests([]);
-  await waitHomeRows((s) => hasItems(homeRow(s, failedId)), {
+  await waitRetriedRowLoaded(testCtx, failedId, {
     label: `${failedId} loaded after the run ended`,
     timeout: 30000,
   });
