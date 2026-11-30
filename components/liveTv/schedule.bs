@@ -91,8 +91,13 @@ sub init()
   m.channelQuery = invalid
 
   ' Where the focus returns to once a refreshChannels reload has the channel list back, while that
-  ' is pending: { id, row } of the channel the viewer was on, else invalid (applyRefocus).
+  ' is pending: { id, row, leftEdge, programStart } of the channel the viewer was on and the time
+  ' they had scrolled to, else invalid (applyRefocus).
   m.refocus = invalid
+
+  ' The program to focus once the programs of its row have landed, while that is pending:
+  ' { row, start, leftEdge } (applyRefocusProgram). The rebuilt grid goes back to its first program.
+  m.refocusProgram = invalid
 
   ' Guard: onChange handlers must not start tasks before startLoading() sets the query
   m.loadingInitialized = false
@@ -144,6 +149,7 @@ end sub
 sub reloadChannels()
   ' A filter or search change starts from the top, and so does any reload that is not a refresh
   m.refocus = invalid
+  m.refocusProgram = invalid
   resetPrograms()
   m.scheduleGrid.content = createObject("roSGNode", "ContentNode")
   beginChannelsWait()
@@ -151,17 +157,32 @@ sub reloadChannels()
 end sub
 
 ' Reloads the channel list for the query it already has and puts the focus back on the channel
-' the viewer was on (or the row it was on, clamped, when that channel left the list). For a
-' favorite that changed while the guide was covered: the list lists favorites first, and the
-' Favorites filter lists only them. Called by BaseGridView on return.
+' the viewer was on (or the row it was on, clamped, when that channel left the list), at the time
+' and program they had scrolled to. For a favorite that changed while the guide was covered: the
+' list lists favorites first, and the Favorites filter lists only them. Called by BaseGridView on
+' return.
 sub refreshChannels()
   if not m.loadingInitialized then return
   row = m.scheduleGrid.channelFocused
   id = ""
   if row >= 0 and row < m.channelIds.count() then id = m.channelIds[row]
+  ' The grid keeps these only while it holds the content: a rebuilt one starts at its first
+  ' program, with its left edge off the half hour
+  leftEdge = guidePrograms.refocusEdge(m.guideLeftEdge, m.guideWindowStart, CreateObject("roDateTime").AsSeconds())
+  programStart = focusedProgramStart(row)
   reloadChannels()
-  m.refocus = { id: id, row: row }
+  m.refocus = { id: id, row: row, leftEdge: leftEdge, programStart: programStart }
 end sub
+
+' The start time of the program the grid has focused on `row`, or invalid when it has none.
+function focusedProgramStart(row as integer) as dynamic
+  content = m.scheduleGrid.content
+  if not isValid(content) or row < 0 or row >= content.getChildCount() then return invalid
+  channel = content.getChild(row)
+  program = channel.getChild(m.scheduleGrid.programFocused)
+  if not isValid(program) then return invalid
+  return program.PlayStart
+end function
 
 ' BaseGridView forwards onScreenShown / onScreenHidden: the guide is its child, not a routed view.
 sub onScreenShown()
@@ -286,12 +307,38 @@ end sub
 ' Puts the focus back where refreshChannels found it, once the rebuilt list can say where that
 ' is (guidePrograms.refocusRow). Until then the refocus stays pending, so a page that fails and
 ' is retried still lands on it. Row 0 is where the rebuilt grid starts, so no jump is needed.
+' The time goes back first, and the program once its row has its programs (applyRefocusProgram).
 sub applyRefocus()
   if not isValid(m.refocus) then return
   row = guidePrograms.refocusRow(m.channelIds, m.refocus.id, m.refocus.row, m.channelsComplete)
   if row < 0 then return
+  refocus = m.refocus
   m.refocus = invalid
+  m.scheduleGrid.leftEdgeTargetTime = refocus.leftEdge
   if row > 0 then m.scheduleGrid.jumpToChannel = row
+  if isValid(refocus.programStart) then m.refocusProgram = { row: row, start: refocus.programStart, leftEdge: refocus.leftEdge }
+end sub
+
+' Focuses the program that was focused before the refresh, once the block that holds its row has
+' landed: the rebuilt grid had no programs to put the focus on until now. Done once either way;
+' a program no longer in the row (or a row the focus has left) is not chased.
+sub applyRefocusProgram(rows as object)
+  pending = m.refocusProgram
+  if not isValid(pending) then return
+  if pending.row < rows[0] or pending.row > rows[1] then return
+  m.refocusProgram = invalid
+  if m.scheduleGrid.channelFocused <> pending.row then return
+  channel = m.scheduleGrid.content.getChild(pending.row)
+  programs = []
+  for index = 0 to channel.getChildCount() - 1
+    program = channel.getChild(index)
+    programs.push({ PlayStart: program.PlayStart, PlayDuration: program.PlayDuration })
+  end for
+  index = guidePrograms.programIndexAt(programs, pending.start)
+  if index < 0 then return
+  m.scheduleGrid.jumpToProgram = index
+  ' The jump scrolls the program to the left edge: put the viewer's time back
+  m.scheduleGrid.leftEdgeTargetTime = pending.leftEdge
 end sub
 
 ' A failed channel page is not the end of the list: keep the rows already here and fetch the
@@ -511,6 +558,8 @@ sub applyPrograms(byChannel as object, fetch as object)
     m.programDetailsSeq += 1
   end if
 
+  applyRefocusProgram(rows)
+
   ' The focused row may have gained its programs while the details pane showed nothing
   if focusedRow >= rows[0] and focusedRow <= rows[1] and not isValid(m.detailsPane.programDetails)
     onProgramFocused()
@@ -624,6 +673,8 @@ sub onChannelFocused()
   ' A rebuilt grid reports only -1 and 0 on its way to its first page, so a row above 0 while a
   ' refocus is pending is the viewer moving: the refocus drops, and the viewer is not pulled back.
   if isValid(m.refocus) and m.scheduleGrid.channelFocused > 0 then m.refocus = invalid
+  ' The same for the program: a row other than the one the refocus lands on is the viewer moving
+  if isValid(m.refocusProgram) and m.scheduleGrid.channelFocused > 0 and m.scheduleGrid.channelFocused <> m.refocusProgram.row then m.refocusProgram = invalid
   reconcilePrograms()
 end sub
 
@@ -784,6 +835,11 @@ sub onGridScrolled()
   leftEdge = m.scheduleGrid.leftEdgeTargetTime
   if not isValid(leftEdge) or leftEdge <= 0 then return
   leftEdge = Int(leftEdge)
+  ' A left edge other than the one the refocus restored is the viewer scrolling time before the
+  ' program's row has landed: the refocus drops, and the viewer is not pulled back. The refocus's
+  ' own writes pass: applyRefocus writes the same edge, and applyRefocusProgram clears the entry
+  ' before it jumps.
+  if isValid(m.refocusProgram) and leftEdge <> m.refocusProgram.leftEdge then m.refocusProgram = invalid
   if leftEdge = m.guideLeftEdge then return
   m.guideLeftEdge = leftEdge
   reconcilePrograms()

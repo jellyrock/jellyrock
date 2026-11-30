@@ -43,7 +43,15 @@ import {
   waitPageMenu,
   waitSettingsScreen,
 } from '../lib/nav.js';
-import { getActiveVal, getVal, press, waitFocusInside, waitFor, waitHome } from '../lib/steps.js';
+import {
+  getActiveVal,
+  getActiveVals,
+  getVal,
+  press,
+  waitFocusInside,
+  waitFor,
+  waitHome,
+} from '../lib/steps.js';
 
 const LOCALE = 'en_US';
 const MIN_CHANNELS = 4;
@@ -170,6 +178,33 @@ async function uncover() {
   });
 }
 
+/** The start, in seconds, of the program the guide's focus is on; undefined until it has one. */
+async function focusedProgramStart() {
+  const [row, index] = await getActiveVals([
+    '#scheduleGrid.channelFocused',
+    '#scheduleGrid.programFocused',
+  ]);
+  if (typeof row !== 'number' || typeof index !== 'number' || row < 0 || index < 0)
+    return undefined;
+  return getActiveVal(`#scheduleGrid.content.${row}.${index}.PlayStart`);
+}
+
+/** Right in the guide until the focus is on a program at least `hours` from now. */
+async function focusHoursAhead(hours) {
+  const target = Math.floor(Date.now() / 1000) + hours * 3600;
+  const isAhead = (start) => typeof start === 'number' && start >= target;
+  await waitFor('#scheduleGrid.programFocused', isAhead, {
+    label: `the guide on a program ${hours} hours ahead`,
+    timeout: 30000,
+    interval: 600,
+    read: focusedProgramStart,
+    action: async () => {
+      if (!isAhead(await focusedProgramStart())) await press(ecp.Key.Right);
+    },
+  });
+  return focusedProgramStart();
+}
+
 /** Bumps the scene's `favoritesVersion` by one, which is what a toggle on a screen above does. */
 async function bumpFavoritesVersion() {
   const { value } = await odc.getValue({ base: 'scene', keyPath: 'favoritesVersion' });
@@ -195,6 +230,9 @@ it('All filter: a channel favorited while covered moves to the top and the focus
   const [, , third, fourth] = before;
 
   await focusGuideRow(2);
+  // Later in the day, so a refresh that went back to now would show
+  const aheadStart = await focusHoursAhead(3);
+  const aheadEdge = await getActiveVal('#scheduleGrid.leftEdgeTargetTime');
   await coverWithSettings();
   await favorite(fourth, true);
   await bumpFavoritesVersion();
@@ -206,6 +244,26 @@ it('All filter: a channel favorited while covered moves to the top and the focus
   expect(ids, 'the favorited channel first').toEqual(expected);
   expect(ids[await focusedRow()], 'the focus is on the channel it was on').toBe(third);
   expect(await focusedRow(), 'not row 0, not row 2').toBe(3);
+  await waitFor('#scheduleGrid.programFocused', (start) => start === aheadStart, {
+    label: 'the guide after the favorite: the focus keeps its time',
+    timeout: 30000,
+    read: focusedProgramStart,
+  });
+  // The window the viewer had scrolled to, on a half hour so the time header does not overlap
+  const aligned = (edge) => typeof edge === 'number' && edge % 1800 === 0;
+  const keptEdge = aheadEdge - (aheadEdge % 1800);
+  await waitFor('#scheduleGrid.leftEdgeTargetTime', (edge) => aligned(edge) && edge === keptEdge, {
+    label: 'the guide after the favorite: the left edge keeps its time, on a half hour',
+    timeout: 30000,
+  });
+  // The strip names the program the guide has focused
+  const programTitle = await getActiveVal(
+    `#scheduleGrid.content.${await focusedRow()}.${await getActiveVal('#scheduleGrid.programFocused')}.title`,
+  );
+  await waitFor('#headerStrip.#title.text', (title) => title === programTitle, {
+    label: 'the guide after the favorite: the header strip names the focused program',
+    timeout: 30000,
+  });
 });
 
 it('Favorites filter: unfavoriting a channel from its page drops it and the focus clamps to the row it was on', async (testCtx) => {

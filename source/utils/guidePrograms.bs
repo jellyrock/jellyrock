@@ -353,4 +353,34 @@ namespace guidePrograms
     return previousRow
   end function
 
+  ' The time to put the left edge back to after the channel list was rebuilt: where the viewer had
+  ' scrolled it, else the time a first open draws, floored to a half hour so the grid's time
+  ' header never draws two labels over each other.
+  '
+  ' @param guideLeftEdge - the left edge the grid last reported, or `guideWindowStart` before any
+  ' @param guideWindowStart - the clock when the guide opened, which is not an edge the grid drew
+  ' @param now - the clock now (seconds since the epoch)
+  function refocusEdge(guideLeftEdge as integer, guideWindowStart as integer, now as integer) as integer
+    if guideLeftEdge = guideWindowStart then return floorToHalfHour(now)
+    return floorToHalfHour(guideLeftEdge)
+  end function
+
+  ' The time floored to the half hour.
+  function floorToHalfHour(seconds as integer) as integer
+    return seconds - (seconds mod 1800)
+  end function
+
+  ' The index of the program in `programs` that covers `time` (PlayStart <= time < PlayStart +
+  ' PlayDuration), or -1 when none does.
+  '
+  ' @param programs - an array of AAs with `PlayStart` and `PlayDuration`, in start order
+  ' @param time - seconds since the epoch
+  function programIndexAt(programs as object, time as integer) as integer
+    for index = 0 to programs.count() - 1
+      program = programs[index]
+      if program.PlayStart <= time and time < program.PlayStart + program.PlayDuration then return index
+    end for
+    return -1
+  end function
+
 end namespace

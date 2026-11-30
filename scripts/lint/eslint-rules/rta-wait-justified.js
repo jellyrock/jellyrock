@@ -484,6 +484,14 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // Schedule.applyRefocus jumps once to the row it settles on: terminal. Read against the app
   // source and traced on a Stick 4K, 2026-11-30.
   '#scheduleGrid.channelFocused',
+  // The guide's focused program (guide-favorites.spec.js, read with the program's PlayStart).
+  // Only the TimeGrid writes it, when a program gains focus; Schedule only observes it. It holds
+  // until the next move: terminal. Read 2026-11-30.
+  '#scheduleGrid.programFocused',
+  // The guide's left edge (guide-favorites.spec.js). The firmware writes it as the viewer scrolls
+  // and Schedule writes it once when it restores a refresh; between writes it holds: terminal.
+  // Read against the app source and measured on a Stick 4K, 2026-11-30.
+  '#scheduleGrid.leftEdgeTargetTime',
   // The scene's favorite counter, read off the scene (guide-favorites.spec.js). In the app only
   // favorites.request() writes it, and the spec's own ODC write models that toggle; both only
   // raise it, so a "higher than" predicate stays true once true: terminal. Read 2026-11-30.
