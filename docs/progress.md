@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-11-30: fix: Stop a stuck chip focus and the audio player's title underline
 - 2026-11-29: test(syncplay): Stop the soak's last stream when Back does not land
 - 2026-11-29: fix(logging): Attach a `Logger` built before the log manager
 - 2026-11-29: test(syncplay): Add a soak runner with a host guard
@@ -50,12 +51,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-18: update(syncplay): Stay in step with a new engine; rejoin a lost group
 - 2026-11-18: ci: Wait out a busy Weblate repository; count translations in the changelog
 - 2026-11-17: fix(home): Hide the Live TV rows from users without Live TV access
-- 2026-11-15: chore(tooling): Refuse to run checks on a stale install
-- 2026-11-15: ci: Check registry migration versions on every PR and at release
-- 2026-11-15: test(rta): Guard the RTA component against a socket it already closed
-- 2026-11-15: update(translations): Translate 134 more strings from other clients
-- 2026-11-15: update(translations): Translate 93 more strings from other clients
-- 2026-11-15: update(translations): Translate 41 more strings from other Jellyfin clients
 
 ## Open followups
 
