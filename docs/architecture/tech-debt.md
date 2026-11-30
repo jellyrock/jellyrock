@@ -268,6 +268,13 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 ### Low
 
+#### `audio-player-overhang-title-stopgap`
+
+- **area**: [`components/JRGroup.xml`](../../components/JRGroup.xml) (`isOverhangTitleUnderlined`), [`components/JRScene.bs`](../../components/JRScene.bs) (`registerOverhangData`, `updateOverhangTitleUnderline`), [`components/JROverhang.bs`](../../components/JROverhang.bs) (`layoutTitleUnderline`), [`components/music/AudioPlayerView.bs`](../../components/music/AudioPlayerView.bs) (`init`, `setScreenTitle`)
+- **issue**: The audio player shows the artist and song through the overhang title, which is meant to say where the viewer is, so it turns off the title underline with a screen field no other screen uses.
+- **severity**: Low. One field and its projection; every other screen keeps the default.
+- **direction**: When the audio player is refactored, give the artist and song a label of its own on the screen, then delete `isOverhangTitleUnderlined` and its projection.
+
 #### `early-logger-lines-lost`
 
 - **area**: [`source/logging/Logger.bs`](../../source/logging/Logger.bs) (`Logger.attach()`), [`components/JRScene.bs`](../../components/JRScene.bs) (`init`), [`source/utils/globals.bs`](../../source/utils/globals.bs) (`setGlobals`)
