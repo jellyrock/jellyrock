@@ -479,6 +479,15 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // waits for it before the OK that seeks the group.
   'trickPlayBar.visible',
   'state',
+  // The guide's focused channel row (guide-favorites.spec.js). Roku's TimeGrid holds it until
+  // the next move. A rebuilt guide passes through -1 and 0 on its way to its first page, then
+  // Schedule.applyRefocus jumps once to the row it settles on: terminal. Read against the app
+  // source and traced on a Stick 4K, 2026-11-30.
+  '#scheduleGrid.channelFocused',
+  // The scene's favorite counter, read off the scene (guide-favorites.spec.js). Only
+  // favorites.request() writes it, and only to raise it, so a "higher than" predicate stays true
+  // once true: terminal. Read 2026-11-30.
+  'favoritesVersion',
 ]);
 
 const DOC = 'tests/rta/CLAUDE.md → "Why every wait polls"';
