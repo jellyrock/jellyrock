@@ -221,6 +221,46 @@ it('a tab press shows the tab with focus on the content, and later loads keep th
   });
 });
 
+/** Each shown chip drawn with its resting border: none paints itself focused. */
+async function chipsAtRest(label) {
+  const [sortShown, sortDrawn, sortRest, filterShown, filterDrawn, filterRest] =
+    await getActiveVals([
+      '#headerStrip.#sortChip.visible',
+      '#headerStrip.#sortChip.#buttonBorder.blendColor',
+      '#headerStrip.#sortChip.border',
+      '#headerStrip.#filterChip.visible',
+      '#headerStrip.#filterChip.#buttonBorder.blendColor',
+      '#headerStrip.#filterChip.border',
+    ]);
+  const shown = [];
+  if (sortShown) shown.push(['Sort', sortDrawn, sortRest]);
+  if (filterShown) shown.push(['Filter', filterDrawn, filterRest]);
+  expect(shown.length, `${label}: the strip shows a chip to check`).toBeGreaterThan(0);
+  for (const [name, drawn, rest] of shown) {
+    expect(typeof rest, `${label}: the ${name} chip's resting border was read`).toBe('number');
+    expect(drawn, `${label}: the ${name} chip draws at rest, not focused`).toBe(rest);
+  }
+}
+
+it('the Genres and Studios tabs focus their content, and no chip stays drawn focused', async (testCtx) => {
+  const libraryId = libraryIdFor(libraries, 'movies');
+  if (!libraryId) testCtx.skip('server has no "movies" library');
+  await openLibrary('library tabs genres focus', 'movies', 'movies');
+  await waitGridLoaded('the Movies tab');
+
+  // The walk to the tab bar passes through the header strip, so a chip was the last thing
+  // focused on this screen before the press: the state that left one painted focused.
+  await selectLibraryTab('genres');
+  await waitGridLoaded('the Genres tab');
+  await waitFocusInside('#genreList', { label: 'focus on the genre rows', timeout: 8000 });
+  await chipsAtRest('after the Genres tab loads');
+
+  await selectLibraryTab('studios');
+  await waitGridLoaded('the Studios tab');
+  await waitFocusInside('#itemGrid', { label: 'focus on the Studios grid', timeout: 8000 });
+  await chipsAtRest('after the Studios tab loads');
+});
+
 // The libraries the Generic presenter draws: each opens on its first tab, in the shape of
 // its art, and its Favorites tab holds the favorites the server reports for that list.
 for (const { collectionType, tabs, shape, favoritesView, favoritesQuery } of [

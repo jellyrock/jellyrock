@@ -1229,8 +1229,6 @@ sub onGridLoadFailed(isFirstPage as boolean)
 end sub
 
 sub focusRetryButton()
-  m.itemGrid.setFocus(false)
-  m.genreList.setFocus(false)
   m.retryButton.setFocus(true)
   ' The platform speaks only the focused button; the message is ours to announce.
   m.failureNarrationTimer.control = "stop"
@@ -1386,8 +1384,11 @@ sub focusContent()
     focusRetryButton()
     return
   end if
-  m.itemGrid.setFocus(m.itemGrid.opacity = 1)
-  m.genreList.setFocus(m.genreList.opacity = 1)
+  if m.genreList.opacity = 1
+    m.genreList.setFocus(true)
+  else
+    m.itemGrid.setFocus(true)
+  end if
 end sub
 
 ' A load's first result arrived. It moves focus only when the user is not somewhere it must
