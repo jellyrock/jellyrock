@@ -383,4 +383,14 @@ namespace guidePrograms
     return -1
   end function
 
+  ' Whether a program is over at `now`: the guide moves a viewer off a program that ended while a
+  ' screen covered the guide, and leaves one that is on now or still to come where it is.
+  '
+  ' @param playStart - the program's start (seconds since the epoch)
+  ' @param playDuration - the program's length in seconds
+  ' @param now - the clock now (seconds since the epoch)
+  function hasEnded(playStart as integer, playDuration as integer, now as integer) as boolean
+    return playStart + playDuration <= now
+  end function
+
 end namespace

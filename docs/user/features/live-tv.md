@@ -22,6 +22,8 @@ Watch the live channels your Jellyfin server offers, see what's on now and later
 
 When you add a channel to your favorites or take it off, from its page or by asking your voice remote to like it while it plays, the TV guide shows the change when you come back. Your place stays on that channel, or on the same row if the channel has left a Favorites list, at the time you had scrolled to.
 
+When you come back to the TV guide after the program you were on has ended, for example after a long time watching a channel, the guide moves to what is on now. A program that is still airing or has not started stays where you left it.
+
 In the TV guide, move through channels and time with the arrows, and press **OK** on a program to see its details below the guide. From there:
 
 - **View Channel** opens the channel's page.

@@ -396,6 +396,23 @@ namespace tests
       m.assertEqual(guidePrograms.programIndexAt([], 1000), -1)
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("hasEnded()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is true once the program's end has passed, the end second included")
+    function _()
+      m.assertTrue(guidePrograms.hasEnded(1000, 3600, 4600))
+      m.assertTrue(guidePrograms.hasEnded(1000, 3600, 9000))
+    end function
+
+    @it("is false for a program on now or still to come")
+    function _()
+      m.assertFalse(guidePrograms.hasEnded(1000, 3600, 4599))
+      m.assertFalse(guidePrograms.hasEnded(1000, 3600, 1000))
+      m.assertFalse(guidePrograms.hasEnded(5000, 3600, 1000))
+    end function
+
   end class
 
 end namespace
