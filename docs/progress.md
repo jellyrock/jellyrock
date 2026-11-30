@@ -1100,6 +1100,23 @@ Check one thing on a device first. `SearchRow` gives the list a new content root
 
 To close: call `watchBadge.sync` on the list's content root from `SearchScreen.onSettingsChanged` and `ItemDetails.onSettingsChanged` when the names include the setting, after a second search on a device shows the cells follow the new root (or after fixing the latch if they do not), and add the case to `tests/rta/specs/settings-reach-screen.spec.js`.
 
+#### A guide filter changed while the library is covered never reaches the guide `[fid: guide-filter-lost-when-covered]` `[captured 2026-11-30]` `[touches: components/ItemGrid/BaseGridView.bs#showTVGuide, components/ItemGrid/BaseGridView.bs#applyFilters, components/ItemGrid/BaseGridView.bs#onFilterChecklistClosed]`
+
+When a screen covers the library while the guide's Filter checklist is open, `JRScreen.hideCovered()` closes the checklist with `externallyCancelled` set. `BaseGridView.onFilterChecklistClosed()` then saves the filter and sets `m.isFilterReloadDue`. On return, `onScreenShown()` calls `reloadGridItems()` and `loadView()`, which rereads `m.filters` and redraws the chips. It then calls `showTVGuide()`, which returns early for an existing guide, so `m.tvGuide.filter` is never set. The chip shows the new filter while the guide lists the old channels.
+
+Design cause: the guide's `filter` is a copy of `m.filters` (through `guideFilter()`). Only `showTVGuide()` (on create) and `applyFilters()` write it. `loadView()` rereads the one source but never updates the copy.
+
+Options:
+
+- `sync` (recommended): `showTVGuide()` sets `m.tvGuide.filter = guideFilter()` on an existing guide before it returns, and `applyFilters()` drops its own write, so one writer refreshes the copy on every load. `channelFilterSet()` ignores an unchanged filter, so this adds no load. Risk: a favorite change and a filter change together load the guide twice, and the filter change wins (the focus goes to the top).
+- `onshow`: set the filter in `onScreenShown()` when `m.isFilterReloadDue` is set and the guide exists. Rejected: it adds a third writer, and the copy can still drift.
+
+Test: an RTA case that opens the guide's Filter checklist, ticks Favorites, covers the library (a deep link over ECP), presses Back and expects only favorites.
+
+History: the deferred-filter path came with `31006879` (#1398), and the early return dates from `ae22eeef`. Found while reviewing PR #1477, read from code on 2026-11-30, not reproduced on a device. Why not now: it is on `main`, not in #1477's scope, and its test needs a new deep-link RTA case.
+
+Not checked: that a deep link is actually routed while a checklist is open; how often this happens on real devices.
+
 ### source
 
 #### `inferServerUrl` (in `source/utils/misc.bs`, called from `loginRouter.bs` `onServerSubmitted` — its only call site) runs a synchronous `roUrlTransfer` probe loop up to 15 seconds during server connect. **Corrected 2026-08-15: this blocks the MAIN thread, not the render thread.** `onServerSubmitted` is reached through `handlePreLoginIntent`, which `main.bs`'s event loop dispatches, and `loginRouter.bs` is main-thread code throughout (its own header says so). The original entry named the render thread and a line number that had drifted. Same *synchronous-probe* class as #550 `A2` (fixed for the deep-link server-switch probe via `ServerReachableTask`), but a different thread, so the severity argument differs: it stalls the app's event loop rather than the render thread's frame loop. Out of scope for the current navigation-hardening project (migration cleanup not surfaced by the #550 review). Fix: move the probe to a Task like `ServerReachableTask`. The `preLogin` ledger now measures this span as the `infer` fill, so the 15 s ceiling is observable rather than theoretical. `[fid: infer-server-url-synchronous]` `[captured 2026-08-15]` `[touches: source/utils/misc.bs#inferServerUrl, source/loginRouter.bs#onServerSubmitted]`

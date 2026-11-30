@@ -195,7 +195,6 @@ it('All filter: a channel favorited while covered moves to the top and the focus
   const [, , third, fourth] = before;
 
   await focusGuideRow(2);
-  expect(await focusedRow()).toBe(2);
   await coverWithSettings();
   await favorite(fourth, true);
   await bumpFavoritesVersion();

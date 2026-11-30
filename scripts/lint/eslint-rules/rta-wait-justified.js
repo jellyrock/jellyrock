@@ -484,9 +484,9 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // Schedule.applyRefocus jumps once to the row it settles on: terminal. Read against the app
   // source and traced on a Stick 4K, 2026-11-30.
   '#scheduleGrid.channelFocused',
-  // The scene's favorite counter, read off the scene (guide-favorites.spec.js). Only
-  // favorites.request() writes it, and only to raise it, so a "higher than" predicate stays true
-  // once true: terminal. Read 2026-11-30.
+  // The scene's favorite counter, read off the scene (guide-favorites.spec.js). In the app only
+  // favorites.request() writes it, and the spec's own ODC write models that toggle; both only
+  // raise it, so a "higher than" predicate stays true once true: terminal. Read 2026-11-30.
   'favoritesVersion',
 ]);
 
