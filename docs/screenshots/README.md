@@ -14,17 +14,17 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
 
 <table>
   <tr>
-    <td align="center" valign="top"><a href="en_US/serverSelect.webp"><img src="en_US/serverSelect.webp" width="260" alt="Server Select"></a><br>Server Select</td>
-    <td align="center" valign="top"><a href="en_US/userSelect.webp"><img src="en_US/userSelect.webp" width="260" alt="User Select"></a><br>User Select</td>
+    <td align="center" valign="top"><a href="en_US/serverSelect.webp"><img src="en_US/serverSelect.webp" width="260" alt="Server select"></a><br>Server select</td>
+    <td align="center" valign="top"><a href="en_US/userSelect.webp"><img src="en_US/userSelect.webp" width="260" alt="User select"></a><br>User select</td>
     <td align="center" valign="top"><a href="en_US/home.webp"><img src="en_US/home.webp" width="260" alt="Home"></a><br>Home</td>
   </tr>
   <tr>
     <td align="center" valign="top"><a href="en_US/settings.webp"><img src="en_US/settings.webp" width="260" alt="Settings"></a><br>Settings</td>
     <td align="center" valign="top"><a href="en_US/search.webp"><img src="en_US/search.webp" width="260" alt="Search"></a><br>Search</td>
-    <td align="center" valign="top"><a href="en_US/searchTyping.webp"><img src="en_US/searchTyping.webp" width="260" alt="Search Typing"></a><br>Search Typing</td>
+    <td align="center" valign="top"><a href="en_US/searchTyping.webp"><img src="en_US/searchTyping.webp" width="260" alt="Search while typing"></a><br>Search while typing</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><a href="en_US/searchRecent.webp"><img src="en_US/searchRecent.webp" width="260" alt="Search Recent"></a><br>Search Recent</td>
+    <td align="center" valign="top"><a href="en_US/searchRecent.webp"><img src="en_US/searchRecent.webp" width="260" alt="Recent searches"></a><br>Recent searches</td>
   </tr>
 </table>
 
@@ -32,33 +32,52 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
 
 <table>
   <tr>
-    <td align="center" valign="top"><a href="en_US/osd.webp"><img src="en_US/osd.webp" width="260" alt="OSD"></a><br>OSD</td>
-    <td align="center" valign="top"><a href="en_US/trickplay.webp"><img src="en_US/trickplay.webp" width="260" alt="Trickplay"></a><br>Trickplay</td>
+    <td align="center" valign="top"><a href="en_US/osd.webp"><img src="en_US/osd.webp" width="260" alt="Playback controls"></a><br>Playback controls</td>
+    <td align="center" valign="top"><a href="en_US/trickplay.webp"><img src="en_US/trickplay.webp" width="260" alt="Seek preview"></a><br>Seek preview</td>
   </tr>
 </table>
 
-## Libraries & views
+## Movies
 
 <table>
   <tr>
-    <td align="center" valign="top"><a href="en_US/libraryGrid.webp"><img src="en_US/libraryGrid.webp" width="260" alt="Library Grid"></a><br>Library Grid</td>
-    <td align="center" valign="top"><a href="en_US/moviesLibraryGrid.webp"><img src="en_US/moviesLibraryGrid.webp" width="260" alt="Movies Library Grid"></a><br>Movies Library Grid</td>
-    <td align="center" valign="top"><a href="en_US/moviesLibraryStudios.webp"><img src="en_US/moviesLibraryStudios.webp" width="260" alt="Movies Library Studios"></a><br>Movies Library Studios</td>
+    <td align="center" valign="top"><a href="en_US/libraryGrid.webp"><img src="en_US/libraryGrid.webp" width="260" alt="Movies library"></a><br>Movies library</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryGrid.webp"><img src="en_US/moviesLibraryGrid.webp" width="260" alt="Movies tab"></a><br>Movies tab</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryStudios.webp"><img src="en_US/moviesLibraryStudios.webp" width="260" alt="Movie studios"></a><br>Movie studios</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><a href="en_US/moviesLibraryGenres.webp"><img src="en_US/moviesLibraryGenres.webp" width="260" alt="Movies Library Genres"></a><br>Movies Library Genres</td>
-    <td align="center" valign="top"><a href="en_US/tvLibraryShows.webp"><img src="en_US/tvLibraryShows.webp" width="260" alt="TV Library Shows"></a><br>TV Library Shows</td>
-    <td align="center" valign="top"><a href="en_US/tvLibraryNetworks.webp"><img src="en_US/tvLibraryNetworks.webp" width="260" alt="TV Library Networks"></a><br>TV Library Networks</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryGenres.webp"><img src="en_US/moviesLibraryGenres.webp" width="260" alt="Movie genres"></a><br>Movie genres</td>
+  </tr>
+</table>
+
+## Shows
+
+<table>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/tvLibraryShows.webp"><img src="en_US/tvLibraryShows.webp" width="260" alt="Shows tab"></a><br>Shows tab</td>
+    <td align="center" valign="top"><a href="en_US/tvLibraryNetworks.webp"><img src="en_US/tvLibraryNetworks.webp" width="260" alt="TV networks"></a><br>TV networks</td>
+    <td align="center" valign="top"><a href="en_US/tvLibraryGenres.webp"><img src="en_US/tvLibraryGenres.webp" width="260" alt="TV genres"></a><br>TV genres</td>
+  </tr>
+</table>
+
+## Music
+
+<table>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/musicLibraryAlbumArtists.webp"><img src="en_US/musicLibraryAlbumArtists.webp" width="260" alt="Album artists"></a><br>Album artists</td>
+    <td align="center" valign="top"><a href="en_US/musicLibraryAlbums.webp"><img src="en_US/musicLibraryAlbums.webp" width="260" alt="Albums"></a><br>Albums</td>
+    <td align="center" valign="top"><a href="en_US/musicLibraryArtists.webp"><img src="en_US/musicLibraryArtists.webp" width="260" alt="Artists"></a><br>Artists</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><a href="en_US/tvLibraryGenres.webp"><img src="en_US/tvLibraryGenres.webp" width="260" alt="TV Library Genres"></a><br>TV Library Genres</td>
-    <td align="center" valign="top"><a href="en_US/musicLibraryAlbumArtists.webp"><img src="en_US/musicLibraryAlbumArtists.webp" width="260" alt="Music Library Album Artists"></a><br>Music Library Album Artists</td>
-    <td align="center" valign="top"><a href="en_US/musicLibraryAlbums.webp"><img src="en_US/musicLibraryAlbums.webp" width="260" alt="Music Library Albums"></a><br>Music Library Albums</td>
+    <td align="center" valign="top"><a href="en_US/musicLibraryGenres.webp"><img src="en_US/musicLibraryGenres.webp" width="260" alt="Music genres"></a><br>Music genres</td>
   </tr>
+</table>
+
+## Playlists
+
+<table>
   <tr>
-    <td align="center" valign="top"><a href="en_US/musicLibraryArtists.webp"><img src="en_US/musicLibraryArtists.webp" width="260" alt="Music Library Artists"></a><br>Music Library Artists</td>
-    <td align="center" valign="top"><a href="en_US/musicLibraryGenres.webp"><img src="en_US/musicLibraryGenres.webp" width="260" alt="Music Library Genres"></a><br>Music Library Genres</td>
-    <td align="center" valign="top"><a href="en_US/playlistsLibrary.webp"><img src="en_US/playlistsLibrary.webp" width="260" alt="Playlists Library"></a><br>Playlists Library</td>
+    <td align="center" valign="top"><a href="en_US/playlistsLibrary.webp"><img src="en_US/playlistsLibrary.webp" width="260" alt="Playlists library"></a><br>Playlists library</td>
   </tr>
 </table>
 
@@ -66,19 +85,33 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
 
 <table>
   <tr>
-    <td align="center" valign="top"><a href="en_US/movieDetails.webp"><img src="en_US/movieDetails.webp" width="260" alt="Movie Details"></a><br>Movie Details</td>
-    <td align="center" valign="top"><a href="en_US/seriesDetails.webp"><img src="en_US/seriesDetails.webp" width="260" alt="Series Details"></a><br>Series Details</td>
-    <td align="center" valign="top"><a href="en_US/seasonDetails.webp"><img src="en_US/seasonDetails.webp" width="260" alt="Season Details"></a><br>Season Details</td>
+    <td align="center" valign="top"><a href="en_US/movieDetails.webp"><img src="en_US/movieDetails.webp" width="260" alt="Movie details"></a><br>Movie details</td>
+    <td align="center" valign="top"><a href="en_US/seriesDetails.webp"><img src="en_US/seriesDetails.webp" width="260" alt="Series details"></a><br>Series details</td>
+    <td align="center" valign="top"><a href="en_US/seasonDetails.webp"><img src="en_US/seasonDetails.webp" width="260" alt="Season details"></a><br>Season details</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><a href="en_US/episodeDetails.webp"><img src="en_US/episodeDetails.webp" width="260" alt="Episode Details"></a><br>Episode Details</td>
-    <td align="center" valign="top"><a href="en_US/musicAlbumDetails.webp"><img src="en_US/musicAlbumDetails.webp" width="260" alt="Music Album Details"></a><br>Music Album Details</td>
-    <td align="center" valign="top"><a href="en_US/musicArtistDetails.webp"><img src="en_US/musicArtistDetails.webp" width="260" alt="Music Artist Details"></a><br>Music Artist Details</td>
+    <td align="center" valign="top"><a href="en_US/episodeDetails.webp"><img src="en_US/episodeDetails.webp" width="260" alt="Episode details"></a><br>Episode details</td>
+    <td align="center" valign="top"><a href="en_US/musicAlbumDetails.webp"><img src="en_US/musicAlbumDetails.webp" width="260" alt="Album details"></a><br>Album details</td>
+    <td align="center" valign="top"><a href="en_US/musicArtistDetails.webp"><img src="en_US/musicArtistDetails.webp" width="260" alt="Artist details"></a><br>Artist details</td>
   </tr>
   <tr>
-    <td align="center" valign="top"><a href="en_US/audioDetails.webp"><img src="en_US/audioDetails.webp" width="260" alt="Audio Details"></a><br>Audio Details</td>
-    <td align="center" valign="top"><a href="en_US/playlistDetails.webp"><img src="en_US/playlistDetails.webp" width="260" alt="Playlist Details"></a><br>Playlist Details</td>
-    <td align="center" valign="top"><a href="en_US/personDetails.webp"><img src="en_US/personDetails.webp" width="260" alt="Person Details"></a><br>Person Details</td>
+    <td align="center" valign="top"><a href="en_US/audioDetails.webp"><img src="en_US/audioDetails.webp" width="260" alt="Song details"></a><br>Song details</td>
+    <td align="center" valign="top"><a href="en_US/playlistDetails.webp"><img src="en_US/playlistDetails.webp" width="260" alt="Playlist details"></a><br>Playlist details</td>
+    <td align="center" valign="top"><a href="en_US/personDetails.webp"><img src="en_US/personDetails.webp" width="260" alt="Cast member details"></a><br>Cast member details</td>
   </tr>
 </table>
+
+## Not captured yet
+
+These screens need content the public demo server doesn't have.
+
+- **Movie collections** (Movies): needs a movie collection (the demo user cannot create one)
+- **TV collections** (Shows): needs a collection of shows
+- **Collections library** (Collections): needs a collections library
+- **Music videos tab** (Music videos): needs a music videos library
+- **Music video folders** (Music videos): needs a music videos library
+- **Photos library** (Photos): needs a photo library
+- **Home videos library** (Home videos): needs a home videos library
+- **TV channels** (Live TV): needs a Live TV tuner or M3U source
+- **TV guide** (Live TV): needs a Live TV tuner or M3U source
 

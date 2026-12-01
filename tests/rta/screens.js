@@ -18,6 +18,10 @@
  *           6. `screenshots-store.js` bundles only these, and the website homepage
  *           renders them (in registry order) while the gallery page renders every
  *           `eligible` screen. New screens are `eligible` (gallery) but not `store`.
+ *      - group: the gallery section the screen sits in, an id from `GROUPS` below. A screen's
+ *           place inside its group is its place in `SCREENS`.
+ *      - caption: the gallery's label and the images' alt text; it reads on its own.
+ *           Every `eligible` screen needs both, and `WANTED_SCREENS` entries carry them too.
  *      - backdrop: inject the in-film frame behind the OSD (store only)
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
@@ -217,14 +221,15 @@ async function assertGenreRowsOwnTheirItems(ctx) {
  * Build a view-seeded, home-state, website-gallery screen entry. `collectionType`
  * + `landing` are seeded as the library's deterministic landing view before launch
  * (see seedLibraryLanding); the library id is resolved at runtime, never hardcoded.
+ * `group` and `caption` are the gallery's section and label (see the header).
  * `assert` adds an explicit post-nav check on top of the nav's own load gate.
  */
-const vw = (name, nav, collectionType, landing, assert) => ({
+const vw = (name, nav, collectionType, landing, { group, caption, assert } = {}) => ({
   name,
   state: 'home',
   nav,
   view: { collectionType, landing },
-  capture: { eligible: true },
+  capture: { eligible: true, group, caption },
   ...(assert ? { assert } : {}),
 });
 
@@ -314,27 +319,105 @@ export async function firstUnmetRequirement(screen, ctx) {
   return null;
 }
 
+/** The gallery's sections, in order. A screen's `capture.group` is one of these ids. */
+export const GROUPS = [
+  { id: 'getting-started', title: 'Getting started' },
+  { id: 'playback', title: 'Playback' },
+  { id: 'movies', title: 'Movies' },
+  { id: 'shows', title: 'Shows' },
+  { id: 'music', title: 'Music' },
+  { id: 'playlists', title: 'Playlists' },
+  { id: 'collections', title: 'Collections' },
+  { id: 'music-videos', title: 'Music videos' },
+  { id: 'photos', title: 'Photos' },
+  { id: 'home-videos', title: 'Home videos' },
+  { id: 'live-tv', title: 'Live TV' },
+  { id: 'item-details', title: 'Item details' },
+];
+
+// Screens the gallery wants and the public demo server cannot serve. Each moves into
+// `SCREENS` with a `state` and a `nav` (and loses `needs`) once a server with that content exists.
+export const WANTED_SCREENS = [
+  {
+    name: 'moviesLibraryCollections',
+    capture: { group: 'movies', caption: 'Movie collections' },
+    needs: 'a movie collection (the demo user cannot create one)',
+  },
+  {
+    name: 'tvLibraryCollections',
+    capture: { group: 'shows', caption: 'TV collections' },
+    needs: 'a collection of shows',
+  },
+  {
+    name: 'collectionsLibrary',
+    capture: { group: 'collections', caption: 'Collections library' },
+    needs: 'a collections library',
+  },
+  {
+    name: 'musicVideosLibrary',
+    capture: { group: 'music-videos', caption: 'Music videos tab' },
+    needs: 'a music videos library',
+  },
+  {
+    name: 'musicVideosFolders',
+    capture: { group: 'music-videos', caption: 'Music video folders' },
+    needs: 'a music videos library',
+  },
+  {
+    name: 'photosLibrary',
+    capture: { group: 'photos', caption: 'Photos library' },
+    needs: 'a photo library',
+  },
+  {
+    name: 'homeVideosLibrary',
+    capture: { group: 'home-videos', caption: 'Home videos library' },
+    needs: 'a home videos library',
+  },
+  {
+    name: 'liveTvChannels',
+    capture: { group: 'live-tv', caption: 'TV channels' },
+    needs: 'a Live TV tuner or M3U source',
+  },
+  {
+    name: 'liveTvGuide',
+    capture: { group: 'live-tv', caption: 'TV guide' },
+    needs: 'a Live TV tuner or M3U source',
+  },
+];
+
 export const SCREENS = [
+  // The gallery's first screen, so it is first here.
+  {
+    name: 'serverSelect',
+    state: 'serverSelect',
+    assert: assertServerSelect,
+    capture: { eligible: true, group: 'getting-started', caption: 'Server select' },
+  },
   {
     name: 'userSelect',
     state: 'userSelect',
     assert: assertUserSelect,
-    capture: { eligible: true, store: true },
+    capture: { eligible: true, store: true, group: 'getting-started', caption: 'User select' },
   },
-  { name: 'home', state: 'home', assert: waitHome, capture: { eligible: true, store: true } },
+  {
+    name: 'home',
+    state: 'home',
+    assert: waitHome,
+    capture: { eligible: true, store: true, group: 'getting-started', caption: 'Home' },
+  },
   // No `view` on purpose: the store image is the Movies library as a viewer first opens it,
   // on the app's default tab and layout (the reset before each screen clears any saved one).
   {
     name: 'libraryGrid',
     state: 'home',
     nav: navLibraryGrid,
-    capture: { eligible: true, store: true },
+    capture: { eligible: true, store: true, group: 'movies', caption: 'Movies library' },
   },
   {
     name: 'movieDetails',
     state: 'home',
     nav: navMovieDetails,
-    capture: { eligible: true, store: true },
+    capture: { eligible: true, store: true, group: 'item-details', caption: 'Movie details' },
   },
   {
     name: 'osd',
@@ -343,7 +426,13 @@ export const SCREENS = [
     // Seeks by the hero's ITEM ID (`#<heroId>.seek`), so without the film the seek is
     // skipped and the OSD is asserted at whatever position playback reached.
     requires: HERO_PRESENT,
-    capture: { eligible: true, store: true, backdrop: true },
+    capture: {
+      eligible: true,
+      store: true,
+      backdrop: true,
+      group: 'playback',
+      caption: 'Playback controls',
+    },
   },
   {
     name: 'trickplay',
@@ -360,28 +449,38 @@ export const SCREENS = [
     // black (realistic for an immediate scrub) and keep the REAL scrubber + times +
     // filmstrip. Movie + scrub position come from RTA_CONFIG (trickplayMovie /
     // trickplaySeekSeconds) so the bar's film + time match the reference.
-    capture: { eligible: true, store: true, scope: 'shared' },
+    capture: {
+      eligible: true,
+      store: true,
+      scope: 'shared',
+      group: 'playback',
+      caption: 'Seek preview',
+    },
   },
-  // --- Website-gallery screens (not in the frozen Roku-store 6) ----------------
+  // --- More website-gallery screens (not in the frozen Roku-store 6) -----------
   {
-    name: 'serverSelect',
-    state: 'serverSelect',
-    assert: assertServerSelect,
-    capture: { eligible: true },
+    name: 'settings',
+    state: 'home',
+    nav: navSettings,
+    capture: { eligible: true, group: 'getting-started', caption: 'Settings' },
   },
-  { name: 'settings', state: 'home', nav: navSettings, capture: { eligible: true } },
-  { name: 'search', state: 'home', nav: navSearch, capture: { eligible: true } },
+  {
+    name: 'search',
+    state: 'home',
+    nav: navSearch,
+    capture: { eligible: true, group: 'getting-started', caption: 'Search' },
+  },
   {
     name: 'searchTyping',
     state: 'home',
     nav: navSearchTyping,
-    capture: { eligible: true },
+    capture: { eligible: true, group: 'getting-started', caption: 'Search while typing' },
   },
   {
     name: 'searchRecent',
     state: 'home',
     nav: navSearchRecent,
-    capture: { eligible: true },
+    capture: { eligible: true, group: 'getting-started', caption: 'Recent searches' },
   },
   {
     // Subtitle management panel (#750). A child of ItemDetails, not a routed
@@ -486,32 +585,89 @@ export const SCREENS = [
   // The Movies tab here is seeded; the store `libraryGrid` is not, so it shows the library
   // as a viewer first opens it (the default tab and layout).
   // Seeded by tab id (source/GridView/libraryTab.bs).
-  vw('moviesLibraryGrid', navLibraryGrid, 'movies', 'movies'),
-  vw('moviesLibraryStudios', navLibraryGrid, 'movies', 'studios'),
-  vw('moviesLibraryGenres', navLibraryGrid, 'movies', 'genres', assertGenreRowsOwnTheirItems),
-  vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows'),
+  vw('moviesLibraryGrid', navLibraryGrid, 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies tab',
+  }),
+  vw('moviesLibraryStudios', navLibraryGrid, 'movies', 'studios', {
+    group: 'movies',
+    caption: 'Movie studios',
+  }),
+  vw('moviesLibraryGenres', navLibraryGrid, 'movies', 'genres', {
+    group: 'movies',
+    caption: 'Movie genres',
+    assert: assertGenreRowsOwnTheirItems,
+  }),
+  vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows', { group: 'shows', caption: 'Shows tab' }),
   // Networks view is empty on the demo (its single series has no network), but the
   // empty-state ("No Items") is itself a valid, capture-worthy screen.
-  vw('tvLibraryNetworks', navTvLibrary, 'tvshows', 'networks'),
-  vw('tvLibraryGenres', navTvLibrary, 'tvshows', 'genres'),
-  vw('musicLibraryAlbumArtists', navMusicLibrary, 'music', 'albumartists'),
-  vw('musicLibraryAlbums', navMusicLibrary, 'music', 'albums'),
-  vw('musicLibraryArtists', navMusicLibrary, 'music', 'artists'),
-  vw('musicLibraryGenres', navMusicLibrary, 'music', 'genres'),
+  vw('tvLibraryNetworks', navTvLibrary, 'tvshows', 'networks', {
+    group: 'shows',
+    caption: 'TV networks',
+  }),
+  vw('tvLibraryGenres', navTvLibrary, 'tvshows', 'genres', {
+    group: 'shows',
+    caption: 'TV genres',
+  }),
+  vw('musicLibraryAlbumArtists', navMusicLibrary, 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Album artists',
+  }),
+  vw('musicLibraryAlbums', navMusicLibrary, 'music', 'albums', {
+    group: 'music',
+    caption: 'Albums',
+  }),
+  vw('musicLibraryArtists', navMusicLibrary, 'music', 'artists', {
+    group: 'music',
+    caption: 'Artists',
+  }),
+  vw('musicLibraryGenres', navMusicLibrary, 'music', 'genres', {
+    group: 'music',
+    caption: 'Music genres',
+  }),
   // Nothing is seeded for a playlists library: the reset before each screen leaves it on
   // its first tab, Playlists.
-  vw('playlistsLibrary', navPlaylistsLibrary, 'playlists', ''),
+  vw('playlistsLibrary', navPlaylistsLibrary, 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists library',
+  }),
 
   // --- Per-item-type detail screens (Movie detail is `movieDetails`, above) ----
   // Each opens the first tile of its (view-seeded) library as a representative.
-  vw('seriesDetails', navSeriesDetails, 'tvshows', 'shows'),
-  vw('seasonDetails', navSeasonDetails, 'tvshows', 'shows'),
-  vw('episodeDetails', navEpisodeDetails, 'tvshows', 'shows'),
-  vw('musicAlbumDetails', navMusicDetail, 'music', 'albums'),
-  vw('musicArtistDetails', navMusicDetail, 'music', 'artists'),
-  vw('audioDetails', navAudioDetails, 'music', 'albums'),
-  vw('playlistDetails', navPlaylistDetails, 'playlists', ''),
+  vw('seriesDetails', navSeriesDetails, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Series details',
+  }),
+  vw('seasonDetails', navSeasonDetails, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Season details',
+  }),
+  vw('episodeDetails', navEpisodeDetails, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Episode details',
+  }),
+  vw('musicAlbumDetails', navMusicDetail, 'music', 'albums', {
+    group: 'item-details',
+    caption: 'Album details',
+  }),
+  vw('musicArtistDetails', navMusicDetail, 'music', 'artists', {
+    group: 'item-details',
+    caption: 'Artist details',
+  }),
+  vw('audioDetails', navAudioDetails, 'music', 'albums', {
+    group: 'item-details',
+    caption: 'Song details',
+  }),
+  vw('playlistDetails', navPlaylistDetails, 'playlists', '', {
+    group: 'item-details',
+    caption: 'Playlist details',
+  }),
   // Person detail (movie -> Cast & Crew extras row -> first person), chained through the
   // movie navs.
-  { name: 'personDetails', state: 'home', nav: navPersonDetails, capture: { eligible: true } },
+  {
+    name: 'personDetails',
+    state: 'home',
+    nav: navPersonDetails,
+    capture: { eligible: true, group: 'item-details', caption: 'Cast member details' },
+  },
 ];

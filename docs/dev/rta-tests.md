@@ -374,7 +374,7 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
 - **`nav`:** an async `(ctx) => {}` in [`lib/nav.js`](../../tests/rta/lib/nav.js) that presses keys and waits for the screen's loaded signal. The waits are the assertion.
 - **`assert`:** optional, for a screen with no `nav` or extra checks.
 - **`view`:** optional `{ collectionType, landing }` for a screen that depends on a library view. The tab a library opens on is kept in the registry (`display.<libraryId>.defaultTab`) and can come from the server's web client pick, so seed it rather than inherit one. Seed a tab id from `source/GridView/libraryTab.bs` (`movies`, `shows`, `albums`), never a name saved before those ids: the grid would not find it among its tabs. A tab's layout is its own key; pass `{ layout: 'presentation' }` to `seedLibraryLanding` for the movie presentation panel. The `vw(name, nav, collectionType, landing)` helper builds these entries, and `seedLibraryLanding` finds the library by `collectionType` at runtime, never by a fixed ID. `seedHome` clears every `display.*` key first, with every saved setting.
-- **`capture`:** screenshot settings. `eligible` captures it, `store: true` also puts it in the store set (below), `backdrop: true` puts the film frame behind the OSD, and `scope: 'shared'` captures a screen with no text once for every locale.
+- **`capture`:** screenshot settings. `eligible` captures it, `store: true` also puts it in the store set (below), `backdrop: true` puts the film frame behind the OSD, and `scope: 'shared'` captures a screen with no text once for every locale. A capture-eligible screen also needs `group` (an id from `GROUPS`) and `caption` (its gallery label and alt text, readable on its own). The registry test fails without them, and a screen's position in its group is its position in `SCREENS`.
 - **`requires`:** optional `{ probe, reason }`, or a list of them, for a screen that needs something the server may not have. `probe` is a `(ctx) => boolean`, sync or async; when it answers false, the screen skips with that reason, in the suite and the screenshot run alike, through the one `firstUnmetRequirement(screen, ctx)`. Gates run in order and stop at the first that fails, so a cheap check can guard an expensive one. A probe throws on a failed request rather than answering false, so an auth error can't pass as "not available".
 
   | Gate | Kind of gap | Skips when |
@@ -388,7 +388,9 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
 
 The new screen becomes a functional test (the spec loops over `SCREENS`) and, if `capture.eligible`, a screenshot.
 
-A screen with a `view` skips itself, with a reason, when the server has no library of that `collectionType`. The skip comes from `firstUnmetRequirement()`, in the suite and the screenshot run alike: the demo server's libraries come and go, so a missing one says something about the fixture. That is why the spec is a plain `for` loop and not `it.each`, which passes no Vitest `TestContext` to skip with.
+A screen the demo server cannot serve goes in `WANTED_SCREENS` with `group`, `caption` and `needs`, and no `nav`. The gallery index lists it under "Not captured yet", and it moves into `SCREENS` once a server with that content exists.
+
+A screen with a `view` skips itself, with a reason, when the server has no library of that `collectionType`. The skip comes from `firstUnmetRequirement()`, in the suite and the screenshot run alike: the demo server's libraries come and go, so a missing one says something about the fixture. That is why the spec is a plain `for` loop and not `it.each`, which passes no Vitest `TestContext` to skip with. A clean run's pass criterion is zero failures, and the number of skips follows the demo server's libraries, so it is not a baseline.
 
 ### Workload entries
 
@@ -413,7 +415,7 @@ The Roku store takes 6 screenshots; the captured set is larger, and the rest fee
 - **`eligible`:** captured, written to `docs/screenshots/<locale>/` and saved by `RTA_CAPTURE`.
 - **`store`:** also one of the store and homepage 6. Only these go into `npm run screenshots:store`, and the homepage shows them in registry order.
 
-`docs/screenshots/screenshots.json` lists both: `screens` (the gallery) and `storeScreens`. Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
+`docs/screenshots/screenshots.json` lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
 
 A skipped screen is listed in a summary at the end of the capture run, and the run fails when a store screen was skipped.
 

@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import {
+  registryProblems,
+  assertRegistry,
+  galleryGroups,
+  wantedList,
+} from '../../../../scripts/lib/screenshot-gallery.js';
+
+const groups = [
+  { id: 'a', title: 'Group A' },
+  { id: 'b', title: 'Group B' },
+];
+const shot = (name, group, caption, extra = {}) => ({
+  name,
+  capture: { eligible: true, group, caption, ...extra },
+});
+const valid = () => ({
+  screens: [shot('one', 'a', 'One'), shot('two', 'b', 'Two'), shot('three', 'a', 'Three')],
+  groups,
+  wanted: [{ name: 'later', capture: { group: 'b', caption: 'Later' }, needs: 'a thing' }],
+});
+
+describe('registryProblems', () => {
+  it('returns nothing for a valid registry', () => {
+    expect(registryProblems(valid())).toEqual([]);
+  });
+
+  it('reports a duplicate group id', () => {
+    const r = valid();
+    r.groups = [...groups, { id: 'a', title: 'Again' }];
+    expect(registryProblems(r)).toContain('group "a" is listed twice');
+  });
+
+  it('reports an eligible screen with no group', () => {
+    const r = valid();
+    r.screens.push(shot('four', undefined, 'Four'));
+    expect(registryProblems(r)).toContain('four: no capture.group');
+  });
+
+  it('reports an unknown group', () => {
+    const r = valid();
+    r.screens.push(shot('four', 'zzz', 'Four'));
+    expect(registryProblems(r)).toContain('four: unknown group "zzz"');
+  });
+
+  it('reports no caption', () => {
+    const r = valid();
+    r.screens.push(shot('four', 'a', undefined));
+    expect(registryProblems(r)).toContain('four: no capture.caption');
+  });
+
+  it('reports a caption two screens share', () => {
+    const r = valid();
+    r.screens.push(shot('four', 'a', 'One'));
+    expect(registryProblems(r)).toContain('four: caption "One" is also one\'s');
+  });
+
+  it('reports a wanted screen that is in screens too', () => {
+    const r = valid();
+    r.wanted.push({ name: 'one', capture: { group: 'a', caption: 'Other' }, needs: 'x' });
+    expect(registryProblems(r)).toContain('one: wanted, and already in SCREENS');
+  });
+
+  it('reports a wanted screen with a nav', () => {
+    const withNav = valid();
+    withNav.wanted[0].nav = () => {};
+    expect(registryProblems(withNav).join('\n')).toContain(
+      'later: a wanted screen has no nav or state',
+    );
+    // The same rule covers a `state` (one test, so a break in the rule fails one place).
+    const withState = valid();
+    withState.wanted[0].state = 'home';
+    expect(registryProblems(withState).join('\n')).toContain(
+      'later: a wanted screen has no nav or state',
+    );
+  });
+
+  it('reports a wanted screen with no needs', () => {
+    const r = valid();
+    delete r.wanted[0].needs;
+    expect(registryProblems(r)).toContain('later: wanted with no "needs"');
+  });
+
+  it('reports a group no screen uses', () => {
+    const r = valid();
+    r.groups = [...groups, { id: 'c', title: 'Group C' }];
+    expect(registryProblems(r)).toContain('group "c" has no screen');
+  });
+
+  it('ignores a screen with no capture or with eligible unset', () => {
+    const r = valid();
+    r.screens.push({ name: 'x' }, { name: 'y', capture: { group: 'zzz' } });
+    expect(registryProblems(r)).toEqual([]);
+  });
+});
+
+describe('assertRegistry', () => {
+  it('returns quietly when there are no problems', () => {
+    expect(() => assertRegistry(valid())).not.toThrow();
+  });
+
+  it('throws with every problem in its message', () => {
+    const r = valid();
+    r.screens.push(shot('four', 'zzz', undefined));
+    expect(() => assertRegistry(r)).toThrow(
+      /four: unknown group "zzz"[\s\S]*four: no capture.caption/,
+    );
+  });
+});
+
+describe('galleryGroups', () => {
+  it('keeps group order and registry order inside a group', () => {
+    expect(galleryGroups(valid())).toEqual([
+      {
+        id: 'a',
+        title: 'Group A',
+        screens: [
+          { name: 'one', caption: 'One' },
+          { name: 'three', caption: 'Three' },
+        ],
+      },
+      { id: 'b', title: 'Group B', screens: [{ name: 'two', caption: 'Two' }] },
+    ]);
+  });
+
+  it('leaves out a group with no screens', () => {
+    const r = valid();
+    r.groups = [{ id: 'empty', title: 'Empty' }, ...groups];
+    expect(galleryGroups(r).map((g) => g.id)).toEqual(['a', 'b']);
+  });
+
+  it('honors keep', () => {
+    const out = galleryGroups(valid(), (n) => n !== 'one');
+    expect(out[0].screens).toEqual([{ name: 'three', caption: 'Three' }]);
+  });
+});
+
+describe('wantedList', () => {
+  it('returns group order and carries the group title', () => {
+    const r = valid();
+    r.wanted.unshift({ name: 'first', capture: { group: 'b', caption: 'First' }, needs: 'n' });
+    r.wanted.push({ name: 'inA', capture: { group: 'a', caption: 'In A' }, needs: 'm' });
+    expect(wantedList(r)).toEqual([
+      { name: 'inA', caption: 'In A', group: 'Group A', needs: 'm' },
+      { name: 'first', caption: 'First', group: 'Group B', needs: 'n' },
+      { name: 'later', caption: 'Later', group: 'Group B', needs: 'a thing' },
+    ]);
+  });
+});

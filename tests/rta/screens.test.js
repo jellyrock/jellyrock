@@ -14,7 +14,8 @@
  * that has nothing to do with trickplay.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { firstUnmetRequirement } from './screens.js';
+import { firstUnmetRequirement, SCREENS, GROUPS, WANTED_SCREENS } from './screens.js';
+import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
 
 const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${label} unmet` });
 const unmet = (label) => ({ probe: vi.fn().mockResolvedValue(false), reason: `${label} unmet` });
@@ -91,5 +92,17 @@ describe('firstUnmetRequirement', () => {
     const sync = { probe: (ctx) => Boolean(ctx.heroId), reason: 'no hero' };
     expect(await firstUnmetRequirement({ requires: sync }, { heroId: '' })).toBe(sync);
     expect(await firstUnmetRequirement({ requires: sync }, { heroId: 'x' })).toBeNull();
+  });
+});
+
+describe('the screen registry', () => {
+  it('has a group and a caption for every capture-eligible screen, and no other gallery problem', () => {
+    expect(registryProblems({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS })).toEqual(
+      [],
+    );
+  });
+
+  it("starts with serverSelect, the gallery's first screen", () => {
+    expect(SCREENS[0].name).toBe('serverSelect');
   });
 });

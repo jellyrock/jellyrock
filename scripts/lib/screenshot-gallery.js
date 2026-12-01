@@ -1,0 +1,83 @@
+/**
+ * The screenshot gallery's shape, from the screen registry (tests/rta/screens.js): the
+ * groups in order, each capture-eligible screen's group and caption, and the screens wanted
+ * but not yet capturable. The manifest writer (scripts/capture-screenshots.js) and the
+ * gallery index (scripts/screenshots-index.js) both read it, so neither keeps a list.
+ */
+
+/**
+ * Every way the registry breaks the gallery's rules, one line each; [] when none.
+ *
+ * @param {{ screens: object[], groups: {id: string, title: string}[], wanted: object[] }} registry
+ * @returns {string[]}
+ */
+export function registryProblems({ screens, groups, wanted }) {
+  const problems = [];
+  const groupIds = new Set();
+  for (const g of groups) {
+    if (groupIds.has(g.id)) problems.push(`group "${g.id}" is listed twice`);
+    groupIds.add(g.id);
+  }
+  const used = new Set();
+  const captions = new Map();
+  const checkCapture = (name, capture) => {
+    if (!capture?.group) problems.push(`${name}: no capture.group`);
+    else if (!groupIds.has(capture.group))
+      problems.push(`${name}: unknown group "${capture.group}"`);
+    else used.add(capture.group);
+    if (!capture?.caption) problems.push(`${name}: no capture.caption`);
+    else if (captions.has(capture.caption)) {
+      problems.push(
+        `${name}: caption "${capture.caption}" is also ${captions.get(capture.caption)}'s`,
+      );
+    } else captions.set(capture.caption, name);
+  };
+  const names = new Set(screens.map((s) => s.name));
+  for (const s of screens) if (s.capture?.eligible) checkCapture(s.name, s.capture);
+  for (const w of wanted) {
+    if (names.has(w.name)) problems.push(`${w.name}: wanted, and already in SCREENS`);
+    if (w.nav || w.state) {
+      problems.push(
+        `${w.name}: a wanted screen has no nav or state; move it to SCREENS once it can be captured`,
+      );
+    }
+    if (!w.needs) problems.push(`${w.name}: wanted with no "needs"`);
+    checkCapture(w.name, w.capture);
+  }
+  for (const id of groupIds) if (!used.has(id)) problems.push(`group "${id}" has no screen`);
+  return problems;
+}
+
+/** Throws one error listing every problem, so no run builds a gallery that breaks the rules. */
+export function assertRegistry(registry) {
+  const problems = registryProblems(registry);
+  if (problems.length) {
+    throw new Error(`The screen registry breaks the gallery's rules:\n  ${problems.join('\n  ')}`);
+  }
+}
+
+/**
+ * The groups in order, each with its capture-eligible screens in registry order. A group
+ * with no screen left is left out. `keep(name)` filters screens: the index keeps only
+ * those with an image on disk.
+ */
+export function galleryGroups({ screens, groups }, keep = () => true) {
+  return groups
+    .map((g) => ({
+      id: g.id,
+      title: g.title,
+      screens: screens
+        .filter((s) => s.capture?.eligible && s.capture.group === g.id && keep(s.name))
+        .map((s) => ({ name: s.name, caption: s.capture.caption })),
+    }))
+    .filter((g) => g.screens.length);
+}
+
+/** The wanted screens in group order: { name, caption, group (its title), needs }. */
+export function wantedList({ groups, wanted }) {
+  return groups.flatMap((g) =>
+    wanted
+      .filter((w) => w.capture?.group === g.id)
+      .map((w) => ({ name: w.name, caption: w.capture.caption, group: g.title, needs: w.needs })),
+  );
+}
