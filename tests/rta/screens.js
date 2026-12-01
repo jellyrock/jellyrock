@@ -11,7 +11,7 @@
  *  - assert: optional async (ctx) => {} for seed-to-land screens with no nav,
  *           or to add explicit checks. Throwing = failure (don't wrap in expect).
  *  - setup / teardown: optional async (ctx) => {} that set server state the screen
- *           draws (FAVORITES_FIXTURE below). Both consumers run `setup` after the
+ *           draws (FAVORITES_FIXTURE and RESUME_FIXTURE below). Both consumers run `setup` after the
  *           requirement check and before seeding, and `teardown` in a `finally` around
  *           the rest of the screen, so a failed nav still puts the state back. A killed
  *           run does not: on the demo, the hourly reset does.
@@ -34,10 +34,13 @@ import { waitFor, waitHome, hasChildren, getActiveVal, getActiveVals } from './l
 import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
   favoriteIds,
+  getUserData,
   favoritesFixtureIds,
   genreItemNames,
   libraryIdFor,
+  secondsToTicks,
   setExactFavorites,
+  setPlaybackPosition,
   manageSubtitlesOffered,
   trickplayAvailable,
 } from './lib/jellyfin.js';
@@ -84,6 +87,22 @@ async function assertUserSelect() {
   await waitFor('#userRow.content.getChildCount()', hasChildren, {
     label: 'user-select user row',
     timeout: 20000,
+  });
+}
+
+/**
+ * `movieDetails`: wait until the details screen draws the Resume button, the state
+ * `RESUME_FIXTURE` set up. `ItemDetails.manageResumeButton` builds it on content load and
+ * clears its `isLoading` once the resume position is known; only a user-data refresh
+ * removes it, so `false` holds. Read against the app source 2026-12-01. Skipped without the
+ * hero, which the fixture does not touch either.
+ */
+async function assertResumeButton(ctx) {
+  if (!ctx?.heroId) return;
+  await waitFor('#resumeButton.isLoading', (v) => v === false, {
+    label: 'details Resume button drawn',
+    timeout: 15000,
+    read: getActiveVal,
   });
 }
 
@@ -279,6 +298,32 @@ export const FAVORITES_FIXTURE = {
     if (!favoritesFound) return;
     await setExactFavorites(ctx.session, favoritesFound);
     favoritesFound = null;
+  },
+};
+
+/** The hero's watch state `RESUME_FIXTURE.setup` found, for its `teardown` to put back. */
+let resumeFound = null;
+
+/**
+ * The `setup` and `teardown` of `movieDetails`: the hero movie gets a resume point at the
+ * OSD seek target and is unplayed, then the state found goes back. The demo is public and
+ * visitors play its films, so without this the screen shows whichever of Resume or Play
+ * the last visitor left. Does nothing when the hero is not on the server.
+ */
+export const RESUME_FIXTURE = {
+  setup: async (ctx) => {
+    if (!ctx?.heroId) return;
+    const found = await getUserData(ctx.session, ctx.heroId);
+    await setPlaybackPosition(ctx.session, ctx.heroId, secondsToTicks(RTA_CONFIG.seekSeconds), {
+      played: false,
+    });
+    resumeFound = { heroId: ctx.heroId, ...found };
+  },
+  teardown: async (ctx) => {
+    if (!resumeFound) return;
+    const { heroId, PlaybackPositionTicks, Played } = resumeFound;
+    await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, { played: Played });
+    resumeFound = null;
   },
 };
 
@@ -479,6 +524,8 @@ export const SCREENS = [
     name: 'movieDetails',
     state: 'home',
     nav: navMovieDetails,
+    ...RESUME_FIXTURE,
+    assert: assertResumeButton,
     capture: { eligible: true, store: true, group: 'item-details', caption: 'Movie details' },
   },
   {

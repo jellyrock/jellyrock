@@ -199,6 +199,46 @@ export async function setExactFavorites(session, ids) {
   for (const id of ids.filter((i) => !found.includes(i))) await setFavorite(session, id, true);
 }
 
+/** Roku and Jellyfin count playback positions in ticks of 100 ns. */
+export const TICKS_PER_SECOND = 10000000;
+
+/** @param {number} seconds */
+export const secondsToTicks = (seconds) => Math.round(seconds * TICKS_PER_SECOND);
+
+/**
+ * The watch state the user holds on an item, as the server stores it. Throws on a failed
+ * request (`JellyfinRequestError`). A missing field reads as unwatched (`false`, `0`).
+ *
+ * @returns {Promise<{Played: boolean, PlaybackPositionTicks: number}>}
+ */
+export async function getUserData(session, itemId) {
+  const url = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}`;
+  const data = await getJson(url, tokenHeader(session.token));
+  return {
+    Played: Boolean(data?.UserData?.Played),
+    PlaybackPositionTicks: data?.UserData?.PlaybackPositionTicks ?? 0,
+  };
+}
+
+/**
+ * Sets an item's resume position (and, when given, its played flag) on the server. The route
+ * is 10.9 and later. Throws on a failed request (`JellyfinRequestError`), so a restore that
+ * did not land fails the run rather than quietly changing the demo. To put state back, read
+ * `getUserData` first and pass what it returned.
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string} itemId
+ * @param {number} positionTicks
+ * @param {{played?: boolean}} [opts]
+ */
+export async function setPlaybackPosition(session, itemId, positionTicks, { played = false } = {}) {
+  await postJson(
+    `${session.serverUrl}/UserItems/${itemId}/UserData?userId=${session.userId}`,
+    { ...tokenHeader(session.token), 'Content-Type': 'application/json' },
+    { PlaybackPositionTicks: positionTicks, Played: played },
+  );
+}
+
 /**
  * The fixed favorites the Favorites screens show: the first three movies of the movies library
  * by `SortName` (type `Movie` only, for the reason `firstMovie` gives) and the first series of

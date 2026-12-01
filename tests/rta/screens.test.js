@@ -13,8 +13,15 @@
  * first failure, it queries with an empty id, which answers "no trickplay" for a reason
  * that has nothing to do with trickplay.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { firstUnmetRequirement, SCREENS, GROUPS, WANTED_SCREENS } from './screens.js';
+import http from 'node:http';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  firstUnmetRequirement,
+  RESUME_FIXTURE,
+  SCREENS,
+  GROUPS,
+  WANTED_SCREENS,
+} from './screens.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
 
 const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${label} unmet` });
@@ -104,5 +111,58 @@ describe('the screen registry', () => {
 
   it("starts with serverSelect, the gallery's first screen", () => {
     expect(SCREENS[0].name).toBe('serverSelect');
+  });
+});
+
+describe('RESUME_FIXTURE', () => {
+  let server;
+  let session;
+  let userData; // the demo's stored state for the hero
+  let posts;
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          const sent = JSON.parse(body);
+          posts.push(sent);
+          userData = { Played: sent.Played, PlaybackPositionTicks: sent.PlaybackPositionTicks };
+          res.writeHead(204).end();
+        });
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ UserData: userData }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    session = {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    };
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  it('sets an unplayed resume point, then puts back exactly what it found', async () => {
+    userData = { Played: true, PlaybackPositionTicks: 17140000000 };
+    posts = [];
+    const ctx = { session, heroId: 'hero' };
+
+    await RESUME_FIXTURE.setup(ctx);
+    expect(userData.Played).toBe(false);
+    expect(userData.PlaybackPositionTicks).toBeGreaterThan(0);
+
+    await RESUME_FIXTURE.teardown(ctx);
+    expect(userData).toEqual({ Played: true, PlaybackPositionTicks: 17140000000 });
+  });
+
+  it('touches nothing when the hero is not on the server', async () => {
+    userData = { Played: false, PlaybackPositionTicks: 0 };
+    posts = [];
+    await RESUME_FIXTURE.setup({ session, heroId: '' });
+    await RESUME_FIXTURE.teardown({ session, heroId: '' });
+    expect(posts).toEqual([]);
   });
 });

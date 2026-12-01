@@ -19,7 +19,7 @@ import {
   authenticate,
   findEpisodeWithNext,
   getJson,
-  postJson,
+  setPlaybackPosition,
   tokenHeader,
 } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
@@ -110,17 +110,6 @@ async function introIdFor(itemId) {
   const introsUrl = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}/Intros`;
   const intros = (await getJson(introsUrl, tokenHeader(session.token)))?.Items ?? [];
   return intros[0]?.Id;
-}
-
-// Sets an item's resume position on the server. The loader asks for an intro only on a play
-// from the start (jellyfin-web draws the same line). The route is 10.9 and later, which a
-// server with the Intros plugin is.
-async function setPlaybackPosition(itemId, positionTicks) {
-  await postJson(
-    `${session.serverUrl}/UserItems/${itemId}/UserData?userId=${session.userId}`,
-    { ...tokenHeader(session.token), 'Content-Type': 'application/json' },
-    { PlaybackPositionTicks: positionTicks, Played: false },
-  );
 }
 
 // Seeds Home with Cinema Mode on and the next episode queued, cold-starts the app so it reads
@@ -270,7 +259,7 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
   const introId = await introIdFor(episode.id);
   if (!introId) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
   // The advance case above leaves the episode with a resume position, so reset it first.
-  await setPlaybackPosition(episode.id, 0);
+  await setPlaybackPosition(session, episode.id, 0);
 
   await relaunchWithCinemaMode('playback-advance cinema mode');
 
@@ -328,7 +317,7 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
 it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no slot before it', async (testCtx) => {
   const introId = await introIdFor(episode.id);
   if (!introId) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
-  await setPlaybackPosition(episode.id, 0);
+  await setPlaybackPosition(session, episode.id, 0);
 
   await relaunchWithCinemaMode('playback-advance cinema mode repeat one');
 
@@ -387,8 +376,8 @@ it('a resumed launch spends Cinema Mode, so the next episode plays no intro', as
     testCtx.skip(`${session.serverUrl} serves no intro for the next episode`);
   // Resume the launched episode near its end, and play the next one from the start, so the
   // only reason the next episode could get an intro is a Cinema Mode flag left armed.
-  await setPlaybackPosition(episode.id, (episode.runTimeSeconds - 20) * 10000000);
-  await setPlaybackPosition(episode.nextId, 0);
+  await setPlaybackPosition(session, episode.id, (episode.runTimeSeconds - 20) * 10000000);
+  await setPlaybackPosition(session, episode.nextId, 0);
 
   await relaunchWithCinemaMode('playback-advance cinema mode resume');
 
