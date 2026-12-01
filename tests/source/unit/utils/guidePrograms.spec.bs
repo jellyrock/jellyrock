@@ -420,21 +420,37 @@ namespace tests
     @it("moves an ended program to now, on the current half hour")
     function _()
       ' 1800 to 5400 ended; now is 25 minutes into the 7200 half hour
-      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 8700)
+      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 1800, 8700)
       m.assertEqual(target, { start: 8700, leftEdge: 7200 })
     end function
 
     @it("moves a program that ends at the very second of now")
     function _()
-      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 5400)
+      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 1800, 5400)
       m.assertEqual(target, { start: 5400, leftEdge: 5400 })
     end function
 
-    @it("keeps a program on now or still to come, and no program, in place")
+    @it("keeps a program on now or still to come in place, wherever the edge is")
     function _()
-      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 5399))
-      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 9000, PlayDuration: 3600 }, 5400))
-      m.assertInvalid(guidePrograms.catchUpTarget(invalid, 5400))
+      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 0, 5399))
+      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 9000, PlayDuration: 3600 }, 0, 5400))
+    end function
+
+    @it("moves only the edge of a row without a program once its half hour has passed")
+    function _()
+      ' The edge's half hour, 1800 to 3600, is over at 3600; the edge goes to now's half hour
+      target = guidePrograms.catchUpTarget(invalid, 2000, 8700)
+      m.assertInvalid(target.start)
+      m.assertEqual(target.leftEdge, 7200)
+      target = guidePrograms.catchUpTarget(invalid, 2000, 3600)
+      m.assertInvalid(target.start)
+      m.assertEqual(target.leftEdge, 3600)
+    end function
+
+    @it("keeps a row without a program in place while its edge's half hour is on, or ahead")
+    function _()
+      m.assertInvalid(guidePrograms.catchUpTarget(invalid, 2000, 3599))
+      m.assertInvalid(guidePrograms.catchUpTarget(invalid, 9000, 3600))
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
