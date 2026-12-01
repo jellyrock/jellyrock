@@ -19,11 +19,13 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
     <td align="center" valign="top"><a href="en_US/home.webp"><img src="en_US/home.webp" width="260" alt="Home"></a><br>Home</td>
   </tr>
   <tr>
+    <td align="center" valign="top"><a href="en_US/homeGearMenu.webp"><img src="en_US/homeGearMenu.webp" width="260" alt="Home settings menu"></a><br>Home settings menu</td>
+    <td align="center" valign="top"><a href="en_US/homeFavorites.webp"><img src="en_US/homeFavorites.webp" width="260" alt="Favorites on Home"></a><br>Favorites on Home</td>
     <td align="center" valign="top"><a href="en_US/settings.webp"><img src="en_US/settings.webp" width="260" alt="Settings"></a><br>Settings</td>
-    <td align="center" valign="top"><a href="en_US/search.webp"><img src="en_US/search.webp" width="260" alt="Search"></a><br>Search</td>
-    <td align="center" valign="top"><a href="en_US/searchTyping.webp"><img src="en_US/searchTyping.webp" width="260" alt="Search while typing"></a><br>Search while typing</td>
   </tr>
   <tr>
+    <td align="center" valign="top"><a href="en_US/search.webp"><img src="en_US/search.webp" width="260" alt="Search"></a><br>Search</td>
+    <td align="center" valign="top"><a href="en_US/searchTyping.webp"><img src="en_US/searchTyping.webp" width="260" alt="Search while typing"></a><br>Search while typing</td>
     <td align="center" valign="top"><a href="en_US/searchRecent.webp"><img src="en_US/searchRecent.webp" width="260" alt="Recent searches"></a><br>Recent searches</td>
   </tr>
 </table>
@@ -34,6 +36,7 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
   <tr>
     <td align="center" valign="top"><a href="en_US/osd.webp"><img src="en_US/osd.webp" width="260" alt="Playback controls"></a><br>Playback controls</td>
     <td align="center" valign="top"><a href="en_US/trickplay.webp"><img src="en_US/trickplay.webp" width="260" alt="Seek preview"></a><br>Seek preview</td>
+    <td align="center" valign="top"><a href="en_US/osdGearMenu.webp"><img src="en_US/osdGearMenu.webp" width="260" alt="Playback settings menu"></a><br>Playback settings menu</td>
   </tr>
 </table>
 
@@ -43,10 +46,20 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
   <tr>
     <td align="center" valign="top"><a href="en_US/libraryGrid.webp"><img src="en_US/libraryGrid.webp" width="260" alt="Movies library"></a><br>Movies library</td>
     <td align="center" valign="top"><a href="en_US/moviesLibraryGrid.webp"><img src="en_US/moviesLibraryGrid.webp" width="260" alt="Movies tab"></a><br>Movies tab</td>
-    <td align="center" valign="top"><a href="en_US/moviesLibraryStudios.webp"><img src="en_US/moviesLibraryStudios.webp" width="260" alt="Movie studios"></a><br>Movie studios</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryDense.webp"><img src="en_US/moviesLibraryDense.webp" width="260" alt="More movies per row"></a><br>More movies per row</td>
   </tr>
   <tr>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryLarge.webp"><img src="en_US/moviesLibraryLarge.webp" width="260" alt="Larger posters"></a><br>Larger posters</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryStudios.webp"><img src="en_US/moviesLibraryStudios.webp" width="260" alt="Movie studios"></a><br>Movie studios</td>
     <td align="center" valign="top"><a href="en_US/moviesLibraryGenres.webp"><img src="en_US/moviesLibraryGenres.webp" width="260" alt="Movie genres"></a><br>Movie genres</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryGearMenu.webp"><img src="en_US/moviesLibraryGearMenu.webp" width="260" alt="Movies settings menu"></a><br>Movies settings menu</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibrarySortMenu.webp"><img src="en_US/moviesLibrarySortMenu.webp" width="260" alt="Movies sort menu"></a><br>Movies sort menu</td>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryFilterMenu.webp"><img src="en_US/moviesLibraryFilterMenu.webp" width="260" alt="Movies filter menu"></a><br>Movies filter menu</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/moviesLibraryFavorites.webp"><img src="en_US/moviesLibraryFavorites.webp" width="260" alt="Favorite movies"></a><br>Favorite movies</td>
   </tr>
 </table>
 
@@ -57,6 +70,14 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
     <td align="center" valign="top"><a href="en_US/tvLibraryShows.webp"><img src="en_US/tvLibraryShows.webp" width="260" alt="Shows tab"></a><br>Shows tab</td>
     <td align="center" valign="top"><a href="en_US/tvLibraryNetworks.webp"><img src="en_US/tvLibraryNetworks.webp" width="260" alt="TV networks"></a><br>TV networks</td>
     <td align="center" valign="top"><a href="en_US/tvLibraryGenres.webp"><img src="en_US/tvLibraryGenres.webp" width="260" alt="TV genres"></a><br>TV genres</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/tvLibraryGearMenu.webp"><img src="en_US/tvLibraryGearMenu.webp" width="260" alt="Shows settings menu"></a><br>Shows settings menu</td>
+    <td align="center" valign="top"><a href="en_US/tvLibrarySortMenu.webp"><img src="en_US/tvLibrarySortMenu.webp" width="260" alt="Shows sort menu"></a><br>Shows sort menu</td>
+    <td align="center" valign="top"><a href="en_US/tvLibraryFilterMenu.webp"><img src="en_US/tvLibraryFilterMenu.webp" width="260" alt="Shows filter menu"></a><br>Shows filter menu</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/tvLibraryFavorites.webp"><img src="en_US/tvLibraryFavorites.webp" width="260" alt="Favorite shows"></a><br>Favorite shows</td>
   </tr>
 </table>
 
@@ -70,6 +91,11 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
   </tr>
   <tr>
     <td align="center" valign="top"><a href="en_US/musicLibraryGenres.webp"><img src="en_US/musicLibraryGenres.webp" width="260" alt="Music genres"></a><br>Music genres</td>
+    <td align="center" valign="top"><a href="en_US/musicLibraryGearMenu.webp"><img src="en_US/musicLibraryGearMenu.webp" width="260" alt="Music settings menu"></a><br>Music settings menu</td>
+    <td align="center" valign="top"><a href="en_US/musicLibrarySortMenu.webp"><img src="en_US/musicLibrarySortMenu.webp" width="260" alt="Music sort menu"></a><br>Music sort menu</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/musicLibraryFilterMenu.webp"><img src="en_US/musicLibraryFilterMenu.webp" width="260" alt="Music filter menu"></a><br>Music filter menu</td>
   </tr>
 </table>
 
@@ -78,6 +104,11 @@ Every screen in the app, captured on a real Roku. The full gallery below is in *
 <table>
   <tr>
     <td align="center" valign="top"><a href="en_US/playlistsLibrary.webp"><img src="en_US/playlistsLibrary.webp" width="260" alt="Playlists library"></a><br>Playlists library</td>
+    <td align="center" valign="top"><a href="en_US/playlistsLibraryGearMenu.webp"><img src="en_US/playlistsLibraryGearMenu.webp" width="260" alt="Playlists settings menu"></a><br>Playlists settings menu</td>
+    <td align="center" valign="top"><a href="en_US/playlistsLibrarySortMenu.webp"><img src="en_US/playlistsLibrarySortMenu.webp" width="260" alt="Playlists sort menu"></a><br>Playlists sort menu</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="en_US/playlistsLibraryFilterMenu.webp"><img src="en_US/playlistsLibraryFilterMenu.webp" width="260" alt="Playlists filter menu"></a><br>Playlists filter menu</td>
   </tr>
 </table>
 
