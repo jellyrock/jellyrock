@@ -32,6 +32,7 @@ import { failRequests } from '../lib/failRequests.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { captureRawUI } from '../capture.js';
+import { openOsdGearMenu } from '../lib/nav.js';
 import {
   getActiveVal,
   getGlobalVal,
@@ -44,13 +45,10 @@ import {
   sleep,
   stopPlayback,
   waitDialogClosed,
-  waitFocused,
-  waitFocusInside,
   waitFor,
   waitMediaPlaying,
   waitOsdUp,
   waitToast,
-  walkFocusUntil,
 } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -1194,19 +1192,7 @@ it("another member's Seek while this Roku loads a restart moves it there with on
 // Opens the OSD gear and returns the number of rows and a reader for a row's title.
 async function openGear() {
   await waitOsdUp('the OSD up for the gear', { itemId: heroId });
-  const atGear = (f) => f.node?.id === 'showPlaybackSettings';
-  await waitFocused(atGear, {
-    timeout: 20000,
-    action: walkFocusUntil(ecp.Key.Right, atGear),
-    label: 'the gear focused',
-  });
-  await press(ecp.Key.Ok);
-  await waitFor(
-    '#optionList.content.0.title',
-    (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate ('),
-    { label: 'gear menu open', timeout: 10000 },
-  );
-  await waitFocusInside('#optionList', { label: 'gear menu focused', timeout: 5000 });
+  await openOsdGearMenu();
   const rows = await getVal('#optionList.content.getChildCount()');
   const titles = await getVals(
     Array.from({ length: rows }, (_, i) => `#optionList.content.${i}.title`),

@@ -52,6 +52,7 @@ import {
   sweepBudget,
   sleep,
   walkOverhangRowTo,
+  enterOverhangRow,
   focusIsInside,
   waitDialogClosed,
 } from './steps.js';
@@ -1724,11 +1725,7 @@ async function pickListDialogRow(index, label) {
  * the new list from the old.
  */
 async function listDialogRowNamed(name, firstRow, label) {
-  const isFirstRow = typeof firstRow === 'function' ? firstRow : (t) => t === firstRow;
-  await waitFor('#optionList.content.0.title', isFirstRow, {
-    label: `${label}: its first row`,
-    timeout: 10000,
-  });
+  await waitListDialogFirstRow(firstRow, label);
   const rows = await listDialogRows();
   const index = rows.findIndex(
     (t) => t === name || (typeof t === 'string' && t.startsWith(`${name} (`)),
@@ -1738,6 +1735,28 @@ async function listDialogRowNamed(name, firstRow, label) {
     throw new Error(`${label} has no row named "${name}": it has ${JSON.stringify(rows)}`);
   }
   return index;
+}
+
+/**
+ * The list dialog on show has its rows: its first row's text is `firstRow`, or passes it
+ * when it is a test. A list dialog that replaces another keeps the same node ids, so the first
+ * row is what tells the new list from the old.
+ */
+async function waitListDialogFirstRow(firstRow, label) {
+  const isFirstRow = typeof firstRow === 'function' ? firstRow : (t) => t === firstRow;
+  await waitFor('#optionList.content.0.title', isFirstRow, {
+    label: `${label}: its first row`,
+    timeout: 10000,
+  });
+}
+
+/** Any row text at all: the first-row test for a list whose first row is not known ahead. */
+const isRowText = (t) => typeof t === 'string' && t.length > 0;
+
+/** Focus the `sort` or `filter` chip and open its menu. Start with focus on the grid's first row. */
+async function openLibraryChipMenu(id) {
+  await focusLibraryChip(id);
+  await press(ecp.Key.Ok);
 }
 
 /** Down from a chip, back to the grid, once a chip's change has loaded. */
@@ -1755,8 +1774,7 @@ async function returnToGridFromChip(label) {
  * fields in order; the row after them is Order). Start with focus on the grid's first row.
  */
 export async function applyLibrarySort(index) {
-  await focusLibraryChip('sort');
-  await press(ecp.Key.Ok);
+  await openLibraryChipMenu('sort');
   await pickListDialogRow(index, `sort ${index}`);
   await waitDialogClosed(`the Sort menu after sort ${index}`);
   await returnToGridFromChip(`sort ${index}`);
@@ -1769,10 +1787,8 @@ export async function applyLibrarySort(index) {
  * first row. Names are the app's English ones, so run it in `en_US`.
  */
 export async function applyLibraryFilter(category, option) {
-  await focusLibraryChip('filter');
-  await press(ecp.Key.Ok);
-  const isString = (t) => typeof t === 'string' && t.length > 0;
-  const categoryRow = await listDialogRowNamed(category, isString, 'the Filter menu');
+  await openLibraryChipMenu('filter');
+  const categoryRow = await listDialogRowNamed(category, isRowText, 'the Filter menu');
   await pickListDialogRow(categoryRow, `the ${category} category`);
   // A single-choice list opens on "All", which clears the category
   const optionRow = await listDialogRowNamed(option, 'All', `the ${category} list`);
@@ -1782,6 +1798,107 @@ export async function applyLibraryFilter(category, option) {
   await press(ecp.Key.Back);
   await waitDialogClosed(`the Filter menu after ${category}: ${option}`);
   await returnToGridFromChip(`${category}: ${option}`);
+}
+
+/**
+ * Home -> the library of `collectionType` (the one the seed picked) -> focus on its grid. The
+ * opening every library menu nav shares: Up reaches the header strip and the overhang only
+ * from the content, so focus has to be there first.
+ */
+async function openLibraryFocused(ctx, collectionType) {
+  await navLibraryByType(collectionType, libraryIdFor(ctx?.libraries, collectionType));
+  await waitFocusInside('#itemGrid', {
+    label: `focus on the ${collectionType} grid`,
+    timeout: 20000,
+  });
+}
+
+/** Home -> the overhang's gear -> OK -> the gear's page menu, open on its first row. */
+export async function navHomeGearMenu() {
+  await focusOverhangIcon('settingsIcon');
+  await press(ecp.Key.Ok);
+  await waitPageMenu('the gear menu on Home');
+}
+
+/**
+ * The nav to a library's gear menu, as it first opens: the library, Up into the overhang,
+ * along to the gear, OK. Which libraries have one depends on the tab and layout, so the app
+ * is asked (`activeScreenHasPageMenu`) before the press.
+ */
+export function navLibraryGearMenu(collectionType) {
+  return async (ctx) => {
+    await openLibraryFocused(ctx, collectionType);
+    await enterOverhangRow(`the ${collectionType} grid`);
+    await walkOverhangRowTo('settingsIcon', { label: `the gear on the ${collectionType} grid` });
+    if (!(await activeScreenHasPageMenu())) {
+      // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause: the app says this screen has no page menu
+      throw new Error(`the ${collectionType} library offers no gear menu on the tab on show`);
+    }
+    await press(ecp.Key.Ok);
+    await waitPageMenu(`the gear menu on the ${collectionType} grid`);
+  };
+}
+
+/**
+ * The nav to a library's Sort or Filter menu (`chip` is `sort` or `filter`), as it first
+ * opens: no row is picked.
+ */
+export function navLibraryChipMenu(collectionType, chip) {
+  return async (ctx) => {
+    await openLibraryFocused(ctx, collectionType);
+    await openLibraryChipMenu(chip);
+    await waitListDialogFirstRow(isRowText, `the ${chip} menu on the ${collectionType} grid`);
+    await waitFocusInside('#optionList', {
+      label: `the ${chip} menu on the ${collectionType} grid: focused`,
+      timeout: 5000,
+      interval: 250,
+    });
+  };
+}
+
+/** Home -> its Favorites tab, with its rows built and still. */
+export async function navHomeFavorites() {
+  await selectHomeTab('favorites');
+  await waitHome();
+  await waitRowsSettled(await homeListId(), { read: getActiveVal, warn: false });
+  await sleep(1200); // let posters paint before capture
+}
+
+/** The nav to a library's Favorites tab (Movies, Shows and generic libraries have one). */
+export function navLibraryFavorites(collectionType) {
+  return async (ctx) => {
+    await openLibraryFocused(ctx, collectionType);
+    await selectLibraryTab('favorites');
+    await waitGridLoaded(`the ${collectionType} Favorites tab`);
+    await sleep(1200); // let posters paint before capture
+  };
+}
+
+/**
+ * The OSD's gear (`#showPlaybackSettings`) -> OK -> its menu, open with focus inside. Start
+ * with the OSD up. The first row is Maximum Bitrate, so a row count cannot mistake a short
+ * picker for it. `OSD.applyGearState()` removes the button when its menu would be empty, and
+ * the walk then times out naming the button.
+ */
+export async function openOsdGearMenu() {
+  const atGear = (f) => f.node?.id === 'showPlaybackSettings';
+  await waitFocused(atGear, {
+    timeout: 20000,
+    action: walkFocusUntil(ecp.Key.Right, atGear),
+    label: 'the OSD gear focused',
+  });
+  await press(ecp.Key.Ok);
+  await waitListDialogFirstRow(
+    (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate ('),
+    'the OSD gear menu',
+  );
+  await waitFocusInside('#optionList', { label: 'the OSD gear menu: focused', timeout: 5000 });
+}
+
+/** Playback, paused with the OSD up (`navOsd`) -> the gear's menu. */
+export async function navOsdGearMenu(ctx) {
+  await navOsd(ctx);
+  await openOsdGearMenu();
 }
 
 /** grid -> focus the hero tile (Right x heroIndex) -> OK -> ItemDetails. */
@@ -2284,6 +2401,26 @@ async function sweepRowList(listId, { label } = {}) {
 export async function navCellSweepHome() {
   await waitHome();
   await waitFocusInHomeContent();
+  await sweepHomeTabAndLeave('cellSweepHome');
+}
+
+/**
+ * home -> its Favorites tab -> the same sweep and the same exit as `cellSweepHome`, over
+ * `FavoritesRows`. Selecting the tab destroys HomeRows (`Home.onTabChanged`), which emits
+ * Home's own sample before the sweep starts; run it with `--component FavoritesRows` to keep
+ * that one out. The fixture's favorites are few, so the sweep takes the rows and items there
+ * are and says so (`sweepBudget`).
+ */
+export async function navCellSweepFavorites() {
+  await selectHomeTab('favorites');
+  await sweepHomeTabAndLeave('cellSweepFavorites');
+}
+
+/**
+ * The sweep both Home tabs share, from focus inside the tab's row list: settle, sweep, back to
+ * row 0, wait for the cells to go quiet, report, leave through Settings.
+ */
+async function sweepHomeTabAndLeave(name) {
   const list = await homeListId();
   // The opening half of `waitCellsQuiet`, and the reason this sweep never reproduced:
   // `waitHome()` is satisfied by SKELETON rows, and Home keeps inserting and filling rows
@@ -2296,7 +2433,7 @@ export async function navCellSweepHome() {
   // rather than inside `sweepRowList` because the settle above is what makes the instant
   // meaningful: read before the structure stops moving and the baseline is a moving target.
   const atStart = await readCellCounts(list);
-  const legs = await sweepRowList(list, { label: 'cellSweepHome' });
+  const legs = await sweepRowList(list, { label: name });
   const back = await scrollFocus({
     keyPath: `${list}.rowItemFocused`,
     select: (v) => (Array.isArray(v) ? v[0] : undefined),
@@ -2304,11 +2441,11 @@ export async function navCellSweepHome() {
     target: 0,
     forwardKey: ecp.Key.Down,
     backKey: ecp.Key.Up,
-    label: 'cellSweepHome back to row 0',
+    label: `${name} back to row 0`,
   });
   legs.push({ axis: 'rows -> 0', walk: back, available: legs[0].available });
   const quiet = await waitCellsQuiet(list, { read: getActiveVal });
-  reportSweep('cellSweepHome', legs, quiet, { settle, atStart });
+  reportSweep(name, legs, quiet, { settle, atStart });
   await navSettings();
 }
 

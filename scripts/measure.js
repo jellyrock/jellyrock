@@ -688,6 +688,14 @@ if (navEntry) {
           : '.'),
     );
   }
+  if (navEntry.setup) {
+    // The suite and the screenshot capture run the entry's `setup` (a fixed set of server
+    // state, such as the demo user's favorites) before the nav; nothing here does.
+    console.log(
+      `[measure] ⚠ "${navEntry.name}" sets up server state in the functional suite; nothing ` +
+        'is set up here, so it measures the server as it is now.',
+    );
+  }
 }
 if (!measurement.grounded) {
   console.log(

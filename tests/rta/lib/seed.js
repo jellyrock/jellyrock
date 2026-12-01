@@ -301,14 +301,26 @@ export async function heldDefaultTab(libraryId) {
  * (`libraryLayout.settingKey`): pass `layout` (`presentation`) to seed it for `view` too,
  * or leave it out for the library's default.
  *
- * @param {{layout?: string}} [options]
+ * `columns` seeds the grid size for `view` (`display.<libraryId>.columns_<view>`, 3 to 11, as
+ * `libraryGrid.MIN_COLUMNS` and `MAX_COLUMNS` bound it), and `titles` seeds the app-wide
+ * `itemGridShowTitles`. Each is written only when passed, so the library keeps its defaults
+ * otherwise (`seedHome` clears both).
+ *
+ * @param {{layout?: string, columns?: number, titles?: boolean}} [options]
  * @returns {Promise<{libraryId: string, view: string}|null>} what was written, for
  *   `assertSeedTookEffect`'s `landing` option; `null` when nothing was.
  */
-export async function seedLibraryLanding(session, libraryId, view, { layout } = {}) {
+export async function seedLibraryLanding(
+  session,
+  libraryId,
+  view,
+  { layout, columns, titles } = {},
+) {
   if (!libraryId || !view) return null;
   const keys = { [`display.${libraryId}.defaultTab`]: view };
   if (layout) keys[`display.${libraryId}.layout_${view}`] = layout;
+  if (columns !== undefined) keys[`display.${libraryId}.columns_${view}`] = String(columns);
+  if (titles !== undefined) keys.itemGridShowTitles = titles ? 'true' : 'false';
   await odc.writeRegistry({ values: { [session.userId]: keys } });
   return { libraryId, view };
 }

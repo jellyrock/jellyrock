@@ -83,7 +83,9 @@ export const BUDGETS = new Map([
   // read against. Gating either on a signal would change what is measured.
   // Plus 2 paint settles for the searchTyping and searchRecent screenshots: their gates
   // (the hints, the seeded recent list) pass before the posters and the sliding overlay paint.
-  ['tests/rta/lib/nav.js', 12],
+  // Plus 2 for the Favorites screenshots (Home's tab and a library's): their gates (rows
+  // still, the grid loaded) pass before the posters paint, as `navLibraryByType`'s do.
+  ['tests/rta/lib/nav.js', 14],
   ['scripts/capture-screenshots.js', 1],
 
   // Timer-window waits: out-wait a period to prove a NON-EVENT (a dialog that must

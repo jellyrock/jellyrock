@@ -70,39 +70,47 @@ for (const screen of SCREENS) {
       testCtx.skip(unmet.reason);
     }
 
-    let expectedServer;
-    if (screen.state === 'home') expectedServer = await seedHome(session, LOCALE);
-    else if (screen.state === 'userSelect') expectedServer = await seedUserSelect(session, LOCALE);
-    else if (screen.state === 'serverSelect')
-      expectedServer = await seedServerSelect(session, LOCALE);
-    // Deterministic landing view for library-dependent screens (resolve id at runtime).
-    let landing = null;
-    if (screen.view) {
-      landing = await seedLibraryLanding(
-        session,
-        libraryIdFor(libraries, screen.view.collectionType),
-        screen.view.landing,
-      );
+    // Server state the screen draws, put back in the `finally` even when the nav fails.
+    try {
+      if (screen.setup) await screen.setup(ctx);
+      let expectedServer;
+      if (screen.state === 'home') expectedServer = await seedHome(session, LOCALE);
+      else if (screen.state === 'userSelect')
+        expectedServer = await seedUserSelect(session, LOCALE);
+      else if (screen.state === 'serverSelect')
+        expectedServer = await seedServerSelect(session, LOCALE);
+      // Deterministic landing view for library-dependent screens (resolve id at runtime).
+      let landing = null;
+      if (screen.view) {
+        landing = await seedLibraryLanding(
+          session,
+          libraryIdFor(libraries, screen.view.collectionType),
+          screen.view.landing,
+          { columns: screen.view.columns, titles: screen.view.titles },
+        );
+      }
+      // hardRelaunch, not relaunch: the app reads the seed only on a cold start, and
+      // hardRelaunch confirms the exit before launching. assertSeedTookEffect proves it,
+      // the landing view included.
+      await hardRelaunch();
+      await assertSeedTookEffect(expectedServer, screen.name, { landing });
+      if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
+      // Loaded is not enough: the screen it covers must also be gone. Every route suspends
+      // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
+      await assertOneScreenShowing(screen.name);
+      if (screen.assert) {
+        // A content assertion that returns a NUMBER is reporting how much it actually
+        // checked; record it. Green says the invariant held, not that it held over
+        // anything: an assertion whose fixture has quietly stopped supplying data
+        // passes as loudly as ever right up until the run it fails. Recorded, never
+        // asserted on: a floor here would redden runs over fixture churn, which is the
+        // false-red this phase exists to remove. See `assertionsPath` in run-record.js.
+        const verified = await screen.assert(ctx);
+        if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
+      }
+      if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
+    } finally {
+      if (screen.teardown) await screen.teardown(ctx);
     }
-    // hardRelaunch, not relaunch: the app reads the seed only on a cold start, and
-    // hardRelaunch confirms the exit before launching. assertSeedTookEffect proves it,
-    // the landing view included.
-    await hardRelaunch();
-    await assertSeedTookEffect(expectedServer, screen.name, { landing });
-    if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
-    // Loaded is not enough: the screen it covers must also be gone. Every route suspends
-    // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
-    await assertOneScreenShowing(screen.name);
-    if (screen.assert) {
-      // A content assertion that returns a NUMBER is reporting how much it actually
-      // checked; record it. Green says the invariant held, not that it held over
-      // anything: an assertion whose fixture has quietly stopped supplying data
-      // passes as loudly as ever right up until the run it fails. Recorded, never
-      // asserted on: a floor here would redden runs over fixture churn, which is the
-      // false-red this phase exists to remove. See `assertionsPath` in run-record.js.
-      const verified = await screen.assert(ctx);
-      if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
-    }
-    if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
   });
 }

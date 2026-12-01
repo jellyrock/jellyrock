@@ -472,6 +472,7 @@ async function main() {
         session,
         libraryIdFor(libraries, screen.view.collectionType),
         screen.view.landing,
+        { columns: screen.view.columns, titles: screen.view.titles },
       );
     }
     // hardRelaunch, not relaunch (see assertSeedTookEffect). A seed the app never
@@ -526,7 +527,14 @@ async function main() {
       // reads as if it had failed three times.
       setFailureContext({ screen: `${folder}/${screen.name}`, locale, attempt: i, attempts });
       try {
-        await seedAndNav(screen, locale, folder);
+        // Server state the screen draws, set again on each attempt and put back after it
+        // (see `setup` in screens.js), so a failed attempt never leaves it behind.
+        try {
+          if (screen.setup) await screen.setup(targetFor(screen));
+          await seedAndNav(screen, locale, folder);
+        } finally {
+          if (screen.teardown) await screen.teardown(targetFor(screen));
+        }
         return true;
       } catch (e) {
         console.log(`  ! ${folder}/${screen.name} attempt ${i}/${attempts} failed: ${e.message}`);

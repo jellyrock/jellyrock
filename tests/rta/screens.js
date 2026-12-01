@@ -10,6 +10,11 @@
  *           Its internal waitFor gates are the "loaded" assertion.
  *  - assert: optional async (ctx) => {} for seed-to-land screens with no nav,
  *           or to add explicit checks. Throwing = failure (don't wrap in expect).
+ *  - setup / teardown: optional async (ctx) => {} that set server state the screen
+ *           draws (FAVORITES_FIXTURE below). Both consumers run `setup` after the
+ *           requirement check and before seeding, and `teardown` in a `finally` around
+ *           the rest of the screen, so a failed nav still puts the state back. A killed
+ *           run does not: on the demo, the hourly reset does.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -28,8 +33,11 @@
 import { waitFor, waitHome, hasChildren, getActiveVal, getActiveVals } from './lib/steps.js';
 import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
+  favoriteIds,
+  favoritesFixtureIds,
   genreItemNames,
   libraryIdFor,
+  setExactFavorites,
   manageSubtitlesOffered,
   trickplayAvailable,
 } from './lib/jellyfin.js';
@@ -62,6 +70,13 @@ import {
   navCellSweepSearch,
   navGridScroll,
   navSubtitlePanel,
+  navHomeGearMenu,
+  navLibraryGearMenu,
+  navLibraryChipMenu,
+  navHomeFavorites,
+  navLibraryFavorites,
+  navOsdGearMenu,
+  navCellSweepFavorites,
 } from './lib/nav.js';
 
 /** User-select screen is ready once the user row has rendered its users. */
@@ -223,15 +238,49 @@ async function assertGenreRowsOwnTheirItems(ctx) {
  * (see seedLibraryLanding); the library id is resolved at runtime, never hardcoded.
  * `group` and `caption` are the gallery's section and label (see the header).
  * `assert` adds an explicit post-nav check on top of the nav's own load gate.
+ * `columns` (items per row) and `titles` (boolean) seed the grid size for the landing tab
+ * (see seedLibraryLanding); left out, the library keeps its defaults.
  */
-const vw = (name, nav, collectionType, landing, { group, caption, assert } = {}) => ({
+const vw = (
+  name,
+  nav,
+  collectionType,
+  landing,
+  { group, caption, assert, columns, titles } = {},
+) => ({
   name,
   state: 'home',
   nav,
-  view: { collectionType, landing },
+  view: {
+    collectionType,
+    landing,
+    ...(columns !== undefined ? { columns } : {}),
+    ...(titles !== undefined ? { titles } : {}),
+  },
   capture: { eligible: true, group, caption },
   ...(assert ? { assert } : {}),
 });
+
+/** The favorites `FAVORITES_FIXTURE.setup` found, for its `teardown` to put back. */
+let favoritesFound = null;
+
+/**
+ * The `setup` and `teardown` of every Favorites screen: the demo user's favorites become
+ * exactly a fixed set (`favoritesFixtureIds`), then the set found goes back. The demo is
+ * public and other visitors star items, so only an exact set draws the same screen twice.
+ * Spread it into the entry.
+ */
+export const FAVORITES_FIXTURE = {
+  setup: async (ctx) => {
+    favoritesFound = await favoriteIds(ctx.session);
+    await setExactFavorites(ctx.session, await favoritesFixtureIds(ctx.session, ctx.libraries));
+  },
+  teardown: async (ctx) => {
+    if (!favoritesFound) return;
+    await setExactFavorites(ctx.session, favoritesFound);
+    favoritesFound = null;
+  },
+};
 
 /**
  * The deterministic Movies landing view that every `#itemGrid` walk needs seeded, since
@@ -405,6 +454,19 @@ export const SCREENS = [
     assert: waitHome,
     capture: { eligible: true, store: true, group: 'getting-started', caption: 'Home' },
   },
+  {
+    name: 'homeGearMenu',
+    state: 'home',
+    nav: navHomeGearMenu,
+    capture: { eligible: true, group: 'getting-started', caption: 'Home settings menu' },
+  },
+  {
+    name: 'homeFavorites',
+    state: 'home',
+    nav: navHomeFavorites,
+    ...FAVORITES_FIXTURE,
+    capture: { eligible: true, group: 'getting-started', caption: 'Favorites on Home' },
+  },
   // No `view` on purpose: the store image is the Movies library as a viewer first opens it,
   // on the app's default tab and layout (the reset before each screen clears any saved one).
   {
@@ -456,6 +518,14 @@ export const SCREENS = [
       group: 'playback',
       caption: 'Seek preview',
     },
+  },
+  {
+    name: 'osdGearMenu',
+    state: 'home',
+    nav: navOsdGearMenu,
+    // Reached through `navOsd`, which seeks by the hero's item id.
+    requires: HERO_PRESENT,
+    capture: { eligible: true, group: 'playback', caption: 'Playback settings menu' },
   },
   // --- More website-gallery screens (not in the frozen Roku-store 6) -----------
   {
@@ -570,6 +640,8 @@ export const SCREENS = [
   // No `view`: search depends on server CONTENT matching RTA_CONFIG.searchQuery, not on a
   // library landing, same as the `search` and `searchReturn` entries above.
   { name: 'cellSweepSearch', state: 'home', nav: navCellSweepSearch },
+  // No `view`: Home's Favorites tab is not a library. The fixture fixes what it sweeps.
+  { name: 'cellSweepFavorites', state: 'home', nav: navCellSweepFavorites, ...FAVORITES_FIXTURE },
 
   // --- Grid paging workload: `npm run measure -- --measurement item-grid-paging --nav gridScroll` ---
   // A timed scroll through a library grid: did the user end up waiting at the last loaded row?
@@ -589,6 +661,19 @@ export const SCREENS = [
     group: 'movies',
     caption: 'Movies tab',
   }),
+  // The grid sizes a viewer can pick, beside the default (7 per row) above
+  vw('moviesLibraryDense', navLibraryGrid, 'movies', 'movies', {
+    group: 'movies',
+    caption: 'More movies per row',
+    columns: 10,
+    titles: false,
+  }),
+  vw('moviesLibraryLarge', navLibraryGrid, 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Larger posters',
+    columns: 5,
+    titles: true,
+  }),
   vw('moviesLibraryStudios', navLibraryGrid, 'movies', 'studios', {
     group: 'movies',
     caption: 'Movie studios',
@@ -598,6 +683,25 @@ export const SCREENS = [
     caption: 'Movie genres',
     assert: assertGenreRowsOwnTheirItems,
   }),
+  vw('moviesLibraryGearMenu', navLibraryGearMenu('movies'), 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies settings menu',
+  }),
+  vw('moviesLibrarySortMenu', navLibraryChipMenu('movies', 'sort'), 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies sort menu',
+  }),
+  vw('moviesLibraryFilterMenu', navLibraryChipMenu('movies', 'filter'), 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies filter menu',
+  }),
+  {
+    ...vw('moviesLibraryFavorites', navLibraryFavorites('movies'), 'movies', 'movies', {
+      group: 'movies',
+      caption: 'Favorite movies',
+    }),
+    ...FAVORITES_FIXTURE,
+  },
   vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows', { group: 'shows', caption: 'Shows tab' }),
   // Networks view is empty on the demo (its single series has no network), but the
   // empty-state ("No Items") is itself a valid, capture-worthy screen.
@@ -609,6 +713,25 @@ export const SCREENS = [
     group: 'shows',
     caption: 'TV genres',
   }),
+  vw('tvLibraryGearMenu', navLibraryGearMenu('tvshows'), 'tvshows', 'shows', {
+    group: 'shows',
+    caption: 'Shows settings menu',
+  }),
+  vw('tvLibrarySortMenu', navLibraryChipMenu('tvshows', 'sort'), 'tvshows', 'shows', {
+    group: 'shows',
+    caption: 'Shows sort menu',
+  }),
+  vw('tvLibraryFilterMenu', navLibraryChipMenu('tvshows', 'filter'), 'tvshows', 'shows', {
+    group: 'shows',
+    caption: 'Shows filter menu',
+  }),
+  {
+    ...vw('tvLibraryFavorites', navLibraryFavorites('tvshows'), 'tvshows', 'shows', {
+      group: 'shows',
+      caption: 'Favorite shows',
+    }),
+    ...FAVORITES_FIXTURE,
+  },
   vw('musicLibraryAlbumArtists', navMusicLibrary, 'music', 'albumartists', {
     group: 'music',
     caption: 'Album artists',
@@ -625,11 +748,35 @@ export const SCREENS = [
     group: 'music',
     caption: 'Music genres',
   }),
+  vw('musicLibraryGearMenu', navLibraryGearMenu('music'), 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Music settings menu',
+  }),
+  vw('musicLibrarySortMenu', navLibraryChipMenu('music', 'sort'), 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Music sort menu',
+  }),
+  vw('musicLibraryFilterMenu', navLibraryChipMenu('music', 'filter'), 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Music filter menu',
+  }),
   // Nothing is seeded for a playlists library: the reset before each screen leaves it on
   // its first tab, Playlists.
   vw('playlistsLibrary', navPlaylistsLibrary, 'playlists', '', {
     group: 'playlists',
     caption: 'Playlists library',
+  }),
+  vw('playlistsLibraryGearMenu', navLibraryGearMenu('playlists'), 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists settings menu',
+  }),
+  vw('playlistsLibrarySortMenu', navLibraryChipMenu('playlists', 'sort'), 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists sort menu',
+  }),
+  vw('playlistsLibraryFilterMenu', navLibraryChipMenu('playlists', 'filter'), 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists filter menu',
   }),
 
   // --- Per-item-type detail screens (Movie detail is `movieDetails`, above) ----
