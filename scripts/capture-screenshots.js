@@ -20,7 +20,7 @@
  * ships). RTA's deploy flips the manifest ENABLE_RTA on regardless of build
  * flavor, so prod works fine. Device creds: .env (ROKU_IP / ROKU_PASSWORD). The
  * device captures JPEG; we convert to lossy WebP at 95. Each store screen's device frame is
- * also kept in out/store-frames/<locale>/ for `npm run screenshots:store`.
+ * also kept in .store-frames/<locale>/ for `npm run screenshots:store`.
  *
  *   npm run screenshots:capture            # build:prod + deploy + capture (store default)
  *   npm run screenshots:capture:dev        # dev build instead of prod
@@ -101,7 +101,7 @@ const CONFIG = {
 
 // Committed screenshots are lossy WebP at 95, from the device's JPEG. screenshots-store.js
 // does not decode them: it builds the store PNGs from the device frames kept in
-// out/store-frames/, so the store listing never takes the gallery's lossy step. To keep the
+// .store-frames/, so the store listing never takes the gallery's lossy step. To keep the
 // repo lean, only GALLERY_LOCALE holds the full screen set; other store locales hold only the store
 // screens (a full per-language gallery isn't worth the weight). See docs/dev/rta-tests.md.
 // Lossy at 95 because the device frame is already a JPEG; q90 visibly softens small UI
@@ -290,7 +290,7 @@ async function settleBackdrop(screen, serverUrl) {
 
 /**
  * Capture the current screen to docs/screenshots/<folder>/<name>.webp (device JPEG to lossy
- * WebP at 95). With `keepFrame`, also keep the device frame in out/store-frames/<folder>/.
+ * WebP at 95). With `keepFrame`, also keep the device frame in .store-frames/<folder>/.
  */
 async function capture(name, folder, { keepFrame = false } = {}) {
   // Guard: a visible scene spinner means the screen is still loading, so the shot would

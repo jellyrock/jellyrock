@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   registryProblems,
@@ -9,6 +10,7 @@ import {
   storeScreenNames,
   nonGalleryNames,
   frameExt,
+  storeFrameDir,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -189,6 +191,13 @@ describe('frameExt', () => {
   });
   it('throws on any other format', () => {
     expect(() => frameExt('webp')).toThrow(/webp/);
+  });
+});
+
+describe('storeFrameDir', () => {
+  it('is outside out/, which every build clears', () => {
+    expect(storeFrameDir('/repo')).toBe(path.join('/repo', '.store-frames'));
+    expect(storeFrameDir('/repo').startsWith(path.join('/repo', 'out'))).toBe(false);
   });
 });
 

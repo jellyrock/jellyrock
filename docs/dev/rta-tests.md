@@ -422,7 +422,7 @@ A skipped screen is listed in a summary at the end of the capture run, and the r
 
 ### Image format and size
 
-Committed images are lossy WebP at quality 95, because the device frame is already a JPEG and quality 90 visibly softens small marks such as the watched check ([decision `screenshot-lossy-webp-store-frames`](../decisions.md)). The capture also keeps each store screen's device frame in `out/store-frames/<locale>/`, and `npm run screenshots:store` turns those into PNGs in `out/store/<lang>/`. It fails with the list of missing frames when a store screen has none, so run a capture on the same machine first. Only the `galleryLocale` (en_US) folder holds every screen; other store locales hold only the store screens. The manifest records `format` and `galleryLocale` so the website can find `<locale>/<screen>.<format>`.
+Committed images are lossy WebP at quality 95, because the device frame is already a JPEG and quality 90 visibly softens small marks such as the watched check ([decision `screenshot-lossy-webp-store-frames`](../decisions.md)). The capture also keeps each store screen's device frame in `.store-frames/<locale>/`, which builds do not clear, and `npm run screenshots:store` turns those into PNGs in `out/store/<lang>/`. It fails with the list of missing frames when a store screen has none, so run a capture on the same machine first. Only the `galleryLocale` (en_US) folder holds every screen; other store locales hold only the store screens. The manifest records `format` and `galleryLocale` so the website can find `<locale>/<screen>.<format>`.
 
 ### Two capture tiers
 

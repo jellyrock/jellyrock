@@ -11,7 +11,7 @@
  *    must not end up in the store upload.
  *
  * The Roku Developer Portal wants PNG. The PNGs come from the device frames the capture
- * keeps in out/store-frames/ (gitignored), not from the gallery's lossy WebP, so the store
+ * keeps in .store-frames/ (gitignored), not from the gallery's lossy WebP, so the store
  * listing never takes the gallery's lossy step. They land in out/store/<lang>/, ready to
  * upload. A store screen with no kept frame fails the run: run `npm run screenshots:capture`
  * on this machine first. Adding a store language = add it to storeLanguages and re-capture.

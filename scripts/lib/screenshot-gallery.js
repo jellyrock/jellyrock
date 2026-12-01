@@ -86,9 +86,12 @@ export function wantedList({ groups, wanted }) {
 /** The extensions a kept store frame can have, by the content the device sent. */
 export const STORE_FRAME_EXTS = ['jpg', 'png'];
 
-/** The folder the capture keeps each store screen's device frame in (gitignored). */
+/**
+ * The folder the capture keeps each store screen's device frame in. Gitignored, and outside
+ * out/ because every build clears out/.
+ */
 export function storeFrameDir(repoRoot) {
-  return path.join(repoRoot, 'out', 'store-frames');
+  return path.join(repoRoot, '.store-frames');
 }
 
 /** The frame file extension for a sharp image format; throws on a format the device never sends. */
