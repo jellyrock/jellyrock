@@ -377,6 +377,12 @@ The fix is to have the probe poll two devices in one group and report the gap be
 
 Why not now: it needs a second device, which takes the operator's yes for each run, and the soak guard comes first so the reading is taken on a clean server. Closes with that reading recorded, or a recorded no.
 
+#### The website's Phase B message must also cover rendering the manifest's groups and taking its captions `[fid: website-screenshot-groups-captions]` `[captured 2026-12-01]` `[project: screenshots-own-repo:own-repo]` `[pinned]`
+
+The screenshot manifest gains `groups` (sections, each screen with its `caption`) in Phase A, built from `tests/rta/screens.js`. The website reads only the manifest's `screens` today, as one flat grid, and keeps its own caption list (`SCREEN_LABELS` plus a `humanizeScreenId()` fallback): a second copy of the captions. Until it changes, the bigger Phase A set shows there as one long grid with no sections with machine-made captions.
+
+Decided 2026-12-01: one message to the website in Phase B, not two, covering the switch to the screenshots repo, rendering `groups` as sections, and taking each screen's `caption` from the manifest so the website's own label list is deleted. Closes when that message is sent.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
@@ -755,6 +761,8 @@ Not checked: which server version the demo ran at 01:33; whether this case passe
 Why not now: found mid-way through blocking-spinners phase C; it needs its own device session.
 
 Measured again 2026-10-31 on unmodified `main` on a Stick 4K: the case failed 4 of 6 runs, with the song ending 1 to 2 s after the seek, so it still fails on and off rather than every time. Which server version those runs used was not recorded.
+
+2026-12-01: failed once more (the song ended 1,531 ms after the seek) in a full `test:rta` on `.177` that crossed the demo reset, on `d93a8a49`; the same case then passed 5 of 5 alone at 16:21 UTC.
 
 #### The OSD gear offers no quality rows for Live TV until a channel reload is shown to release its stream once `[fid: live-tv-gear-quality-rows]` `[captured 2026-10-23]` `[project: playback-settings]` `[touches: source/utils/playbackSettingsMenu.bs#rows]`
 
@@ -1737,10 +1745,6 @@ main's #890 added `<Group id="buttonOverflow" visible="false" />` beside the row
 3. **The escape hatch costs production shape.** The usual workaround is `m.top.callFunc()`, and [`callfunc-interface.cjs`](../scripts/bsc-plugins/callfunc-interface.cjs) requires every `callFunc` target to be declared in the component's XML interface — so testing an internal sub means **widening `JRRowItem`'s public interface to enable a test**. That is a design call, not a mechanical step, and it should be decided deliberately rather than discovered mid-build.
 
 **Revised cost: half a day or more, with real risk of not landing** — not the 1–2 hours a reading of the fix shape suggests. It is establishing the repo's first node-test pattern, which is a tooling project with its own review surface. Deliberately NOT folded into the pop-in instrument PR for that reason. ⚠️ **What is worth knowing before starting:** the `m.global` dependency is avoidable — `renderStandardItem` reads `m.global.user` on its first line, but `renderLibraryTile` passes `invalid` for its `userSettings` argument and [`rowItemImage.bs`](../source/utils/rowItemImage.bs) reads no globals at all, so a **library-tile item** (`CollectionFolder`/`UserView`/`Channel`) drives bind → `renderItem` → `cachedPosterUri` → `noteAppearance` with nothing to stub. And whether `renderTracking` is writable from a spec never needs answering: calling `onRenderTrackingChanged()` directly still proves the call site exists, which is the property that matters.
-
-#### The `test:rta` "48/48" baseline is a property of the DEMO SERVER, not a fixed number — and it is quoted as fixed in several places. `[fid: rta-48-baseline-demo-server-property]` `[captured 2026-08-22]` `[touches: docs/dev/rta-tests.md]` `[ride-along]` `[related: fid:tv-guide-no-regression-test]`
-
-A clean run reads **46 pass / 2 skip / 0 fail** whenever the demo server has no `playlists` library, because exactly two registry entries (`playlistsLibrary`, `playlistDetails`) require one and [`screens.spec.js`](../tests/rta/specs/screens.spec.js) skips a screen whose `collectionType` is absent. **Verified 2026-08-22 by querying the fixture rather than inferring**: `demo.jellyfin.org/stable` currently serves exactly `movies` / `tvshows` / `music`. This has now cycled at least three times — session 8 chased the same 2 skips to the same cause, session 11 reconciled it back to 0 skips when the library reappeared, and it is absent again. Each cycle costs a session the same investigation, because "48/48" reads like a regression baseline. **Fix shape:** state the dependency in [`docs/dev/rta-tests.md`](dev/rta-tests.md) — the pass criterion is *0 failures*, and the skip count tracks the demo server's library inventory — so the next reader sees a fixture property instead of a regression. The durable fix is the self-hosted fixture already tracked above, which this is one more driver for.
 
 #### Two integration tests report neither pass nor fail, so the suite cannot add up its own results. `[fid: two-integration-tests-no-result]` `[captured 2026-08-21]`
 
