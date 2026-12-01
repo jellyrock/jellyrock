@@ -2136,6 +2136,14 @@ What the screen showed (2026-11-30, the same device and server, reviewing PR #14
 
 Why not now: it needs a choice of how the spec should stop the Task (stub it, or let its run end first) and a device run to confirm the lines go. Closes when the spec's run prints no `Rendezvous aborted` line.
 
+#### Row-list titles still scroll in a screenshot (Home, Favorites, extras) `[fid: row-list-titles-scroll-in-captures]` `[captured 2026-12-01]` `[project: screenshots-own-repo:store-refresh]` `[touches: tests/rta/lib/still-titles.js#stillFocusedTitles, components/ui/rowitem/JRRowItem.bs]`
+
+A focused tile's title in a row list (Home, Home's Favorites tab, the details screen's extras rows) is a `ScrollingLabel` that `JRRowItem` sets to `repeatCount = -1` on focus, so it scrolls without end and a screenshot can catch it mid-scroll. Seen 2026-12-01 on a Roku Ultra: `homeFavorites` captured its title cut off, with a fragment of the scroll after it.
+
+Commit `967afa58` holds grid titles still before each shot (`stillFocusedTitles()` in `tests/rta/lib/still-titles.js`, called from both capture paths), but it cannot reach a row list's cells: on the device a `HomeRows`/`FavoritesRows` node's only child is a `Timer`, every cell address tried (`.0.0`, `.0.0.#title`, `.0.#title` and others) came back not found, and a scene-wide `#title` finds the overhang's label instead. So the harness cannot set the row item's label itself.
+
+Closes when row-list screenshots draw the focused title at rest. The way there needs a design call, so it is not done now: a switch for RTA builds only in the app (compiled only under `ENABLE_RTA`, as `rtaSkeletonHoldMs` is) that `JRRowItem` reads on focus to keep `repeatCount` at 0, set by `stillFocusedTitles()` before the shot. Until then, re-take an affected shot by hand. The store set's own `home` image focuses the "My Media" row, whose titles are short (not checked against `home.png`).
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
