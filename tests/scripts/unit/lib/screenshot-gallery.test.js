@@ -4,6 +4,8 @@ import {
   assertRegistry,
   galleryGroups,
   wantedList,
+  storeBundle,
+  frameExt,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -145,5 +147,44 @@ describe('wantedList', () => {
       { name: 'first', caption: 'First', group: 'Group B', needs: 'n' },
       { name: 'later', caption: 'Later', group: 'Group B', needs: 'a thing' },
     ]);
+  });
+});
+
+describe('storeBundle', () => {
+  const base = { storeScreens: ['a', 'b'], languages: ['en_US', 'fr'] };
+  it('lists every job in language-then-screen order when all frames exist', () => {
+    const r = storeBundle({ ...base, frameFor: (l, n) => `/f/${l}/${n}.jpg` });
+    expect(r.missing).toEqual([]);
+    expect(r.jobs.map((j) => `${j.lang}/${j.name}`)).toEqual([
+      'en_US/a',
+      'en_US/b',
+      'fr/a',
+      'fr/b',
+    ]);
+    expect(r.jobs[0].src).toBe('/f/en_US/a.jpg');
+  });
+  it('reports an absent frame and leaves it out of the jobs', () => {
+    const r = storeBundle({
+      ...base,
+      frameFor: (l, n) => (l === 'fr' && n === 'b' ? null : `/f/${l}/${n}.jpg`),
+    });
+    expect(r.missing).toEqual(['fr/b']);
+    expect(r.jobs.map((j) => `${j.lang}/${j.name}`)).not.toContain('fr/b');
+    expect(r.jobs).toHaveLength(3);
+  });
+  it('lists every frame as missing when none exist', () => {
+    const r = storeBundle({ ...base, frameFor: () => null });
+    expect(r.jobs).toEqual([]);
+    expect(r.missing).toEqual(['en_US/a', 'en_US/b', 'fr/a', 'fr/b']);
+  });
+});
+
+describe('frameExt', () => {
+  it('maps jpeg to jpg and png to png', () => {
+    expect(frameExt('jpeg')).toBe('jpg');
+    expect(frameExt('png')).toBe('png');
+  });
+  it('throws on any other format', () => {
+    expect(() => frameExt('webp')).toThrow(/webp/);
   });
 });

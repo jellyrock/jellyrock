@@ -11,7 +11,7 @@
  * Output: the gallery locale's folder holds every screen and every other locale's
  * folder holds only the store screens, so the website reads docs/screenshots/<locale>/
  * with no fallback logic:
- *   docs/screenshots/<locale>/<screen>.webp  one lossless WebP per screen, per language
+ *   docs/screenshots/<locale>/<screen>.webp  one lossy WebP (quality 95) per screen, per language
  *   docs/screenshots/screenshots.json        manifest: locales + screen order
  * Language-agnostic screens (capture.scope === 'shared') are captured ONCE then
  * copied into each locale folder that keeps them.
@@ -19,7 +19,8 @@
  * Store screenshots are captured from the PROD build (release branding, what
  * ships). RTA's deploy flips the manifest ENABLE_RTA on regardless of build
  * flavor, so prod works fine. Device creds: .env (ROKU_IP / ROKU_PASSWORD). The
- * device captures JPEG; we convert to lossless WebP.
+ * device captures JPEG; we convert to lossy WebP at 95. Each store screen's device frame is
+ * also kept in out/store-frames/<locale>/ for `npm run screenshots:store`.
  *
  *   npm run screenshots:capture            # build:prod + deploy + capture (store default)
  *   npm run screenshots:capture:dev        # dev build instead of prod
@@ -75,7 +76,13 @@ import {
   armRestoreOnInterrupt,
 } from '../tests/rta/lib/registry.js';
 import { firstUnmetRequirement, SCREENS, GROUPS, WANTED_SCREENS } from '../tests/rta/screens.js';
-import { assertRegistry, galleryGroups } from './lib/screenshot-gallery.js';
+import {
+  assertRegistry,
+  galleryGroups,
+  STORE_FRAME_EXTS,
+  storeFrameDir,
+  frameExt,
+} from './lib/screenshot-gallery.js';
 import { generateIndex } from './screenshots-index.js';
 import { summarizeSkips } from './lib/capture-skips.js';
 
@@ -89,12 +96,15 @@ const CONFIG = {
   outDir: path.join(repoRoot, 'docs', 'screenshots'),
 };
 
-// Committed screenshots are LOSSLESS WebP. The device only outputs a fixed-quality
-// JPEG, so lossless adds nothing over that source while keeping every screen
-// pixel-perfect, and it's still ~3x smaller than PNG (2026-06-11). screenshots-store.js decodes the
-// store set back to PNG for the Roku upload with zero extra loss. To keep the repo lean,
-// only GALLERY_LOCALE holds the full screen set; other store locales hold only the store
+// Committed screenshots are lossy WebP at 95, from the device's JPEG. screenshots-store.js
+// does not decode them: it builds the store PNGs from the device frames kept in
+// out/store-frames/, so the store listing never takes the gallery's lossy step. To keep the
+// repo lean, only GALLERY_LOCALE holds the full screen set; other store locales hold only the store
 // screens (a full per-language gallery isn't worth the weight). See docs/dev/rta-tests.md.
+// Lossy at 95 because the device frame is already a JPEG; q90 visibly softens small UI
+// marks such as the watched check. See decision `screenshot-lossy-webp-store-frames`.
+const GALLERY_WEBP = { quality: 95, effort: 6 };
+
 const GALLERY_LOCALE = CONFIG.languages.includes('en_US') ? 'en_US' : CONFIG.languages[0];
 
 function parseArgs() {
@@ -264,8 +274,11 @@ async function settleBackdrop(screen, serverUrl) {
   });
 }
 
-/** Capture the current screen to docs/screenshots/<folder>/<name>.webp (JPEG to lossless WebP). */
-async function capture(name, folder) {
+/**
+ * Capture the current screen to docs/screenshots/<folder>/<name>.webp (device JPEG to lossy
+ * WebP at 95). With `keepFrame`, also keep the device frame in out/store-frames/<folder>/.
+ */
+async function capture(name, folder, { keepFrame = false } = {}) {
   // Guard: a visible scene spinner means the screen is still loading, so the shot would
   // show the spinner instead of the content. Throw so captureScreen retries the whole nav.
   if ((await getVal('#spinner.visible')) === true) {
@@ -291,8 +304,33 @@ async function capture(name, folder) {
   const destDir = path.join(CONFIG.outDir, folder);
   fs.mkdirSync(destDir, { recursive: true });
   const dest = path.join(destDir, `${name}.webp`);
-  await sharp(shot.path).webp({ lossless: true }).toFile(dest);
+  await sharp(shot.path).webp(GALLERY_WEBP).toFile(dest);
   console.log(`  captured ${path.relative(repoRoot, dest)} (from ${shot.format})`);
+  if (keepFrame) {
+    // The file extension can disagree with the content, so name the frame by its content.
+    const ext = frameExt((await sharp(shot.path).metadata()).format);
+    const frameDir = path.join(storeFrameDir(repoRoot), folder);
+    fs.mkdirSync(frameDir, { recursive: true });
+    for (const e of STORE_FRAME_EXTS)
+      fs.rmSync(path.join(frameDir, `${name}.${e}`), { force: true });
+    const frame = path.join(frameDir, `${name}.${ext}`);
+    fs.copyFileSync(shot.path, frame);
+    console.log(`  kept store frame ${path.relative(repoRoot, frame)}`);
+  }
+}
+
+/** Copy a store screen's kept device frame from one locale's frame folder to another's. */
+function copyStoreFrame(name, fromLocale, toLocale) {
+  const fromDir = path.join(storeFrameDir(repoRoot), fromLocale);
+  const ext = STORE_FRAME_EXTS.find((e) => fs.existsSync(path.join(fromDir, `${name}.${e}`)));
+  if (!ext) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new Error(`no kept store frame for ${fromLocale}/${name} to copy to ${toLocale}`);
+  }
+  const toDir = path.join(storeFrameDir(repoRoot), toLocale);
+  fs.mkdirSync(toDir, { recursive: true });
+  for (const e of STORE_FRAME_EXTS) fs.rmSync(path.join(toDir, `${name}.${e}`), { force: true });
+  fs.copyFileSync(path.join(fromDir, `${name}.${ext}`), path.join(toDir, `${name}.${ext}`));
 }
 
 /**
@@ -496,7 +534,7 @@ async function main() {
     }
     await showSyncPlayBadge();
     await settleBackdrop(screen, session.serverUrl);
-    await capture(screen.name, folder);
+    await capture(screen.name, folder, { keepFrame: !!screen.capture?.store });
   };
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
   // playback stall, a demo-server blip) is recoverable by retrying, and
@@ -572,6 +610,7 @@ async function main() {
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(src, dest);
           console.log(`  copied ${screen.name}.webp -> ${locale}/`);
+          copyStoreFrame(screen.name, GALLERY_LOCALE, locale);
         }
       }
     }

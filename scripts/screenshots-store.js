@@ -10,10 +10,11 @@
  *    are bundled. The locale folders also hold website-gallery-only screens, which
  *    must not end up in the store upload.
  *
- * The committed gallery images are WebP (small), but the Roku Developer Portal wants
- * PNG, so this DECODES each store-flagged WebP back to PNG into out/store/<lang>/
- * (gitignored), ready to upload: you never hunt through the full capture set. Adding
- * a store language = add it to storeLanguages and re-run `npm run screenshots:store`.
+ * The Roku Developer Portal wants PNG. The PNGs come from the device frames the capture
+ * keeps in out/store-frames/ (gitignored), not from the gallery's lossy WebP, so the store
+ * listing never takes the gallery's lossy step. They land in out/store/<lang>/, ready to
+ * upload. A store screen with no kept frame fails the run: run `npm run screenshots:capture`
+ * on this machine first. Adding a store language = add it to storeLanguages and re-capture.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,13 +22,13 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { RTA_CONFIG } from '../tests/rta/config.js';
 import { SCREENS } from '../tests/rta/screens.js';
+import { STORE_FRAME_EXTS, storeFrameDir, storeBundle } from './lib/screenshot-gallery.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const srcDir = path.join(repoRoot, 'docs', 'screenshots');
 const outDir = path.join(repoRoot, 'out', 'store');
 
 // The frozen Roku-store screen set (<= 6). Only these ship, even though the locale
-// folders also hold website-gallery-only screens. Names only; committed as .webp.
+// folders also hold website-gallery-only screens. Names only.
 const storeScreens = SCREENS.filter((s) => s.capture?.eligible && s.capture?.store).map(
   (s) => s.name,
 );
@@ -42,35 +43,37 @@ if (notCaptured.length) {
   process.exit(1);
 }
 
-fs.rmSync(outDir, { recursive: true, force: true });
-let total = 0;
-const missing = [];
-for (const lang of RTA_CONFIG.storeLanguages) {
-  const from = path.join(srcDir, lang);
-  // Only the store-flagged screens that exist as .webp in this locale folder.
-  const names = storeScreens.filter((n) => fs.existsSync(path.join(from, `${n}.webp`)));
-  if (!names.length) {
-    missing.push(lang);
-    continue;
+const frameFor = (lang, name) => {
+  for (const ext of STORE_FRAME_EXTS) {
+    const p = path.join(storeFrameDir(repoRoot), lang, `${name}.${ext}`);
+    if (fs.existsSync(p)) return p;
   }
+  return null;
+};
+const { jobs, missing } = storeBundle({
+  storeScreens,
+  languages: RTA_CONFIG.storeLanguages,
+  frameFor,
+});
+
+fs.rmSync(outDir, { recursive: true, force: true });
+const counts = new Map();
+for (const { lang, name, src } of jobs) {
   const to = path.join(outDir, lang);
   fs.mkdirSync(to, { recursive: true });
-  // Decode WebP -> PNG for the Roku upload.
-  for (const n of names) {
-    await sharp(path.join(from, `${n}.webp`))
-      .png()
-      .toFile(path.join(to, `${n}.png`));
-  }
-  console.log(`  ${lang}: ${names.length} screens`);
-  total += names.length;
+  await sharp(src)
+    .png()
+    .toFile(path.join(to, `${name}.png`));
+  counts.set(lang, (counts.get(lang) ?? 0) + 1);
 }
+for (const [lang, n] of counts) console.log(`  ${lang}: ${n} screens`);
 
-console.log(
-  `\nBundled ${total} screenshots for ${RTA_CONFIG.storeLanguages.length - missing.length}/` +
-    `${RTA_CONFIG.storeLanguages.length} store languages -> ${path.relative(repoRoot, outDir)}/`,
-);
+console.log(`\nBundled ${jobs.length} screenshots -> ${path.relative(repoRoot, outDir)}/`);
 if (missing.length) {
-  console.warn(
-    `WARNING: no captured screenshots for: ${missing.join(', ')} — run screenshots:capture first.`,
+  console.error(`\nMissing store frames:\n  ${missing.join('\n  ')}`);
+  console.error(
+    '\nThe store set is incomplete. Run `npm run screenshots:capture` on this machine first ' +
+      '(frames are kept only by a capture here).',
   );
+  process.exit(1);
 }

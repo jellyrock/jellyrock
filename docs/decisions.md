@@ -3136,6 +3136,16 @@ The TV guide refreshes its own channel list on return when `favoritesVersion` mo
 
 Ruled out: refreshing an existing guide from `loadView()`, because `applyFilters()` already reloads the guide through its `filter` field and then calls `reloadGridItems()`, so every filter change would load twice. Refreshing on Favorites only, which leaves All stale and, without keeping the focus, puts the viewer on the first channel after every toggle. Patching `isFavorite` on the loaded channel nodes in place, which fixes the badge but not the order or the Favorites list.
 
+## decision-id: screenshot-lossy-webp-store-frames
+
+**date**: 2026-12-01
+**status**: accepted
+**related-files**: `scripts/capture-screenshots.js`, `scripts/screenshots-store.js`, `scripts/lib/screenshot-gallery.js`, `docs/dev/rta-tests.md`
+
+Gallery screenshots are lossy WebP at quality 95, and the store PNGs come from the Roku's own frame. The Roku saves each screenshot as a baseline JPEG at about quality 75, so lossless WebP only stored that JPEG's artifacts at 3 to 6 times the size: the 30 en_US images were 16.0 MB lossless and 5.2 MB at quality 95, measured 2026-12-01 with sharp 0.35.6. The operator chose quality 95 from a side-by-side because quality 90 visibly degrades the watched check mark. The capture keeps each store screen's device frame in a gitignored folder under `out/`, and `npm run screenshots:store` makes the PNGs from those frames, not from the gallery WebP, so the store listing never takes a second lossy step and the gallery's quality never affects it. The store step fails, naming each missing frame, when a store screen's frame is absent.
+
+Ruled out: quality 90 (the check mark), and decoding the lossy gallery WebP for the store (one more lossy step on the most visible images).
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

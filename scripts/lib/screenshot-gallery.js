@@ -4,6 +4,7 @@
  * but not yet capturable. The manifest writer (scripts/capture-screenshots.js) and the
  * gallery index (scripts/screenshots-index.js) both read it, so neither keeps a list.
  */
+import path from 'node:path';
 
 /**
  * Every way the registry breaks the gallery's rules, one line each; [] when none.
@@ -80,4 +81,36 @@ export function wantedList({ groups, wanted }) {
       .filter((w) => w.capture?.group === g.id)
       .map((w) => ({ name: w.name, caption: w.capture.caption, group: g.title, needs: w.needs })),
   );
+}
+
+/** The extensions a kept store frame can have, by the content the device sent. */
+export const STORE_FRAME_EXTS = ['jpg', 'png'];
+
+/** The folder the capture keeps each store screen's device frame in (gitignored). */
+export function storeFrameDir(repoRoot) {
+  return path.join(repoRoot, 'out', 'store-frames');
+}
+
+/** The frame file extension for a sharp image format; throws on a format the device never sends. */
+export function frameExt(format) {
+  if (format === 'jpeg') return 'jpg';
+  if (format === 'png') return 'png';
+  throw new Error(`unexpected device frame format "${format}"`);
+}
+
+/**
+ * The store PNG jobs and the frames that are missing: for each language, then each store
+ * screen, `frameFor(lang, name)` gives the frame path or null.
+ */
+export function storeBundle({ storeScreens, languages, frameFor }) {
+  const jobs = [];
+  const missing = [];
+  for (const lang of languages) {
+    for (const name of storeScreens) {
+      const src = frameFor(lang, name);
+      if (src) jobs.push({ lang, name, src });
+      else missing.push(`${lang}/${name}`);
+    }
+  }
+  return { jobs, missing };
 }
