@@ -75,6 +75,7 @@ import {
 } from '../tests/rta/lib/registry.js';
 import { firstUnmetRequirement, SCREENS } from '../tests/rta/screens.js';
 import { generateIndex } from './screenshots-index.js';
+import { summarizeSkips } from './lib/capture-skips.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -493,8 +494,11 @@ async function main() {
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
   // playback stall, a demo-server blip) is recoverable by retrying, and
   // one bad screen should never abandon a ~15-minute matrix run.
+  const skips = [];
   const captureScreen = async (screen, locale, folder, attempts = 3) => {
-    // A capability-gated screen the fixture cannot grant is SKIPPED, never retried.
+    // A screen the fixture cannot serve (a `requires` gate or its library, both from
+    // `firstUnmetRequirement()`) is SKIPPED, never retried, and recorded for the
+    // end-of-run summary. Returns true when captured, false when skipped.
     // `wanted` is not filtered by `capture`, so every registry entry's nav runs here,
     // and a nav whose button the fixture never renders would burn all three
     // attempts and then abandon a ~15-minute matrix run. Mirrors the same `requires`
@@ -502,8 +506,14 @@ async function main() {
     // the registry, so the two cannot disagree about what a screen needs.
     const unmet = await firstUnmetRequirement(screen, targetFor(screen));
     if (unmet) {
-      console.log(`  - ${folder}/${screen.name} skipped: ${unmet.reason}`);
-      return;
+      console.log(`  ⚠ ${folder}/${screen.name} skipped: ${unmet.reason}`);
+      skips.push({
+        folder,
+        name: screen.name,
+        reason: unmet.reason,
+        store: Boolean(screen.capture?.store),
+      });
+      return false;
     }
     for (let i = 1; i <= attempts; i++) {
       // Labels each failure record with the screen and which attempt produced it.
@@ -513,7 +523,7 @@ async function main() {
       setFailureContext({ screen: `${folder}/${screen.name}`, locale, attempt: i, attempts });
       try {
         await seedAndNav(screen, locale, folder);
-        return;
+        return true;
       } catch (e) {
         console.log(`  ! ${folder}/${screen.name} attempt ${i}/${attempts} failed: ${e.message}`);
         if (i === attempts) throw e;
@@ -539,7 +549,7 @@ async function main() {
     if (sharedScreens.length) {
       console.log(`\n=== shared (captured once via ${GALLERY_LOCALE}, copied per prune) ===`);
       for (const screen of sharedScreens) {
-        await captureScreen(screen, GALLERY_LOCALE, GALLERY_LOCALE);
+        if (!(await captureScreen(screen, GALLERY_LOCALE, GALLERY_LOCALE))) continue;
         const src = path.join(CONFIG.outDir, GALLERY_LOCALE, `${screen.name}.webp`);
         for (const locale of languages) {
           if (locale === GALLERY_LOCALE) continue;
@@ -559,6 +569,16 @@ async function main() {
 
   writeManifest();
   generateIndex(); // regenerate docs/screenshots/README.md (the by-language index)
+  const { lines, storeSkipped } = summarizeSkips(skips);
+  for (const line of lines) console.warn(line);
+  if (storeSkipped) {
+    console.error(
+      'Store screen(s) skipped: the store set is not complete. Fix the server or the gate, then capture again.',
+    );
+    run.close(RUN_OUTCOMES.FAILED);
+    await lock.release();
+    process.exit(1);
+  }
   console.log('Done.');
   // This line is only reached after the whole matrix and the restore; every other
   // path exits through the `main().catch` below, where the net labels it `crashed`.

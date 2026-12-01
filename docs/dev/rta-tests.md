@@ -379,6 +379,7 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
 
   | Gate | Kind of gap | Skips when |
   | --- | --- | --- |
+  | `view` library (every `vw(...)` screen) | The configured content is missing | The server has no library of that `collectionType` |
   | `manageSubtitlesOffered()` (`subtitlePanel`) | User or server capability | The user can't search subtitles, or no provider plugin is installed |
   | `HERO_PRESENT` (`osd`, `trickplay`) | The configured content is missing | `RTA_HERO_MOVIE` names a film this server doesn't have |
   | `trickplayAvailable()` (`trickplay`) | Data the server derives | The server extracted no trickplay images for that film |
@@ -387,7 +388,7 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
 
 The new screen becomes a functional test (the spec loops over `SCREENS`) and, if `capture.eligible`, a screenshot.
 
-A screen with a `view` skips itself, with a reason, when the server has no library of that `collectionType`: the demo server's libraries come and go, so a missing one says something about the fixture. That is why the spec is a plain `for` loop and not `it.each`, which passes no Vitest `TestContext` to skip with.
+A screen with a `view` skips itself, with a reason, when the server has no library of that `collectionType`. The skip comes from `firstUnmetRequirement()`, in the suite and the screenshot run alike: the demo server's libraries come and go, so a missing one says something about the fixture. That is why the spec is a plain `for` loop and not `it.each`, which passes no Vitest `TestContext` to skip with.
 
 ### Workload entries
 
@@ -413,6 +414,8 @@ The Roku store takes 6 screenshots; the captured set is larger, and the rest fee
 - **`store`:** also one of the store and homepage 6. Only these go into `npm run screenshots:store`, and the homepage shows them in registry order.
 
 `docs/screenshots/screenshots.json` lists both: `screens` (the gallery) and `storeScreens`. Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
+
+A skipped screen is listed in a summary at the end of the capture run, and the run fails when a store screen was skipped.
 
 ### Image format and size
 

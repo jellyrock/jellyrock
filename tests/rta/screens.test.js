@@ -20,6 +20,29 @@ const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${lab
 const unmet = (label) => ({ probe: vi.fn().mockResolvedValue(false), reason: `${label} unmet` });
 
 describe('firstUnmetRequirement', () => {
+  describe('library gate for a `view` screen', () => {
+    const screen = (extra = {}) => ({ name: 'p', view: { collectionType: 'playlists' }, ...extra });
+
+    it('returns a gate naming the missing library', async () => {
+      const found = await firstUnmetRequirement(screen(), {
+        libraries: [{ name: 'Movies', collectionType: 'movies', id: 'm1' }],
+      });
+      expect(found.reason).toBe('server has no "playlists" library');
+    });
+
+    it('returns null when the library is present', async () => {
+      const libraries = [{ name: 'Playlists', collectionType: 'playlists', id: 'p1' }];
+      expect(await firstUnmetRequirement(screen(), { libraries })).toBeNull();
+    });
+
+    it('short-circuits: a declared gate is not called when the library is missing', async () => {
+      const gate = met('declared');
+      const found = await firstUnmetRequirement(screen({ requires: gate }), { libraries: [] });
+      expect(found.reason).toBe('server has no "playlists" library');
+      expect(gate.probe).not.toHaveBeenCalled();
+    });
+  });
+
   it('returns null for a screen that declares no requirements', async () => {
     expect(await firstUnmetRequirement({ name: 'home' }, {})).toBeNull();
   });

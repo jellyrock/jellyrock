@@ -276,6 +276,14 @@ export const TRICKPLAY_DATA = {
     '(EnableTrickplayImageExtraction is off by default)',
 };
 
+/** The gate for a `view` screen: the server must hold a library of its collection type. */
+function libraryGate(screen) {
+  return {
+    probe: (c) => Boolean(libraryIdFor(c?.libraries, screen.view.collectionType)),
+    reason: `server has no "${screen.view.collectionType}" library`,
+  };
+}
+
 /**
  * The first requirement this screen does not meet, or `null` when it meets them all.
  *
@@ -290,10 +298,16 @@ export const TRICKPLAY_DATA = {
  * expensive request: `HERO_PRESENT` is a field read and screens it from `TRICKPLAY_DATA`,
  * which would otherwise query the server with an empty item id.
  *
+ * A screen with a `view` also needs its library on the server. That gate is checked before
+ * the screen's own, so a later gate never runs against a library that is not there.
+ *
  * @returns {Promise<{probe: Function, reason: string} | null>}
  */
 export async function firstUnmetRequirement(screen, ctx) {
-  const gates = screen.requires ? [screen.requires].flat() : [];
+  const gates = [
+    ...(screen.view ? [libraryGate(screen)] : []),
+    ...(screen.requires ? [screen.requires].flat() : []),
+  ];
   for (const gate of gates) {
     if (!(await gate.probe(ctx))) return gate;
   }
