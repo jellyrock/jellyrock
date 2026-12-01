@@ -22,16 +22,19 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { RTA_CONFIG } from '../tests/rta/config.js';
 import { SCREENS } from '../tests/rta/screens.js';
-import { STORE_FRAME_EXTS, storeFrameDir, storeBundle } from './lib/screenshot-gallery.js';
+import {
+  STORE_FRAME_EXTS,
+  storeFrameDir,
+  storeBundle,
+  storeScreenNames,
+} from './lib/screenshot-gallery.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = path.join(repoRoot, 'out', 'store');
 
 // The frozen Roku-store screen set (<= 6). Only these ship, even though the locale
 // folders also hold website-gallery-only screens. Names only.
-const storeScreens = SCREENS.filter((s) => s.capture?.eligible && s.capture?.store).map(
-  (s) => s.name,
-);
+const storeScreens = storeScreenNames(SCREENS);
 
 // Guard: a store language must also be in the capture matrix, else it's never
 // generated and the bundle would silently omit it.

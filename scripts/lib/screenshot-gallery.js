@@ -114,3 +114,21 @@ export function storeBundle({ storeScreens, languages, frameFor }) {
   }
   return { jobs, missing };
 }
+
+/** The gallery screens: the registry entries with `capture.eligible`. */
+export function galleryScreens(screens) {
+  return screens.filter((s) => s.capture?.eligible);
+}
+
+/** The names of the gallery screens that ship to the store (`capture.store`). */
+export function storeScreenNames(screens) {
+  return galleryScreens(screens)
+    .filter((s) => s.capture.store)
+    .map((s) => s.name);
+}
+
+/** The requested names that are not gallery screens (unknown names included). */
+export function nonGalleryNames(screens, names) {
+  const gallery = new Set(galleryScreens(screens).map((s) => s.name));
+  return names.filter((n) => !gallery.has(n));
+}

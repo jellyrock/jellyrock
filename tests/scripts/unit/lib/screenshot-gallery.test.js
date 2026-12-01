@@ -5,6 +5,9 @@ import {
   galleryGroups,
   wantedList,
   storeBundle,
+  galleryScreens,
+  storeScreenNames,
+  nonGalleryNames,
   frameExt,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
@@ -186,5 +189,27 @@ describe('frameExt', () => {
   });
   it('throws on any other format', () => {
     expect(() => frameExt('webp')).toThrow(/webp/);
+  });
+});
+
+describe('the gallery set helpers', () => {
+  const reg = [
+    shot('one', 'a', 'One', { store: true }),
+    shot('two', 'a', 'Two'),
+    { name: 'sweep', capture: { eligible: false, store: true } },
+    { name: 'bare' },
+  ];
+  it('galleryScreens keeps only capture.eligible entries, in order', () => {
+    expect(galleryScreens(reg).map((s) => s.name)).toEqual(['one', 'two']);
+  });
+  it('storeScreenNames keeps eligible and store only', () => {
+    expect(storeScreenNames(reg)).toEqual(['one']);
+  });
+  it('nonGalleryNames returns non-eligible, no-capture and unknown names', () => {
+    expect(nonGalleryNames(reg, ['one', 'sweep', 'bare', 'nope'])).toEqual([
+      'sweep',
+      'bare',
+      'nope',
+    ]);
   });
 });

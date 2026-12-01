@@ -79,6 +79,9 @@ import { firstUnmetRequirement, SCREENS, GROUPS, WANTED_SCREENS } from '../tests
 import {
   assertRegistry,
   galleryGroups,
+  galleryScreens,
+  storeScreenNames,
+  nonGalleryNames,
   STORE_FRAME_EXTS,
   storeFrameDir,
   frameExt,
@@ -114,9 +117,20 @@ function parseArgs() {
       return m ? [m[1], m[2]] : [a.replace(/^--/, ''), true];
     }),
   );
+  const screens = args.screens
+    ? String(args.screens).split(',')
+    : galleryScreens(SCREENS).map((s) => s.name);
+  const notGallery = nonGalleryNames(SCREENS, screens);
+  if (notGallery.length) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new Error(
+      `--screens names screens that are not in the gallery (not capture.eligible, or unknown): ${notGallery.join(', ')}. ` +
+        'Capture those with RTA_CAPTURE=1 npm run test:rta.',
+    );
+  }
   return {
     languages: args.languages ? String(args.languages).split(',') : CONFIG.languages,
-    screens: args.screens ? String(args.screens).split(',') : SCREENS.map((s) => s.name),
+    screens,
     deploy: process.env.DEPLOY === '1',
     // Rebuild the manifest + README index from the files already on disk, no device.
     regen: process.argv.includes('--regen'),
@@ -356,8 +370,8 @@ function writeManifest() {
     galleryLocale: GALLERY_LOCALE,
     locales: CONFIG.languages,
     storeLocales: CONFIG.storeLanguages,
-    screens: SCREENS.filter((s) => s.capture?.eligible).map((s) => s.name),
-    storeScreens: SCREENS.filter((s) => s.capture?.eligible && s.capture?.store).map((s) => s.name),
+    screens: galleryScreens(SCREENS).map((s) => s.name),
+    storeScreens: storeScreenNames(SCREENS),
     groups: galleryGroups({ screens: SCREENS, groups: GROUPS }),
   };
   const dest = path.join(CONFIG.outDir, 'screenshots.json');
@@ -480,7 +494,7 @@ async function main() {
       `trickplay=${CONFIG.trickplayMovie} tile#${trickTarget.heroIndex}`,
   );
 
-  const wanted = SCREENS.filter((s) => screens.includes(s.name));
+  const wanted = galleryScreens(SCREENS).filter((s) => screens.includes(s.name));
   // Build each distinct in-film backdrop frame ONCE (osd + trickplay may differ),
   // cached by movie+position so a per-language screen doesn't re-extract per locale.
   const backdrops = {};
