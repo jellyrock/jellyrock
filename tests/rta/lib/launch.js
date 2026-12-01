@@ -6,12 +6,13 @@
  * what they were at the last cold start, and Back returns the app to Home with focus on
  * row 0 (the state a cold start gives), the next test can begin there instead.
  */
-import { odc } from 'roku-test-automation';
+import { odc, ecp } from 'roku-test-automation';
 import { hardRelaunch } from './driver.js';
 import { assertSeedTookEffect } from './seed.js';
 import { readRegistryValues } from './registry.js';
 import { backToHome } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
+import { waitFocused, walkFocusUntil, walkHomeToFirstRow, getActiveVal } from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
 import { crossesHourBoundary } from '../../../scripts/run-record.js';
 
@@ -26,6 +27,16 @@ export const RTA_HOOK_FIELDS = [
   'rtaSkeletonHoldMs',
   'rtaSyncPlaySeekBudgetMs',
 ];
+
+/**
+ * Registry keys the app reads when it uses them, not once at start, so a test's change to
+ * one is put back in place instead of forcing a restart. Each entry names the app code
+ * that reads it; a key goes here only with that reader named.
+ */
+export const LIVE_REGISTRY_KEYS = {
+  searchRecent:
+    'SearchScreen.renderRecentSuggestions() reads it through searchHistory.load() each time it fills the panel',
+};
 
 const MAX_NAMED_KEYS = 5;
 
@@ -58,25 +69,39 @@ function changedRegistryKeys(a, b) {
 }
 
 /**
- * Why the app must restart, or `null` when it can be reused.
+ * Why the app must restart (`reason`, `null` when it can be reused) and which live-read
+ * registry keys changed and must be put back first (`restore`).
  *
  * @param {{key, registry, hooks, at, invalid?}|null} prev the last cold start
  * @param {{key, registry, hooks, now}} cur what is true now
  */
 export function reuseVerdict(prev, cur) {
-  if (!prev) return 'first test in the file';
-  if (prev.key !== cur.key) return 'a different start';
-  if (prev.invalid) return prev.invalid;
-  if (crossesHourBoundary(prev.at, cur.now)) return 'the demo server reset since the last start';
-  const keys = changedRegistryKeys(prev.registry, cur.registry);
+  const restart = (reason) => ({ reason, restore: [] });
+  if (!prev) return restart('first test in the file');
+  if (prev.key !== cur.key) return restart('a different start');
+  if (prev.invalid) return restart(prev.invalid);
+  if (crossesHourBoundary(prev.at, cur.now)) {
+    return restart('the demo server reset since the last start');
+  }
+  const restore = [];
+  const keys = [];
+  for (const path of changedRegistryKeys(prev.registry, cur.registry)) {
+    const i = path.indexOf('/');
+    const key = i < 0 ? '' : path.slice(i + 1);
+    if (i >= 0 && Object.hasOwn(LIVE_REGISTRY_KEYS, key))
+      restore.push({ section: path.slice(0, i), key });
+    else keys.push(path);
+  }
   if (keys.length) {
     const more = keys.length > MAX_NAMED_KEYS ? ', …' : '';
-    return `registry changed: ${keys.slice(0, MAX_NAMED_KEYS).join(', ')}${more}`;
+    return restart(`registry changed: ${keys.slice(0, MAX_NAMED_KEYS).join(', ')}${more}`);
   }
   for (const f of RTA_HOOK_FIELDS) {
-    if (stable(prev.hooks?.[f]) !== stable(cur.hooks?.[f])) return `test hook changed: ${f}`;
+    if (stable(prev.hooks?.[f]) !== stable(cur.hooks?.[f])) {
+      return restart(`test hook changed: ${f}`);
+    }
   }
-  return null;
+  return { reason: null, restore };
 }
 
 async function readHooks() {
@@ -113,21 +138,44 @@ export function invalidateLaunch(reason) {
 export async function startFrom({ key, seed, expectedServer, landing = null, label }) {
   const site = callerSite();
   let reason;
+  let restore = [];
   try {
-    reason = reuseVerdict(last, { key, ...(await readCurrent()), now: new Date().toISOString() });
+    ({ reason, restore } = reuseVerdict(last, {
+      key,
+      ...(await readCurrent()),
+      now: new Date().toISOString(),
+    }));
   } catch (err) {
     reason = `could not read the app state: ${err?.message ?? err}`;
   }
   if (reason === null) {
     try {
       await timedAt('reset', site, async () => {
+        for (const { section, key: k } of restore) {
+          const prevValue = last.registry?.[section]?.[k];
+          await odc.writeRegistry({ values: { [section]: { [k]: prevValue ?? null } } });
+        }
         await backToHome(label);
-        const focused = await odc.getFocusedNode({ includeNode: true });
-        if (!focusIsInHomeContent(focused) || focused?.node?.rowItemFocused?.[0] !== 0) {
-          throw new Error('focus is not on Home row 0');
+        let focused = await odc.getFocusedNode({ includeNode: true });
+        if (!focusIsInHomeContent(focused)) {
+          await waitFocused(focusIsInHomeContent, {
+            action: walkFocusUntil(ecp.Key.Down, focusIsInHomeContent),
+            timeout: 8000,
+            label: `${label}: focus into Home's content`,
+          });
+        }
+        await walkHomeToFirstRow();
+        focused = await odc.getFocusedNode({ includeNode: true });
+        const at = focused?.node?.rowItemFocused;
+        if (!focusIsInHomeContent(focused) || at?.[0] !== 0 || at?.[1] !== 0) {
+          const view = await getActiveVal('subtype()').catch(() => undefined);
+          throw new Error(
+            `focus not on Home row 0 col 0: view=${view} keyPath=${focused?.keyPath} rowItemFocused=${JSON.stringify(at)}`,
+          );
         }
       });
-      console.log(`[rta] launch reused (${label})`);
+      const put = restore.map((r) => `${r.section}/${r.key}`).join(', ');
+      console.log(`[rta] launch reused (${label})${put ? `, put back: ${put}` : ''}`);
       return;
     } catch (err) {
       reason = `back to Home failed: ${err?.message ?? err}`;

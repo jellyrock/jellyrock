@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('roku-test-automation', () => ({ odc: {}, ecp: {}, device: {}, utils: {} }));
 
-const { reuseVerdict, RTA_HOOK_FIELDS } = await import('./launch.js');
+const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS } = await import('./launch.js');
 
 const now = '2026-12-01T10:30:00.000Z';
 const last = (over = {}) => ({
@@ -28,21 +28,21 @@ const current = (over = {}) => ({
 
 describe('reuseVerdict', () => {
   it('reuses when nothing changed', () => {
-    expect(reuseVerdict(last(), current())).toBeNull();
+    expect(reuseVerdict(last(), current())).toEqual({ reason: null, restore: [] });
   });
   it('restarts for the first test in a file', () => {
-    expect(reuseVerdict(null, current())).toBe('first test in the file');
+    expect(reuseVerdict(null, current()).reason).toBe('first test in the file');
   });
   it('restarts for a different start', () => {
-    expect(reuseVerdict(last(), current({ key: 'other' }))).toBe('a different start');
+    expect(reuseVerdict(last(), current({ key: 'other' })).reason).toBe('a different start');
   });
   it('restarts with the invalidation reason', () => {
-    expect(reuseVerdict(last({ invalid: 'the previous test failed' }), current())).toBe(
+    expect(reuseVerdict(last({ invalid: 'the previous test failed' }), current()).reason).toBe(
       'the previous test failed',
     );
   });
   it('restarts across the hour boundary', () => {
-    expect(reuseVerdict(last(), current({ now: '2026-12-01T11:01:00.000Z' }))).toBe(
+    expect(reuseVerdict(last(), current({ now: '2026-12-01T11:01:00.000Z' })).reason).toBe(
       'the demo server reset since the last start',
     );
   });
@@ -50,24 +50,56 @@ describe('reuseVerdict', () => {
     const v = reuseVerdict(
       last(),
       current({ registry: { JellyRock: { server: 'SECRET-TOKEN' } } }),
-    );
+    ).reason;
     expect(v).toBe('registry changed: JellyRock/server');
     expect(v).not.toContain('SECRET');
   });
   it('names at most five registry keys', () => {
     const reg = {};
     for (let i = 0; i < 9; i++) reg[`k${i}`] = 'x';
-    const v = reuseVerdict(last({ registry: { S: {} } }), current({ registry: { S: reg } }));
+    const v = reuseVerdict(last({ registry: { S: {} } }), current({ registry: { S: reg } })).reason;
     expect(v.match(/S\/k\d/g)).toHaveLength(5);
   });
   it('restarts when a test hook changed', () => {
-    expect(reuseVerdict(last(), current({ hooks: { rtaGridPageSize: 3 } }))).toBe(
+    expect(reuseVerdict(last(), current({ hooks: { rtaGridPageSize: 3 } })).reason).toBe(
       'test hook changed: rtaGridPageSize',
     );
   });
   it('compares objects regardless of key order', () => {
     const a = last({ hooks: { rtaFailRequests: { a: 1, b: 2 } } });
-    expect(reuseVerdict(a, current({ hooks: { rtaFailRequests: { b: 2, a: 1 } } }))).toBeNull();
+    expect(
+      reuseVerdict(a, current({ hooks: { rtaFailRequests: { b: 2, a: 1 } } })).reason,
+    ).toBeNull();
+  });
+});
+
+describe('live-read registry keys', () => {
+  it('lists searchRecent with the app code that reads it', () => {
+    expect(LIVE_REGISTRY_KEYS.searchRecent).toContain('searchHistory.load()');
+  });
+  it('names a live-read key to put back instead of restarting', () => {
+    const v = reuseVerdict(
+      last({ registry: { u1: { searchRecent: '["a"]', server: 'a' } } }),
+      current({ registry: { u1: { searchRecent: '["b"]', server: 'a' } } }),
+    );
+    expect(v).toEqual({
+      reason: null,
+      restore: [{ section: 'u1', key: 'searchRecent' }],
+    });
+  });
+  it('names a key the snapshot lacked too (the put-back deletes it)', () => {
+    const v = reuseVerdict(
+      last({ registry: { u1: { server: 'a' } } }),
+      current({ registry: { u1: { server: 'a', searchRecent: '["b"]' } } }),
+    );
+    expect(v.restore).toEqual([{ section: 'u1', key: 'searchRecent' }]);
+  });
+  it('still restarts for another changed key, naming only that one', () => {
+    const v = reuseVerdict(
+      last({ registry: { u1: { searchRecent: 'x', server: 'a' } } }),
+      current({ registry: { u1: { searchRecent: 'y', server: 'b' } } }),
+    );
+    expect(v.reason).toBe('registry changed: u1/server');
   });
 });
 
