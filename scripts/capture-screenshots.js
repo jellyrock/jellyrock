@@ -53,6 +53,7 @@ import {
   hardRelaunch,
 } from '../tests/rta/lib/driver.js';
 import { getVal, sleep, waitFor } from '../tests/rta/lib/steps.js';
+import { stillFocusedTitles } from '../tests/rta/lib/still-titles.js';
 import {
   authenticate,
   findMovie,
@@ -273,6 +274,7 @@ async function capture(name, folder) {
   }
   const tmp = path.join('/tmp/rta-shots', `${folder}-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
+  await stillFocusedTitles();
   const shot = await device.getScreenshot(tmp);
   // Guard: a pure-black capture is always a failure (for example, the trickplay bar
   // auto-closed before the shot, leaving only the un-capturable video plane).
