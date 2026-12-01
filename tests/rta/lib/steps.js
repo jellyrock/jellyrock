@@ -11,6 +11,7 @@
 import { ecp, odc } from 'roku-test-automation';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
+import { isActive, timed } from './step-timing.js';
 import { auditSceneResolution, auditSceneResolutions } from './resolution.js';
 import {
   HOME_ROW_LIST_IDS,
@@ -19,7 +20,8 @@ import {
   homeListKeyPaths,
 } from './home-list.js';
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) =>
+  timed(isActive('wait') ? 'pollSleep' : 'sleep', () => new Promise((r) => setTimeout(r, ms)));
 export const press = (key) => ecp.sendKeypress(key);
 export const hasChildren = (n) => typeof n === 'number' && n > 0;
 
@@ -319,6 +321,11 @@ async function batchRead(keyPaths, toRequest) {
   return keyPaths.map((_, i) => (results[`k${i}`]?.found ? results[`k${i}`].value : undefined));
 }
 
+/** Timed under `wait`; see `waitForUntimed` for the options. */
+export function waitFor(...args) {
+  return timed('wait', () => waitForUntimed(...args));
+}
+
 /**
  * Poll `keyPath` until `predicate(value)` is true, optionally re-issuing
  * `action` (for example a key press) each tick. Throws on timeout so a broken nav/test
@@ -360,7 +367,7 @@ async function batchRead(keyPaths, toRequest) {
  * which is the guard against the opposite error (two names for one class, SPLITTING the
  * count).
  */
-export async function waitFor(
+async function waitForUntimed(
   keyPath,
   predicate,
   {
@@ -440,13 +447,18 @@ async function resolveObserved(observed) {
   }
 }
 
+/** Timed under `wait`; see `waitFocusedUntimed` for the options. */
+export function waitFocused(...args) {
+  return timed('wait', () => waitFocusedUntimed(...args));
+}
+
 /**
  * Poll the focused node until `predicate({node, keyPath})` is true, optionally
  * re-issuing `action` (for example a keypress) each tick to walk focus toward a target.
  * Mirrors `waitFor`'s action hook; throws on timeout. Guard the action against
  * overshoot (only press while not yet on target) since focus has no index to clamp.
  */
-export async function waitFocused(
+async function waitFocusedUntimed(
   predicate,
   { timeout = 15000, interval = 500, action, label } = {},
 ) {
@@ -522,6 +534,11 @@ export function focusIsInside(keyPath, containerId) {
   return typeof keyPath === 'string' && keyPath.split('.').includes(want);
 }
 
+/** Timed under `wait`; see `waitFocusInsideUntimed` for the options. */
+export function waitFocusInside(...args) {
+  return timed('wait', () => waitFocusInsideUntimed(...args));
+}
+
 /**
  * Wait until focus is INSIDE the container with id `containerId` (for example `#itemGrid`).
  *
@@ -545,7 +562,7 @@ export function focusIsInside(keyPath, containerId) {
  * tighter. A site moved over from a bare `waitFocused` must therefore state the cadence it
  * already had, or it silently starts polling the device more often than anyone chose.
  */
-export async function waitFocusInside(
+async function waitFocusInsideUntimed(
   containerId,
   { timeout = 12000, interval = 300, label, action } = {},
 ) {

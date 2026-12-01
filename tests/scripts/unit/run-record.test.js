@@ -1651,6 +1651,21 @@ describe('the timing record', () => {
     expect(testTimings).toEqual([]);
   });
 
+  it('foldTimings returns steps records as stepTimings, in order, apart from timings', () => {
+    const { timings, testTimings, stepTimings } = foldTimings([
+      { kind: 'steps', scope: 'test', file: 'a', name: 't1', steps: { wait: 5 } },
+      { kind: 'test', file: 'a', name: 't1', ms: 3, state: 'passed' },
+      { kind: 'steps', scope: 'file', file: 'a', name: 'a', steps: { relaunch: 9 } },
+      { kind: 'steps', scope: 'file', name: 'bad' },
+    ]);
+    expect(stepTimings).toEqual([
+      { scope: 'test', file: 'a', name: 't1', steps: { wait: 5 } },
+      { scope: 'file', file: 'a', name: 'a', steps: { relaunch: 9 } },
+    ]);
+    expect(timings).toEqual([]);
+    expect(testTimings).toHaveLength(1);
+  });
+
   it('summarizeRun omits timings when empty and carries them when not', () => {
     const base = { startedAt: 'a', endedAt: 'b', run: 'test:rta' };
     expect(summarizeRun(base).timings).toBeUndefined();

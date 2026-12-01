@@ -2795,3 +2795,18 @@ describe('focusIsInOverhangRow — every element Up can land on in the row', () 
     expect(focusIsInOverhangRow(null)).toBe(false);
   });
 });
+
+describe('sleep step category', () => {
+  it('counts a sleep inside a wait span as pollSleep and any other as sleep', async () => {
+    const { stepClock, timed } = await import('./step-timing.js');
+    const { sleep } = await import('./steps.js');
+    const before = stepClock.totals();
+    await timed('wait', () => sleep(20));
+    const mid = stepClock.totals();
+    expect((mid.pollSleep ?? 0) - (before.pollSleep ?? 0)).toBeGreaterThanOrEqual(15);
+    expect((mid.sleep ?? 0) - (before.sleep ?? 0)).toBe(0);
+    await sleep(20);
+    const after = stepClock.totals();
+    expect((after.sleep ?? 0) - (mid.sleep ?? 0)).toBeGreaterThanOrEqual(15);
+  });
+});

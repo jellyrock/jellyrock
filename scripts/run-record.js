@@ -422,13 +422,24 @@ export function readTimings(file = timingsPath()) {
 
 /**
  * Split timing records into the ledger's `timings` (files and suites) and the per-test
- * `testTimings` that only `run-meta.json` carries, each slowest first. A record that is
+ * `testTimings` that only `run-meta.json` carries, each slowest first, plus the per-step
+ * `stepTimings` records, in recorded order. A record that is
  * not an object or has no finite `ms` is dropped.
  */
 export function foldTimings(records) {
   const timings = [];
   const testTimings = [];
+  const stepTimings = [];
   for (const r of records || []) {
+    if (
+      r?.kind === 'steps' &&
+      r.steps &&
+      typeof r.steps === 'object' &&
+      typeof r.name === 'string'
+    ) {
+      stepTimings.push({ scope: r.scope, file: r.file, name: r.name, steps: r.steps });
+      continue;
+    }
     if (!r || typeof r !== 'object' || !Number.isFinite(r.ms)) continue;
     if (r.kind === 'test') {
       testTimings.push({ file: r.file, name: r.name, ms: r.ms, state: r.state ?? null });
@@ -438,7 +449,7 @@ export function foldTimings(records) {
   }
   timings.sort((a, b) => b.ms - a.ms);
   testTimings.sort((a, b) => b.ms - a.ms);
-  return { timings, testTimings };
+  return { timings, testTimings, stepTimings };
 }
 
 /**
@@ -1466,7 +1477,7 @@ export function endRun({
   outcome,
 }) {
   if (closedSummary) return closedSummary;
-  const { timings, testTimings } = foldTimings(readTimings());
+  const { timings, testTimings, stepTimings } = foldTimings(readTimings());
   const summary = summarizeRun({
     run,
     outcome,
@@ -1506,7 +1517,13 @@ export function endRun({
   closedSummary = summary;
   writeRunMeta(
     lock?.meta,
-    { run, startedAt, ...summary, ...(testTimings.length ? { testTimings } : {}) },
+    {
+      run,
+      startedAt,
+      ...summary,
+      ...(testTimings.length ? { testTimings } : {}),
+      ...(stepTimings.length ? { stepTimings } : {}),
+    },
     recordDir(),
   );
   appendJsonLine(runsLedgerPath(), summary);
