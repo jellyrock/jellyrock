@@ -91,13 +91,15 @@ sub init()
   m.channelQuery = invalid
 
   ' Where the focus returns to once a refreshChannels reload has the channel list back, while that
-  ' is pending: { id, row, leftEdge, programStart } of the channel the viewer was on and the time
-  ' they had scrolled to, else invalid (applyRefocus).
+  ' is pending: { id, row, leftEdge, programStart, orNext } of the channel the viewer was on and the
+  ' time they had scrolled to, else invalid (applyRefocus).
   m.refocus = invalid
 
   ' The program to focus once the programs of its row have landed, while that is pending:
-  ' { row, start, leftEdge } (applyRefocusProgram). The rebuilt grid goes back to its first program,
-  ' and a grid that came back after the focused program ended still sits on it (catchUpToNow).
+  ' { row, start, leftEdge, orNext } (applyRefocusProgram). The rebuilt grid goes back to its first
+  ' program, and a grid caught up to now stays on the ended program until the programs on now land
+  ' (catchUpToNow). `orNext` takes the next program when none covers `start`, which only a catch-up
+  ' asks for.
   m.refocusProgram = invalid
 
   ' Guard: onChange handlers must not start tasks before startLoading() sets the query
@@ -173,16 +175,15 @@ sub refreshChannels()
   leftEdge = guidePrograms.refocusEdge(m.guideLeftEdge, m.guideWindowStart, now)
   programStart = invalid
   program = focusedProgram(row)
-  if isValid(program)
-    programStart = program.PlayStart
-    ' A program that ended while the guide was covered is not where the viewer returns to
-    if guidePrograms.hasEnded(program.PlayStart, program.PlayDuration, now)
-      programStart = now
-      leftEdge = guidePrograms.floorToHalfHour(now)
-    end if
+  if isValid(program) then programStart = program.PlayStart
+  ' A program that ended while the guide was covered is not where the viewer returns to
+  target = guidePrograms.catchUpTarget(program, now)
+  if isValid(target)
+    programStart = target.start
+    leftEdge = target.leftEdge
   end if
   reloadChannels()
-  m.refocus = { id: id, row: row, leftEdge: leftEdge, programStart: programStart }
+  m.refocus = { id: id, row: row, leftEdge: leftEdge, programStart: programStart, orNext: isValid(target) }
 end sub
 
 ' The program the grid has focused on `row` as { PlayStart, PlayDuration }, or invalid when it has
@@ -320,19 +321,17 @@ end sub
 
 ' The guide opened at one time and a screen covered it since: when the program the viewer left
 ' focused has ended, move to the program on now. A viewer on a program that is on now or still to
-' come keeps their place. A refresh in flight (refreshChannels) does the same for the rebuilt grid.
-' The program on now may not be loaded yet: the edge moves first, so the block for the new window
-' is fetched, and the focus follows when it lands (applyRefocusProgram).
+' come keeps their place, and a channel with nothing on now lands on what comes on next. A refresh
+' in flight (refreshChannels) does the same for the rebuilt grid. The program on now may not be
+' loaded yet: the edge moves first, so the block for the new window is fetched, and the focus
+' follows when it lands (applyRefocusProgram).
 sub catchUpToNow()
   if isValid(m.refocus) or isValid(m.refocusProgram) then return
   row = m.scheduleGrid.channelFocused
-  program = focusedProgram(row)
-  if not isValid(program) then return
-  now = CreateObject("roDateTime").AsSeconds()
-  if not guidePrograms.hasEnded(program.PlayStart, program.PlayDuration, now) then return
-  leftEdge = guidePrograms.floorToHalfHour(now)
-  m.scheduleGrid.leftEdgeTargetTime = leftEdge
-  pending = { row: row, start: now, leftEdge: leftEdge }
+  target = guidePrograms.catchUpTarget(focusedProgram(row), CreateObject("roDateTime").AsSeconds())
+  if not isValid(target) then return
+  m.scheduleGrid.leftEdgeTargetTime = target.leftEdge
+  pending = { row: row, start: target.start, leftEdge: target.leftEdge, orNext: true }
   if not focusProgramAt(pending) then m.refocusProgram = pending
 end sub
 
@@ -348,7 +347,7 @@ sub applyRefocus()
   m.refocus = invalid
   m.scheduleGrid.leftEdgeTargetTime = refocus.leftEdge
   if row > 0 then m.scheduleGrid.jumpToChannel = row
-  if isValid(refocus.programStart) then m.refocusProgram = { row: row, start: refocus.programStart, leftEdge: refocus.leftEdge }
+  if isValid(refocus.programStart) then m.refocusProgram = { row: row, start: refocus.programStart, leftEdge: refocus.leftEdge, orNext: refocus.orNext }
 end sub
 
 ' Focuses the program that was focused before the refresh, once the block that holds its row has
@@ -363,8 +362,8 @@ sub applyRefocusProgram(rows as object)
   focusProgramAt(pending)
 end sub
 
-' Focuses the program of `pending.row` that covers `pending.start`, when the row holds one, and
-' returns whether it did.
+' Focuses the program of `pending.row` that covers `pending.start` (or, with `pending.orNext`, the
+' next one when none does), when the row holds it, and returns whether it did.
 function focusProgramAt(pending as object) as boolean
   channel = m.scheduleGrid.content.getChild(pending.row)
   programs = []
@@ -372,7 +371,11 @@ function focusProgramAt(pending as object) as boolean
     program = channel.getChild(index)
     programs.push({ PlayStart: program.PlayStart, PlayDuration: program.PlayDuration })
   end for
-  index = guidePrograms.programIndexAt(programs, pending.start)
+  if pending.orNext
+    index = guidePrograms.programIndexFrom(programs, pending.start)
+  else
+    index = guidePrograms.programIndexAt(programs, pending.start)
+  end if
   if index < 0 then return false
   m.scheduleGrid.jumpToProgram = index
   ' The jump scrolls the program to the left edge: put the viewer's time back

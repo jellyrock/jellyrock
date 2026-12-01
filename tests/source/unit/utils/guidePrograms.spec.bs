@@ -413,6 +413,53 @@ namespace tests
       m.assertFalse(guidePrograms.hasEnded(5000, 3600, 1000))
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("catchUpTarget()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("moves an ended program to now, on the current half hour")
+    function _()
+      ' 1800 to 5400 ended; now is 25 minutes into the 7200 half hour
+      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 8700)
+      m.assertEqual(target, { start: 8700, leftEdge: 7200 })
+    end function
+
+    @it("moves a program that ends at the very second of now")
+    function _()
+      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 5400)
+      m.assertEqual(target, { start: 5400, leftEdge: 5400 })
+    end function
+
+    @it("keeps a program on now or still to come, and no program, in place")
+    function _()
+      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 5399))
+      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 9000, PlayDuration: 3600 }, 5400))
+      m.assertInvalid(guidePrograms.catchUpTarget(invalid, 5400))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("programIndexFrom()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is the program that covers the time when one does")
+    function _()
+      programs = [{ PlayStart: 0, PlayDuration: 1800 }, { PlayStart: 1800, PlayDuration: 1800 }]
+      m.assertEqual(guidePrograms.programIndexFrom(programs, 2000), 1)
+    end function
+
+    @it("is the next program when the time falls in a hole")
+    function _()
+      programs = [{ PlayStart: 0, PlayDuration: 1800 }, { PlayStart: 5400, PlayDuration: 1800 }, { PlayStart: 7200, PlayDuration: 1800 }]
+      m.assertEqual(guidePrograms.programIndexFrom(programs, 3000), 1)
+    end function
+
+    @it("is -1 when everything loaded ends before the time")
+    function _()
+      programs = [{ PlayStart: 0, PlayDuration: 1800 }]
+      m.assertEqual(guidePrograms.programIndexFrom(programs, 3000), -1)
+      m.assertEqual(guidePrograms.programIndexFrom([], 3000), -1)
+    end function
+
   end class
 
 end namespace

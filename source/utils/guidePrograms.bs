@@ -393,4 +393,33 @@ namespace guidePrograms
     return playStart + playDuration <= now
   end function
 
+  ' Where a guide that a screen covered goes back to: the program on now, with the left edge on
+  ' the current half hour, when the program the viewer left focused has ended. Invalid when no
+  ' program was focused, or it is on now or still to come, which keeps its place.
+  '
+  ' @param program - the focused program as { PlayStart, PlayDuration }, or invalid
+  ' @param now - the clock now (seconds since the epoch)
+  ' @return an AA: `start`, the time whose program to focus, and `leftEdge`, the edge to scroll to;
+  '   or invalid to stay
+  function catchUpTarget(program as dynamic, now as integer) as dynamic
+    if not isValid(program) then return invalid
+    if not hasEnded(program.PlayStart, program.PlayDuration, now) then return invalid
+    return { start: now, leftEdge: floorToHalfHour(now) }
+  end function
+
+  ' The index of the program in `programs` that covers `time`, else of the first one that starts
+  ' after it, or -1 when neither is loaded: a channel with nothing on at `time` lands on what
+  ' comes on next.
+  '
+  ' @param programs - an array of AAs with `PlayStart` and `PlayDuration`, in start order
+  ' @param time - seconds since the epoch
+  function programIndexFrom(programs as object, time as integer) as integer
+    index = programIndexAt(programs, time)
+    if index >= 0 then return index
+    for index = 0 to programs.count() - 1
+      if programs[index].PlayStart > time then return index
+    end for
+    return -1
+  end function
+
 end namespace
