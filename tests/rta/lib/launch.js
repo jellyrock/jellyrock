@@ -12,7 +12,13 @@ import { assertSeedTookEffect } from './seed.js';
 import { readRegistryValues } from './registry.js';
 import { backToHome } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
-import { waitFocused, walkFocusUntil, walkHomeToFirstRow, getActiveVal } from './steps.js';
+import {
+  waitFocused,
+  resendUntilFocused,
+  press,
+  walkHomeToFirstRow,
+  getActiveVal,
+} from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
 import { crossesHourBoundary } from '../../../scripts/run-record.js';
 
@@ -158,9 +164,14 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
         await backToHome(label);
         let focused = await odc.getFocusedNode({ includeNode: true });
         if (!focusIsInHomeContent(focused)) {
+          // A direct Down: `walkFocusUntil` sends nothing while focus is outside the active
+          // routed view, and the overhang is outside it. Down on an overhang icon only sets
+          // requestFocusReturn (JROverhangIcon `onKeyEvent`), so it cannot open anything.
+          await press(ecp.Key.Down);
           await waitFocused(focusIsInHomeContent, {
-            action: walkFocusUntil(ecp.Key.Down, focusIsInHomeContent),
+            action: resendUntilFocused(ecp.Key.Down, focusIsInHomeContent),
             timeout: 8000,
+            interval: 400,
             label: `${label}: focus into Home's content`,
           });
         }
