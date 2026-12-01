@@ -1136,9 +1136,9 @@ Not checked: whether it happens without a refresh, and whether it clears on its 
 
 #### The guide's catch-up to now is untested when the row's programs have not loaded `[fid: guide-catch-up-unloaded-row-untested]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#catchUpToNow, components/liveTv/schedule.bs#applyRefocusProgram]`
 
-`Schedule.catchUpToNow()` moves a guide whose focused program has ended to the program on now. When that row's programs are not loaded yet, it parks the jump in `m.refocusProgram`, and `Schedule.applyRefocusProgram()` finishes it when the block lands. That branch has no device test: in the long run on 2026-11-30 (Stick 4K, local 12.4 guide fixture, branch `fix/guide-follows-clock`), the next program was already loaded, so the jump happened at once. The favorites refresh with an ended program (`Schedule.refreshChannels()`) was not run on a device either.
+`Schedule.catchUpToNow()` moves a guide whose focused program has ended to the program on now. When that row's programs are not loaded yet, it parks the jump in `m.refocusProgram`, and `Schedule.applyRefocusProgram()` finishes it when the block lands. That branch has no device test: in the long run on 2026-11-30 (Stick 4K, local 12.4 guide fixture, branch `fix/guide-follows-clock`), the next program was already loaded, so the jump happened at once. The favorites refresh with an ended program (`Schedule.refreshChannels()`) was not run on a device either, and neither was the landing on the next program when the channel has nothing on now (`guidePrograms.programIndexFrom()`, unit-tested only): the local guide fixture has no hole in its programs.
 
-Why not now: reaching it needs a watch long enough to pass the loaded block, on a guide whose programs span the whole watch. To close: a device run that returns to the guide after the loaded programs run out, with a screenshot showing the focus and the header strip on the program on now.
+Why not now: reaching it needs a watch long enough to pass the loaded block, on a guide whose programs span the whole watch. To close: a device run that returns to the guide after the loaded programs run out, with a screenshot showing the focus and the header strip on the program on now. For the hole, a guide fixture with a gap at the current time.
 
 ### source
 
