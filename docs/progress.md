@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-11-30
+last-updated: 2026-12-01
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-01: fix: Keep voice search scope, end it on All, refresh guide in place
 - 2026-11-30: fix: Stop a stuck chip focus and the audio player's title underline
 - 2026-11-29: test(syncplay): Stop the soak's last stream when Back does not land
 - 2026-11-29: fix(logging): Attach a `Logger` built before the log manager
