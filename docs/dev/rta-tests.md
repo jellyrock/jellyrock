@@ -414,7 +414,7 @@ They have no `capture`, and they still run as functional tests, so a workload th
 The Roku store takes 6 screenshots; the captured set is larger, and the rest feed the website's gallery.
 
 - **`eligible`:** captured, written to `docs/screenshots/<locale>/` and saved by `RTA_CAPTURE`.
-- **`store`:** also one of the store and homepage 6. Only these go into `npm run screenshots:store`, and the homepage shows them in registry order.
+- **`store`:** also one of the store 6. Only these go into `npm run screenshots:store`.
 
 `docs/screenshots/screenshots.json` lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
 

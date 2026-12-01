@@ -20,9 +20,9 @@
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
  *      - store: ALSO part of the curated Roku-store / homepage set. The Roku store
  *           caps a listing at 6 screenshots, so this set is frozen at exactly those
- *           6. `screenshots-store.js` bundles only these, and the website homepage
- *           renders them (in registry order) while the gallery page renders every
- *           `eligible` screen. New screens are `eligible` (gallery) but not `store`.
+ *           6. `screenshots-store.js` bundles only these. The website's gallery page
+ *           renders every `eligible` screen; its homepage keeps its own list. New
+ *           screens are `eligible` (gallery) but not `store`.
  *      - group: the gallery section the screen sits in, an id from `GROUPS` below. A screen's
  *           place inside its group is its place in `SCREENS`.
  *      - caption: the gallery's label and the images' alt text; it reads on its own.
