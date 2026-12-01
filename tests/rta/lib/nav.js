@@ -1750,6 +1750,67 @@ async function waitListDialogFirstRow(firstRow, label) {
   });
 }
 
+/**
+ * Whether a list dialog's row images have painted. `rows` holds one entry per row cell RTA
+ * can reach: its content's `selected` and `icon`, and the `visible`, `uri` and `loadStatus` of
+ * its `#checkIcon` and `#rowIcon`. Ready when every image the dialog shows (visible, with a
+ * uri) reports `loadStatus` `ready`, and, when the content says it should show one (a selected
+ * row, or a row with an icon), at least one image was found shown. Without that second half a
+ * menu whose cells are not built yet reads as "nothing pending" and passes on zero matches.
+ */
+export function menuImagesPainted(rows) {
+  let shown = 0;
+  let pending = 0;
+  let expected = false;
+  for (const r of rows) {
+    if (r.selected === true || (typeof r.icon === 'string' && r.icon.length > 0)) expected = true;
+    for (const img of [r.check, r.rowIcon]) {
+      if (img?.visible !== true || typeof img.uri !== 'string' || img.uri.length === 0) continue;
+      shown++;
+      if (img.loadStatus !== 'ready') pending++;
+    }
+  }
+  return { ready: pending === 0 && (!expected || shown > 0), shown, pending, expected };
+}
+
+/** Every row of the open list dialog, read in one batch (see `menuImagesPainted`). */
+async function readMenuImages() {
+  const count = await getVal('#optionList.content.getChildCount()');
+  if (typeof count !== 'number' || count < 1)
+    return { ready: false, shown: 0, pending: 0, expected: false, rows: 0 };
+  const fields = ['visible', 'uri', 'loadStatus'];
+  const paths = [];
+  for (let i = 0; i < count; i++) {
+    paths.push(`#optionList.content.${i}.isSelected`, `#optionList.content.${i}.icon`);
+    for (const id of ['checkIcon', 'rowIcon'])
+      for (const f of fields) paths.push(`#optionList.${i}.#${id}.${f}`);
+  }
+  const vals = await getVals(paths);
+  const per = 2 + 2 * fields.length;
+  const image = (v, at) => ({ visible: v[at], uri: v[at + 1], loadStatus: v[at + 2] });
+  const rows = Array.from({ length: count }, (_, i) => {
+    const v = vals.slice(i * per, (i + 1) * per);
+    return { selected: v[0], icon: v[1], check: image(v, 2), rowIcon: image(v, 5) };
+  });
+  return { ...menuImagesPainted(rows), rows: count };
+}
+
+/**
+ * Wait until the open list dialog has painted its row images. The first-row text and focus
+ * gates pass before the check and leading icons (Posters) have loaded their textures, so a
+ * capture taken then can miss them. Polled through a custom `read` (function keyPath, like
+ * `pressBarTab`'s `focusedTab()`): the state is a join over every row cell, not one field.
+ * Rows scrolled out of view have no cell and read `undefined`, which counts as not shown.
+ */
+export async function waitMenuImagesPainted(label) {
+  await waitFor('menuImages()', (m) => m?.ready === true, {
+    read: readMenuImages,
+    timeout: 8000,
+    interval: 250,
+    label: `${label}: row images painted`,
+  });
+}
+
 /** Any row text at all: the first-row test for a list whose first row is not known ahead. */
 const isRowText = (t) => typeof t === 'string' && t.length > 0;
 
@@ -1818,6 +1879,7 @@ export async function navHomeGearMenu() {
   await focusOverhangIcon('settingsIcon');
   await press(ecp.Key.Ok);
   await waitPageMenu('the gear menu on Home');
+  await waitMenuImagesPainted('the gear menu on Home');
 }
 
 /**
@@ -1836,6 +1898,7 @@ export function navLibraryGearMenu(collectionType) {
     }
     await press(ecp.Key.Ok);
     await waitPageMenu(`the gear menu on the ${collectionType} grid`);
+    await waitMenuImagesPainted(`the gear menu on the ${collectionType} grid`);
   };
 }
 
@@ -1853,6 +1916,7 @@ export function navLibraryChipMenu(collectionType, chip) {
       timeout: 5000,
       interval: 250,
     });
+    await waitMenuImagesPainted(`the ${chip} menu on the ${collectionType} grid`);
   };
 }
 
@@ -1893,6 +1957,7 @@ export async function openOsdGearMenu() {
     'the OSD gear menu',
   );
   await waitFocusInside('#optionList', { label: 'the OSD gear menu: focused', timeout: 5000 });
+  await waitMenuImagesPainted('the OSD gear menu');
 }
 
 /** Playback, paused with the OSD up (`navOsd`) -> the gear's menu. */
