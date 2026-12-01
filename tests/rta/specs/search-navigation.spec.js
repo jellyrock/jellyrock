@@ -16,8 +16,8 @@ import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { seedHome } from '../lib/seed.js';
+import { startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { captureRawUI } from '../capture.js';
 import {
@@ -62,9 +62,12 @@ beforeAll(async () => {
 });
 
 async function freshSearch() {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'search-navigation');
+  await startFrom({
+    key: 'home',
+    seed: () => seedHome(session, LOCALE),
+    expectedServer: session.serverUrl,
+    label: 'search-navigation',
+  });
   await openSearchKeyboard();
 }
 

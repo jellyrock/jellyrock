@@ -1,0 +1,141 @@
+/**
+ * Reuse the running app between tests that share a start, restart it when anything the
+ * test depends on changed.
+ *
+ * A cold start costs seconds per test. When the registry, the test hooks and the hour are
+ * what they were at the last cold start, and Back returns the app to Home with focus on
+ * row 0 (the state a cold start gives), the next test can begin there instead.
+ */
+import { odc } from 'roku-test-automation';
+import { hardRelaunch } from './driver.js';
+import { assertSeedTookEffect } from './seed.js';
+import { readRegistryValues } from './registry.js';
+import { backToHome } from './nav.js';
+import { focusIsInHomeContent } from './home-list.js';
+import { callerSite, timedAt } from './step-timing.js';
+import { crossesHourBoundary } from '../../../scripts/run-record.js';
+
+/** Every `m.global` test hook the specs set. `launch.test.js` fails when a spec sets one not listed here. */
+export const RTA_HOOK_FIELDS = [
+  'rtaEmptyUserList',
+  'rtaFailRequests',
+  'rtaForceStillWatching',
+  'rtaGridPageSize',
+  'rtaSignInHoldAt',
+  'rtaSignInHoldMs',
+  'rtaSkeletonHoldMs',
+  'rtaSyncPlaySeekBudgetMs',
+];
+
+const MAX_NAMED_KEYS = 5;
+
+/** The last cold start in this test file (Vitest isolates modules per file). */
+let last = null;
+
+const stable = (v) =>
+  JSON.stringify(v ?? null, (_k, x) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : x,
+  );
+
+/** Registry entries that differ, as `section/key`, never values (the registry holds an auth token). */
+function changedRegistryKeys(a, b) {
+  const out = [];
+  const sections = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  for (const s of sections) {
+    const x = a?.[s];
+    const y = b?.[s];
+    if (x && y && typeof x === 'object' && typeof y === 'object') {
+      for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+        if (stable(x[k]) !== stable(y[k])) out.push(`${s}/${k}`);
+      }
+    } else if (stable(x) !== stable(y)) {
+      out.push(s);
+    }
+  }
+  return out;
+}
+
+/**
+ * Why the app must restart, or `null` when it can be reused.
+ *
+ * @param {{key, registry, hooks, at, invalid?}|null} prev the last cold start
+ * @param {{key, registry, hooks, now}} cur what is true now
+ */
+export function reuseVerdict(prev, cur) {
+  if (!prev) return 'first test in the file';
+  if (prev.key !== cur.key) return 'a different start';
+  if (prev.invalid) return prev.invalid;
+  if (crossesHourBoundary(prev.at, cur.now)) return 'the demo server reset since the last start';
+  const keys = changedRegistryKeys(prev.registry, cur.registry);
+  if (keys.length) {
+    const more = keys.length > MAX_NAMED_KEYS ? ', …' : '';
+    return `registry changed: ${keys.slice(0, MAX_NAMED_KEYS).join(', ')}${more}`;
+  }
+  for (const f of RTA_HOOK_FIELDS) {
+    if (stable(prev.hooks?.[f]) !== stable(cur.hooks?.[f])) return `test hook changed: ${f}`;
+  }
+  return null;
+}
+
+async function readHooks() {
+  const requests = Object.fromEntries(
+    RTA_HOOK_FIELDS.map((f) => [f, { base: 'global', keyPath: f }]),
+  );
+  const { results } = await odc.getValues({ requests });
+  return Object.fromEntries(
+    RTA_HOOK_FIELDS.map((f) => [f, results?.[f]?.found ? results[f].value : null]),
+  );
+}
+
+async function readCurrent() {
+  const registry = await readRegistryValues();
+  const hooks = await readHooks();
+  return { registry, hooks };
+}
+
+/** Make the next `startFrom` restart, for a test that changed state the app caches. */
+export function invalidateLaunch(reason) {
+  if (last) last.invalid = reason;
+}
+
+/**
+ * Put the app at the start state `key` names: Home, focus in Home's content, on row 0.
+ *
+ * @param {object} opts
+ * @param {string} opts.key names the start; a different key always restarts
+ * @param {() => Promise<unknown>} opts.seed writes the registry (cold path only)
+ * @param {string} opts.expectedServer the server the seed must have set
+ * @param {object|null} [opts.landing] passed to `assertSeedTookEffect`
+ * @param {string} opts.label names the caller in logs and errors
+ */
+export async function startFrom({ key, seed, expectedServer, landing = null, label }) {
+  const site = callerSite();
+  let reason;
+  try {
+    reason = reuseVerdict(last, { key, ...(await readCurrent()), now: new Date().toISOString() });
+  } catch (err) {
+    reason = `could not read the app state: ${err?.message ?? err}`;
+  }
+  if (reason === null) {
+    try {
+      await timedAt('reset', site, async () => {
+        await backToHome(label);
+        const focused = await odc.getFocusedNode({ includeNode: true });
+        if (!focusIsInHomeContent(focused) || focused?.node?.rowItemFocused?.[0] !== 0) {
+          throw new Error('focus is not on Home row 0');
+        }
+      });
+      console.log(`[rta] launch reused (${label})`);
+      return;
+    } catch (err) {
+      reason = `back to Home failed: ${err?.message ?? err}`;
+    }
+  }
+  console.log(`[rta] launch restarted (${label}): ${reason}`);
+  await seed();
+  await hardRelaunch();
+  await assertSeedTookEffect(expectedServer, label, { landing });
+  last = { key, ...(await readCurrent()), at: new Date().toISOString() };
+}

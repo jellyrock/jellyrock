@@ -91,6 +91,12 @@ const readRegistryBounded = async (what, { timeoutMs = REGISTRY_READ_TIMEOUT_MS 
 };
 
 /** Test seams. The bound above is the point of this module's ODC handling, so it has a gate. */
+/** The registry's values, read with the bounded read. */
+export async function readRegistryValues() {
+  const { values } = await readRegistryBounded('the registry read');
+  return values ?? {};
+}
+
 export const _internals = { readRegistryBounded, REGISTRY_READ_TIMEOUT_MS };
 
 /**

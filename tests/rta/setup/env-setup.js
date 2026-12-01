@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeEach, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { setupRtaEnv } from '../lib/driver.js';
 import { diffSnapshot, instrumentClient, stepClock } from '../lib/step-timing.js';
+import { invalidateLaunch } from '../lib/launch.js';
 import { recordTiming } from '../../../scripts/run-record.js';
 
 setupRtaEnv();
@@ -41,5 +42,8 @@ function record(scope, name, since) {
 beforeEach(() => {
   testStart = stepClock.snapshot();
 });
-afterEach(() => record('test', expect.getState().currentTestName, testStart));
+afterEach((context) => {
+  record('test', expect.getState().currentTestName, testStart);
+  if (context?.task?.result?.state === 'fail') invalidateLaunch('the previous test failed');
+});
 afterAll(() => record('file', '', fileStart));

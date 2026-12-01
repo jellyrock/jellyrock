@@ -880,7 +880,7 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  * This helper keeps its single call site: the library-retry path, which only runs after a
  * wrong grid opened and is therefore the one place the re-press is provably safe.
  */
-async function backToHome(label) {
+export async function backToHome(label) {
   await press(ecp.Key.Back);
   await waitFor('subtype()', (v) => v === 'Home', {
     read: getActiveVal,
