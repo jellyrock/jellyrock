@@ -327,4 +327,60 @@ namespace guidePrograms
     return state
   end function
 
+  ' The row the guide should focus after its channel list was rebuilt in place (a favorite
+  ' changed while the viewer was away): the row of the channel they were on, else the row they
+  ' were on, clamped to the list. An answer of -1 means not yet, or nothing to focus.
+  '
+  ' The list arrives in pages, so a channel that is not there yet may still come: while the
+  ' list is incomplete, only finding the channel answers. Once it is complete a missing channel
+  ' is gone, and the previous row is clamped to the last row. An empty `channelId` is a channel
+  ' that is gone: it clamps the same way (nothing to find, nothing to wait for once complete).
+  '
+  ' @param channelIds - the ids of the rebuilt list so far, in row order
+  ' @param channelId - the channel the viewer was on, "" when unknown
+  ' @param previousRow - the row the viewer was on
+  ' @param isComplete - whether the whole list has arrived
+  function refocusRow(channelIds as object, channelId as string, previousRow as integer, isComplete as boolean) as integer
+    if channelId <> ""
+      for row = 0 to channelIds.count() - 1
+        if channelIds[row] = channelId then return row
+      end for
+    end if
+    if not isComplete or channelIds.count() = 0 then return -1
+    lastRow = channelIds.count() - 1
+    if previousRow > lastRow then return lastRow
+    if previousRow < 0 then return 0
+    return previousRow
+  end function
+
+  ' The time to put the left edge back to after the channel list was rebuilt: where the viewer had
+  ' scrolled it, else the time a first open draws, floored to a half hour so the grid's time
+  ' header never draws two labels over each other.
+  '
+  ' @param guideLeftEdge - the left edge the grid last reported, or `guideWindowStart` before any
+  ' @param guideWindowStart - the clock when the guide opened, which is not an edge the grid drew
+  ' @param now - the clock now (seconds since the epoch)
+  function refocusEdge(guideLeftEdge as integer, guideWindowStart as integer, now as integer) as integer
+    if guideLeftEdge = guideWindowStart then return floorToHalfHour(now)
+    return floorToHalfHour(guideLeftEdge)
+  end function
+
+  ' The time floored to the half hour.
+  function floorToHalfHour(seconds as integer) as integer
+    return seconds - (seconds mod 1800)
+  end function
+
+  ' The index of the program in `programs` that covers `time` (PlayStart <= time < PlayStart +
+  ' PlayDuration), or -1 when none does.
+  '
+  ' @param programs - an array of AAs with `PlayStart` and `PlayDuration`, in start order
+  ' @param time - seconds since the epoch
+  function programIndexAt(programs as object, time as integer) as integer
+    for index = 0 to programs.count() - 1
+      program = programs[index]
+      if program.PlayStart <= time and time < program.PlayStart + program.PlayDuration then return index
+    end for
+    return -1
+  end function
+
 end namespace

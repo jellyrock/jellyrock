@@ -20,6 +20,8 @@ Watch the live channels your Jellyfin server offers, see what's on now and later
 2. Use the tabs at the top of the screen to switch between **Channels**, a grid of channel logos, and **TV Guide**, a schedule of every channel.
 3. On either tab, **Filter** in the row under the tabs narrows the list to your favorite channels.
 
+When you add a channel to your favorites or take it off, from its page or by asking your voice remote to like it while it plays, the TV guide shows the change when you come back. Your place stays on that channel, or on the same row if the channel has left a Favorites list, at the time you had scrolled to.
+
 In the TV guide, move through channels and time with the arrows, and press **OK** on a program to see its details below the guide. From there:
 
 - **View Channel** opens the channel's page.

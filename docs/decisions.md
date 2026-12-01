@@ -2920,9 +2920,10 @@ The cost is that the guide no longer wraps between its first and last channel. R
 
 **date**: 2026-11-12
 **status**: accepted
+**partially-superseded-by**: guide-refreshes-on-favorite-change (the TV guide is now covered)
 **related-files**: `source/utils/favorites.bs`, `components/JRScene.xml`, `components/ItemGrid/BaseGridView.bs`, `source/GridView/gridQuery.bs`, `scripts/bsc-plugins/no-direct-favorite-request.cjs`
 
-Every favorite toggle builds its request through `favorites.request()`, which bumps `JRScene.favoritesVersion`. A grid that lists favorites (`gridQuery.showsFavorites`: the Favorites tab or the Favorites filter) reloads on resume, and when the Star dialog closes, only when that counter moved. The `no-direct-favorite-request` plugin fails the build on a direct `BuildMarkFavoriteRequest` or `BuildUnmarkFavoriteRequest` call anywhere else, so a new toggle site cannot skip the bump. The counter moves when the request is built, not when it succeeds: a failed request costs one extra reload, which shows the server's true state.
+Every favorite toggle builds its request through `favorites.request()`, which bumps `JRScene.favoritesVersion`. A grid that lists favorites (`gridQuery.showsFavorites`: the Favorites tab or the Favorites filter) reloads on resume, only when that counter moved. The `no-direct-favorite-request` plugin fails the build on a direct `BuildMarkFavoriteRequest` or `BuildUnmarkFavoriteRequest` call anywhere else, so a new toggle site cannot skip the bump. The counter moves when the request is built, not when it succeeds: a failed request costs one extra reload, which shows the server's true state.
 
 Ruled out: reloading the Favorites tab on every return, as Home does, which loses the viewer's place when nothing changed; and bumping `contentVersion`, which would send every library grid back to the top after any favorite toggle. The TV guide is not covered: a reload does nothing on a guide already built.
 
@@ -3123,6 +3124,17 @@ Ruled out: picking the smallest `uncertaintyMs()` aged at 500 parts per million.
 When focus leaves the active screen for no node, the screen gets it back one message-loop turn later (`JRScene.recoverFocusSoon()`, called from `JRScreen.handleFocus()`), and only if nothing has taken it meanwhile. sgRouter reports the loss from inside the focus change that dropped it, and a screen that focused a node there left Roku with two nodes reporting `hasFocus()`, one drawn focused until it was focused again (a library's Genres tab left the header strip's chip that way). Measured 2026-11-29 on a Streaming Stick 4K: in a bare node tree on the scene, `setFocus(false)` left no node focused or stuck, so the nested restore is the cause, not the platform.
 
 Ruled out: banning `setFocus(false)` with a build gate. The player's OSD needs it: during a key event the button is handling, `setFocus(true)` on `VideoPlayerView` did not take focus from the OSD button, and only `osd.setFocus(false)` first emptied it (measured the same day; the ban broke every OSD and playback RTA case). With the restore deferred, a `setFocus(false)` followed by a `setFocus(true)` needs no recovery at all.
+
+## decision-id: guide-refreshes-on-favorite-change
+
+**date**: 2026-11-30
+**status**: accepted
+**partially-supersedes**: favorite-toggles-bump-version (the TV guide is now covered)
+**related-files**: `components/ItemGrid/BaseGridView.bs`, `components/liveTv/schedule.bs`, `source/utils/guidePrograms.bs`
+
+The TV guide refreshes its own channel list on return when `favoritesVersion` moved, on any filter, through `Schedule.refreshChannels()`, called from `BaseGridView.onScreenShown()` (`guideFavoritesStale()`). Every filter, not only Favorites, because the guide marks each favorite channel in its details pane and lists favorites first. The focus goes back to the channel the viewer was on, or the row it was on, clamped, when that channel left the list (`guidePrograms.refocusRow()`). A viewer who moves before the list arrives is not pulled back. `favoritesStale()` answers false while the guide shows, because `m.gridQuery` describes the last grid tab, not the guide.
+
+Ruled out: refreshing an existing guide from `loadView()`, because `applyFilters()` already reloads the guide through its `filter` field and then calls `reloadGridItems()`, so every filter change would load twice. Refreshing on Favorites only, which leaves All stale and, without keeping the focus, puts the viewer on the first channel after every toggle. Patching `isFavorite` on the loaded channel nodes in place, which fixes the badge but not the order or the Favorites list.
 
 ## Migrated to ADRs
 

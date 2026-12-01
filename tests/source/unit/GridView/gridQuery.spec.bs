@@ -220,6 +220,29 @@ namespace tests
       m.assertEqual(query.isRecursive, false)
     end function
 
+    @it("keeps a search over the whole tree when the presenter would not recurse")
+    function _()
+      state = m.state()
+      state.searchTerm = "av1"
+
+      query = gridQuery.build(state, { Id: "folder-1" }, "", new GenericPresenter())
+
+      m.assertEqual(query.isRecursive, true, "a search must span the whole tree")
+      m.assertEqual(query.searchTerm, "av1")
+    end function
+
+    @it("leaves the presenter's choice alone with no search term")
+    function _()
+      for each term in ["", "   "]
+        state = m.state()
+        state.searchTerm = term
+
+        query = gridQuery.build(state, { Id: "folder-1" }, "", new GenericPresenter())
+
+        m.assertEqual(query.isRecursive, false, "search term '" + term + "' changed the presenter's isRecursive")
+      end for
+    end function
+
     @it("does not carry a field the presenter set for one view into the next")
     function _()
       presenter = new MusicPresenter()
@@ -558,6 +581,25 @@ namespace tests
       m.assertFalse(gridQuery.showsFavorites(query))
       m.assertFalse(gridQuery.showsFavorites({}), "no fields")
       m.assertFalse(gridQuery.showsFavorites(invalid))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("isClearSearch()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is true for the word All in the app's language, however it is cased or spaced")
+    function _()
+      for each spoken in ["All", "all", "ALL", "  all  "]
+        m.assertTrue(gridQuery.isClearSearch(spoken), "'" + spoken + "' did not clear the search")
+      end for
+    end function
+
+    @it("is false for a search that only contains the word, and for no text")
+    function _()
+      for each spoken in ["allison", "all movies", "ball", "", "   "]
+        m.assertFalse(gridQuery.isClearSearch(spoken), "'" + spoken + "' cleared the search")
+      end for
+      m.assertFalse(gridQuery.isClearSearch(invalid), "invalid cleared the search")
     end function
 
   end class

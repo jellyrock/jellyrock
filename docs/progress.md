@@ -956,12 +956,6 @@ A movie or TV library has a Favorites tab since the library tabs work: its conte
 
 Build it as rows per kind (albums, album artists, artists, songs), the way Home's Favorites tab is (`FavoritesRows`), not as one grid. Not done with the tabs work because it is a new surface with its own loading, not a view with a filter fixed on. To close: `MusicPresenter.getOptions()` lists a `favorites` tab, the grid view draws it as rows, the Favorites filter leaves the lists it covers, and `docs/user/features/favorites.md` says so.
 
-#### The TV guide filtered to Favorites does not refresh after a channel's favorite changes elsewhere `[fid: guide-favorites-filter-goes-stale]` `[captured 2026-11-13]` `[touches: components/liveTv/schedule.bs,components/ItemGrid/BaseGridView.bs]`
-
-A Live TV library's guide, filtered to Favorites, keeps its old channel list after a channel is added to or removed from favorites elsewhere (for example from the player while watching it) and the viewer comes back. The favorites counter (decision `favorite-toggles-bump-version`) cannot cover it: `BaseGridView.favoritesStale()` reads `m.gridQuery`, which the guide path never builds, and a reload would do nothing anyway, because `BaseGridView.showTVGuide()` returns early when the guide already exists. Found by reading the code on 2026-11-12, not run on a device.
-
-To close: give the guide a refresh of its own channel list (`Schedule` already reloads channels when its filter changes), call it on resume when the guide's filter is Favorites and `favoritesVersion` moved, and add an RTA case that toggles a channel favorite through the server and checks the guide on return.
-
 #### Home's Favorites tab refetches on every return even when no favorite changed `[fid: home-favorites-skip-unchanged-reload]` `[captured 2026-11-13]` `[touches: components/home/Home.bs#refresh,components/home/FavoritesRows.bs#loadFavorites]` `[ride-along]`
 
 Home's Favorites tab reloads from the server on every return to Home (`Home.refresh()` calls `FavoritesRows.loadFavorites()`), even when no favorite changed. Since decision `favorite-toggles-bump-version`, every favorite toggle bumps `JRScene.favoritesVersion` through `favorites.request()`, so Home could skip the request when the counter has not moved since its last load, as `BaseGridView.favoritesStale()` does for the library grids. The win is one fewer request per return to Home while its Favorites tab is up; `FavoritesRows` already updates rows in place, so the viewer's place is kept either way.
@@ -1049,14 +1043,6 @@ Seen on a Streaming Stick 4K (Roku OS 16.0.4) on 2026-11-23 during the review of
 
 Why not now: the key cannot be caught above a node that keeps it, so the fix is a rail built on another node (a `MarkupList`, as the other lists are) or a different way to hand the key on, and the rail's future is already open in `letter-rail-filter-outside-safe-zone`. To close: Star on the rail opens the page menu, with an RTA case in `page-settings.spec.js` that presses it there.
 
-#### A library voice search stops searching the whole tree after a reload `[fid: voice-search-loses-recursion-on-reload]` `[captured 2026-11-23]` `[touches: components/ItemGrid/BaseGridView.bs#buildGridQuery]`
-
-A voice search in a library whose presenter does not search its whole tree (a folder, a collection, home videos, photos) searches everything at first, then only the folder's direct children after any reload. `BaseGridView.onVoiceFilter()` sets `isRecursive = true` on the query it builds, and every later load goes through `loadView()`, which builds the query again from the voice text alone (`buildGridQuery(m.nameStartsWith, m.voiceBox.text)`), so the results shrink after a sort or filter change, or on return from details when a reload is due.
-
-Found by reading the code on 2026-11-23, during the review of the library screens branch; not reproduced on a device (an RTA case would need to set the voice box's text). The same shape is on `main`; the branch adds reload triggers (the Filter chip, the favorites check on resume).
-
-Why not now: it needs a test that drives the voice box, and the fix belongs where the query is built (`buildGridQuery` deciding recursion from the search text), which every load uses. To close: a reload with voice text on keeps searching the whole tree, covered by a spec.
-
 #### A movie library's Genres and Studios tabs offer sorts and filters their lists ignore `[fid: movie-genres-studios-tabs-offer-movie-sorts]` `[captured 2026-11-23]` `[touches: source/GridView/MoviePresenter.bs#getOptions, source/GridView/TVShowPresenter.bs#getOptions, components/ItemGrid/BaseGridView.bs#onItemDataLoaded, tests/rta/specs/library-tabs.spec.js]` `[related: fid:page-menu-describes-previous-tab-while-loading]`
 
 A movie library's Genres and Studios tabs show the Movies tab's sort and filter lists on the header strip: `MoviePresenter.getOptions()` trims them only for Collections. On Genres they apply to the list of genres, and the sample row under each genre ignores them (`LoadItemsTask2.loadItems()` builds each row's request without them), so a Favorites or Played filter there usually empties the tab. `TVShowPresenter` already gives its Genres view one sort and no filter. An empty Genres tab also shows no "no items" text: the row-list path in `BaseGridView.onItemDataLoaded` sets `loadState` to `empty` and returns before the text is set.
@@ -1113,6 +1099,39 @@ The fix for #1425 redraws the watch badge on cells already on screen when Disabl
 Check one thing on a device first. `SearchRow` gives the list a new content root on each search, and `JRRowItem.setupTextureObserver` keeps the first root it saw (`if isValid(m.contentRoot) then return`). If the `RowList` keeps its cells when its content is replaced, those cells observe an old root, so a sync on the current root reaches none of them; the texture fields would share the gap. Not checked either way.
 
 To close: call `watchBadge.sync` on the list's content root from `SearchScreen.onSettingsChanged` and `ItemDetails.onSettingsChanged` when the names include the setting, after a second search on a device shows the cells follow the new root (or after fixing the latch if they do not), and add the case to `tests/rta/specs/settings-reach-screen.spec.js`.
+
+#### A guide filter changed while the library is covered never reaches the guide `[fid: guide-filter-lost-when-covered]` `[captured 2026-11-30]` `[touches: components/ItemGrid/BaseGridView.bs#showTVGuide, components/ItemGrid/BaseGridView.bs#applyFilters, components/ItemGrid/BaseGridView.bs#onFilterChecklistClosed]`
+
+When a screen covers the library while the guide's Filter checklist is open, `JRScreen.hideCovered()` closes the checklist with `externallyCancelled` set. `BaseGridView.onFilterChecklistClosed()` then saves the filter and sets `m.isFilterReloadDue`. On return, `onScreenShown()` calls `reloadGridItems()` and `loadView()`, which rereads `m.filters` and redraws the chips. It then calls `showTVGuide()`, which returns early for an existing guide, so `m.tvGuide.filter` is never set. The chip shows the new filter while the guide lists the old channels.
+
+Design cause: the guide's `filter` is a copy of `m.filters` (through `guideFilter()`). Only `showTVGuide()` (on create) and `applyFilters()` write it. `loadView()` rereads the one source but never updates the copy.
+
+Options:
+
+- `sync` (recommended): `showTVGuide()` sets `m.tvGuide.filter = guideFilter()` on an existing guide before it returns, and `applyFilters()` drops its own write, so one writer refreshes the copy on every load. `channelFilterSet()` ignores an unchanged filter, so this adds no load. Risk: a favorite change and a filter change together load the guide twice, and the filter change wins (the focus goes to the top).
+- `onshow`: set the filter in `onScreenShown()` when `m.isFilterReloadDue` is set and the guide exists. Rejected: it adds a third writer, and the copy can still drift.
+
+Test: an RTA case that opens the guide's Filter checklist, ticks Favorites, covers the library (a deep link over ECP), presses Back and expects only favorites.
+
+History: the deferred-filter path came with `31006879` (#1398), and the early return dates from `ae22eeef`. Found while reviewing PR #1477, read from code on 2026-11-30, not reproduced on a device. Why not now: it is on `main`, not in #1477's scope, and its test needs a new deep-link RTA case.
+
+Not checked: that a deep link is actually routed while a checklist is open; how often this happens on real devices.
+
+#### The TV guide's first left edge can land off the half hour `[fid: guide-first-edge-off-half-hour]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#init]`
+
+In one device run on 2026-11-30 (Stick 4K, local 12.4 server, while building `5b346b40`), the guide's `leftEdgeTargetTime` read 1796065410 five seconds after the guide opened. That is `contentStartTime` (the guide's creation time minus 30 minutes, set in `Schedule.init()`), 210 s past the half hour, and an edge like that draws the time header's labels over each other, with no refresh involved. Two other first opens the same day read an edge on the half hour (14:00 at 14:06, 1:00 pm at 1:11 pm).
+
+Why not now: it was seen once, and the cause is not known. To close: find when the firmware aligns the first edge, and if it sometimes doesn't, set `contentStartTime` on a half hour in `init()` (`guidePrograms.floorToHalfHour()` exists), then check a first open on a device.
+
+Not checked: whether the reading was taken before the firmware aligned the edge, and what that run's screen showed.
+
+#### TV guide rows past the schedule's end can say Loading while another row says No schedule information `[fid: guide-rows-loading-past-schedule]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#updateNoProgramsText]`
+
+On a Stick 4K against the local 12.4 guide fixture (2026-11-30, 8 s after a favorites refresh), the cells past the last program (7 pm) read "Loading…" on rows 1 to 3 while row 0 read "No schedule information". `Schedule.updateNoProgramsText` sets one `channelNoDataText` for the whole grid, so the mixed text suggests the `TimeGrid` shows it per row from some other state. A row that says "Loading…" for data that will never come misleads the viewer.
+
+Why not now: seen once, not reproduced, and not caused by the refresh work. To close: reproduce with the guide fixture (programs end a few hours out), find which state picks each row's text, and make rows with no data left to load say "No schedule information".
+
+Not checked: whether it happens without a refresh, and whether it clears on its own.
 
 ### source
 
@@ -2108,6 +2127,14 @@ Wanted by the maintainer (2026-11-29): capture all tabs, the settings menu on ev
 On a Streaming Stick 4K (2026-11-29), the RTA case "Star on a screen with no page settings opens Settings, as the settings icon does" in `tests/rta/specs/header-strip.spec.js` passes on the Collections library: Star reaches the Settings screen (its `#versionLabel` gate). The case's comment says why ("a collections library has one view and one layout"), and that premise is stale: since #1450 the Collections library has two tabs (Collections and Favorites). Reading `BaseGridView.pageSettingsEntries()`, a screen showing the item grid also offers the cells-per-row entry, and more than one view adds the default-tab entry, so Star should open the page menu there through `JRScene.openPageMenu()`.
 
 Not checked: what `pageSettingsEntries()` actually returns on the Collections library on a device, and why the page menu does not open. Either the app offers no page settings there (a gap: the user cannot pick its default tab or items per row from Star), or the case reaches Settings for another reason and checks less than it says. Find out on a device first, then fix the app or re-aim the case at a screen that has no page settings, and correct the comment.
+
+On a Stick 4K against a local Jellyfin 12.4 server (2026-11-30, while reviewing PR #1477 at `4189537d`), the same case failed: Star did not reach Settings, and the wait timed out on its `#versionLabel` gate (`nav timed out waiting for settings version label (last=undefined)`). That fits the reading above, that the Collections library offers page settings there. Not checked: what the screen showed instead, and whether the demo server's Collections library differs.
+
+#### The `ScheduleLoadingWait` spec prints Rendezvous aborted for `LoadChannelsTask` `[fid: schedule-loading-wait-spec-rendezvous]` `[captured 2026-11-30]` `[touches: tests/source/unit/components/liveTv/ScheduleLoadingWait.spec.bs]`
+
+`ScheduleLoadingWait.spec.bs` passes, but its run prints `BRIGHTSCRIPT: ERROR: roSGNode.<lookup>: Rendezvous aborted for LoadChannelsTask`: 3 times on 2026-11-30 on a Stick 4K, at commit `c92fc33f`, before the guide refresh work (46/46 passed). The spec starts a real `LoadChannelsTask` on the harness; likely the Task is still reading its node when the test ends, not confirmed. It is noise today, and the shape of noise that hides a real error in the same output, as `details-refresh-rendezvous-aborted` describes for the details screen.
+
+Why not now: it needs a choice of how the spec should stop the Task (stub it, or let its run end first) and a device run to confirm the lines go. Closes when the spec's run prints no `Rendezvous aborted` line.
 
 ### docs
 
