@@ -396,6 +396,86 @@ namespace tests
       m.assertEqual(guidePrograms.programIndexAt([], 1000), -1)
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("hasEnded()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is true once the program's end has passed, the end second included")
+    function _()
+      m.assertTrue(guidePrograms.hasEnded(1000, 3600, 4600))
+      m.assertTrue(guidePrograms.hasEnded(1000, 3600, 9000))
+    end function
+
+    @it("is false for a program on now or still to come")
+    function _()
+      m.assertFalse(guidePrograms.hasEnded(1000, 3600, 4599))
+      m.assertFalse(guidePrograms.hasEnded(1000, 3600, 1000))
+      m.assertFalse(guidePrograms.hasEnded(5000, 3600, 1000))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("catchUpTarget()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("moves an ended program to now, on the current half hour")
+    function _()
+      ' 1800 to 5400 ended; now is 25 minutes into the 7200 half hour
+      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 1800, 8700)
+      m.assertEqual(target, { start: 8700, leftEdge: 7200 })
+    end function
+
+    @it("moves a program that ends at the very second of now")
+    function _()
+      target = guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 1800, 5400)
+      m.assertEqual(target, { start: 5400, leftEdge: 5400 })
+    end function
+
+    @it("keeps a program on now or still to come in place, wherever the edge is")
+    function _()
+      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 1800, PlayDuration: 3600 }, 0, 5399))
+      m.assertInvalid(guidePrograms.catchUpTarget({ PlayStart: 9000, PlayDuration: 3600 }, 0, 5400))
+    end function
+
+    @it("moves only the edge of a row without a program once its half hour has passed")
+    function _()
+      ' The edge's half hour, 1800 to 3600, is over at 3600; the edge goes to now's half hour
+      target = guidePrograms.catchUpTarget(invalid, 2000, 8700)
+      m.assertInvalid(target.start)
+      m.assertEqual(target.leftEdge, 7200)
+      target = guidePrograms.catchUpTarget(invalid, 2000, 3600)
+      m.assertInvalid(target.start)
+      m.assertEqual(target.leftEdge, 3600)
+    end function
+
+    @it("keeps a row without a program in place while its edge's half hour is on, or ahead")
+    function _()
+      m.assertInvalid(guidePrograms.catchUpTarget(invalid, 2000, 3599))
+      m.assertInvalid(guidePrograms.catchUpTarget(invalid, 9000, 3600))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("programIndexFrom()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is the program that covers the time when one does")
+    function _()
+      programs = [{ PlayStart: 0, PlayDuration: 1800 }, { PlayStart: 1800, PlayDuration: 1800 }]
+      m.assertEqual(guidePrograms.programIndexFrom(programs, 2000), 1)
+    end function
+
+    @it("is the next program when the time falls in a hole")
+    function _()
+      programs = [{ PlayStart: 0, PlayDuration: 1800 }, { PlayStart: 5400, PlayDuration: 1800 }, { PlayStart: 7200, PlayDuration: 1800 }]
+      m.assertEqual(guidePrograms.programIndexFrom(programs, 3000), 1)
+    end function
+
+    @it("is -1 when everything loaded ends before the time")
+    function _()
+      programs = [{ PlayStart: 0, PlayDuration: 1800 }]
+      m.assertEqual(guidePrograms.programIndexFrom(programs, 3000), -1)
+      m.assertEqual(guidePrograms.programIndexFrom([], 3000), -1)
+    end function
+
   end class
 
 end namespace

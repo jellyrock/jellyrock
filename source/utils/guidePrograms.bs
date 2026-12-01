@@ -383,4 +383,48 @@ namespace guidePrograms
     return -1
   end function
 
+  ' Whether a program is over at `now`: the guide moves a viewer off a program that ended while a
+  ' screen covered the guide, and leaves one that is on now or still to come where it is.
+  '
+  ' @param playStart - the program's start (seconds since the epoch)
+  ' @param playDuration - the program's length in seconds
+  ' @param now - the clock now (seconds since the epoch)
+  function hasEnded(playStart as integer, playDuration as integer, now as integer) as boolean
+    return playStart + playDuration <= now
+  end function
+
+  ' Where a guide that a screen covered goes back to, with the left edge on the current half hour:
+  ' the program on now when the program the viewer left focused has ended, or only the edge when
+  ' the row had no program (a channel without guide data) and the half hour at the edge has
+  ' passed. Invalid when what the viewer was on is on now or still to come, which keeps its place.
+  '
+  ' @param program - the focused program as { PlayStart, PlayDuration }, or invalid
+  ' @param leftEdge - the time at the grid's left edge (seconds since the epoch)
+  ' @param now - the clock now (seconds since the epoch)
+  ' @return an AA: `start`, the time whose program to focus (invalid for a row without one), and
+  '   `leftEdge`, the edge to scroll to; or invalid to stay
+  function catchUpTarget(program as dynamic, leftEdge as integer, now as integer) as dynamic
+    if isValid(program)
+      if not hasEnded(program.PlayStart, program.PlayDuration, now) then return invalid
+      return { start: now, leftEdge: floorToHalfHour(now) }
+    end if
+    if floorToHalfHour(leftEdge) + 1800 > now then return invalid
+    return { start: invalid, leftEdge: floorToHalfHour(now) }
+  end function
+
+  ' The index of the program in `programs` that covers `time`, else of the first one that starts
+  ' after it, or -1 when neither is loaded: a channel with nothing on at `time` lands on what
+  ' comes on next.
+  '
+  ' @param programs - an array of AAs with `PlayStart` and `PlayDuration`, in start order
+  ' @param time - seconds since the epoch
+  function programIndexFrom(programs as object, time as integer) as integer
+    index = programIndexAt(programs, time)
+    if index >= 0 then return index
+    for index = 0 to programs.count() - 1
+      if programs[index].PlayStart > time then return index
+    end for
+    return -1
+  end function
+
 end namespace
