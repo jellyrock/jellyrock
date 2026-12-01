@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update sharp from v0.35.5 to v0.35.6 ([#1470](https://github.com/jellyrock/jellyrock/pull/1470)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update lint-staged from v17.6.1 to v17.6.3 ([#1414](https://github.com/jellyrock/jellyrock/pull/1414), [#1467](https://github.com/jellyrock/jellyrock/pull/1467)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update eslint-config-prettier from v10.1.8 to v10.1.9 ([#1462](https://github.com/jellyrock/jellyrock/pull/1462)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update vitest from v5.1.0 to v5.1.2 ([#1409](https://github.com/jellyrock/jellyrock/pull/1409), [#1449](https://github.com/jellyrock/jellyrock/pull/1449)) by [@renovate[bot]](https://github.com/apps/renovate)
