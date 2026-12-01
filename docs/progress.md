@@ -1118,13 +1118,15 @@ History: the deferred-filter path came with `31006879` (#1398), and the early re
 
 Not checked: that a deep link is actually routed while a checklist is open; how often this happens on real devices.
 
-#### The TV guide's first left edge can land off the half hour `[fid: guide-first-edge-off-half-hour]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#init]`
+#### The TV guide's first left edge can land off the half hour `[fid: guide-first-edge-off-half-hour]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#init, components/liveTv/schedule.bs#applyRefocus, components/liveTv/schedule.bs#applyRefocusProgram]`
 
 In one device run on 2026-11-30 (Stick 4K, local 12.4 server, while building `5b346b40`), the guide's `leftEdgeTargetTime` read 1796065410 five seconds after the guide opened. That is `contentStartTime` (the guide's creation time minus 30 minutes, set in `Schedule.init()`), 210 s past the half hour, and an edge like that draws the time header's labels over each other, with no refresh involved. Two other first opens the same day read an edge on the half hour (14:00 at 14:06, 1:00 pm at 1:11 pm).
 
 Why not now: it was seen once, and the cause is not known. To close: find when the firmware aligns the first edge, and if it sometimes doesn't, set `contentStartTime` on a half hour in `init()` (`guidePrograms.floorToHalfHour()` exists), then check a first open on a device.
 
 Not checked: whether the reading was taken before the firmware aligned the edge, and what that run's screen showed.
+
+The same edge comes back after a favorites refresh, so the refresh does not always keep the time it promises. On a Stick 4K against a local 12.4 server with the guide fixture (2026-11-30, reviewing PR #1478), `guide-favorites`' All case passed its row and program checks, then timed out on "the left edge keeps its time, on a half hour" with `last=1796090739`: the `contentStartTime` of the guide that case opened, off the half hour. With `schedule.bs` and `guidePrograms.bs` as on `main` at `95b3af14`, run the same way minutes later, it failed at the same check with `last=1796090914`, again that guide's `contentStartTime`. The case passed 2 of 2 at 4:39 pm the same day (`304cdb8a`). Not checked: what overwrites the edge that `Schedule.applyRefocus()` and `Schedule.applyRefocusProgram()` restore, and why it depends on the run.
 
 #### TV guide rows past the schedule's end can say Loading while another row says No schedule information `[fid: guide-rows-loading-past-schedule]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#updateNoProgramsText]`
 
@@ -1136,9 +1138,9 @@ Not checked: whether it happens without a refresh, and whether it clears on its 
 
 #### The guide's catch-up to now is untested when the row's programs have not loaded `[fid: guide-catch-up-unloaded-row-untested]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#catchUpToNow, components/liveTv/schedule.bs#applyRefocusProgram]`
 
-`Schedule.catchUpToNow()` moves a guide whose focused program has ended to the program on now. When that row's programs are not loaded yet, it parks the jump in `m.refocusProgram`, and `Schedule.applyRefocusProgram()` finishes it when the block lands. That branch has no device test: in the long run on 2026-11-30 (Stick 4K, local 12.4 guide fixture, branch `fix/guide-follows-clock`), the next program was already loaded, so the jump happened at once. The favorites refresh with an ended program (`Schedule.refreshChannels()`) was not run on a device either, and neither was the landing on the next program when the channel has nothing on now (`guidePrograms.programIndexFrom()`, unit-tested only): the local guide fixture has no hole in its programs.
+`Schedule.catchUpToNow()` moves a guide whose focused program has ended to the program on now. When that row's programs are not loaded yet, it parks the jump in `m.refocusProgram`, and `Schedule.applyRefocusProgram()` finishes it when the block lands. That branch has no device test: in the long run on 2026-11-30 (Stick 4K, local 12.4 guide fixture, branch `fix/guide-follows-clock`), the next program was already loaded, so the jump happened at once. The favorites refresh with an ended program (`Schedule.refreshChannels()`) was not run on a device either, and neither was the landing on the next program when the channel has nothing on now (`guidePrograms.programIndexFrom()`, unit-tested only), nor the edge-only move of a row without programs (`guidePrograms.catchUpTarget()`, unit-tested only): the local guide fixture has no hole in its programs and no channel without them. The catch-up itself passed on the device (2026-11-30, local 12.4 with the fixture): with the program on now focused on row 1 and Settings over the guide across the top of the hour, the focus, the half-hour left edge and the header strip landed on the next program.
 
-Why not now: reaching it needs a watch long enough to pass the loaded block, on a guide whose programs span the whole watch. To close: a device run that returns to the guide after the loaded programs run out, with a screenshot showing the focus and the header strip on the program on now. For the hole, a guide fixture with a gap at the current time.
+Why not now: reaching it needs a watch long enough to pass the loaded block, on a guide whose programs span the whole watch. To close: a device run that returns to the guide after the loaded programs run out, with a screenshot showing the focus and the header strip on the program on now. For the hole and the empty row, a guide fixture with a gap at the current time and a channel with no programs.
 
 ### source
 
@@ -2136,6 +2138,8 @@ On a Streaming Stick 4K (2026-11-29), the RTA case "Star on a screen with no pag
 Not checked: what `pageSettingsEntries()` actually returns on the Collections library on a device, and why the page menu does not open. Either the app offers no page settings there (a gap: the user cannot pick its default tab or items per row from Star), or the case reaches Settings for another reason and checks less than it says. Find out on a device first, then fix the app or re-aim the case at a screen that has no page settings, and correct the comment.
 
 On a Stick 4K against a local Jellyfin 12.4 server (2026-11-30, while reviewing PR #1477 at `4189537d`), the same case failed: Star did not reach Settings, and the wait timed out on its `#versionLabel` gate (`nav timed out waiting for settings version label (last=undefined)`). That fits the reading above, that the Collections library offers page settings there. Not checked: what the screen showed instead, and whether the demo server's Collections library differs.
+
+What the screen showed (2026-11-30, the same device and server, reviewing PR #1478): the page menu. The failure capture read `dialog=JRListDialog("Settings")` with the focus in `#jrDialog.#optionList`, so on 12.4 Star opens the Collections library's page settings, as `pageSettingsEntries()` reads. The case's premise is what is wrong there. Still not checked: the demo server's Collections library.
 
 #### The `ScheduleLoadingWait` spec prints Rendezvous aborted for `LoadChannelsTask` `[fid: schedule-loading-wait-spec-rendezvous]` `[captured 2026-11-30]` `[touches: tests/source/unit/components/liveTv/ScheduleLoadingWait.spec.bs]`
 
