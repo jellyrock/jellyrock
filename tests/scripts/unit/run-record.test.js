@@ -37,6 +37,10 @@ import {
   recordAssertion,
   readAssertions,
   foldResolutions,
+  recordTiming,
+  readTimings,
+  resetTimings,
+  foldTimings,
 } from '../../../scripts/run-record.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -1606,5 +1610,51 @@ describe('foldResolutions — coverage first, then the two defects', () => {
       resolutions: { audited: 87, ambiguous: [], notPresented: [] },
     });
     expect(s.resolutions).toEqual({ audited: 87, ambiguous: [], notPresented: [] });
+  });
+});
+
+describe('the timing record', () => {
+  it('round-trips through record, read and reset', () => {
+    recordTiming({ kind: 'file', name: 'a.spec.js', ms: 5, state: 'passed' }, file);
+    recordTiming({ kind: 'suite', name: 'S', ms: 7, state: null }, file);
+    expect(readTimings(file).map((t) => t.name)).toEqual(['a.spec.js', 'S']);
+    resetTimings(file);
+    expect(readTimings(file)).toEqual([]);
+  });
+
+  it('folds file and suite entries apart from test entries, slowest first', () => {
+    const { timings, testTimings } = foldTimings([
+      { kind: 'file', name: 'a', ms: 10, state: 'passed' },
+      { kind: 'suite', name: 'b', ms: 30, state: null },
+      { kind: 'test', file: 'a', name: 't1', ms: 3, state: 'passed' },
+      { kind: 'test', file: 'a', name: 't2', ms: 9, state: 'failed' },
+    ]);
+    expect(timings).toEqual([
+      { name: 'b', ms: 30, state: null },
+      { name: 'a', ms: 10, state: 'passed' },
+    ]);
+    expect(testTimings).toEqual([
+      { file: 'a', name: 't2', ms: 9, state: 'failed' },
+      { file: 'a', name: 't1', ms: 3, state: 'passed' },
+    ]);
+  });
+
+  it('drops a malformed record', () => {
+    const { timings, testTimings } = foldTimings([
+      null,
+      'x',
+      { kind: 'file', name: 'a' },
+      { kind: 'file', name: 'b', ms: Number.NaN },
+      { kind: 'file', name: 'c', ms: 1, state: 'passed' },
+    ]);
+    expect(timings.map((t) => t.name)).toEqual(['c']);
+    expect(testTimings).toEqual([]);
+  });
+
+  it('summarizeRun omits timings when empty and carries them when not', () => {
+    const base = { startedAt: 'a', endedAt: 'b', run: 'test:rta' };
+    expect(summarizeRun(base).timings).toBeUndefined();
+    const timings = [{ name: 'a', ms: 1, state: 'passed' }];
+    expect(summarizeRun({ ...base, timings }).timings).toEqual(timings);
   });
 });

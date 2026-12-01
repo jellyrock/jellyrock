@@ -68,4 +68,42 @@ function createRunGate(runId) {
   };
 }
 
-module.exports = { createSummaryCollector, unaccountedTests, stampManifestTitle, createRunGate };
+/**
+ * Times each suite by the wall-clock gap between consecutive `> SUITE: <name>` console
+ * lines as they arrive, the last one closed by the `[START TEST REPORT]` line. The gap
+ * covers setup and hooks, which the report's per-test times leave out. `addLine` returns
+ * the suite it just closed (`{ name, ms }`) or null.
+ */
+function createSuiteTimer(now = Date.now) {
+  let open = null;
+  let done = false;
+  const close = () => {
+    if (!open) return null;
+    const closed = { name: open.name, ms: now() - open.at };
+    open = null;
+    return closed;
+  };
+  return {
+    addLine(line) {
+      if (done) return null;
+      if (line.includes('[START TEST REPORT]')) {
+        const closed = close();
+        done = true;
+        return closed;
+      }
+      const match = /^> SUITE: (.*?)>*\s*$/.exec(line);
+      if (!match) return null;
+      const closed = close();
+      open = { name: match[1].trim(), at: now() };
+      return closed;
+    },
+  };
+}
+
+module.exports = {
+  createSuiteTimer,
+  createSummaryCollector,
+  unaccountedTests,
+  stampManifestTitle,
+  createRunGate,
+};

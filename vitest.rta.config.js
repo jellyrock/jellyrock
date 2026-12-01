@@ -34,5 +34,7 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     sequence: { concurrent: false },
+    // Writes each spec file's and test's duration to the run record as the file ends.
+    reporters: ['default', './tests/rta/setup/timing-reporter.js'],
   },
 });
