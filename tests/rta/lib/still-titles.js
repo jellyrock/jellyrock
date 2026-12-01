@@ -29,7 +29,7 @@ export function stillTitleKeyPaths(focused) {
 }
 
 /**
- * Set the focused cell's scrolling labels to `repeatCount = 0`, just before a shot. Never
+ * Set the focused cell's scrolling labels to `repeatCount = 0`, right before a shot. Never
  * throws and never fails the shot: focus outside a list does nothing, and a label that
  * does not resolve is skipped with one console line naming it. The keyPaths come from
  * `getFocusedNode`, so they are scene-based, not relative to the active view.
