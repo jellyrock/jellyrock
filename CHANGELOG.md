@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Keep voice search scope, end it on All, refresh guide in place ([#1477](https://github.com/jellyrock/jellyrock/pull/1477)) by [@cewert](https://github.com/cewert)
 - Stop a stuck chip focus and the audio player's title underline ([#1475](https://github.com/jellyrock/jellyrock/pull/1475)) by [@cewert](https://github.com/cewert)
 - (logging) Attach a `Logger` built before the log manager ([#1473](https://github.com/jellyrock/jellyrock/pull/1473)) by [@cewert](https://github.com/cewert)
 - (syncplay) Recover from a clock step at the next time sync ([#1471](https://github.com/jellyrock/jellyrock/pull/1471)) by [@cewert](https://github.com/cewert)
