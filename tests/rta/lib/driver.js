@@ -14,7 +14,7 @@ import { ODC_PORT, odcIsResident } from '../../../scripts/lib/odc-probe.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { sleep, waitLandingSettled } from './steps.js';
 import { withTimeout } from './timeout.js';
-import { timed } from './step-timing.js';
+import { callerSite, timedAt } from './step-timing.js';
 
 export { ecp, odc, device, utils };
 
@@ -425,7 +425,8 @@ export async function waitChannelExited({
 
 /** Timed under `relaunch`; see `hardRelaunchUntimed` for the options. */
 export function hardRelaunch(...args) {
-  return timed('relaunch', () => hardRelaunchUntimed(...args));
+  // callerSite() runs in this body so its depth 3 is the caller of hardRelaunch().
+  return timedAt('relaunch', callerSite(), () => hardRelaunchUntimed(...args));
 }
 
 /**

@@ -11,7 +11,7 @@
 import { ecp, odc } from 'roku-test-automation';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
-import { isActive, timed } from './step-timing.js';
+import { callerSite, timed, timedAt } from './step-timing.js';
 import { auditSceneResolution, auditSceneResolutions } from './resolution.js';
 import {
   HOME_ROW_LIST_IDS,
@@ -20,8 +20,9 @@ import {
   homeListKeyPaths,
 } from './home-list.js';
 
+// callerSite() runs in this body so its depth 3 is the caller of sleep().
 export const sleep = (ms) =>
-  timed(isActive('wait') ? 'pollSleep' : 'sleep', () => new Promise((r) => setTimeout(r, ms)));
+  timedAt('sleep', callerSite(), () => new Promise((r) => setTimeout(r, ms)));
 export const press = (key) => ecp.sendKeypress(key);
 export const hasChildren = (n) => typeof n === 'number' && n > 0;
 

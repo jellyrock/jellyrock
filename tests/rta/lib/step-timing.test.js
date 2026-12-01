@@ -3,7 +3,7 @@
  * that `instrumentClient` times promise-returning methods without changing their results.
  */
 import { describe, it, expect } from 'vitest';
-import { createStepClock, instrumentClient, diffTotals } from './step-timing.js';
+import { createStepClock, instrumentClient, diffSnapshot, callerSite } from './step-timing.js';
 
 function fakeClock() {
   let t = 0;
@@ -52,7 +52,6 @@ describe('createStepClock', () => {
     clock.enter('wait');
     advance(7);
     expect(clock.totals()).toEqual({ wait: 7 });
-    expect(clock.isActive('wait')).toBe(true);
   });
 
   it('ignores an extra exit', () => {
@@ -63,7 +62,6 @@ describe('createStepClock', () => {
     clock.exit('wait');
     clock.exit('wait');
     expect(clock.totals()).toEqual({ wait: 4 });
-    expect(clock.isActive('wait')).toBe(false);
   });
 
   it('timed rethrows the error and still closes the span', async () => {
@@ -74,7 +72,6 @@ describe('createStepClock', () => {
         throw new Error('boom');
       }),
     ).rejects.toThrow('boom');
-    expect(clock.isActive('x')).toBe(false);
     expect(clock.totals()).toEqual({ x: 3 });
   });
 
@@ -127,8 +124,100 @@ describe('instrumentClient', () => {
   });
 });
 
-describe('diffTotals', () => {
-  it('subtracts, keeps keys of after only and drops zeros', () => {
-    expect(diffTotals({ a: 10, b: 5, c: 2 }, { a: 4, b: 5, d: 9 })).toEqual({ a: 6, c: 2 });
+describe('calls and sites', () => {
+  it('counts a call once per outermost span', () => {
+    const { clock } = fakeClock();
+    clock.enter('wait');
+    clock.enter('wait');
+    clock.exit('wait');
+    clock.exit('wait');
+    clock.enter('wait');
+    clock.exit('wait');
+    expect(clock.snapshot().calls).toEqual({ wait: 2 });
+  });
+
+  it('timedAt accumulates ms and calls per site', async () => {
+    const { clock, advance } = fakeClock();
+    await clock.timedAt('sleep', 'a.js:1', async () => advance(10));
+    await clock.timedAt('sleep', 'a.js:1', async () => advance(5));
+    await clock.timedAt('sleep', 'b.js:2', async () => advance(3));
+    const snap = clock.snapshot();
+    expect(snap.ms).toEqual({ sleep: 18 });
+    expect(snap.calls).toEqual({ sleep: 3 });
+    expect(snap.sites).toEqual({
+      sleep: { 'a.js:1': { ms: 15, calls: 2 }, 'b.js:2': { ms: 3, calls: 1 } },
+    });
+  });
+
+  it('timedAt still records the site when fn throws', async () => {
+    const { clock, advance } = fakeClock();
+    await expect(
+      clock.timedAt('relaunch', 's:1', async () => {
+        advance(4);
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(clock.snapshot().sites).toEqual({ relaunch: { 's:1': { ms: 4, calls: 1 } } });
+  });
+
+  it('snapshot is a copy', async () => {
+    const { clock, advance } = fakeClock();
+    await clock.timedAt('sleep', 's:1', async () => advance(2));
+    const snap = clock.snapshot();
+    snap.ms.sleep = 999;
+    snap.calls.sleep = 999;
+    snap.sites.sleep['s:1'].ms = 999;
+    expect(clock.snapshot()).toEqual({
+      ms: { sleep: 2 },
+      calls: { sleep: 1 },
+      sites: { sleep: { 's:1': { ms: 2, calls: 1 } } },
+    });
+  });
+});
+
+describe('callerSite', () => {
+  const wrapper = () => callerSite();
+  const deep = () => callerSite(99);
+
+  it("returns this file and the line of the wrapper's caller", () => {
+    const line = Number(new Error().stack.split('\n')[1].match(/:(\d+):\d+\)?$/)[1]) + 1;
+    const site = wrapper();
+    expect(site).toMatch(/step-timing\.test\.js:\d+$/);
+    expect(site.endsWith(`step-timing.test.js:${line}`)).toBe(true);
+    expect(site.startsWith('file:')).toBe(false);
+    expect(site.startsWith('/')).toBe(false);
+  });
+
+  it("returns 'unknown' for a depth beyond the stack", () => {
+    expect(deep()).toBe('unknown');
+  });
+});
+
+describe('diffSnapshot', () => {
+  it('subtracts, drops zeros and empty objects', () => {
+    const before = {
+      ms: { a: 4, b: 5 },
+      calls: { a: 1, b: 2 },
+      sites: { a: { 'x:1': { ms: 4, calls: 1 } }, b: { 'y:2': { ms: 5, calls: 2 } } },
+    };
+    const after = {
+      ms: { a: 10, b: 5, c: 2 },
+      calls: { a: 3, b: 2, c: 1 },
+      sites: {
+        a: { 'x:1': { ms: 10, calls: 3 } },
+        b: { 'y:2': { ms: 5, calls: 2 } },
+        c: { 'z:3': { ms: 2, calls: 1 } },
+      },
+    };
+    expect(diffSnapshot(after, before)).toEqual({
+      ms: { a: 6, c: 2 },
+      calls: { a: 2, c: 1 },
+      sites: { a: { 'x:1': { ms: 6, calls: 2 } }, c: { 'z:3': { ms: 2, calls: 1 } } },
+    });
+  });
+
+  it('treats a missing before as zero', () => {
+    const after = { ms: { a: 1 }, calls: { a: 1 }, sites: {} };
+    expect(diffSnapshot(after, undefined)).toEqual({ ms: { a: 1 }, calls: { a: 1 }, sites: {} });
   });
 });

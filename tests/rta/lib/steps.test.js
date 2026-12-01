@@ -2797,16 +2797,15 @@ describe('focusIsInOverhangRow — every element Up can land on in the row', () 
 });
 
 describe('sleep step category', () => {
-  it('counts a sleep inside a wait span as pollSleep and any other as sleep', async () => {
-    const { stepClock, timed } = await import('./step-timing.js');
+  it('counts a sleep under sleep, with its call and its site', async () => {
+    const { stepClock } = await import('./step-timing.js');
     const { sleep } = await import('./steps.js');
-    const before = stepClock.totals();
-    await timed('wait', () => sleep(20));
-    const mid = stepClock.totals();
-    expect((mid.pollSleep ?? 0) - (before.pollSleep ?? 0)).toBeGreaterThanOrEqual(15);
-    expect((mid.sleep ?? 0) - (before.sleep ?? 0)).toBe(0);
+    const before = stepClock.snapshot();
     await sleep(20);
-    const after = stepClock.totals();
-    expect((after.sleep ?? 0) - (mid.sleep ?? 0)).toBeGreaterThanOrEqual(15);
+    const after = stepClock.snapshot();
+    expect((after.ms.sleep ?? 0) - (before.ms.sleep ?? 0)).toBeGreaterThanOrEqual(15);
+    expect((after.calls.sleep ?? 0) - (before.calls.sleep ?? 0)).toBe(1);
+    const keys = Object.keys(after.sites.sleep ?? {}).filter((k) => /steps\.test\.js:\d+$/.test(k));
+    expect(keys).toHaveLength(1);
   });
 });

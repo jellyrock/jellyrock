@@ -437,7 +437,11 @@ export function foldTimings(records) {
       typeof r.steps === 'object' &&
       typeof r.name === 'string'
     ) {
-      stepTimings.push({ scope: r.scope, file: r.file, name: r.name, steps: r.steps });
+      const entry = { scope: r.scope, file: r.file, name: r.name, steps: r.steps };
+      for (const key of ['calls', 'sites']) {
+        if (r[key] && typeof r[key] === 'object') entry[key] = r[key];
+      }
+      stepTimings.push(entry);
       continue;
     }
     if (!r || typeof r !== 'object' || !Number.isFinite(r.ms)) continue;

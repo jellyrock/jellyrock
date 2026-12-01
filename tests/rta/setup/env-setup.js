@@ -10,25 +10,28 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { setupRtaEnv } from '../lib/driver.js';
-import { diffTotals, instrumentClient, stepClock } from '../lib/step-timing.js';
+import { diffSnapshot, instrumentClient, stepClock } from '../lib/step-timing.js';
 import { recordTiming } from '../../../scripts/run-record.js';
 
 setupRtaEnv();
 instrumentClient(odc, 'odc');
 instrumentClient(ecp, 'ecp');
 
-const fileStart = stepClock.totals();
-let testStart = stepClock.totals();
+const fileStart = stepClock.snapshot();
+let testStart = stepClock.snapshot();
 
 function record(scope, name, since) {
   try {
+    const diff = diffSnapshot(stepClock.snapshot(), since);
     const file = path.relative(process.cwd(), expect.getState().testPath ?? '');
     recordTiming({
       kind: 'steps',
       scope,
       file,
       name: scope === 'file' ? file : name,
-      steps: diffTotals(stepClock.totals(), since),
+      steps: diff.ms,
+      calls: diff.calls,
+      sites: diff.sites,
     });
   } catch (err) {
     console.warn(`[rta] step timing: ${err?.message ?? err}`);
@@ -36,7 +39,7 @@ function record(scope, name, since) {
 }
 
 beforeEach(() => {
-  testStart = stepClock.totals();
+  testStart = stepClock.snapshot();
 });
 afterEach(() => record('test', expect.getState().currentTestName, testStart));
 afterAll(() => record('file', '', fileStart));

@@ -1666,6 +1666,24 @@ describe('the timing record', () => {
     expect(testTimings).toHaveLength(1);
   });
 
+  it('foldTimings keeps calls and sites when they are objects', () => {
+    const calls = { relaunch: 2 };
+    const sites = { relaunch: { 'a.js:1': { ms: 5, calls: 2 } } };
+    const { stepTimings } = foldTimings([
+      { kind: 'steps', scope: 'test', file: 'a', name: 't', steps: { relaunch: 5 }, calls, sites },
+      { kind: 'steps', scope: 'test', file: 'a', name: 'u', steps: {}, calls: 'x', sites: null },
+    ]);
+    expect(stepTimings[0]).toEqual({
+      scope: 'test',
+      file: 'a',
+      name: 't',
+      steps: { relaunch: 5 },
+      calls,
+      sites,
+    });
+    expect(stepTimings[1]).toEqual({ scope: 'test', file: 'a', name: 'u', steps: {} });
+  });
+
   it('summarizeRun omits timings when empty and carries them when not', () => {
     const base = { startedAt: 'a', endedAt: 'b', run: 'test:rta' };
     expect(summarizeRun(base).timings).toBeUndefined();
