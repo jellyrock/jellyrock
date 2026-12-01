@@ -46,6 +46,7 @@ import {
   waitCellsQuiet,
   waitRowsSettled,
   readCellCounts,
+  readPlayer,
   formatCellCounts,
   axisEnd,
   sweepBudget,
@@ -1985,12 +1986,14 @@ export async function startPlayback(ctx) {
 }
 
 /**
- * Playback -> paused OSD overlay at the exact target position. OSD only appears
- * once the player reaches a playable state (`stateAllowsOSD`), so we retry Up
- * until it shows, then Play to PAUSE + re-show it (matches the reference's
- * play-button state and freezes the position so it never auto-hides), then seek
- * to the exact target. The store orchestrator injects the in-film backdrop after
- * this returns.
+ * Playback -> paused OSD overlay at the target position. OSD only appears
+ * once the player reaches a playable state (`stateAllowsOSD`), so we wait for it,
+ * hide it, then press Play to pause and re-show it. A seek written while paused
+ * rebuffers and resumes playback (`autoplayAfterSeek` defaults to true and the app
+ * does not set it), so after the seek lands the nav presses Play again. It ends
+ * gated on `state = paused` with the OSD visible, the state in which
+ * `OSD.inactiveCheck()` stops auto-hiding. The store orchestrator injects the
+ * in-film backdrop after this returns.
  */
 export async function navOsd(ctx) {
   await startPlayback(ctx);
@@ -2000,19 +2003,46 @@ export async function navOsd(ctx) {
   await press(ecp.Key.Back);
   await waitFor('#osd.visible', (v) => v === false, { timeout: 8000, label: 'osd hidden' });
   await press(ecp.Key.Play); // pause + show OSD
+  await waitFor('state', (v) => v === 'paused', {
+    timeout: 15000,
+    interval: 500,
+    label: 'player paused (first Play)',
+    read: readPlayer(ctx?.heroId),
+  });
+  if (ctx?.heroId) {
+    // Seek the player (found by its id == the item id) to the exact target.
+    await odc.setValue({ base: 'scene', keyPath: `#${ctx.heroId}.seek`, value: ctx.seekSeconds });
+    // The seek rebuffers and resumes; the player was paused, so `playing` can only come from it.
+    await waitFor('state', (v) => v === 'playing', {
+      timeout: 30000,
+      interval: 500,
+      label: 'player resumed after seek',
+      read: readPlayer(ctx.heroId),
+    });
+    const position = await readPlayer(ctx.heroId)('position');
+    if (
+      typeof position !== 'number' ||
+      position < ctx.seekSeconds - 1 ||
+      position > ctx.seekSeconds + 5
+    ) {
+      // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause, not a timeout
+      throw new Error(
+        `navOsd: player position ${position} after the seek is not near the target ${ctx.seekSeconds}`,
+      );
+    }
+    await press(ecp.Key.Play); // pause again, OSD up
+    await waitFor('state', (v) => v === 'paused', {
+      timeout: 15000,
+      interval: 500,
+      label: 'player paused (after seek)',
+      read: readPlayer(ctx.heroId),
+    });
+  }
   await waitFor('#osd.visible', (v) => v === true, {
     timeout: 15000,
     interval: 500,
     label: 'osd visible (paused)',
   });
-  // Seek the player (found by its id == the item id) to the exact target while
-  // paused, so the OSD shows that exact timestamp with no playback drift.
-  if (ctx?.heroId) {
-    await odc
-      .setValue({ base: 'scene', keyPath: `#${ctx.heroId}.seek`, value: ctx.seekSeconds })
-      .catch(() => {});
-  }
-  await sleep(2500); // let the (paused) seek settle + frame render
 }
 
 /**

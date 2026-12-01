@@ -1980,14 +1980,6 @@ Since `06c5901d0` (#1299), the failure record names the dialog: `tests/rta/lib/d
 
 **Not checked:** which dialog appeared; whether the failure repeats in `dialogs.spec.js` run alone; whether the sibling followup has the same cause; whether the memory monitor plays any part, though the same wait failed on a commit without it.
 
-#### `navOsd()` leaves the player playing, so the OSD screenshot can lose its OSD `[fid: navosd-leaves-player-playing]` `[captured 2026-10-29]` `[touches: tests/rta/lib/nav.js#navOsd]` `[pinned]`
-
-`navOsd()` (`tests/rta/lib/nav.js`) presses Play to pause, then writes `#<heroId>.seek`, and assumes the player stays paused. A device probe (Stick 4K, 2026-10-29, three runs of `navOsd()` sampled every 500 ms) read `state=playing osd=true pos=1724` when the nav returned and `osd=false pos=1727` about 2.5 s later, every run. `OSD.inactiveCheck()` hides the OSD 5 s after the last key press unless `playbackState` is `paused`, so the OSD shot survives only if taken within about 2.5 s of the nav; the screenshot capture's backdrop step and reads can push it past that (`de/osd` lost its OSD in the 2026-10-29 capture and was retaken). Affects the `osd` screen in the screenshot capture and in `screens.spec.js`; nothing checks the player is paused. #1276 reworked the player's pause, play and seek (`pausePlayer()`, `resumePlayer()`, `seekPlayer()` in `VideoPlayerView.bs`) the same day, which may be what moved it.
-
-Options: `pause` (recommended): find which step resumes playback, then have `navOsd()` wait for the player to read `paused` after the seek, pressing Play again if the seek resumed it; if the Play press itself no longer pauses, that is an app bug to raise separately. `guard`: `capture()` refuses an OSD shot unless `#osd.visible` is true, so the capture retries; it does not fix the cause.
-
-Not checked: which of the two (the Play press or the seek) leaves it playing; whether #1276 changed it; whether a real viewer's Play press during playback still pauses.
-
 #### A time-suffix spec fails in the first hour of the day daylight saving ends `[fid: spec-disambiguated-time-dst]` `[captured 2026-11-01]` `[touches: tests/source/unit/utils/misc-disambiguatedTime.spec.bs]` `[ride-along]`
 
 `misc-disambiguatedTime.spec.bs` assumes now + 12 hours is always the opposite half of the day. On the day daylight saving ends that fails for the first hour: at 00:57 EDT on 2026-11-01, +12 hours is 11:57 AM EST, so `getDisambiguatingTimePeriod()` correctly returns `""` and two cases fail ("suffixes a time in the opposite half of the day", "appends a space-separated suffix when it isn't"). Both cases passed in a `test:unit` run at 01:09 EDT that day, once that hour had ended. The spring change was not checked.
