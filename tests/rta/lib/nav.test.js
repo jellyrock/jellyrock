@@ -93,7 +93,7 @@ vi.mock('./diagnostics.js', async () => {
   };
 });
 
-const { navLibraryByType, reportSweep } = await import('./nav.js');
+const { navLibraryByType, reportSweep, backToHome } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
 const MOVIES = 'f137a2dd';
@@ -589,5 +589,44 @@ describe('navHomeLibraryTile — did the walk land where it aimed', () => {
     opensInOrder(SHOWS);
     await navLibraryByType('tvshows', SHOWS);
     expect(recordRecovery).not.toHaveBeenCalled();
+  });
+});
+
+describe('backToHome — never presses Back on Home', () => {
+  /** A `waitFor` that runs the wait's action for `ticks` ticks, as the real one does each poll. */
+  function runActions(ticks) {
+    waitFor.mockImplementation(async (_k, _p, opts) => {
+      for (let i = 0; i < ticks; i++) await opts.action?.();
+    });
+  }
+
+  it('sends no Back when the active view is already Home', async () => {
+    getActiveVal.mockResolvedValue('Home');
+    getVal.mockResolvedValue(undefined);
+    runActions(3);
+    await backToHome('t');
+    expect(press).not.toHaveBeenCalled();
+  });
+
+  it('sends Back only while the view is not Home', async () => {
+    // First read (the opening press), then ticks 2 and 3 (tick 1 is skipped, its press is in flight).
+    getActiveVal
+      .mockResolvedValueOnce('SearchScreen')
+      .mockResolvedValueOnce('SearchScreen')
+      .mockResolvedValueOnce('Home');
+    getVal.mockResolvedValue(undefined);
+    runActions(3);
+    await backToHome('t');
+    expect(press).toHaveBeenCalledTimes(2);
+    expect(press).toHaveBeenCalledWith('Back');
+  });
+
+  it('throws naming the dialog when one is open on Home', async () => {
+    getActiveVal.mockResolvedValue('Home');
+    getVal.mockResolvedValue('ExitConfirmDialog');
+    runActions(1);
+    await expect(backToHome('t')).rejects.toThrow(
+      'backToHome found a dialog open on Home: ExitConfirmDialog',
+    );
   });
 });

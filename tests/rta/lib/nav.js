@@ -40,7 +40,6 @@ import {
   walkHomeToFirstRow,
   hasChildren,
   resendIfSwallowed,
-  resendUntilFocused,
   resendUntilFocusInside,
   scrollFocus,
   waitCellsQuiet,
@@ -852,11 +851,10 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  * shared by 30-odd call sites, is send a key to fix it. This helper does, and that is the
  * whole of what it adds.
  *
- * `resendUntilFocused` (given `focusIsInHomeContent`) re-sends the key actually owed. It
- * gates on the DESTINATION rather than the origin because the origin is not knowable
- * here: the whole reason we are backing out is that an unexpected library opened, and it
- * may be an `#itemGrid` or the Genres `RowList`. Once focus is back inside Home's rows it
- * stops pressing, which is what keeps a re-press off the exit-confirm dialog.
+ * The resend re-sends the key actually owed, and only while the active view is not Home.
+ * Back at Home's history root opens the exit prompt (`JRScene.showExitConfirmation()`), so
+ * no Back is sent once Home is the active view, even when focus is on the overhang rather
+ * than in Home's rows. After `waitHome()`, an open overlay dialog throws, naming its subtype.
  *
  * ## ⚠️ Do not generalize this to other "leave for Home" sites: it is safe here only
  *
@@ -881,15 +879,39 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  * wrong grid opened and is therefore the one place the re-press is provably safe.
  */
 export async function backToHome(label) {
-  await press(ecp.Key.Back);
+  if (!(await onHome())) await press(ecp.Key.Back);
+  let ticked = false;
   await waitFor('subtype()', (v) => v === 'Home', {
     read: getActiveVal,
     timeout: 12000,
     interval: 350,
-    action: resendUntilFocused(ecp.Key.Back, focusIsInHomeContent),
+    action: async () => {
+      // The first tick's press is already in flight, as in `resendUntilFocused`.
+      if (!ticked) {
+        ticked = true;
+        return;
+      }
+      if (!(await onHome(false))) await press(ecp.Key.Back);
+    },
     label: `back to Home (${label})`,
   });
   await waitHome();
+  const dialog = await getVal('#jrDialog.subtype()');
+  if (typeof dialog === 'string' && dialog) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast that names its cause
+    throw new Error(`backToHome found a dialog open on Home: ${dialog}`);
+  }
+}
+
+/**
+ * Whether the active routed view is Home. An unreadable view counts as "not Home" for the
+ * opening press (`unreadable = true`) and as "Home" for the resends, so a failed read never
+ * sends a key it cannot justify.
+ */
+async function onHome(unreadable = true) {
+  const view = await getActiveVal('subtype()').catch(() => undefined);
+  if (typeof view !== 'string') return !unreadable;
+  return view === 'Home';
 }
 
 /**
