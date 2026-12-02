@@ -102,6 +102,40 @@ describe('firstUnmetRequirement', () => {
   });
 });
 
+describe('tvLibraryNetworks gate', () => {
+  let server;
+  let count;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ Items: [], TotalRecordCount: count }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  const screen = SCREENS.find((s) => s.name === 'tvLibraryNetworks');
+  const ctx = () => ({
+    libraries: [{ name: 'Shows', collectionType: 'tvshows', id: 'tv1' }],
+    session: {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    },
+  });
+
+  it('is unmet when the TV library has no network', async () => {
+    count = 0;
+    const found = await firstUnmetRequirement(screen, ctx());
+    expect(found?.reason).toMatch(/no network/);
+  });
+
+  it('is met when the TV library has a network', async () => {
+    count = 1;
+    expect(await firstUnmetRequirement(screen, ctx())).toBeNull();
+  });
+});
+
 describe('the screen registry', () => {
   it('has a group and a caption for every capture-eligible screen, and no other gallery problem', () => {
     expect(registryProblems({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS })).toEqual(

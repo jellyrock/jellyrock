@@ -808,6 +808,27 @@ export async function trickplayAvailable(session, itemId) {
 }
 
 /**
+ * Whether a library holds at least one network (studio), which is what the Networks tab
+ * of a TV library lists. The demo's metadata for its one series comes and goes, so a
+ * screen that shows the tab asks first.
+ *
+ * Throws on a failed request, like every other helper here: a transport error must not
+ * be read as "this library has no networks".
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string} libraryId
+ * @returns {Promise<boolean>}
+ */
+export async function libraryHasNetworks(session, libraryId) {
+  if (!libraryId) return false;
+  const data = await getJson(
+    `${session.serverUrl}/Studios?ParentId=${libraryId}&UserId=${session.userId}&Limit=1`,
+    tokenHeader(session.token),
+  );
+  return (data?.TotalRecordCount ?? data?.Items?.length ?? 0) > 0;
+}
+
+/**
  * An episode that has a NEXT episode in the same series, resolved at runtime:
  * `{ id, nextId, seriesName, runTimeSeconds }`, or `null` when the server answered and no
  * series has two.

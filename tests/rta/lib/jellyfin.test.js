@@ -34,6 +34,7 @@ import {
   getJson,
   getLibraries,
   isRequestError,
+  libraryHasNetworks,
   getUserData,
   playOnSession,
   secondsToTicks,
@@ -384,6 +385,29 @@ describe('findEpisodeWithNext', () => {
     routes['/Shows/s1/'] = [500, {}];
 
     await expect(findEpisodeWithNext(session())).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('libraryHasNetworks', () => {
+  it('is true when the library has a network', async () => {
+    let url;
+    routes['/Studios'] = (req) => {
+      url = req.url;
+      return [200, { Items: [{ Name: 'lastsat productions' }], TotalRecordCount: 1 }];
+    };
+    await expect(libraryHasNetworks(session(), 'lib1')).resolves.toBe(true);
+    expect(url).toContain('ParentId=lib1');
+    expect(url).toContain('UserId=u1');
+  });
+
+  it('is false when the server answered and the library has none', async () => {
+    routes['/Studios'] = [200, { Items: [], TotalRecordCount: 0 }];
+    await expect(libraryHasNetworks(session(), 'lib1')).resolves.toBe(false);
+  });
+
+  it('throws on a failed request instead of reading it as "no networks"', async () => {
+    routes['/Studios'] = [500, {}];
+    await expect(libraryHasNetworks(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
   });
 });
 

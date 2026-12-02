@@ -41,6 +41,7 @@ import {
   secondsToTicks,
   setExactFavorites,
   setPlaybackPosition,
+  libraryHasNetworks,
   manageSubtitlesOffered,
   trickplayAvailable,
 } from './lib/jellyfin.js';
@@ -265,7 +266,7 @@ const vw = (
   nav,
   collectionType,
   landing,
-  { group, caption, assert, columns, titles } = {},
+  { group, caption, assert, columns, titles, requires } = {},
 ) => ({
   name,
   state: 'home',
@@ -278,6 +279,7 @@ const vw = (
   },
   capture: { eligible: true, group, caption },
   ...(assert ? { assert } : {}),
+  ...(requires ? { requires } : {}),
 });
 
 /** The favorites `FAVORITES_FIXTURE.setup` found, for its `teardown` to put back. */
@@ -373,6 +375,12 @@ export const TRICKPLAY_DATA = {
   reason:
     'server holds no trickplay images for this film ' +
     '(EnableTrickplayImageExtraction is off by default)',
+};
+
+/** The TV library must hold a network, or its Networks tab only shows "No Items". */
+export const TV_NETWORK_PRESENT = {
+  probe: (ctx) => libraryHasNetworks(ctx.session, libraryIdFor(ctx.libraries, 'tvshows')),
+  reason: 'the server\'s TV library has no network, so the Networks tab would only show "No Items"',
 };
 
 /** The gate for a `view` screen: the server must hold a library of its collection type. */
@@ -750,11 +758,12 @@ export const SCREENS = [
     ...FAVORITES_FIXTURE,
   },
   vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows', { group: 'shows', caption: 'Shows tab' }),
-  // Networks view is empty on the demo (its single series has no network), but the
-  // empty-state ("No Items") is itself a valid, capture-worthy screen.
+  // The tab's content depends on the demo's series metadata, which is not always present,
+  // so the screen is gated on the library having a network.
   vw('tvLibraryNetworks', navTvLibrary, 'tvshows', 'networks', {
     group: 'shows',
     caption: 'TV networks',
+    requires: TV_NETWORK_PRESENT,
   }),
   vw('tvLibraryGenres', navTvLibrary, 'tvshows', 'genres', {
     group: 'shows',
