@@ -3,9 +3,10 @@
  *
  * Categories: `relaunch` (`hardRelaunch`), `wait` (`waitFor`, `waitFocused`,
  * `waitFocusInside`), `sleep` (every `sleep()`, polling ticks and fixed pauses alike),
- * `odc` (ODC client calls), `ecp` (ECP client calls) and `server` (Jellyfin requests).
- * `relaunch` and `sleep` also record per call site (`sites`), and `sites.sleep` tells a
- * polling tick from a fixed pause by line.
+ * `reset` (`startFrom` returning to Home instead of restarting), `odc` (ODC client calls),
+ * `ecp` (ECP client calls) and `server` (Jellyfin requests). `relaunch`, `reset` and `sleep`
+ * also record per call site (`sites`), and `sites.sleep` tells a polling tick from a fixed
+ * pause by line.
  *
  * The categories overlap by design: a `relaunch` contains `wait`, `odc` and `ecp`, and a
  * `wait` contains `sleep` and `odc`. Each category counts wall-clock busy time (nested
