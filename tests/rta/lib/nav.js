@@ -851,37 +851,36 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  * shared by 30-odd call sites, is send a key to fix it. This helper does, and that is the
  * whole of what it adds.
  *
- * The resend re-sends the key actually owed, and only while the active view is not Home.
- * Back at Home's history root opens the exit prompt (`JRScene.showExitConfirmation()`), so
- * no Back is sent once Home is the active view, even when focus is on the overhang rather
- * than in Home's rows. After `waitHome()`, an open overlay dialog throws, naming its subtype.
+ * The resend re-sends the key actually owed, and only while the active view is neither Home
+ * nor a sign-in view. Back at Home's history root opens the exit prompt
+ * (`JRScene.showExitConfirmation()`), so no Back is sent once Home is the active view, even
+ * when focus is on the overhang rather than in Home's rows. After `waitHome()`, an open
+ * overlay dialog throws, naming its subtype.
  *
- * ## ⚠️ Do not generalize this to other "leave for Home" sites: it is safe here only
+ * ## ⚠️ It never presses Back on a sign-in view
  *
- * The resend presses Back every tick that focus is not yet inside Home's rows: at
- * `interval: 350` inside a 12 s budget that is up to ~34 presses. That is safe at this
- * call site and nowhere else by default, because this one only runs after a wrong
- * library grid opened, so the app is demonstrably on a grid, where Back pops to Home.
- *
- * Sent from a screen that is not on the way to Home, those presses are destructive.
- * `UserSelect.onKeyEvent` treats Back as *change server*, and the coordinator DELETES the
- * saved server and routes to `/server`, so a single stray Back on the user picker signs
- * the device out, and the next `waitHome()` times out against a `SetServerScreen` with an
- * empty identity.
+ * Back on a sign-in view (`SIGN_IN_VIEWS`) never leads to Home, and on the user picker it
+ * is destructive: `UserSelect.onKeyEvent` treats Back as *change server*, and the
+ * coordinator deletes the saved server and routes to `/server`, so one stray Back signs the
+ * device out. So the helper throws, naming the view, when it finds one active before the
+ * first press or between presses. `startFrom()` turns that throw into a cold restart.
  *
  * Tried and reverted 2026-09-06: four navs (`navHomeReturn`, `navSearchReturn`, the two
- * cell sweeps) were routed through here to fix `waitHome()`'s inability to tell a
- * swallowed Back from an arrival. The run came back signed out on `SetServerScreen`,
- * because those sites are not reached from a grid and the re-press landed on the user
- * picker. **That need is now met the safe way:** `waitHome()` took the assertion half and
- * left the action, so every one of those navs detects the shortfall without sending a key.
- * This helper keeps its single call site: the library-retry path, which only runs after a
- * wrong grid opened and is therefore the one place the re-press is provably safe.
+ * cell sweeps) were routed through an older version of this helper, which re-pressed Back
+ * until focus was inside Home's rows whatever screen was showing. The run came back signed
+ * out on `SetServerScreen`, because the re-press landed on the user picker. Those navs keep
+ * `waitHome()`, which detects a lost Back without sending a key.
+ *
+ * Callers: the library-retry path, which runs after a wrong grid opened, and `startFrom()`
+ * ([`launch.js`](launch.js)), which runs from wherever the previous test ended.
  */
 export async function backToHome(label) {
-  if (!(await onHome())) await press(ecp.Key.Back);
+  const first = await activeView();
+  refuseSignInView(first, label);
+  // An unreadable view counts as "not Home" for this opening press.
+  if (first !== 'Home') await press(ecp.Key.Back);
   let ticked = false;
-  await waitFor('subtype()', (v) => v === 'Home', {
+  const landed = await waitFor('subtype()', (v) => v === 'Home' || SIGN_IN_VIEWS.has(v), {
     read: getActiveVal,
     timeout: 12000,
     interval: 350,
@@ -891,10 +890,16 @@ export async function backToHome(label) {
         ticked = true;
         return;
       }
-      if (!(await onHome(false))) await press(ecp.Key.Back);
+      // An unreadable view counts as Home here, so a failed read never sends a key it
+      // cannot justify.
+      const view = await activeView();
+      if (view !== undefined && view !== 'Home' && !SIGN_IN_VIEWS.has(view)) {
+        await press(ecp.Key.Back);
+      }
     },
     label: `back to Home (${label})`,
   });
+  refuseSignInView(landed, label);
   await waitHome();
   const dialog = await getVal('#jrDialog.subtype()');
   if (typeof dialog === 'string' && dialog) {
@@ -904,14 +909,25 @@ export async function backToHome(label) {
 }
 
 /**
- * Whether the active routed view is Home. An unreadable view counts as "not Home" for the
- * opening press (`unreadable = true`) and as "Home" for the resends, so a failed read never
- * sends a key it cannot justify.
+ * Routed views where Back never leads to Home. Each one's `onKeyEvent` hands Back to the
+ * sign-in coordinator (`preLoginIntent`) or rescans for servers, and on `UserSelect` that
+ * deletes the saved server.
  */
-async function onHome(unreadable = true) {
+export const SIGN_IN_VIEWS = new Set(['UserSelect', 'LoginScene', 'SetServerScreen']);
+
+/** The active routed view's subtype, or undefined when it cannot be read. */
+async function activeView() {
   const view = await getActiveVal('subtype()').catch(() => undefined);
-  if (typeof view !== 'string') return !unreadable;
-  return view === 'Home';
+  return typeof view === 'string' ? view : undefined;
+}
+
+function refuseSignInView(view, label) {
+  if (SIGN_IN_VIEWS.has(view)) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast that names its cause
+    throw new Error(
+      `backToHome (${label}) will not press Back on ${view}: Back there never leads to Home`,
+    );
+  }
 }
 
 /**
@@ -1944,12 +1960,11 @@ async function navHomeReturn(ctx, detailCount = 0) {
   // motionless on the grid: focus still inside `#itemGrid`, view still `BaseGridView`
   // (`.177`, 2026-09-08). It was the last unguarded press of the three in this file.
   //
-  // ORIGIN-gated, which is precisely what makes it safe here where `backToHome` was not:
-  // `resendIfSwallowed` presses only while focus is STILL inside `#itemGrid`, so the moment
-  // the Back lands it stops and cannot press on into whatever opened. The DESTINATION-gated
-  // `resendUntilFocused` that `backToHome` uses keeps pressing until focus ARRIVES, and
-  // routing this very function through it on 2026-09-06 signed the device out. See that
-  // helper's JSDoc. Different guard, opposite failure mode.
+  // ORIGIN-gated: `resendIfSwallowed` presses only while focus is STILL inside `#itemGrid`,
+  // so the moment the Back lands it stops and cannot press on into whatever opened. A
+  // DESTINATION-gated resend keeps pressing until focus ARRIVES, and routing this very
+  // function through one (the older `backToHome`) on 2026-09-06 signed the device out. See
+  // `backToHome`'s JSDoc. Different guard, opposite failure mode.
   await press(ecp.Key.Back);
   await waitFocusInHomeContent({
     label: 'homeReturn back on Home',

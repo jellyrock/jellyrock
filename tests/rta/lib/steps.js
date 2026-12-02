@@ -1064,9 +1064,9 @@ export async function waitToast(message, { timeout = 15000, interval = 250, labe
  * This helper sends no keys. Detection is all the call sites can safely share, because
  * the recovery (re-pressing the owed Back) is destructive off the path to Home:
  * `UserSelect.onKeyEvent` treats Back as *change server* and the coordinator DELETES the
- * saved server. Routing four navs through the re-pressing `backToHome` was tried on
+ * saved server. Routing four navs through an older, unguarded `backToHome` was tried on
  * 2026-09-06 and came back signed out on `SetServerScreen`; see that helper's JSDoc in
- * [`lib/nav.js`](nav.js), which is the one site where the re-press is provably safe.
+ * [`lib/nav.js`](nav.js), which now refuses to press on a sign-in view.
  *
  * So a swallowed Back now fails HERE, by name, instead of one nav later. That is the
  * charter's attribution bar, not a recovery.

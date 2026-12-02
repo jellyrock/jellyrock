@@ -594,9 +594,11 @@ describe('navHomeLibraryTile — did the walk land where it aimed', () => {
 
 describe('backToHome — never presses Back on Home', () => {
   /** A `waitFor` that runs the wait's action for `ticks` ticks, as the real one does each poll. */
-  function runActions(ticks) {
-    waitFor.mockImplementation(async (_k, _p, opts) => {
+  function runActions(ticks, landed = 'Home') {
+    waitFor.mockImplementation(async (_k, predicate, opts) => {
       for (let i = 0; i < ticks; i++) await opts.action?.();
+      expect(predicate(landed), 'the wait ends on this view').toBe(true);
+      return landed;
     });
   }
 
@@ -619,6 +621,33 @@ describe('backToHome — never presses Back on Home', () => {
     await backToHome('t');
     expect(press).toHaveBeenCalledTimes(2);
     expect(press).toHaveBeenCalledWith('Back');
+  });
+
+  it.each(['UserSelect', 'LoginScene', 'SetServerScreen'])(
+    'throws and sends no Back when it starts on %s',
+    async (view) => {
+      getActiveVal.mockResolvedValue(view);
+      runActions(3, view);
+      await expect(backToHome('t')).rejects.toThrow(`will not press Back on ${view}`);
+      expect(press).not.toHaveBeenCalled();
+      expect(waitHome).not.toHaveBeenCalled();
+    },
+  );
+
+  it('stops pressing and throws when a Back lands on the user picker', async () => {
+    getActiveVal.mockResolvedValueOnce('SearchScreen').mockResolvedValue('UserSelect');
+    runActions(3, 'UserSelect');
+    await expect(backToHome('t')).rejects.toThrow('will not press Back on UserSelect');
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(waitHome).not.toHaveBeenCalled();
+  });
+
+  it('sends no resend when the view cannot be read', async () => {
+    getActiveVal.mockResolvedValueOnce('SearchScreen').mockRejectedValue(new Error('odc'));
+    getVal.mockResolvedValue(undefined);
+    runActions(3);
+    await backToHome('t');
+    expect(press).toHaveBeenCalledTimes(1);
   });
 
   it('throws naming the dialog when one is open on Home', async () => {
