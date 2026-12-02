@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-01
+last-updated: 2026-12-02
 ---
 
 # Progress
@@ -1674,7 +1674,7 @@ Not checked: any of this on 10.9 or 10.10 on a device; whether a Roku shows the 
 
 #### Expand RTA functional-test screen coverage beyond the current 6 (`userSelect`/`home`/`libraryGrid`/`movieDetails`/`osd`/`trickplay`) to more screens, and make screenshot capture the default for RTA runs (currently `RTA_CAPTURE=1` opt-in) so every covered screen yields a store image. From #642. *(Largely addressed by #621: coverage grew 6→23 website-gallery screens; the "every screen → store image" clause is superseded by `rta-screenshot-store-website-split`.)* `[fid: rta-screen-coverage-expand-beyond-six]` `[captured 2026-06-10]`
 
-#### Remaining RTA gallery screens after #621 (`personDetails`/`seasonDetails`/`episodeDetails`/`audioDetails` are now done via the `openChildDetailByRowType` content-based row helper). Content-blocked on the richer custom server (zero demo content): `BoxSet`, `Photo`/`PhotoAlbum`, `MusicVideo`, Live TV, OSD per-button dialogs, the non-cast extras rows (trailers/special features/similar), and the `Networks` TV view (the demo's single series has no network — captured as its empty "No Items" state for now). `[fid: rta-gallery-screens-remaining]` `[captured 2026-06-11]`
+#### Remaining RTA gallery screens after #621 (`personDetails`/`seasonDetails`/`episodeDetails`/`audioDetails` are now done via the `openChildDetailByRowType` content-based row helper). Content-blocked on the richer custom server (zero demo content): `BoxSet`, `Photo`/`PhotoAlbum`, `MusicVideo`, Live TV, OSD per-button dialogs, and the non-cast extras rows (trailers/special features/similar). The `Networks` TV view is captured when the demo's series has a network, which varies, and skipped otherwise (`TV_NETWORK_PRESENT`). `[fid: rta-gallery-screens-remaining]` `[captured 2026-06-11]`
 
 #### The `ws://` `DeviceId` session binding has no end-to-end gate `[fid: ws-deviceid-session-binding-ungated]` `[captured 2026-07-30]`
 
