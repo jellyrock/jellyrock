@@ -11,6 +11,7 @@ import {
   nonGalleryNames,
   frameExt,
   storeFrameDir,
+  manifestScreens,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -220,5 +221,43 @@ describe('the gallery set helpers', () => {
       'bare',
       'nope',
     ]);
+  });
+});
+
+describe('manifestScreens', () => {
+  const registry = () => ({
+    screens: [
+      shot('one', 'a', 'One', { store: true }),
+      shot('two', 'b', 'Two'),
+      shot('three', 'a', 'Three', { store: true }),
+    ],
+    groups,
+  });
+
+  it('lists every gallery screen when each has an image', () => {
+    expect(manifestScreens(registry(), () => true)).toEqual({
+      screens: ['one', 'two', 'three'],
+      storeScreens: ['one', 'three'],
+      groups: [
+        {
+          id: 'a',
+          title: 'Group A',
+          screens: [
+            { name: 'one', caption: 'One' },
+            { name: 'three', caption: 'Three' },
+          ],
+        },
+        { id: 'b', title: 'Group B', screens: [{ name: 'two', caption: 'Two' }] },
+      ],
+      withoutImage: [],
+    });
+  });
+
+  it('leaves a screen with no image out of every list and names it', () => {
+    const m = manifestScreens(registry(), (name) => name !== 'three' && name !== 'two');
+    expect(m.screens).toEqual(['one']);
+    expect(m.storeScreens).toEqual(['one']);
+    expect(m.groups.map((g) => g.id)).toEqual(['a']);
+    expect(m.withoutImage).toEqual(['two', 'three']);
   });
 });

@@ -130,6 +130,22 @@ export function storeScreenNames(screens) {
     .map((s) => s.name);
 }
 
+/**
+ * What the manifest lists: the gallery screens with an image, by `hasImage(name)`. A screen
+ * the registry has but no image for is left out of `screens`, `storeScreens` and `groups`,
+ * so a reader of the manifest never asks for a file that is not there, and is named in
+ * `withoutImage`.
+ */
+export function manifestScreens({ screens, groups }, hasImage) {
+  const gallery = galleryScreens(screens).map((s) => s.name);
+  return {
+    screens: gallery.filter(hasImage),
+    storeScreens: storeScreenNames(screens).filter(hasImage),
+    groups: galleryGroups({ screens, groups }, hasImage),
+    withoutImage: gallery.filter((name) => !hasImage(name)),
+  };
+}
+
 /** The requested names that are not gallery screens (unknown names included). */
 export function nonGalleryNames(screens, names) {
   const gallery = new Set(galleryScreens(screens).map((s) => s.name));

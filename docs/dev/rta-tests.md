@@ -416,7 +416,7 @@ The Roku store takes 6 screenshots; the captured set is larger, and the rest fee
 - **`eligible`:** captured, written to `docs/screenshots/<locale>/` and saved by `RTA_CAPTURE`.
 - **`store`:** also one of the store 6. Only these go into `npm run screenshots:store`.
 
-`docs/screenshots/screenshots.json` lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
+`docs/screenshots/screenshots.json` lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the capture names any registry screen it left out. Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
 
 A skipped screen is listed in a summary at the end of the capture run, and the run fails when a store screen was skipped.
 
