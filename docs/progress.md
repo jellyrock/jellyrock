@@ -378,11 +378,30 @@ The fix is to have the probe poll two devices in one group and report the gap be
 
 Why not now: it needs a second device, which takes the operator's yes for each run, and the soak guard comes first so the reading is taken on a clean server. Closes with that reading recorded, or a recorded no.
 
-#### The website's Phase B message must also cover rendering the manifest's groups and taking its captions `[fid: website-screenshot-groups-captions]` `[captured 2026-12-01]` `[project: screenshots-own-repo:own-repo]` `[pinned]`
+#### Read screenshots from jellyrock/screenshots, render its groups and take its captions `[fid: website-screenshot-groups-captions]` `[captured 2026-12-01]` `[project: screenshots-own-repo:own-repo]` `[pinned]`
 
-The screenshot manifest gains `groups` (sections, each screen with its `caption`) in Phase A, built from `tests/rta/screens.js`. The website reads only the manifest's `screens` today, as one flat grid, and keeps its own caption list (`SCREEN_LABELS` plus a `humanizeScreenId()` fallback): a second copy of the captions. Until it changes, the bigger Phase A set shows there as one long grid with no sections with machine-made captions.
+JellyRock's screenshots moved out of `jellyrock/jellyrock`'s `docs/screenshots/` into their own public repository, `jellyrock/screenshots`. The site should read them from there, render the manifest's `groups` as sections, and take each screen's caption from the manifest.
 
-Decided 2026-12-01: one message to the website in Phase B, not two, covering the switch to the screenshots repo, rendering `groups` as sections, and taking each screen's `caption` from the manifest so the website's own label list is deleted. Closes when that message is sent.
+**What is in `jellyrock/screenshots`** (first content: `jellyrock/screenshots@e5df632`; the tooling that writes it: `jellyrock/jellyrock@c5aa17d7`, merged as `jellyrock/jellyrock@6a353068` (PR `jellyrock/jellyrock#1481`)):
+
+- `<locale>/<screen>.webp` at the repository root. The `galleryLocale` folder (`en_US`) holds every screen; the other locales hold only the store screens, as before.
+- `screenshots.json` at the root, the same shape as before: `format`, `galleryLocale`, `locales`, `storeLocales`, `screens`, `storeScreens`, `groups`. Each list names only screens with an image in the `galleryLocale` folder, so no listed file is missing.
+- `groups`: the gallery's sections in order, each `{ id, title, screens: [{ name, caption }] }`. A screen's `caption` is its label and alt text, readable on its own.
+- `README.md`: a gallery page for GitHub, not site content.
+
+**Rebuilds:** a push to `main` there sends the same `content-update` repository dispatch to `jellyrock/jellyrock.app` that `jellyrock/jellyrock`'s `notify-homepage.yml` sends today, so the deploy trigger keeps working. A new set arrives as a reviewed pull request there.
+
+**What to change here:**
+
+1. Fetch the screenshots and `screenshots.json` from `jellyrock/screenshots` instead of `jellyrock/jellyrock`'s `docs/screenshots/`. `docs/feature-catalog.json` still comes from `jellyrock/jellyrock`, unchanged.
+2. Render `groups` as sections, in order, each with its `title`, in place of one flat grid of `screens`.
+3. Take each screen's label and alt text from its `caption`, and delete the site's own copy of them (`SCREEN_LABELS` and the `humanizeScreenId()` fallback in `src/utils/screenshots.ts`).
+
+**Why now:** `jellyrock/jellyrock`'s `docs/screenshots/` is frozen and gets deleted once this site and the docs site read the new repository. Its images are older than the new set, and new screens appear only in `jellyrock/screenshots`.
+
+**Out of scope:** the language picker (`jellyrock/jellyrock.app#41`).
+
+When the change is merged, send a message back to `jellyrock/jellyrock` saying so: deleting `docs/screenshots/` there waits on it.
 
 #### Run the screenshot capture and publish from CI on the Roku runner `[fid: screenshots-capture-from-ci]` `[captured 2026-12-02]` `[waits-on: project:screenshots-own-repo]` `[touches: .github/workflows/screenshots-capture.yml (new)]`
 
