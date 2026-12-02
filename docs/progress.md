@@ -2139,7 +2139,7 @@ What the screen showed (2026-11-30, the same device and server, reviewing PR #14
 
 Why not now: it needs a choice of how the spec should stop the Task (stub it, or let its run end first) and a device run to confirm the lines go. Closes when the spec's run prints no `Rendezvous aborted` line.
 
-#### Row-list titles still scroll in a screenshot (Home, Favorites, extras) `[fid: row-list-titles-scroll-in-captures]` `[captured 2026-12-01]` `[project: screenshots-own-repo:store-refresh]` `[touches: tests/rta/lib/still-titles.js#stillFocusedTitles, components/ui/rowitem/JRRowItem.bs]`
+#### Row-list titles still scroll in a screenshot (Home, Favorites, extras) `[fid: row-list-titles-scroll-in-captures]` `[captured 2026-12-01]` `[touches: tests/rta/lib/still-titles.js#stillFocusedTitles, components/ui/rowitem/JRRowItem.bs]`
 
 A focused tile's title in a row list (Home, Home's Favorites tab, the details screen's extras rows) is a `ScrollingLabel` that `JRRowItem` sets to `repeatCount = -1` on focus, so it scrolls without end and a screenshot can catch it mid-scroll. Seen 2026-12-01 on a Roku Ultra: `homeFavorites` captured its title cut off, with a fragment of the scroll after it.
 
@@ -2147,7 +2147,7 @@ Commit `967afa58` holds grid titles still before each shot (`stillFocusedTitles(
 
 Closes when row-list screenshots draw the focused title at rest. The way there needs a design call, so it is not done now: a switch for RTA builds only in the app (compiled only under `ENABLE_RTA`, as `rtaSkeletonHoldMs` is) that `JRRowItem` reads on focus to keep `repeatCount` at 0, set by `stillFocusedTitles()` before the shot. Until then, re-take an affected shot by hand. The store set's own `home` image focuses the "My Media" row, whose titles are short (not checked against `home.png`).
 
-#### The series, season, episode and playlist detail screenshots draw the demo's visitor watch state `[fid: detail-screens-demo-watch-state]` `[captured 2026-12-01]` `[project: screenshots-own-repo]` `[touches: tests/rta/screens.js#RESUME_FIXTURE]`
+#### The series, season, episode and playlist detail screenshots draw the demo's visitor watch state `[fid: detail-screens-demo-watch-state]` `[captured 2026-12-01]` `[touches: tests/rta/screens.js#RESUME_FIXTURE]`
 
 The gallery's other detail screens still photograph whatever watch state visitors left on the shared public demo, so their Resume, Watched and Play buttons can change from run to run. `RESUME_FIXTURE` in `tests/rta/screens.js` (commit `bd379913`) fixes this for the hero movie on `movieDetails` only. Seen by the fix's builder on 2026-12-01; not yet measured screen by screen. Why not now: each screen draws a different item (a series, a season, an episode, a playlist), so each needs its own state to set and restore, and some (a series' Resume button follows Next Up) may not be settable through user data at all. Action: for each of `seriesDetails`, `seasonDetails`, `episodeDetails` and `playlistDetails`, decide whether its button row should be fixed, and give it a fixture in the shape of `RESUME_FIXTURE` where it should.
 
