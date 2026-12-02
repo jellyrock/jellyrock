@@ -4,6 +4,11 @@
  *
  *   npm run translations:merge -- release   --ours <ref> --theirs <ref> --version X.Y.Z
  *   npm run translations:merge -- push-back --ancestor <sha> --version X.Y.Z [--remote origin] [--branch weblate]
+ *   npm run translations:merge -- ancestor  --theirs <ref> --version X.Y.Z
+ *
+ * `ancestor` prints the ancestor's sha (see below) and nothing when there is none. The
+ * release workflow excludes history up to it when it picks translator commits, since
+ * squash-merged releases leave no weblate commit reachable from the release branch.
  *
  * `release` merges the weblate branch (`--theirs`) into the working tree's locale
  * files, against `--ours` (the release's locale files before the cherry-picks), and
@@ -190,9 +195,15 @@ function parseArgs(argv) {
       throw new Error(`${rest[i - 1]} needs a value`);
     args[name] = value;
   }
-  const required = { release: ['ours', 'theirs', 'version'], 'push-back': ['ancestor', 'version'] };
+  const required = {
+    release: ['ours', 'theirs', 'version'],
+    'push-back': ['ancestor', 'version'],
+    ancestor: ['theirs', 'version'],
+  };
   if (!required[command])
-    throw new Error(`unknown command ${command ?? '(none)'} — expected release or push-back`);
+    throw new Error(
+      `unknown command ${command ?? '(none)'} — expected release, push-back or ancestor`,
+    );
   for (const name of required[command])
     if (!args[name]) throw new Error(`${command} needs --${name}`);
   return args;
@@ -225,6 +236,9 @@ function main(argv) {
     report('release', result);
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(process.env.GITHUB_OUTPUT, `weblate_sha=${result.theirsSha}\n`);
+  } else if (args.command === 'ancestor') {
+    const found = findAncestor(cwd, args.theirs, args.version);
+    if (found) console.log(found.sha);
   } else {
     report('push-back', pushBack({ cwd, ...args }));
   }

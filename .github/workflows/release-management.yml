@@ -267,8 +267,16 @@ jobs:
           # session lands as its own commit, with the translator credited via the
           # Co-authored-by trailer. Bot/cleanup commits are filtered out and
           # absorbed by the merge step below.
+          #
+          # Release PRs are squash-merged, so Weblate's original commits are never
+          # reachable from HEAD and ^HEAD alone would pick every old one again. The
+          # sync commit's ancestor (newest push-back of a shipped release) is the one
+          # record of what shipped, so history up to it is excluded too.
+          ANCESTOR=$(node scripts/translations-merge.js ancestor --theirs origin/weblate --version "${{ needs.validate-and-prepare.outputs.version }}")
+          EXCLUDE=(^HEAD)
+          if [ -n "$ANCESTOR" ]; then EXCLUDE+=("^$ANCESTOR"); fi
           mapfile -t TRANSLATOR_COMMITS < <(
-            git log --reverse --format='%H' origin/weblate ^HEAD --grep='^Translated using Weblate'
+            git log --reverse --format='%H' origin/weblate "${EXCLUDE[@]}" --grep='^Translated using Weblate'
           )
 
           if [ ${#TRANSLATOR_COMMITS[@]} -eq 0 ]; then

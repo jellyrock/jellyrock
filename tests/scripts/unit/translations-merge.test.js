@@ -247,3 +247,54 @@ describe('mergeRelease + pushBack', () => {
     ).toEqual([]);
   });
 });
+
+describe('ancestor mode and the cherry-pick selection', () => {
+  const run = (repo, ...args) =>
+    execFileSync('node', [join(process.cwd(), 'scripts/translations-merge.js'), ...args], {
+      cwd: repo,
+      encoding: 'utf8',
+      env: gitSafeEnv(),
+    });
+  const pick = (repo, ...exclude) =>
+    git(
+      repo,
+      'log',
+      '--reverse',
+      '--format=%H',
+      'origin/weblate',
+      ...exclude,
+      '--grep=^Translated using Weblate',
+    )
+      .split('\n')
+      .filter(Boolean);
+
+  it('leaves out translator commits that shipped in a squash-merged release', () => {
+    const { origin, repo } = setup({ A: 'a' });
+    const old = weblatePush(origin, 'Translated using Weblate (French)', { A: 'x' });
+    const sync = weblatePush(origin, 'sync', {}, 'Translations-Release: 1.0.0');
+    git(repo, 'tag', 'v1.0.0');
+    const fresh = weblatePush(origin, 'Translated using Weblate (French)', { B: 'b' });
+    git(repo, 'fetch', '--quiet', 'origin');
+
+    // The old selection: squash merges leave no weblate commit reachable from HEAD.
+    expect(pick(repo, '^HEAD')).toEqual([old, fresh]);
+
+    const ancestor = run(
+      repo,
+      'ancestor',
+      '--theirs',
+      'origin/weblate',
+      '--version',
+      '1.1.0',
+    ).trim();
+    expect(ancestor).toBe(sync);
+    expect(pick(repo, '^HEAD', `^${ancestor}`)).toEqual([fresh]);
+  });
+
+  it('prints nothing when no release shipped yet', () => {
+    const { origin, repo } = setup({ A: 'a' });
+    weblatePush(origin, 'Translated using Weblate (French)', { A: 'x' });
+    git(repo, 'fetch', '--quiet', 'origin');
+    expect(run(repo, 'ancestor', '--theirs', 'origin/weblate', '--version', '1.0.0')).toBe('');
+  });
+});
