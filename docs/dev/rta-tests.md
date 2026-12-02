@@ -415,12 +415,20 @@ They have no `capture`, and they still run as functional tests, so a workload th
 
 The Roku store takes 6 screenshots; the captured set is larger, and the rest feed the website's gallery.
 
-- **`eligible`:** captured, written to `docs/screenshots/<locale>/` and saved by `RTA_CAPTURE`.
+- **`eligible`:** captured, written to `<locale>/` in the screenshots clone and saved by `RTA_CAPTURE`.
 - **`store`:** also one of the store 6. Only these go into `npm run screenshots:store`.
 
-`docs/screenshots/screenshots.json` lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the capture names any registry screen it left out. Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
+`screenshots.json` in the screenshots clone lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the capture names any registry screen it left out. Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
 
 A skipped screen is listed in a summary at the end of the capture run, and the run fails when a store screen was skipped.
+
+### Set up and publish
+
+The images live in their own repository, [`jellyrock/screenshots`](https://github.com/jellyrock/screenshots), so this repo's clone stays small.
+
+1. Run `npm run screenshots:setup` once per machine. It clones that repository and records the folder in the `jellyrock.screenshotsDir` git setting.
+2. Run `npm run screenshots:capture`. It writes into the clone, and pulls it first when it has no changes.
+3. Run `npm run screenshots:publish`. It opens a pull request on the screenshots repository. GitHub's own diff does not show WebP, so the body shows each change as a before and after image. Add `-- --dry-run` to print the body without changing anything.
 
 ### Image format and size
 
@@ -430,7 +438,7 @@ Committed images are lossy WebP at quality 95, because the device frame is alrea
 
 | | `RTA_CAPTURE=1` (test runner) | `screenshots:capture` (store) |
 | --- | --- | --- |
-| Output | `out/rta-captures/<screen>.png` (gitignored) | `docs/screenshots/<locale>/<screen>.webp` and `screenshots.json` |
+| Output | `out/rta-captures/<screen>.png` (gitignored) | `<locale>/<screen>.webp` and `screenshots.json` in the screenshots clone |
 | Locales | en_US only | All of them |
 | Build | Dev | Prod, with release branding |
 | OSD background | Black: the video plane can't be captured | A real film frame, composited with ffmpeg |

@@ -384,6 +384,18 @@ The screenshot manifest gains `groups` (sections, each screen with its `caption`
 
 Decided 2026-12-01: one message to the website in Phase B, not two, covering the switch to the screenshots repo, rendering `groups` as sections, and taking each screen's `caption` from the manifest so the website's own label list is deleted. Closes when that message is sent.
 
+#### Run the screenshot capture and publish from CI on the Roku runner `[fid: screenshots-capture-from-ci]` `[captured 2026-12-02]` `[waits-on: project:screenshots-own-repo]` `[touches: .github/workflows/screenshots-capture.yml (new)]`
+
+Today a screenshot refresh is two local commands: `npm run screenshots:capture`, then `npm run screenshots:publish` (phase B of the screenshots move), which opens a PR on the screenshots repo. A `workflow_dispatch` workflow here could run both on the self-hosted Roku runner, making a refresh one click plus a PR review.
+
+Not done now: the operator chose the local route first (2026-12-02), so a few real refreshes can run before CI owns a device job that takes tens of minutes. Open questions before building it:
+
+- Whether the org GitHub App can write contents and open pull requests on the screenshots repo (not checked).
+- How a run handles the public demo's hourly reset.
+- How the capture shares the runner with the device unit tests.
+
+Closes when the workflow exists and one dispatched run has opened a screenshots PR.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`

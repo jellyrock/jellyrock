@@ -4,6 +4,7 @@
  * but not yet capturable. The manifest writer (scripts/capture-screenshots.js) and the
  * gallery index (scripts/screenshots-index.js) both read it, so neither keeps a list.
  */
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 /**
@@ -150,4 +151,147 @@ export function manifestScreens({ screens, groups }, hasImage) {
 export function nonGalleryNames(screens, names) {
   const gallery = new Set(galleryScreens(screens).map((s) => s.name));
   return names.filter((n) => !gallery.has(n));
+}
+
+/** The repository the screenshots live in, and the per-user git setting that finds its clone. */
+export const SCREENSHOTS_REPO = 'jellyrock/screenshots';
+export const SCREENSHOTS_CONFIG_KEY = 'jellyrock.screenshotsDir';
+const SETUP_HINT = 'Run: npm run screenshots:setup';
+
+/** Where `npm run screenshots:setup` puts the clone when nothing says otherwise. */
+export function defaultScreenshotsDir(env = process.env) {
+  const dataHome = env.XDG_DATA_HOME || path.join(env.HOME, '.local', 'share');
+  return path.join(dataHome, 'jellyrock', 'screenshots');
+}
+
+/** True for the screenshots repository's GitHub https or ssh URL, with or without `.git`. */
+export function isScreenshotsRemote(url) {
+  return [
+    `https://github.com/${SCREENSHOTS_REPO}`,
+    `https://github.com/${SCREENSHOTS_REPO}.git`,
+    `git@github.com:${SCREENSHOTS_REPO}`,
+    `git@github.com:${SCREENSHOTS_REPO}.git`,
+  ].includes(url);
+}
+
+/** Runs git with the arguments and returns its trimmed stdout; throws when git fails. */
+export function runGit(args) {
+  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/**
+ * The folder of the screenshots clone, from the per-user git setting. Throws a message that
+ * says how to fix it when the setting is missing or the folder is not that clone. `git(args)`
+ * is injectable so tests need no repository.
+ */
+export function resolveScreenshotsDir({ git = runGit } = {}) {
+  let dir;
+  try {
+    dir = git(['config', '--global', '--get', SCREENSHOTS_CONFIG_KEY]);
+  } catch {
+    dir = '';
+  }
+  if (!dir) throw new Error(`No screenshots clone is set up. ${SETUP_HINT}`);
+  let remote;
+  try {
+    remote = git(['-C', dir, 'remote', 'get-url', 'origin']);
+  } catch {
+    throw new Error(
+      `${SCREENSHOTS_CONFIG_KEY} points at ${dir}, which is not a git clone. ${SETUP_HINT}`,
+    );
+  }
+  if (!isScreenshotsRemote(remote)) {
+    throw new Error(
+      `${SCREENSHOTS_CONFIG_KEY} points at ${dir}, whose origin is ${remote}, not ${SCREENSHOTS_REPO}. ${SETUP_HINT}`,
+    );
+  }
+  return dir;
+}
+
+/**
+ * What `screenshots:setup` does. `keySet`: the setting resolves to the right clone.
+ * `folder`: the default folder is `missing`, `clone` of the screenshots repo, or `other`.
+ */
+export function setupAction({ keySet, folder }) {
+  if (keySet) return 'already';
+  if (folder === 'missing') return 'clone';
+  if (folder === 'clone') return 'set-key';
+  return 'blocked';
+}
+
+/**
+ * The changes in `git status --porcelain=v1 -z --untracked-files=all` output, as path lists.
+ * A rename counts as a delete of the old path plus an add of the new one.
+ */
+export function parsePorcelain(z) {
+  const added = [];
+  const modified = [];
+  const deleted = [];
+  const entries = z.split('\0');
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    const file = entry.slice(3);
+    if (xy.includes('R') || xy.includes('C')) {
+      const from = entries[++i];
+      if (xy.includes('R')) deleted.push(from);
+      added.push(file);
+    } else if (xy === '??' || xy.includes('A')) added.push(file);
+    else if (xy.includes('D')) deleted.push(file);
+    else modified.push(file);
+  }
+  return { added, modified, deleted };
+}
+
+const BODY_LIMIT = 60000;
+const isImage = (file) => file.endsWith('.webp');
+
+/**
+ * The pull request body for a screenshots refresh: a summary line, then for each locale a
+ * Before and After table of images pinned to commit SHAs (GitHub's diff does not show WebP),
+ * then the non-image files. Past BODY_LIMIT characters only the gallery locale keeps images.
+ */
+export function publishBody({ repo, baseSha, headSha, sourceRef, changes, galleryLocale }) {
+  const { added, modified, deleted } = changes;
+  const url = (sha, file) => `https://raw.githubusercontent.com/${repo}/${sha}/${file}`;
+  const img = (sha, file) =>
+    `<img width="400" src="${url(sha, file)}"><br>${path.posix.basename(file)}`;
+  const rows = [
+    ...added.map((f) => ({ f, before: null, after: f })),
+    ...modified.map((f) => ({ f, before: f, after: f })),
+    ...deleted.map((f) => ({ f, before: f, after: null })),
+  ];
+  const imageRows = rows.filter((r) => isImage(r.f));
+  const otherRows = rows.filter((r) => !isImage(r.f));
+  const locales = [...new Set(imageRows.map((r) => r.f.split('/')[0]))].sort((a, b) =>
+    a === galleryLocale ? -1 : b === galleryLocale ? 1 : a.localeCompare(b),
+  );
+  const summary =
+    `${added.length} added, ${modified.length} changed, ${deleted.length} removed. ` +
+    `Captured from jellyrock/jellyrock@${sourceRef}`;
+  const build = (withImages) => {
+    let out = `${summary}\n\n`;
+    for (const locale of locales) {
+      const mine = imageRows.filter((r) => r.f.split('/')[0] === locale);
+      out += `### ${locale}\n\n`;
+      if (!withImages(locale)) {
+        out += mine.map((r) => `- \`${r.f}\``).join('\n') + '\n\n';
+        continue;
+      }
+      out += '<table>\n  <tr><th>Before</th><th>After</th></tr>\n';
+      for (const r of mine) {
+        const before = r.before ? img(baseSha, r.before) : '';
+        const after = r.after ? img(headSha, r.after) : '';
+        out += `  <tr><td>${before}</td><td>${after}</td></tr>\n`;
+      }
+      out += '</table>\n\n';
+    }
+    if (otherRows.length) {
+      out += '### Other files\n\n' + otherRows.map((r) => `- \`${r.f}\``).join('\n') + '\n';
+    }
+    return out;
+  };
+  const full = build(() => true);
+  return full.length <= BODY_LIMIT ? full : build((locale) => locale === galleryLocale);
 }

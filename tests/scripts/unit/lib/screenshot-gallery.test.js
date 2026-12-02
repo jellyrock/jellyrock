@@ -12,6 +12,11 @@ import {
   frameExt,
   storeFrameDir,
   manifestScreens,
+  defaultScreenshotsDir,
+  isScreenshotsRemote,
+  resolveScreenshotsDir,
+  parsePorcelain,
+  publishBody,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -259,5 +264,142 @@ describe('manifestScreens', () => {
     expect(m.storeScreens).toEqual(['one']);
     expect(m.groups.map((g) => g.id)).toEqual(['a']);
     expect(m.withoutImage).toEqual(['two', 'three']);
+  });
+});
+
+describe('screenshots clone', () => {
+  it('defaults under XDG_DATA_HOME, then HOME', () => {
+    expect(defaultScreenshotsDir({ XDG_DATA_HOME: '/x', HOME: '/h' })).toBe(
+      path.join('/x', 'jellyrock', 'screenshots'),
+    );
+    expect(defaultScreenshotsDir({ HOME: '/h' })).toBe(
+      path.join('/h', '.local', 'share', 'jellyrock', 'screenshots'),
+    );
+  });
+
+  it('accepts only the screenshots repository remotes', () => {
+    for (const ok of [
+      'https://github.com/jellyrock/screenshots',
+      'https://github.com/jellyrock/screenshots.git',
+      'git@github.com:jellyrock/screenshots',
+      'git@github.com:jellyrock/screenshots.git',
+    ]) {
+      expect(isScreenshotsRemote(ok)).toBe(true);
+    }
+    for (const no of [
+      'https://github.com/jellyrock/screenshots-old',
+      'https://github.com/jellyrock/jellyrock.git',
+      '',
+    ]) {
+      expect(isScreenshotsRemote(no)).toBe(false);
+    }
+  });
+
+  const fakeGit =
+    ({ key, remote }) =>
+    (args) => {
+      if (args[0] === 'config') {
+        if (key === undefined) throw new Error('unset');
+        return key;
+      }
+      if (remote === undefined) throw new Error('not a repo');
+      return remote;
+    };
+
+  it('throws the setup hint when the key is unset or empty', () => {
+    expect(() => resolveScreenshotsDir({ git: fakeGit({}) })).toThrow(/npm run screenshots:setup/);
+    expect(() => resolveScreenshotsDir({ git: fakeGit({ key: '' }) })).toThrow(
+      /No screenshots clone is set up/,
+    );
+  });
+
+  it('throws naming the folder when it is not a clone', () => {
+    expect(() => resolveScreenshotsDir({ git: fakeGit({ key: '/c' }) })).toThrow(
+      /\/c.*not a git clone/,
+    );
+  });
+
+  it('throws naming the remote when it is the wrong repository', () => {
+    expect(() =>
+      resolveScreenshotsDir({ git: fakeGit({ key: '/c', remote: 'https://github.com/a/b' }) }),
+    ).toThrow(/https:\/\/github.com\/a\/b/);
+  });
+
+  it('returns the folder for a right clone', () => {
+    const remote = 'git@github.com:jellyrock/screenshots.git';
+    expect(resolveScreenshotsDir({ git: fakeGit({ key: '/c', remote }) })).toBe('/c');
+  });
+});
+
+describe('parsePorcelain', () => {
+  it('sorts each kind of change, and a rename is a delete plus an add', () => {
+    const z = [
+      '?? en_US/new.webp',
+      ' M en_US/old.webp',
+      ' D fr/gone.webp',
+      'A  de/staged.webp',
+      'R  de/to.webp',
+      'de/from.webp',
+      '',
+    ].join('\0');
+    expect(parsePorcelain(z)).toEqual({
+      added: ['en_US/new.webp', 'de/staged.webp', 'de/to.webp'],
+      modified: ['en_US/old.webp'],
+      deleted: ['fr/gone.webp', 'de/from.webp'],
+    });
+  });
+});
+
+describe('publishBody', () => {
+  const base = {
+    repo: 'jellyrock/screenshots',
+    baseSha: 'BASE',
+    headSha: 'HEAD',
+    sourceRef: 'abc123',
+    galleryLocale: 'en_US',
+  };
+  const changes = {
+    added: ['de/a.webp', 'README.md'],
+    modified: ['en_US/m.webp'],
+    deleted: ['fr/d.webp'],
+  };
+
+  it('pins Before to the base SHA and After to the head SHA, gallery locale first', () => {
+    const body = publishBody({ ...base, changes });
+    expect(body).toContain('1 added'.replace('1', '2') + ', 1 changed, 1 removed');
+    expect(body).toContain('jellyrock/jellyrock@abc123');
+    expect(body).toContain('### en_US');
+    expect(body).toContain('### de');
+    expect(body).toContain('### fr');
+    expect(body.indexOf('### en_US')).toBeLessThan(body.indexOf('### de'));
+    expect(body.indexOf('### de')).toBeLessThan(body.indexOf('### fr'));
+    expect(body).toContain('raw.githubusercontent.com/jellyrock/screenshots/BASE/en_US/m.webp');
+    expect(body).toContain('raw.githubusercontent.com/jellyrock/screenshots/HEAD/en_US/m.webp');
+    expect(body).toContain('/HEAD/de/a.webp');
+    expect(body).not.toContain('/BASE/de/a.webp');
+    expect(body).toContain('/BASE/fr/d.webp');
+    expect(body).not.toContain('/HEAD/fr/d.webp');
+    expect(body).toContain('### Other files\n\n- `README.md`');
+  });
+
+  it('counts a rename as one removed and one added', () => {
+    const body = publishBody({
+      ...base,
+      changes: { added: ['de/to.webp'], modified: [], deleted: ['de/from.webp'] },
+    });
+    expect(body).toContain('/BASE/de/from.webp');
+    expect(body).toContain('/HEAD/de/to.webp');
+  });
+
+  it('keeps images only for the gallery locale when the body is too long', () => {
+    const many = Array.from({ length: 800 }, (_, i) => `de/s${i}.webp`);
+    const body = publishBody({
+      ...base,
+      changes: { added: [...many, 'en_US/x.webp'], modified: [], deleted: [] },
+    });
+    expect(body.length).toBeLessThan(65536);
+    expect(body).toContain('/HEAD/en_US/x.webp');
+    expect(body).not.toContain('/HEAD/de/s1.webp');
+    expect(body).toContain('- `de/s1.webp`');
   });
 });
