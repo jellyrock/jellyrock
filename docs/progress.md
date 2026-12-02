@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-02: chore(screenshots): Remove `docs/screenshots`, keep images in folders
 - 2026-12-02: chore(screenshots): Capture into its own repo and publish through a PR
 - 2026-12-02: chore(screenshots): Capture menu and Favorites screens as lossy WebP
 - 2026-12-02: test(rta): Time device tests and reuse the app between tests
