@@ -12,9 +12,9 @@
  *           or to add explicit checks. Throwing = failure (don't wrap in expect).
  *  - setup / teardown: optional async (ctx) => {} that set server state the screen
  *           draws (FAVORITES_FIXTURE and RESUME_FIXTURE below). Both consumers run `setup` after the
- *           requirement check and before seeding, and `teardown` in a `finally` around
- *           the rest of the screen, so a failed nav still puts the state back. A killed
- *           run does not: on the demo, the hourly reset does.
+ *           requirement check and before seeding, and `teardown` after the rest of the
+ *           screen even when it fails (`withScreenState()`), so a failed nav still puts the
+ *           state back. A killed run does not: on the demo, the hourly reset does.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -282,7 +282,10 @@ const vw = (
   ...(requires ? { requires } : {}),
 });
 
-/** The favorites `FAVORITES_FIXTURE.setup` found, for its `teardown` to put back. */
+/**
+ * The favorites `FAVORITES_FIXTURE.setup` found, for its `teardown` to put back. Cleared only
+ * by a restore that landed, so a retry after a failed restore keeps the first set found.
+ */
 let favoritesFound = null;
 
 /**
@@ -293,7 +296,7 @@ let favoritesFound = null;
  */
 export const FAVORITES_FIXTURE = {
   setup: async (ctx) => {
-    favoritesFound = await favoriteIds(ctx.session);
+    if (!favoritesFound) favoritesFound = await favoriteIds(ctx.session);
     await setExactFavorites(ctx.session, await favoritesFixtureIds(ctx.session, ctx.libraries));
   },
   teardown: async (ctx) => {
@@ -303,7 +306,10 @@ export const FAVORITES_FIXTURE = {
   },
 };
 
-/** The hero's watch state `RESUME_FIXTURE.setup` found, for its `teardown` to put back. */
+/**
+ * The hero's watch state `RESUME_FIXTURE.setup` found, for its `teardown` to put back. Saved
+ * before the change and cleared only by a restore that landed, like `favoritesFound`.
+ */
 let resumeFound = null;
 
 /**
@@ -315,11 +321,12 @@ let resumeFound = null;
 export const RESUME_FIXTURE = {
   setup: async (ctx) => {
     if (!ctx?.heroId) return;
-    const found = await getUserData(ctx.session, ctx.heroId);
+    if (!resumeFound) {
+      resumeFound = { heroId: ctx.heroId, ...(await getUserData(ctx.session, ctx.heroId)) };
+    }
     await setPlaybackPosition(ctx.session, ctx.heroId, secondsToTicks(RTA_CONFIG.seekSeconds), {
       played: false,
     });
-    resumeFound = { heroId: ctx.heroId, ...found };
   },
   teardown: async (ctx) => {
     if (!resumeFound) return;
@@ -328,6 +335,35 @@ export const RESUME_FIXTURE = {
     resumeFound = null;
   },
 };
+
+/**
+ * Run `body` between a screen's `setup` and `teardown` (see the header). The teardown runs
+ * even when setup or the body fails, so a half-made change is put back. When both the body
+ * and the teardown fail, the body's error is the one thrown, since it names what went wrong
+ * with the screen, and the teardown's is printed. Both registry consumers call this.
+ */
+export async function withScreenState(screen, ctx, body) {
+  let result;
+  let failed = false;
+  let failure;
+  try {
+    if (screen.setup) await screen.setup(ctx);
+    result = await body();
+  } catch (e) {
+    failed = true;
+    failure = e;
+  }
+  if (screen.teardown) {
+    try {
+      await screen.teardown(ctx);
+    } catch (e) {
+      if (!failed) throw e;
+      console.warn(`  ⚠ ${screen.name}: putting back its server state failed too: ${e.message}`);
+    }
+  }
+  if (failed) throw failure;
+  return result;
+}
 
 /**
  * The deterministic Movies landing view that every `#itemGrid` walk needs seeded, since

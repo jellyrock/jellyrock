@@ -22,7 +22,7 @@ import {
 } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { assertOneScreenShowing } from '../lib/steps.js';
-import { firstUnmetRequirement, SCREENS } from '../screens.js';
+import { firstUnmetRequirement, SCREENS, withScreenState } from '../screens.js';
 import { captureRawUI } from '../capture.js';
 import { recordAssertion } from '../../../scripts/run-record.js';
 
@@ -70,9 +70,8 @@ for (const screen of SCREENS) {
       testCtx.skip(unmet.reason);
     }
 
-    // Server state the screen draws, put back in the `finally` even when the nav fails.
-    try {
-      if (screen.setup) await screen.setup(ctx);
+    // Server state the screen draws, put back even when the nav fails.
+    await withScreenState(screen, ctx, async () => {
       let expectedServer;
       if (screen.state === 'home') expectedServer = await seedHome(session, LOCALE);
       else if (screen.state === 'userSelect')
@@ -109,8 +108,6 @@ for (const screen of SCREENS) {
         if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
       }
       if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
-    } finally {
-      if (screen.teardown) await screen.teardown(ctx);
-    }
+    });
   });
 }

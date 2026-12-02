@@ -75,7 +75,13 @@ import {
   restoreRegistry,
   armRestoreOnInterrupt,
 } from '../tests/rta/lib/registry.js';
-import { firstUnmetRequirement, SCREENS, GROUPS, WANTED_SCREENS } from '../tests/rta/screens.js';
+import {
+  firstUnmetRequirement,
+  withScreenState,
+  SCREENS,
+  GROUPS,
+  WANTED_SCREENS,
+} from '../tests/rta/screens.js';
 import {
   assertRegistry,
   galleryScreens,
@@ -595,12 +601,7 @@ async function main() {
       try {
         // Server state the screen draws, set again on each attempt and put back after it
         // (see `setup` in screens.js), so a failed attempt never leaves it behind.
-        try {
-          if (screen.setup) await screen.setup(targetFor(screen));
-          await seedAndNav(screen, locale, folder);
-        } finally {
-          if (screen.teardown) await screen.teardown(targetFor(screen));
-        }
+        await withScreenState(screen, targetFor(screen), () => seedAndNav(screen, locale, folder));
         return true;
       } catch (e) {
         console.log(`  ! ${folder}/${screen.name} attempt ${i}/${attempts} failed: ${e.message}`);
