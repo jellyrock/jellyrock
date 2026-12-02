@@ -111,8 +111,11 @@ function listedPlugins(root) {
   return new Set([...page.matchAll(/^\| \[([^\]]+)\]\(/gm)].map((m) => m[1]));
 }
 
-// The gallery screen names from this repo's registry, whatever `root` is.
+// The gallery screen names from this repo's registry, whatever `root` is. A test
+// that runs this check many times sets GALLERY_SCREENS (a JSON array) in place of
+// the registry, since reading it starts a process.
 function screenshotKeys(_root) {
+  if (process.env.GALLERY_SCREENS) return new Set(JSON.parse(process.env.GALLERY_SCREENS));
   const script = path.join(__dirname, 'gallery-screen-names.js');
   return new Set(JSON.parse(execFileSync(process.execPath, [script], { encoding: 'utf8' })));
 }

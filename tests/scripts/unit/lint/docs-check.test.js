@@ -883,9 +883,11 @@ describe('docs-check: feature pages', () => {
   const page = (frontmatter) =>
     (frontmatter === null ? '' : `---\n${frontmatter}\n---\n\n`) + '# A feature\n\nBody.\n';
 
-  const run = (frontmatter) => {
+  // The registry's names, read once: each run of the check would otherwise start a process for them.
+  const GALLERY = { GALLERY_SCREENS: JSON.stringify(['home', 'osd']) };
+  const run = (frontmatter, env = GALLERY) => {
     dir = setup({ ...sources, 'docs/user/features/a-feature.md': page(frontmatter) });
-    const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json']);
+    const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json'], { env });
     const found = JSON.parse(stdout).errors.filter((e) => e.category === 'feature-frontmatter');
     return { exitCode, found, messages: found.map((e) => e.message).join('\n') };
   };
@@ -977,9 +979,10 @@ describe('docs-check: feature pages', () => {
   });
 
   it('FAILs a screenshot key that is not a gallery screen', () => {
-    expect(run(good.replace('screenshots: osd, home', 'screenshots: osd, nope')).messages).toMatch(
-      /screenshot "nope" is not a gallery screen in tests\/rta\/screens\.js/,
-    );
+    // No GALLERY_SCREENS here, so this case reads the real registry.
+    expect(
+      run(good.replace('screenshots: osd, home', 'screenshots: osd, nope'), {}).messages,
+    ).toMatch(/screenshot "nope" is not a gallery screen in tests\/rta\/screens\.js/);
   });
 
   describe('values YAML would misread', () => {
