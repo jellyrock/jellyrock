@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-01
+last-updated: 2026-12-02
 ---
 
 # Progress
@@ -2147,6 +2147,18 @@ What the screen showed (2026-11-30, the same device and server, reviewing PR #14
 `ScheduleLoadingWait.spec.bs` passes, but its run prints `BRIGHTSCRIPT: ERROR: roSGNode.<lookup>: Rendezvous aborted for LoadChannelsTask`: 3 times on 2026-11-30 on a Stick 4K, at commit `c92fc33f`, before the guide refresh work (46/46 passed). The spec starts a real `LoadChannelsTask` on the harness; likely the Task is still reading its node when the test ends, not confirmed. It is noise today, and the shape of noise that hides a real error in the same output, as `details-refresh-rendezvous-aborted` describes for the details screen.
 
 Why not now: it needs a choice of how the spec should stop the Task (stub it, or let its run end first) and a device run to confirm the lines go. Closes when the spec's run prints no `Rendezvous aborted` line.
+
+#### Move the six other slow RTA spec files onto `startFrom()`, after guarding `backToHome()` on the user picker `[fid: rta-launch-reuse-rollout]` `[captured 2026-12-02]` `[project: faster-device-tests:trim]` `[touches: tests/rta/lib/nav.js#backToHome, tests/rta/lib/launch.js#startFrom, tests/rta/specs/screens.spec.js, tests/rta/specs/overhang-cluster.spec.js, tests/rta/specs/library-tabs.spec.js, tests/rta/specs/playback-start.spec.js, tests/rta/specs/header-strip.spec.js, tests/rta/specs/home-failure.spec.js]`
+
+The `startFrom()` pilot cut `search-navigation.spec.js` from 4.1 to 1.97 minutes (18 to 3 restarts) on the Ultra test device on 2026-12-01 (decision `rta-launch-reuse`). The other six slowest files still cold-restart once per test: `screens`, `overhang-cluster`, `library-tabs`, `playback-start`, `header-strip`, `home-failure` (15 of their 28.8 minutes that day was restarts). Before moving them, guard `backToHome()` in `tests/rta/lib/nav.js`: restart instead of pressing Back when the active view is the user picker or a sign-in screen, because Back on `UserSelect` deletes the saved server (its doc comment), and update that comment, which still says the library-tile retry is its only caller. Then move each file in its own commit and run the seven files once, compared with the 28.8 minutes. Not done now: each file is a device run, so it is the next session's start.
+
+#### `walkFocusUntil` never presses when focus starts on the overhang, so other callers may time out silently `[fid: walk-focus-until-overhang-gap]` `[captured 2026-12-02]` `[touches: tests/rta/lib/steps.js#walkFocusUntil]`
+
+`walkFocusUntil()` in `tests/rta/lib/steps.js` sends no key while focus is outside the active routed view, and the overhang is outside it. A walk that can start on the overhang therefore never presses, and its wait times out with `actionErrors=0`. Found on 2026-12-01: `startFrom()` used it to leave the overhang and timed out 14 times in one run; fixed there with a direct Down and `resendUntilFocused`. Close by reading each other `walkFocusUntil` caller for a start on the overhang, and switching any that can to a direct press. Not done now: each caller needs its own read and a device check.
+
+#### Tier moves for phase C: `screens.spec.js` and the `syncPlayConverge` fault seeds to the nightly run `[fid: rta-tier-moves-screens-syncplay]` `[captured 2026-12-02]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/screens.spec.js, tests/source/unit/syncplay/syncPlayConvergeSim.spec.bs]`
+
+Measured on 2026-12-01 for phase C's tiers: `screens.spec.js` is the slowest RTA file (8 to 10 minutes on the test devices), and the `syncPlayConverge` seeded runs take 65 s of a 333 s `test:unit` on the Stick 4K test device, 80 of their 120 seeds being the fault sweep. Phase C puts `screens.spec.js` in the nightly tier and runs only the 40 clean seeds before a PR, with the 80 fault seeds nightly. It is phase C work: done when the tiers are built.
 
 ### docs
 
