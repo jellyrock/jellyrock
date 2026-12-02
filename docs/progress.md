@@ -2148,6 +2148,20 @@ Closes when row-list screenshots draw the focused title at rest. The way there n
 
 The gallery's other detail screens still photograph whatever watch state visitors left on the shared public demo, so their Resume, Watched and Play buttons can change from run to run. `RESUME_FIXTURE` in `tests/rta/screens.js` (commit `bd379913`) fixes this for the hero movie on `movieDetails` only. Seen by the fix's builder on 2026-12-01; not yet measured screen by screen. Why not now: each screen draws a different item (a series, a season, an episode, a playlist), so each needs its own state to set and restore, and some (a series' Resume button follows Next Up) may not be settable through user data at all. Action: for each of `seriesDetails`, `seasonDetails`, `episodeDetails` and `playlistDetails`, decide whether its button row should be fixed, and give it a fixture in the shape of `RESUME_FIXTURE` where it should.
 
+#### The SyncPlay gear-and-leave RTA test failed once on Jellyfin 10.10.7, assertion unknown `[fid: syncplay-gear-leave-rta-one-failure]` `[captured 2026-12-02]` `[project: syncplay]` `[touches: tests/rta/specs/syncplay-controls.spec.js, components/syncplay/SyncPlayManager.bs#leaveLocally]`
+
+`syncplay-controls` "the gear shows the group rows while following, and its Leave Group leaves with the video playing on and repeat off" failed once in 13 runs on Jellyfin 10.10.7 (2026-12-02, Roku Ultra, commit `27c68e4e`, first pass of `npm run test:rta:servers`). The 12 reruns there passed, and the other six local servers passed.
+
+Ruled out: the gear's menu-image wait (`openOsdGearMenu()`), since in the failed run the gear opened and Leave Group was picked first. Also ruled out: the app closing the video on Leave, since a passing run shows the same log ending (hold, leave, GroupLeft, release resume, carousel cleanups, Home), which is the spec's `afterAll` `stopPlayback()`.
+
+Hypothesis, unproven: `leaveLocally()` writes the release resume before it publishes `inGroup` false, and the test reads `playerState()` once with no wait, so a leave during a hold can read `paused` or `buffering`. A passing run had the same hold-before-leave timing.
+
+Options: file (this entry, chosen because the cause is unconfirmed), or bounded, labeled waits for `playerState` and the server's participant count after the leave, which fix it only if the race is the cause and could hide a slow resume.
+
+To close: at the next sighting, run `npm run test:rta:servers` without truncating its output, so Vitest's assertion is kept, then decide the fix from it.
+
+Not checked: which assertion failed (the output was cut by a tail pipe; `test:rta:servers` prints it in full); whether the player read paused or buffering at the check; whether the server's participant count lags on 10.10.7.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
