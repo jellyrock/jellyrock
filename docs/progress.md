@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-02: test(rta): Time device tests and reuse the app between tests
 - 2026-12-01: fix(livetv): Move the guide to now when your program has ended
 - 2026-12-01: fix: Keep voice search scope, end it on All, refresh guide in place
 - 2026-11-30: fix: Stop a stuck chip focus and the audio player's title underline
@@ -52,7 +53,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-21: fix(syncplay): Stop a short lander resuming late after a second Seek
 - 2026-11-18: update(syncplay): Stay in step with a new engine; rejoin a lost group
 - 2026-11-18: ci: Wait out a busy Weblate repository; count translations in the changelog
-- 2026-11-17: fix(home): Hide the Live TV rows from users without Live TV access
 
 ## Open followups
 
@@ -2161,6 +2161,18 @@ Options: file (this entry, chosen because the cause is unconfirmed), or bounded,
 To close: at the next sighting, run `npm run test:rta:servers` without truncating its output, so Vitest's assertion is kept, then decide the fix from it.
 
 Not checked: which assertion failed (the output was cut by a tail pipe; `test:rta:servers` prints it in full); whether the player read paused or buffering at the check; whether the server's participant count lags on 10.10.7.
+
+#### Move the six other slow RTA spec files onto `startFrom()` `[fid: rta-launch-reuse-rollout]` `[captured 2026-12-02]` `[project: faster-device-tests:trim]` `[touches: tests/rta/lib/launch.js#startFrom, tests/rta/specs/screens.spec.js, tests/rta/specs/overhang-cluster.spec.js, tests/rta/specs/library-tabs.spec.js, tests/rta/specs/playback-start.spec.js, tests/rta/specs/header-strip.spec.js, tests/rta/specs/home-failure.spec.js]`
+
+The `startFrom()` pilot cut `search-navigation.spec.js` from 4.1 to 1.97 minutes (18 to 3 restarts) on the Ultra test device on 2026-12-01 (decision `rta-launch-reuse`). The other six slowest files still cold-restart once per test: `screens`, `overhang-cluster`, `library-tabs`, `playback-start`, `header-strip`, `home-failure` (15 of their 28.8 minutes that day was restarts). `backToHome()` already refuses to press Back on a sign-in view, so a test ending on the user picker restarts instead of signing out. Move each file in its own commit, then run the seven files once and compare with the 28.8 minutes; `launches` in `run-meta.json` gives each restart's reason. Not done now: each file is a device run, so it is the next session's start.
+
+#### `walkFocusUntil` never presses when focus starts on the overhang, so other callers may time out silently `[fid: walk-focus-until-overhang-gap]` `[captured 2026-12-02]` `[touches: tests/rta/lib/steps.js#walkFocusUntil]`
+
+`walkFocusUntil()` in `tests/rta/lib/steps.js` sends no key while focus is outside the active routed view, and the overhang is outside it. A walk that can start on the overhang therefore never presses, and its wait times out with `actionErrors=0`. Found on 2026-12-01: `startFrom()` used it to leave the overhang and timed out 14 times in one run; fixed there with a direct Down and `resendUntilFocused`. Close by reading each other `walkFocusUntil` caller for a start on the overhang, and switching any that can to a direct press. Not done now: each caller needs its own read and a device check.
+
+#### Tier moves for phase C: `screens.spec.js` and the `syncPlayConverge` fault seeds to the nightly run `[fid: rta-tier-moves-screens-syncplay]` `[captured 2026-12-02]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/screens.spec.js, tests/source/unit/syncplay/syncPlayConvergeSim.spec.bs]`
+
+Measured on 2026-12-01 for phase C's tiers: `screens.spec.js` is the slowest RTA file (8 to 10 minutes on the test devices), and the `syncPlayConverge` seeded runs take 65 s of a 333 s `test:unit` on the Stick 4K test device, 80 of their 120 seeds being the fault sweep. Phase C puts `screens.spec.js` in the nightly tier and runs only the 40 clean seeds before a PR, with the 80 fault seeds nightly. It is phase C work: done when the tiers are built.
 
 ### docs
 

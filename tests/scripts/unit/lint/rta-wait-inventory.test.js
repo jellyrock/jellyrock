@@ -29,6 +29,7 @@ import {
   inventoryProblems,
   extractBlock,
   REQUIRED_CATEGORIES,
+  waitCounter,
 } from '../../../../scripts/lint/rta-wait-inventory.js';
 
 // Driven through ESLint's own Linter rather than a parser of our own. `espree` is one of
@@ -214,4 +215,30 @@ describe('extractBlock — locating the inventory', () => {
   it('is null when the markers are inverted', () => {
     expect(extractBlock(`${END} backwards ${START}`)).toBe(null);
   });
+});
+
+describe('waitCounter — a focus helper is not counted twice', () => {
+  /** The inventory rows the counter reports for `code`. */
+  function rowsOf(code) {
+    return linter
+      .verify(code, {
+        plugins: { inv: { rules: { count: waitCounter } } },
+        rules: { 'inv/count': 'error' },
+        languageOptions: { ecmaVersion: 2024, sourceType: 'module' },
+      })
+      .map((m) => m.message);
+  }
+
+  it('counts a waitFocused a site calls directly', () => {
+    expect(rowsOf('async function nav() { await waitFocused(p, {}); }')).toEqual([
+      'FOCUS_IDENTITY',
+    ]);
+  });
+
+  it.each(['waitFocusInside', 'waitFocusInsideUntimed', 'waitFocusInHomeContentUntimed'])(
+    'skips the waitFocused inside %s, the implementation of a focus helper',
+    (name) => {
+      expect(rowsOf(`async function ${name}() { return waitFocused(p, {}); }`)).toEqual([]);
+    },
+  );
 });

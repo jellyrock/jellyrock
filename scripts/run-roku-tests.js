@@ -11,9 +11,10 @@ import { randomBytes } from 'node:crypto';
 import './lib/load-env.cjs';
 import * as rokuDeploy from 'roku-deploy';
 import { acquireDeviceLock } from './device-lock.js';
-import { beginRun, RUN_OUTCOMES } from './run-record.js';
+import { beginRun, recordTiming, RUN_OUTCOMES } from './run-record.js';
 import {
   createSummaryCollector,
+  createSuiteTimer,
   unaccountedTests,
   stampManifestTitle,
   createRunGate,
@@ -91,6 +92,8 @@ function startCapture(runId) {
   const gate = createRunGate(runId);
   const results = [];
   const summary = createSummaryCollector();
+  const suiteTimer = createSuiteTimer();
+  let suitesTimed = 0;
   let idleTimeoutId;
   let lineBuffer = '';
   let markerSeen = false;
@@ -128,7 +131,13 @@ function startCapture(runId) {
   function settleFromResults(message) {
     const lastResult = results.length > 0 ? results[results.length - 1] : null;
     if (lastResult) {
-      settle(resolveResult, { passed: lastResult === 'PASS', logFile, summary: summary.summary() });
+      const finalSummary = summary.summary();
+      if (finalSummary && finalSummary.total > 0 && suitesTimed === 0) {
+        console.warn(
+          '⚠️  No Rooibos suite was timed: the "> SUITE:" console line may have changed (scripts/lib/rooibos-summary.cjs, createSuiteTimer).',
+        );
+      }
+      settle(resolveResult, { passed: lastResult === 'PASS', logFile, summary: finalSummary });
     } else {
       settle(rejectResult, noResultError(message));
     }
@@ -168,6 +177,11 @@ function startCapture(runId) {
       results.push(resultMatch[1]);
     }
     summary.addLine(cleanLine);
+    const closedSuite = suiteTimer.addLine(cleanLine);
+    if (closedSuite) {
+      suitesTimed++;
+      recordTiming({ kind: 'suite', name: closedSuite.name, ms: closedSuite.ms, state: null });
+    }
 
     // Check for shutdown signal
     if (cleanLine.includes('[Rooibos Shutdown]')) {

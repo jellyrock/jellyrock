@@ -11,6 +11,7 @@
 import { ecp, odc } from 'roku-test-automation';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
+import { callerSite, timed, timedAt } from './step-timing.js';
 import { auditSceneResolution, auditSceneResolutions } from './resolution.js';
 import {
   HOME_ROW_LIST_IDS,
@@ -19,7 +20,9 @@ import {
   homeListKeyPaths,
 } from './home-list.js';
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// callerSite() runs in this body so its depth 3 is the caller of sleep().
+export const sleep = (ms) =>
+  timedAt('sleep', callerSite(), () => new Promise((r) => setTimeout(r, ms)));
 export const press = (key) => ecp.sendKeypress(key);
 export const hasChildren = (n) => typeof n === 'number' && n > 0;
 
@@ -320,6 +323,15 @@ async function batchRead(keyPaths, toRequest) {
 }
 
 /**
+ * Timed under `wait`; see `waitForUntimed` for the options.
+ *
+ * @type {typeof waitForUntimed}
+ */
+export function waitFor(...args) {
+  return timed('wait', () => waitForUntimed(...args));
+}
+
+/**
  * Poll `keyPath` until `predicate(value)` is true, optionally re-issuing
  * `action` (for example a key press) each tick. Throws on timeout so a broken nav/test
  * fails loudly instead of silently proceeding. `read` selects the reader (default
@@ -360,7 +372,7 @@ async function batchRead(keyPaths, toRequest) {
  * which is the guard against the opposite error (two names for one class, SPLITTING the
  * count).
  */
-export async function waitFor(
+async function waitForUntimed(
   keyPath,
   predicate,
   {
@@ -441,12 +453,21 @@ async function resolveObserved(observed) {
 }
 
 /**
+ * Timed under `wait`; see `waitFocusedUntimed` for the options.
+ *
+ * @type {typeof waitFocusedUntimed}
+ */
+export function waitFocused(...args) {
+  return timed('wait', () => waitFocusedUntimed(...args));
+}
+
+/**
  * Poll the focused node until `predicate({node, keyPath})` is true, optionally
  * re-issuing `action` (for example a keypress) each tick to walk focus toward a target.
  * Mirrors `waitFor`'s action hook; throws on timeout. Guard the action against
  * overshoot (only press while not yet on target) since focus has no index to clamp.
  */
-export async function waitFocused(
+async function waitFocusedUntimed(
   predicate,
   { timeout = 15000, interval = 500, action, label } = {},
 ) {
@@ -523,6 +544,15 @@ export function focusIsInside(keyPath, containerId) {
 }
 
 /**
+ * Timed under `wait`; see `waitFocusInsideUntimed` for the options.
+ *
+ * @type {typeof waitFocusInsideUntimed}
+ */
+export function waitFocusInside(...args) {
+  return timed('wait', () => waitFocusInsideUntimed(...args));
+}
+
+/**
  * Wait until focus is INSIDE the container with id `containerId` (for example `#itemGrid`).
  *
  * The precondition for walking any focus-driven list: `rowItemFocused` / `itemFocused`
@@ -545,7 +575,7 @@ export function focusIsInside(keyPath, containerId) {
  * tighter. A site moved over from a bare `waitFocused` must therefore state the cadence it
  * already had, or it silently starts polling the device more often than anyone chose.
  */
-export async function waitFocusInside(
+async function waitFocusInsideUntimed(
   containerId,
   { timeout = 12000, interval = 300, label, action } = {},
 ) {
@@ -1046,9 +1076,9 @@ export async function waitToast(message, { timeout = 15000, interval = 250, labe
  * This helper sends no keys. Detection is all the call sites can safely share, because
  * the recovery (re-pressing the owed Back) is destructive off the path to Home:
  * `UserSelect.onKeyEvent` treats Back as *change server* and the coordinator DELETES the
- * saved server. Routing four navs through the re-pressing `backToHome` was tried on
+ * saved server. Routing four navs through an older, unguarded `backToHome` was tried on
  * 2026-09-06 and came back signed out on `SetServerScreen`; see that helper's JSDoc in
- * [`lib/nav.js`](nav.js), which is the one site where the re-press is provably safe.
+ * [`lib/nav.js`](nav.js), which now refuses to press on a sign-in view.
  *
  * So a swallowed Back now fails HERE, by name, instead of one nav later. That is the
  * charter's attribution bar, not a recovery.

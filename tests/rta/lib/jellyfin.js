@@ -31,6 +31,7 @@ import https from 'node:https';
 import crypto from 'node:crypto';
 import { FAILURE_KINDS, recordFailure } from '../../../scripts/run-record.js';
 import { RTA_CONFIG } from '../config.js';
+import { timed } from './step-timing.js';
 
 /**
  * A request that reached a verdict we cannot use: a non-2xx status, or a transport
@@ -100,8 +101,17 @@ function fail(err) {
  */
 export const tokenHeader = (token) => ({ Authorization: `MediaBrowser Token="${token}"` });
 
+/**
+ * Timed under `server`; see `postJsonUntimed`.
+ *
+ * @type {typeof postJsonUntimed}
+ */
+export function postJson(...args) {
+  return timed('server', () => postJsonUntimed(...args));
+}
+
 /** JSON POST over node http/https (picks the module by URL scheme). */
-export function postJson(urlStr, headers, bodyObj) {
+function postJsonUntimed(urlStr, headers, bodyObj) {
   const url = new URL(urlStr);
   const mod = url.protocol === 'http:' ? http : https;
   const body = JSON.stringify(bodyObj);
@@ -309,8 +319,17 @@ export function playOnSession(session, sessionId, itemIds) {
   );
 }
 
+/**
+ * Timed under `server`; see `getJsonUntimed`.
+ *
+ * @type {typeof getJsonUntimed}
+ */
+export function getJson(...args) {
+  return timed('server', () => getJsonUntimed(...args));
+}
+
 /** JSON GET over node http/https. */
-export function getJson(urlStr, headers) {
+function getJsonUntimed(urlStr, headers) {
   const url = new URL(urlStr);
   const mod = url.protocol === 'http:' ? http : https;
   return new Promise((resolve, reject) => {
@@ -329,6 +348,15 @@ export function getJson(urlStr, headers) {
 }
 
 /**
+ * Timed under `server`; see `getBufferUntimed`.
+ *
+ * @type {typeof getBufferUntimed}
+ */
+export function getBuffer(...args) {
+  return timed('server', () => getBufferUntimed(...args));
+}
+
+/**
  * GET raw bytes (for example an image) as a Buffer.
  *
  * Types its failures like every other request here even though its only caller
@@ -337,7 +365,7 @@ export function getJson(urlStr, headers) {
  * `JellyfinRequestError`) false, and a rule with one undocumented exception is one
  * a reader has to go and check rather than rely on.
  */
-export function getBuffer(urlStr, headers) {
+function getBufferUntimed(urlStr, headers) {
   const url = new URL(urlStr);
   const mod = url.protocol === 'http:' ? http : https;
   return new Promise((resolve, reject) => {

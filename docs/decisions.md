@@ -3146,6 +3146,16 @@ Gallery screenshots are lossy WebP at quality 95, and the store PNGs come from t
 
 Ruled out: quality 90 (the check mark), and decoding the lossy gallery WebP for the store (one more lossy step on the most visible images).
 
+## decision-id: rta-launch-reuse
+
+**date**: 2026-12-01
+**status**: accepted
+**related-files**: tests/rta/lib/launch.js, tests/rta/lib/nav.js
+
+RTA tests that share a start reuse the running app through `startFrom()` and cold-restart only when something they depend on changed: the first test in a file, a different start, a registry key outside `LIVE_REGISTRY_KEYS`, a changed test hook (`RTA_HOOK_FIELDS`, gated against the specs by a scan), a passed hourly demo reset, or a failed previous test. Otherwise it writes live-read keys back to their post-start values, returns to Home with Back (`backToHome()` never presses Back on Home, where it opens the exit prompt), and reuses only when focus is on Home's row 0, column 0, the state a cold start gives. Measured on the Ultra test device on 2026-12-01: cold restarts were 52% of the seven slowest spec files (129 restarts in 128 tests, about 7 s each), and `search-navigation` went from 4.1 minutes and 18 restarts to 1.97 minutes and 3, all 18 tests passing.
+
+Ruled out: an app-side reset hook (product test code, and it skips the path a viewer takes) and per-spec opt-in marks (each is a judgment a later edit can make wrong, coupling tests silently). Its blind spot is app state cached in memory but not in the registry; a test that changes such state calls `invalidateLaunch()`.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
