@@ -5,7 +5,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [3.6.0](https://github.com/jellyrock/jellyrock/compare/v3.5.0...v3.6.0) - 2026-12-02
+
+### Summary
+
+Introduces library tabs in the overhang, with a Favorites tab, a Default tab you choose, and Sort and Filter in a header strip. The settings icon on Home and in a library opens that screen's own settings, including a new Items per row, and a pick shows at once. Music video and home video libraries show wide images, and playlists square ones, where every grid was portrait. SyncPlay runs on a rewritten engine that keeps groups in step more steadily.
 
 ### Added
 

@@ -1,6 +1,6 @@
 ---
 pitch: Move between a library's tabs, choose how each is drawn and how many items fit in a row, and pick where it opens.
-since: unreleased
+since: 3.6.0
 server: 10.7.0
 ---
 
