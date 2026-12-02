@@ -397,7 +397,7 @@ function writeManifest() {
   const dest = path.join(CONFIG.outDir, 'screenshots.json');
   fs.mkdirSync(CONFIG.outDir, { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(manifest, null, 2) + '\n');
-  console.log(`  wrote ${path.relative(repoRoot, dest)}`);
+  console.log(`  wrote ${dest}`);
 }
 
 /** The clone must be on main; a clean one is brought up to date, a dirty one is warned about. */

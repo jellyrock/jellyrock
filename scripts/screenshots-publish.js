@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   SCREENSHOTS_REPO,
+  galleryLocaleFrom,
+  publishRecovery,
   parsePorcelain,
   publishBody,
   resolveScreenshotsDir,
@@ -61,7 +63,15 @@ function main() {
   const baseSha = git('rev-parse', 'HEAD');
   const dirty = runGit(['-C', repoRoot, 'status', '--porcelain']) ? '-dirty' : '';
   const sourceRef = `${runGit(['-C', repoRoot, 'rev-parse', '--short', 'HEAD'])}${dirty}`;
-  const galleryLocale = 'en_US';
+  const manifest = path.join(dir, 'screenshots.json');
+  const galleryLocale = fs.existsSync(manifest)
+    ? galleryLocaleFrom(fs.readFileSync(manifest, 'utf8'))
+    : null;
+  if (!galleryLocale) {
+    fail(
+      `${manifest} is missing or has no galleryLocale. Run: node scripts/capture-screenshots.js --regen`,
+    );
+  }
   const bodyFor = (headSha) =>
     publishBody({ repo: SCREENSHOTS_REPO, baseSha, headSha, sourceRef, changes, galleryLocale });
 
@@ -73,36 +83,45 @@ function main() {
   const now = new Date().toISOString();
   const stamp = `${now.slice(0, 10)}-${now.slice(11, 13)}${now.slice(14, 16)}`;
   const refresh = `refresh/${stamp}`;
+  const title = `Refresh screenshots (${now.slice(0, 10)})`;
   const summary = bodyFor('HEAD').split('\n')[0];
-  git('switch', '-c', refresh);
-  git('add', '-A');
-  git('commit', '-m', 'Refresh screenshots', '-m', summary);
-  git('push', '-u', 'origin', refresh);
-  const headSha = git('rev-parse', 'HEAD');
-
   const bodyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'screenshots-pr-')), 'body.md');
-  fs.writeFileSync(bodyFile, bodyFor(headSha));
-  const url = execFileSync(
-    'gh',
-    [
-      'pr',
-      'create',
-      '-R',
-      SCREENSHOTS_REPO,
-      '--base',
-      'main',
-      '--head',
-      refresh,
-      '--title',
-      `Refresh screenshots (${now.slice(0, 10)})`,
-      '--body-file',
-      bodyFile,
-    ],
-    { encoding: 'utf8' },
-  ).trim();
-  git('switch', 'main');
-  console.log(url);
-  console.log('Review the before and after images in the PR, then merge it');
+  let pushed = false;
+  git('switch', '-c', refresh);
+  try {
+    git('add', '-A');
+    git('commit', '-m', 'Refresh screenshots', '-m', summary);
+    fs.writeFileSync(bodyFile, bodyFor(git('rev-parse', 'HEAD')));
+    git('push', '-u', 'origin', refresh);
+    pushed = true;
+    const url = execFileSync(
+      'gh',
+      [
+        'pr',
+        'create',
+        '-R',
+        SCREENSHOTS_REPO,
+        '--base',
+        'main',
+        '--head',
+        refresh,
+        '--title',
+        title,
+        '--body-file',
+        bodyFile,
+      ],
+      { encoding: 'utf8' },
+    ).trim();
+    git('switch', 'main');
+    console.log(url);
+    console.log('Review the before and after images in the PR, then merge it');
+  } catch (e) {
+    console.error(e.message);
+    if (git('rev-parse', 'HEAD') !== baseSha) {
+      fail(publishRecovery({ dir, branch: refresh, pushed, bodyFile, title }));
+    }
+    fail(`Nothing was committed. Run: git -C ${dir} switch main, then try again.`);
+  }
 }
 
 main();

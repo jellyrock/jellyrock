@@ -17,6 +17,8 @@ import {
   resolveScreenshotsDir,
   parsePorcelain,
   publishBody,
+  galleryLocaleFrom,
+  publishRecovery,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -401,5 +403,32 @@ describe('publishBody', () => {
     expect(body).toContain('/HEAD/en_US/x.webp');
     expect(body).not.toContain('/HEAD/de/s1.webp');
     expect(body).toContain('- `de/s1.webp`');
+  });
+});
+
+describe('galleryLocaleFrom', () => {
+  it('reads the locale, and gives null for bad or missing input', () => {
+    expect(galleryLocaleFrom('{"galleryLocale":"en_US"}')).toBe('en_US');
+    expect(galleryLocaleFrom('{}')).toBeNull();
+    expect(galleryLocaleFrom('{"galleryLocale":""}')).toBeNull();
+    expect(galleryLocaleFrom('not json')).toBeNull();
+  });
+});
+
+describe('publishRecovery', () => {
+  const args = { dir: '/c', branch: 'refresh/x', bodyFile: '/t/body.md', title: 'T' };
+
+  it('includes the push when it has not happened', () => {
+    const out = publishRecovery({ ...args, pushed: false });
+    expect(out).toContain('not pushed yet');
+    expect(out).toContain('git -C /c push -u origin refresh/x');
+    expect(out).toContain('--head refresh/x --title "T" --body-file /t/body.md');
+    expect(out).toContain('git -C /c switch main');
+  });
+
+  it('leaves the push out once it happened', () => {
+    const out = publishRecovery({ ...args, pushed: true });
+    expect(out).toContain('and pushed');
+    expect(out).not.toContain('push -u');
   });
 });

@@ -295,3 +295,27 @@ export function publishBody({ repo, baseSha, headSha, sourceRef, changes, galler
   const full = build(() => true);
   return full.length <= BODY_LIMIT ? full : build((locale) => locale === galleryLocale);
 }
+
+/** The gallery locale named by a screenshots.json text, or null when it is unreadable or has none. */
+export function galleryLocaleFrom(manifestText) {
+  try {
+    const locale = JSON.parse(manifestText).galleryLocale;
+    return typeof locale === 'string' && locale ? locale : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a failed publish left behind, and the commands that finish it by hand. */
+export function publishRecovery({ dir, branch, pushed, bodyFile, title }) {
+  const lines = [
+    `The changes are committed on branch ${branch} in ${dir}, ${pushed ? 'and pushed' : 'not pushed yet'}.`,
+    'To finish by hand:',
+  ];
+  if (!pushed) lines.push(`  git -C ${dir} push -u origin ${branch}`);
+  lines.push(
+    `  gh pr create -R ${SCREENSHOTS_REPO} --base main --head ${branch} --title "${title}" --body-file ${bodyFile}`,
+    `  git -C ${dir} switch main`,
+  );
+  return lines.join('\n');
+}
