@@ -423,7 +423,11 @@ export async function waitChannelExited({
   }
 }
 
-/** Timed under `relaunch`; see `hardRelaunchUntimed` for the options. */
+/**
+ * Timed under `relaunch`; see `hardRelaunchUntimed` for the options.
+ *
+ * @type {typeof hardRelaunchUntimed}
+ */
 export function hardRelaunch(...args) {
   // callerSite() runs in this body so its depth 3 is the caller of hardRelaunch().
   return timedAt('relaunch', callerSite(), () => hardRelaunchUntimed(...args));

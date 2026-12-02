@@ -101,7 +101,11 @@ function fail(err) {
  */
 export const tokenHeader = (token) => ({ Authorization: `MediaBrowser Token="${token}"` });
 
-/** Timed under `server`; see `postJsonUntimed`. */
+/**
+ * Timed under `server`; see `postJsonUntimed`.
+ *
+ * @type {typeof postJsonUntimed}
+ */
 export function postJson(...args) {
   return timed('server', () => postJsonUntimed(...args));
 }
@@ -220,7 +224,11 @@ export function playOnSession(session, sessionId, itemIds) {
   );
 }
 
-/** Timed under `server`; see `getJsonUntimed`. */
+/**
+ * Timed under `server`; see `getJsonUntimed`.
+ *
+ * @type {typeof getJsonUntimed}
+ */
 export function getJson(...args) {
   return timed('server', () => getJsonUntimed(...args));
 }
@@ -244,7 +252,11 @@ function getJsonUntimed(urlStr, headers) {
   });
 }
 
-/** Timed under `server`; see `getBufferUntimed`. */
+/**
+ * Timed under `server`; see `getBufferUntimed`.
+ *
+ * @type {typeof getBufferUntimed}
+ */
 export function getBuffer(...args) {
   return timed('server', () => getBufferUntimed(...args));
 }

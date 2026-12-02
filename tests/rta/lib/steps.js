@@ -322,7 +322,11 @@ async function batchRead(keyPaths, toRequest) {
   return keyPaths.map((_, i) => (results[`k${i}`]?.found ? results[`k${i}`].value : undefined));
 }
 
-/** Timed under `wait`; see `waitForUntimed` for the options. */
+/**
+ * Timed under `wait`; see `waitForUntimed` for the options.
+ *
+ * @type {typeof waitForUntimed}
+ */
 export function waitFor(...args) {
   return timed('wait', () => waitForUntimed(...args));
 }
@@ -448,7 +452,11 @@ async function resolveObserved(observed) {
   }
 }
 
-/** Timed under `wait`; see `waitFocusedUntimed` for the options. */
+/**
+ * Timed under `wait`; see `waitFocusedUntimed` for the options.
+ *
+ * @type {typeof waitFocusedUntimed}
+ */
 export function waitFocused(...args) {
   return timed('wait', () => waitFocusedUntimed(...args));
 }
@@ -535,7 +543,11 @@ export function focusIsInside(keyPath, containerId) {
   return typeof keyPath === 'string' && keyPath.split('.').includes(want);
 }
 
-/** Timed under `wait`; see `waitFocusInsideUntimed` for the options. */
+/**
+ * Timed under `wait`; see `waitFocusInsideUntimed` for the options.
+ *
+ * @type {typeof waitFocusInsideUntimed}
+ */
 export function waitFocusInside(...args) {
   return timed('wait', () => waitFocusInsideUntimed(...args));
 }
