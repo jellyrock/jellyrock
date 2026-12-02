@@ -72,7 +72,7 @@ function createRunGate(runId) {
  * Times each suite by the wall-clock gap between consecutive `> SUITE: <name>` console
  * lines as they arrive, the last one closed by the `[START TEST REPORT]` line. The gap
  * covers setup and hooks, which the report's per-test times leave out. `addLine` returns
- * the suite it just closed (`{ name, ms }`) or null.
+ * the suite that closed on this line (`{ name, ms }`) or null.
  */
 function createSuiteTimer(now = Date.now) {
   let open = null;
