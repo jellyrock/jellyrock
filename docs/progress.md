@@ -2216,6 +2216,12 @@ Five commits on #1299's branch had `noreply@anthropic.com` as author and committ
 
 **Not checked:** where cloud sessions get this identity; whether the environment can override it; whether GitHub adds the line on every squash, since #1073 is the only example found.
 
+#### Confirm the next release run picks only new Weblate translator commits `[fid: weblate-ancestor-pick-dogfood]` `[captured 2026-12-02]` `[waits-on: after:2026-12-16]` `[touches: .github/workflows/release-management.yml#merge-translations, scripts/translations-merge.js]`
+
+Commit 72176577 (branch `fix/weblate-cherry-pick-ancestor`) makes the release workflow's "Cherry-pick translator commits from Weblate" step skip Weblate branch history up to the last shipped release's sync commit, through the new `translations:merge ancestor` mode. It was checked in Vitest and against real refs locally, but the step has not run in CI, and only a release run exercises it. Not doable now: it needs the next release.
+
+Close when the next release-management run's log shows the `ancestor` call printing a commit, and the step picking only translator commits made after that release's previous sync (`8fe906f86` from 2026-11-11 must not appear again).
+
 ### Components
 
 #### A SyncPlay previous step right after a transcoding item's Ready can leave the old stream playing `[fid: syncplay-previous-reload-never-swaps]` `[captured 2026-11-08]` `[project: syncplay]`
