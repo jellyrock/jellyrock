@@ -2795,3 +2795,17 @@ describe('focusIsInOverhangRow — every element Up can land on in the row', () 
     expect(focusIsInOverhangRow(null)).toBe(false);
   });
 });
+
+describe('sleep step category', () => {
+  it('counts a sleep under sleep, with its call and its site', async () => {
+    const { stepClock } = await import('./step-timing.js');
+    const { sleep } = await import('./steps.js');
+    const before = stepClock.snapshot();
+    await sleep(20);
+    const after = stepClock.snapshot();
+    expect((after.ms.sleep ?? 0) - (before.ms.sleep ?? 0)).toBeGreaterThanOrEqual(15);
+    expect((after.calls.sleep ?? 0) - (before.calls.sleep ?? 0)).toBe(1);
+    const keys = Object.keys(after.sites.sleep ?? {}).filter((k) => /steps\.test\.js:\d+$/.test(k));
+    expect(keys).toHaveLength(1);
+  });
+});

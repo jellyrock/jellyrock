@@ -4,6 +4,7 @@ import {
   unaccountedTests,
   stampManifestTitle,
   createRunGate,
+  createSuiteTimer,
 } from '../../../../scripts/lib/rooibos-summary.cjs';
 
 // The shape Rooibos's console reporter prints (leading spaces included; the runner
@@ -135,5 +136,34 @@ describe('createRunGate', () => {
   it('does not depend on the title prefix', () => {
     const gate = createRunGate('ab12cd34');
     expect(gate.accepts("------ Running dev 'Other Name run-ab12cd34' main ------")).toBe(true);
+  });
+});
+
+describe('createSuiteTimer', () => {
+  const clockAt = (times) => {
+    let i = 0;
+    return () => times[i++];
+  };
+
+  it('closes each suite at the next suite line and the last at the report line', () => {
+    const timer = createSuiteTimer(clockAt([0, 100, 100, 350]));
+    expect(timer.addLine('> SUITE: First')).toBeNull();
+    expect(timer.addLine('> SUITE: Second')).toEqual({ name: 'First', ms: 100 });
+    expect(timer.addLine('[START TEST REPORT]')).toEqual({ name: 'Second', ms: 250 });
+  });
+
+  it('strips the trailing > padding and a carriage return from the name', () => {
+    const timer = createSuiteTimer(clockAt([0, 10]));
+    timer.addLine('> SUITE: Padded >>>>  \r');
+    expect(timer.addLine('[START TEST REPORT]')).toEqual({ name: 'Padded', ms: 10 });
+  });
+
+  it('returns null after the report line and for a non-suite line', () => {
+    const timer = createSuiteTimer(clockAt([0, 10, 20, 30]));
+    expect(timer.addLine('some output')).toBeNull();
+    timer.addLine('> SUITE: A');
+    timer.addLine('[START TEST REPORT]');
+    expect(timer.addLine('> SUITE: Late')).toBeNull();
+    expect(timer.addLine('more')).toBeNull();
   });
 });

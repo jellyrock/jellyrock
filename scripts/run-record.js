@@ -392,6 +392,82 @@ export function readRecoveries(file = recoveriesPath()) {
 }
 
 /**
+ * This run's TIMING records: how long each spec file (RTA), suite (Rooibos) and test took.
+ *
+ * A fifth stream, on the split the streams above argue for. Written as each file or suite
+ * ends, never only at the close, so a run that is interrupted or blocked keeps what it
+ * measured. Entry shape: `{ kind: 'file' | 'suite' | 'test', name, ms, state }`, plus
+ * `file` on a `test`. `state` is the runner's word, or null when it gives none. Two more
+ * kinds ride the same stream: `steps` (a test's or file's time per step category) and
+ * `launch` (`{ file, name, label, reused, reason, putBack }`, one per `startFrom` call).
+ */
+export const timingsPath = () => path.join(recordDir(), 'timings.jsonl');
+
+/** Append one timing record. Same never-throws contract as `recordFailure`. */
+export function recordTiming(entry, file = timingsPath()) {
+  appendJsonLine(file, entry);
+}
+
+/** Drop the previous run's timing records. */
+export function resetTimings(file = timingsPath()) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch {
+    // Nothing to clear, or the directory does not exist yet.
+  }
+}
+
+/** Read back this run's timing records. */
+export function readTimings(file = timingsPath()) {
+  return readJsonLines(file);
+}
+
+/**
+ * Split timing records into the ledger's `timings` (files and suites) and the per-test
+ * `testTimings` that only `run-meta.json` carries, each slowest first, plus the per-step
+ * `stepTimings` records and the `launches` records (whether `startFrom` reused the app or
+ * restarted it, and why), each in recorded order. A record that is not an object or has no
+ * finite `ms` is dropped, and so is a launch record with no boolean `reused`.
+ */
+export function foldTimings(records) {
+  const timings = [];
+  const testTimings = [];
+  const stepTimings = [];
+  const launches = [];
+  for (const r of records || []) {
+    if (r?.kind === 'launch') {
+      if (typeof r.reused !== 'boolean') continue;
+      const launch = { ...r };
+      delete launch.kind;
+      launches.push(launch);
+      continue;
+    }
+    if (
+      r?.kind === 'steps' &&
+      r.steps &&
+      typeof r.steps === 'object' &&
+      typeof r.name === 'string'
+    ) {
+      const entry = { scope: r.scope, file: r.file, name: r.name, steps: r.steps };
+      for (const key of ['calls', 'sites']) {
+        if (r[key] && typeof r[key] === 'object') entry[key] = r[key];
+      }
+      stepTimings.push(entry);
+      continue;
+    }
+    if (!r || typeof r !== 'object' || !Number.isFinite(r.ms)) continue;
+    if (r.kind === 'test') {
+      testTimings.push({ file: r.file, name: r.name, ms: r.ms, state: r.state ?? null });
+    } else if (r.kind === 'file' || r.kind === 'suite') {
+      timings.push({ name: r.name, ms: r.ms, state: r.state ?? null });
+    }
+  }
+  timings.sort((a, b) => b.ms - a.ms);
+  testTimings.sort((a, b) => b.ms - a.ms);
+  return { timings, testTimings, stepTimings, launches };
+}
+
+/**
  * This run's RESOLUTION records: what a scene-rooted `#id` read actually resolved to.
  *
  * A fourth stream, on the split `assertionsPath` and `recoveriesPath` already argue for:
@@ -883,6 +959,7 @@ export function summarizeRun({
   failures = [],
   assertions = {},
   recoveries = [],
+  timings = [],
   resolutions = { audited: 0, ambiguous: [], notPresented: [] },
   fixture = [],
   host = [],
@@ -996,6 +1073,9 @@ export function summarizeRun({
     // stay comparable. Present, it is what makes "how often does the retry fire"
     // a read over the ledger rather than a question nobody can answer.
     recoveries: recoveries.length ? recoveries : undefined,
+    // How long each spec file or suite took, slowest first. Omitted when empty, like the
+    // keys above. Per-test times stay in `run-meta.json`.
+    timings: timings.length ? timings : undefined,
     // What the suite's scene-rooted `#id` reads actually resolved to. See
     // `resolutionsPath`. Omitted when the audit did not run (it is env-gated), on the
     // same grounds as the three above: an ordinary line stays unchanged and older ledger
@@ -1318,6 +1398,7 @@ export function beginRun({ lock, run, cumulative = false, runnerArgs = [] }) {
   // Same contract as the failure records: a fold may only ever see THIS run's.
   resetAssertions();
   resetRecoveries();
+  resetTimings();
   resetResolutions();
   resetFixtureReadings();
   resetHostReadings();
@@ -1411,6 +1492,7 @@ export function endRun({
   outcome,
 }) {
   if (closedSummary) return closedSummary;
+  const { timings, testTimings, stepTimings, launches } = foldTimings(readTimings());
   const summary = summarizeRun({
     run,
     outcome,
@@ -1441,13 +1523,25 @@ export function endRun({
     failures: readFailures(),
     assertions: foldAssertions(readAssertions()),
     recoveries: readRecoveries(),
+    timings,
     resolutions: foldResolutions(readResolutions()),
     fixture: fixtureReadings,
     host: hostReadings,
     cumulative,
   });
   closedSummary = summary;
-  writeRunMeta(lock?.meta, { run, startedAt, ...summary }, recordDir());
+  writeRunMeta(
+    lock?.meta,
+    {
+      run,
+      startedAt,
+      ...summary,
+      ...(testTimings.length ? { testTimings } : {}),
+      ...(stepTimings.length ? { stepTimings } : {}),
+      ...(launches.length ? { launches } : {}),
+    },
+    recordDir(),
+  );
   appendJsonLine(runsLedgerPath(), summary);
   for (const line of formatRunSummary(summary)) console.log(line);
   return summary;

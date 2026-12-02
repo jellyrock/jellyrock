@@ -25,7 +25,7 @@ related-files:
   - scripts/flake-baseline.js
   - tests/rta/demos/run.mjs
   - .github/workflows/rta-functional-tests.yml
-last-reviewed: 2026-10-20
+last-reviewed: 2026-12-01
 ---
 
 # RTA functional tests (`tests/rta/`)
@@ -218,6 +218,8 @@ A baseline is a filter over the ledger, never a deleted file. Each line carries 
 | `outcome` | `passed`, `failed`, `interrupted`, `crashed` or `blocked` | The only key about the run itself, not the invocation |
 
 `assertions` (`{ <screen>: <count> }`) records how much each content assertion checked. A content assertion can check forty pairings or four and pass either way, so watch the count across a series; nothing asserts a floor on it, because fixture churn would make that fail for the wrong reason. A case can also land a number it measured there, under its own name: `resumeWithGroupJoinMs` is the time from the OK press on Resume with Group to the member being in step, taken on the test machine's clock.
+
+`timings` lists how long each spec file (RTA) or suite (Rooibos) took, slowest first, each as `{ name, ms, state }`. A file or suite is written as it ends, so an interrupted run keeps what it measured. A Rooibos suite is timed by the wall-clock gap between its `> SUITE:` console line and the next, so setup and hooks count. Per-test times for an RTA run are in `run-meta.json` as `testTimings`, for the latest run only. `run-meta.json` also carries `stepTimings`, each test's and each file's time per category (`relaunch`, `reset` (returning to Home instead of restarting), `wait`, `sleep`, `odc`, `ecp`, `server`), latest run only. Each entry also has `calls` per category and `sites`, the time and calls per call site for `relaunch`, `reset` and `sleep`. The categories overlap by design, so they do not add up to the test's time. `run-meta.json` also carries `launches`, one per `startFrom()` call in an RTA run, latest run only: the test, whether it reused the app or restarted it, the reason for a restart, and any live-read registry keys it put back (by name, never value).
 
 ### Reading a baseline out of it
 

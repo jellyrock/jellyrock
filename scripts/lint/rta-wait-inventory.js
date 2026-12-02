@@ -70,7 +70,8 @@ const LINT_TARGETS = ['tests/rta', 'scripts/capture-screenshots.js'];
  * A `waitFocused` inside one of these is that row's IMPLEMENTATION, not a site of its own:
  * counting it would report the same wait twice, once under its own row and once under the
  * helper's. Excluding by enclosing function name keeps the published `waitFocused` figure
- * meaning "sites that chose `waitFocused` directly", which is what the row claims.
+ * meaning "sites that chose `waitFocused` directly", which is what the row claims. A name
+ * ending in `Untimed` is the same helper's implementation behind its step-timing wrapper.
  */
 const FOCUS_WRAPPERS = new Set(['waitFocusInside', 'waitFocusInHomeContent']);
 
@@ -97,7 +98,7 @@ function calleeName(node) {
  * counts get out of ESLint without a second traversal of our own: the messages are the
  * tally, and `ruleId` filtering keeps them apart from the real gate's findings.
  */
-const counter = {
+export const waitCounter = {
   meta: { type: 'problem', schema: [], messages: { tally: '{{bucket}}' } },
   create(context) {
     const sourceCode = context.sourceCode ?? context.getSourceCode();
@@ -116,7 +117,7 @@ const counter = {
           const enclosing = [...ancestors]
             .reverse()
             .find((a) => a.type === 'FunctionDeclaration' && a.id?.name);
-          if (enclosing && FOCUS_WRAPPERS.has(enclosing.id.name)) return;
+          if (enclosing && FOCUS_WRAPPERS.has(enclosing.id.name.replace(/Untimed$/, ''))) return;
         }
         context.report({ node, messageId: 'tally', data: { bucket: row } });
       },
@@ -137,7 +138,7 @@ async function countWaits({ cwd = process.cwd(), targets = LINT_TARGETS } = {}) 
         // count waits the gate never judged, and a narrower one would under-report.
         files: ['tests/rta/**/*.{js,mjs}', 'scripts/capture-screenshots.js'],
         ignores: ['tests/rta/**/*.test.js'],
-        plugins: { 'rta-inventory': { rules: { count: counter } } },
+        plugins: { 'rta-inventory': { rules: { count: waitCounter } } },
         rules: { 'rta-inventory/count': 'error' },
       },
     ],

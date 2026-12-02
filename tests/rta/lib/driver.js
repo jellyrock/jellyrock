@@ -14,6 +14,7 @@ import { ODC_PORT, odcIsResident } from '../../../scripts/lib/odc-probe.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { sleep, waitLandingSettled } from './steps.js';
 import { withTimeout } from './timeout.js';
+import { callerSite, timedAt } from './step-timing.js';
 
 export { ecp, odc, device, utils };
 
@@ -423,6 +424,16 @@ export async function waitChannelExited({
 }
 
 /**
+ * Timed under `relaunch`; see `hardRelaunchUntimed` for the options.
+ *
+ * @type {typeof hardRelaunchUntimed}
+ */
+export function hardRelaunch(...args) {
+  // callerSite() runs in this body so its depth 3 is the caller of hardRelaunch().
+  return timedAt('relaunch', callerSite(), () => hardRelaunchUntimed(...args));
+}
+
+/**
  * Restart the channel cold: exit to the Roku home screen, confirm the exit, launch, and
  * return once the first screen is up (and settled, when that screen is Home).
  *
@@ -467,7 +478,7 @@ export async function waitChannelExited({
  * @param {'polled'|'fixed'} [options.timing]
  * @param {Record<string, string>} [options.params]
  */
-export async function hardRelaunch({ timing = 'polled', params } = {}) {
+async function hardRelaunchUntimed({ timing = 'polled', params } = {}) {
   if (timing !== 'polled' && timing !== 'fixed') {
     throw new Error(
       `hardRelaunch: timing must be 'polled' or 'fixed', not ${JSON.stringify(timing)}`,
