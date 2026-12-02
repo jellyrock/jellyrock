@@ -878,15 +878,16 @@ describe('docs-check: feature pages', () => {
     'docs/user/jellyfin-server-plugins.md':
       '# Jellyfin server plugins\n\n## Supported plugins\n\n| Plugin | What you get |\n| --- | --- |\n' +
       '| [Open Subtitles](https://example.com/os) | Subtitles |\n| [Intro Skipper](https://example.com/is) | Skips |\n',
-    'docs/screenshots/screenshots.json': JSON.stringify({ screens: ['home', 'osd'] }),
   };
 
   const page = (frontmatter) =>
     (frontmatter === null ? '' : `---\n${frontmatter}\n---\n\n`) + '# A feature\n\nBody.\n';
 
-  const run = (frontmatter) => {
+  // The registry's names, read once: each run of the check would otherwise start a process for them.
+  const GALLERY = { GALLERY_SCREENS: JSON.stringify(['home', 'osd']) };
+  const run = (frontmatter, env = GALLERY) => {
     dir = setup({ ...sources, 'docs/user/features/a-feature.md': page(frontmatter) });
-    const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json']);
+    const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json'], { env });
     const found = JSON.parse(stdout).errors.filter((e) => e.category === 'feature-frontmatter');
     return { exitCode, found, messages: found.map((e) => e.message).join('\n') };
   };
@@ -977,10 +978,11 @@ describe('docs-check: feature pages', () => {
     ).toMatch(/plugin "Ghost" is not a row in docs\/user\/jellyfin-server-plugins\.md/);
   });
 
-  it('FAILs a screenshot key that screenshots.json does not list', () => {
-    expect(run(good.replace('screenshots: osd, home', 'screenshots: osd, nope')).messages).toMatch(
-      /screenshot "nope" is not in docs\/screenshots\/screenshots\.json/,
-    );
+  it('FAILs a screenshot key that is not a gallery screen', () => {
+    // No GALLERY_SCREENS here, so this case reads the real registry.
+    expect(
+      run(good.replace('screenshots: osd, home', 'screenshots: osd, nope'), {}).messages,
+    ).toMatch(/screenshot "nope" is not a gallery screen in tests\/rta\/screens\.js/);
   });
 
   describe('values YAML would misread', () => {

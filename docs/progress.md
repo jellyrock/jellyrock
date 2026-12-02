@@ -379,12 +379,6 @@ The fix is to have the probe poll two devices in one group and report the gap be
 
 Why not now: it needs a second device, which takes the operator's yes for each run, and the soak guard comes first so the reading is taken on a clean server. Closes with that reading recorded, or a recorded no.
 
-#### The website's Phase B message must also cover rendering the manifest's groups and taking its captions `[fid: website-screenshot-groups-captions]` `[captured 2026-12-01]` `[project: screenshots-own-repo:own-repo]` `[pinned]`
-
-The screenshot manifest gains `groups` (sections, each screen with its `caption`) in Phase A, built from `tests/rta/screens.js`. The website reads only the manifest's `screens` today, as one flat grid, and keeps its own caption list (`SCREEN_LABELS` plus a `humanizeScreenId()` fallback): a second copy of the captions. Until it changes, the bigger Phase A set shows there as one long grid with no sections with machine-made captions.
-
-Decided 2026-12-01: one message to the website in Phase B, not two, covering the switch to the screenshots repo, rendering `groups` as sections, and taking each screen's `caption` from the manifest so the website's own label list is deleted. Closes when that message is sent.
-
 #### Run the screenshot capture and publish from CI on the Roku runner `[fid: screenshots-capture-from-ci]` `[captured 2026-12-02]` `[waits-on: project:screenshots-own-repo]` `[touches: .github/workflows/screenshots-capture.yml (new)]`
 
 Today a screenshot refresh is two local commands: `npm run screenshots:capture`, then `npm run screenshots:publish` (phase B of the screenshots move), which opens a PR on the screenshots repo. A `workflow_dispatch` workflow here could run both on the self-hosted Roku runner, making a refresh one click plus a PR review.
@@ -2127,12 +2121,6 @@ A teardown right after a stream is handed to the node was forced once with a thr
 Still checked by reading only, and worth a case each: voice "stop", sign-out while playing, and the stall detector's call site (`PlayerHostView.onLiveStreamStalled()`), whose separate report was removed because `restartLiveChannel()` now makes it. A dead encoder ends the stream, so it takes the "stream ended" restart and never reaches that call site; a stall needs a playlist that stops growing while the connection stays up.
 
 Why not now: it needs a design choice (a request recorder in the RTA build, or a reader of the server's `Sessions`), and the Live TV cases need a live fixture running beside the test server.
-
-#### Capture every library tab, each screen's settings menu, and the Sort and Filter menus in the screenshot set `[fid: screenshots-every-tab-and-menu]` `[captured 2026-11-30]` `[touches: tests/rta/screens.js, tests/rta/lib/nav.js]`
-
-The screenshot set shows each library on one tab per gallery entry, and the store `libraryGrid` shot on the app's default tab and layout (kept unseeded on purpose, so it matches what a viewer first sees). Since the library views refactor (#1374, #1398, #1450) a library has more surfaces than that, and none of them is captured: every tab of every library type (Collections, Playlists and music video libraries gained their own tabs and cell shapes in #1450 and have no gallery screens), the settings menu each screen opens from the gear (the page menu: layout, items per row, titles, default tab), and a library's Sort and Filter menus from the header strip chips.
-
-Wanted by the maintainer (2026-11-29): capture all tabs, the settings menu on every screen, and the Sort and Filter menus, so the gallery shows what users actually see. Close it by adding those screens to `tests/rta/screens.js` with navs in `tests/rta/lib/nav.js` (each one then also runs as a functional test), seeding only what a screen needs to be deterministic.
 
 #### Star on the Collections library opens Settings although it has two tabs and a grid `[fid: collections-star-opens-settings-unexplained]` `[captured 2026-11-30]` `[touches: tests/rta/specs/header-strip.spec.js, components/ItemGrid/BaseGridView.bs#pageSettingsEntries]`
 

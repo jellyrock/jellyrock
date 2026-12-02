@@ -1,9 +1,9 @@
 name: Notify Homepage of Content Changes
 
 # When content the jellyrock.app marketing site renders at build time changes
-# here, tell it to rebuild. The site fetches docs/screenshots fresh on every
-# build (gitignored there), so a redeploy is all that's needed to pick them up.
-# docs/feature-catalog.json is listed for the site to read the same way.
+# here, tell it to rebuild. The site reads docs/feature-catalog.json from here at
+# build time, and gets its screenshots from jellyrock/screenshots, whose own
+# workflow tells it to rebuild.
 # Mirrors notify-docs.yml (-> docs). See jellyrock/jellyrock.app#1.
 
 on:
@@ -11,7 +11,6 @@ on:
     branches:
       - main
     paths:
-      - "docs/screenshots/**"
       - "docs/feature-catalog.json"
 
 jobs:

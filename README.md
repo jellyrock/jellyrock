@@ -52,26 +52,26 @@ It needs Jellyfin server 10.11 or later. To install it, and to see the other plu
 
 ## Screenshots
 
-  <a href="docs/screenshots/en_US/userSelect.webp" target="_blank" title="User Select">
-    <img src="docs/screenshots/en_US/userSelect.webp" width="400" alt="User Select" />
+  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/userSelect.webp" target="_blank" title="User Select">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/userSelect.webp" width="400" alt="User Select" />
   </a>
-  <a href="docs/screenshots/en_US/home.webp" target="_blank" title="Home">
-    <img src="docs/screenshots/en_US/home.webp" width="400" alt="Home" />
+  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/home.webp" target="_blank" title="Home">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/home.webp" width="400" alt="Home" />
   </a>
-  <a href="docs/screenshots/en_US/libraryGrid.webp" target="_blank" title="Library grid">
-    <img src="docs/screenshots/en_US/libraryGrid.webp" width="400" alt="Library grid" />
+  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/libraryGrid.webp" target="_blank" title="Library grid">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/libraryGrid.webp" width="400" alt="Library grid" />
   </a>
-  <a href="docs/screenshots/en_US/movieDetails.webp" target="_blank" title="Movie Details">
-    <img src="docs/screenshots/en_US/movieDetails.webp" width="400" alt="Movie Details" />
+  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/movieDetails.webp" target="_blank" title="Movie Details">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/movieDetails.webp" width="400" alt="Movie Details" />
   </a>
-  <a href="docs/screenshots/en_US/osd.webp" target="_blank" title="On-Screen Display(OSD)">
-    <img src="docs/screenshots/en_US/osd.webp" width="400" alt="On-Screen Display(OSD)" />
+  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/osd.webp" target="_blank" title="On-Screen Display(OSD)">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/osd.webp" width="400" alt="On-Screen Display(OSD)" />
   </a>
-  <a href="docs/screenshots/en_US/trickplay.webp" target="_blank" title="Trickplay">
-    <img src="docs/screenshots/en_US/trickplay.webp" width="400" alt="Trickplay" />
+  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/trickplay.webp" target="_blank" title="Trickplay">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/trickplay.webp" width="400" alt="Trickplay" />
   </a>
 
-**🖼️ [View all screenshots →](docs/screenshots/)**
+**🖼️ [View all screenshots →](https://github.com/jellyrock/screenshots)**
 
 ## Docs
 
