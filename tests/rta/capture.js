@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 import { device } from 'roku-test-automation';
+import { stillFocusedTitles } from './lib/still-titles.js';
 
 export const RAW_CAPTURE_DIR = path.join(process.cwd(), 'out', 'rta-captures');
 
@@ -18,6 +19,7 @@ export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR) {
   fs.mkdirSync(outDir, { recursive: true });
   const tmp = path.join('/tmp/rta-shots', `raw-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
+  await stillFocusedTitles();
   const shot = await device.getScreenshot(tmp);
   const stats = await sharp(shot.path).stats();
   const maxChannel = Math.max(...stats.channels.map((ch) => ch.max));

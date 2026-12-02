@@ -93,7 +93,7 @@ vi.mock('./diagnostics.js', async () => {
   };
 });
 
-const { navLibraryByType, reportSweep, backToHome } = await import('./nav.js');
+const { navLibraryByType, reportSweep, backToHome, menuImagesPainted } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
 const MOVIES = 'f137a2dd';
@@ -657,5 +657,52 @@ describe('backToHome — never presses Back on Home', () => {
     await expect(backToHome('t')).rejects.toThrow(
       'backToHome found a dialog open on Home: ExitConfirmDialog',
     );
+  });
+});
+
+describe('menuImagesPainted', () => {
+  const image = (loadStatus, visible = true, uri = 'pkg:/images/x.png') => ({
+    visible,
+    uri,
+    loadStatus,
+  });
+  const hidden = { visible: false, uri: '', loadStatus: 'none' };
+  const row = (over = {}) => ({
+    selected: false,
+    icon: '',
+    check: hidden,
+    rowIcon: hidden,
+    ...over,
+  });
+
+  it('waits while a shown image has not finished loading', () => {
+    const r = menuImagesPainted([row({ selected: true, check: image('loading') }), row()]);
+    expect(r).toMatchObject({ ready: false, shown: 1, pending: 1 });
+  });
+
+  it('is ready once every shown image reports ready', () => {
+    const r = menuImagesPainted([row({ selected: true, check: image('ready') }), row()]);
+    expect(r).toMatchObject({ ready: true, shown: 1, pending: 0 });
+  });
+
+  it('ignores hidden images and images with no uri, whatever their status', () => {
+    const r = menuImagesPainted([
+      row({ check: image('loading', false), rowIcon: image('loading', true, '') }),
+    ]);
+    expect(r).toMatchObject({ ready: true, shown: 0, pending: 0, expected: false });
+  });
+
+  it('is not ready when the menu marks a row but no image node resolved', () => {
+    const r = menuImagesPainted([row({ selected: true }), row()]);
+    expect(r).toMatchObject({ ready: false, expected: true, shown: 0 });
+  });
+
+  it('is not ready when a row carries an icon but none is shown', () => {
+    const r = menuImagesPainted([row({ icon: 'pkg:/images/icons/rowSize.png' })]);
+    expect(r).toMatchObject({ ready: false, expected: true });
+  });
+
+  it('passes at once for a menu with no images (Filter)', () => {
+    expect(menuImagesPainted([row(), row()])).toMatchObject({ ready: true, expected: false });
   });
 });

@@ -178,6 +178,101 @@ export async function setFavorite(session, itemId, isFavorite) {
 }
 
 /**
+ * The ids of every item the user has marked favorite, across all libraries (artists
+ * included: one `/Items` query with `Filters=IsFavorite` returns them, checked against the
+ * demo on 2026-12-01). Throws on a failed request, so an empty list is the server's answer.
+ *
+ * @returns {Promise<string[]>}
+ */
+export async function favoriteIds(session) {
+  const url =
+    `${session.serverUrl}/Items?UserId=${session.userId}` + '&Filters=IsFavorite&Recursive=true';
+  const data = await getJson(url, tokenHeader(session.token));
+  return (data?.Items ?? []).map((item) => item.Id);
+}
+
+/**
+ * Make the user's favorites exactly `ids`: unmark every other favorite and mark the missing
+ * ones. Exact, not added to: the public demo is shared, and other visitors star items, so
+ * only a fixed set draws the same Favorites screen twice. To restore, read `favoriteIds`
+ * first and call this again with that list.
+ *
+ * Every request throws on failure (`JellyfinRequestError`), so a restore that did not land
+ * fails the run rather than quietly changing the demo.
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string[]} ids
+ */
+export async function setExactFavorites(session, ids) {
+  const found = await favoriteIds(session);
+  for (const id of found.filter((i) => !ids.includes(i))) await setFavorite(session, id, false);
+  for (const id of ids.filter((i) => !found.includes(i))) await setFavorite(session, id, true);
+}
+
+/** Roku and Jellyfin count playback positions in ticks of 100 ns. */
+export const TICKS_PER_SECOND = 10000000;
+
+/** @param {number} seconds */
+export const secondsToTicks = (seconds) => Math.round(seconds * TICKS_PER_SECOND);
+
+/**
+ * The watch state the user holds on an item, as the server stores it. Throws on a failed
+ * request (`JellyfinRequestError`). A missing field reads as unwatched (`false`, `0`).
+ *
+ * @returns {Promise<{Played: boolean, PlaybackPositionTicks: number}>}
+ */
+export async function getUserData(session, itemId) {
+  const url = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}`;
+  const data = await getJson(url, tokenHeader(session.token));
+  return {
+    Played: Boolean(data?.UserData?.Played),
+    PlaybackPositionTicks: data?.UserData?.PlaybackPositionTicks ?? 0,
+  };
+}
+
+/**
+ * Sets an item's resume position (and, when given, its played flag) on the server. The route
+ * is 10.9 and later. Throws on a failed request (`JellyfinRequestError`), so a restore that
+ * did not land fails the run rather than quietly changing the demo. To put state back, read
+ * `getUserData` first and pass what it returned.
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string} itemId
+ * @param {number} positionTicks
+ * @param {{played?: boolean}} [opts]
+ */
+export async function setPlaybackPosition(session, itemId, positionTicks, { played = false } = {}) {
+  await postJson(
+    `${session.serverUrl}/UserItems/${itemId}/UserData?userId=${session.userId}`,
+    { ...tokenHeader(session.token), 'Content-Type': 'application/json' },
+    { PlaybackPositionTicks: positionTicks, Played: played },
+  );
+}
+
+/**
+ * The fixed favorites the Favorites screens show: the first three movies of the movies library
+ * by `SortName` (type `Movie` only, for the reason `firstMovie` gives) and the first series of
+ * the TV library. A library the server lacks adds nothing.
+ *
+ * @returns {Promise<string[]>}
+ */
+export async function favoritesFixtureIds(session, libraries) {
+  const firstOf = async (collectionType, type, count) => {
+    const parentId = libraryIdFor(libraries, collectionType);
+    if (!parentId) return [];
+    const url =
+      `${session.serverUrl}/Items?UserId=${session.userId}&ParentId=${parentId}` +
+      `&IncludeItemTypes=${type}&Recursive=true&SortBy=SortName&SortOrder=Ascending`;
+    const data = await getJson(url, tokenHeader(session.token));
+    return (data?.Items ?? [])
+      .filter((item) => item.Type === type)
+      .slice(0, count)
+      .map((item) => item.Id);
+  };
+  return [...(await firstOf('movies', 'Movie', 3)), ...(await firstOf('tvshows', 'Series', 1))];
+}
+
+/**
  * Whether the server can push a command (a SyncPlay group update, a remote-control
  * command) to the Roku. Over http:// the app opens the session socket; over https:// Roku
  * has no socket TLS, so the app needs the companion plugin's long poll, probed at its
@@ -738,6 +833,27 @@ export async function trickplayAvailable(session, itemId) {
   const trickplay = data?.Items?.[0]?.Trickplay;
   // Shape is { "<mediaSourceId>": { "<width>": {...} } }. Any populated entry is enough.
   return Boolean(trickplay) && Object.keys(trickplay).length > 0;
+}
+
+/**
+ * Whether a library holds at least one network (studio), which is what the Networks tab
+ * of a TV library lists. The demo's metadata for its one series comes and goes, so a
+ * screen that shows the tab asks first.
+ *
+ * Throws on a failed request, like every other helper here: a transport error must not
+ * be read as "this library has no networks".
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string} libraryId
+ * @returns {Promise<boolean>}
+ */
+export async function libraryHasNetworks(session, libraryId) {
+  if (!libraryId) return false;
+  const data = await getJson(
+    `${session.serverUrl}/Studios?ParentId=${libraryId}&UserId=${session.userId}&Limit=1`,
+    tokenHeader(session.token),
+  );
+  return (data?.TotalRecordCount ?? data?.Items?.length ?? 0) > 0;
 }
 
 /**

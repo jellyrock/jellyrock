@@ -10,22 +10,38 @@
  *           Its internal waitFor gates are the "loaded" assertion.
  *  - assert: optional async (ctx) => {} for seed-to-land screens with no nav,
  *           or to add explicit checks. Throwing = failure (don't wrap in expect).
+ *  - setup / teardown: optional async (ctx) => {} that set server state the screen
+ *           draws (FAVORITES_FIXTURE and RESUME_FIXTURE below). Both consumers run `setup` after the
+ *           requirement check and before seeding, and `teardown` after the rest of the
+ *           screen even when it fails (`withScreenState()`), so a failed nav still puts the
+ *           state back. A killed run does not: on the demo, the hourly reset does.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
  *      - store: ALSO part of the curated Roku-store / homepage set. The Roku store
  *           caps a listing at 6 screenshots, so this set is frozen at exactly those
- *           6. `screenshots-store.js` bundles only these, and the website homepage
- *           renders them (in registry order) while the gallery page renders every
- *           `eligible` screen. New screens are `eligible` (gallery) but not `store`.
+ *           6. `screenshots-store.js` bundles only these. The website's gallery page
+ *           renders every `eligible` screen; its homepage keeps its own list. New
+ *           screens are `eligible` (gallery) but not `store`.
+ *      - group: the gallery section the screen sits in, an id from `GROUPS` below. A screen's
+ *           place inside its group is its place in `SCREENS`.
+ *      - caption: the gallery's label and the images' alt text; it reads on its own.
+ *           Every `eligible` screen needs both, and `WANTED_SCREENS` entries carry them too.
  *      - backdrop: inject the in-film frame behind the OSD (store only)
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
 import { waitFor, waitHome, hasChildren, getActiveVal, getActiveVals } from './lib/steps.js';
 import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
+  favoriteIds,
+  getUserData,
+  favoritesFixtureIds,
   genreItemNames,
   libraryIdFor,
+  secondsToTicks,
+  setExactFavorites,
+  setPlaybackPosition,
+  libraryHasNetworks,
   manageSubtitlesOffered,
   trickplayAvailable,
 } from './lib/jellyfin.js';
@@ -58,6 +74,13 @@ import {
   navCellSweepSearch,
   navGridScroll,
   navSubtitlePanel,
+  navHomeGearMenu,
+  navLibraryGearMenu,
+  navLibraryChipMenu,
+  navHomeFavorites,
+  navLibraryFavorites,
+  navOsdGearMenu,
+  navCellSweepFavorites,
 } from './lib/nav.js';
 
 /** User-select screen is ready once the user row has rendered its users. */
@@ -65,6 +88,22 @@ async function assertUserSelect() {
   await waitFor('#userRow.content.getChildCount()', hasChildren, {
     label: 'user-select user row',
     timeout: 20000,
+  });
+}
+
+/**
+ * `movieDetails`: wait until the details screen draws the Resume button, the state
+ * `RESUME_FIXTURE` set up. `ItemDetails.manageResumeButton` builds it on content load and
+ * clears its `isLoading` once the resume position is known; only a user-data refresh
+ * removes it, so `false` holds. Read against the app source 2026-12-01. Skipped without the
+ * hero, which the fixture does not touch either.
+ */
+async function assertResumeButton(ctx) {
+  if (!ctx?.heroId) return;
+  await waitFor('#resumeButton.isLoading', (v) => v === false, {
+    label: 'details Resume button drawn',
+    timeout: 15000,
+    read: getActiveVal,
   });
 }
 
@@ -217,16 +256,114 @@ async function assertGenreRowsOwnTheirItems(ctx) {
  * Build a view-seeded, home-state, website-gallery screen entry. `collectionType`
  * + `landing` are seeded as the library's deterministic landing view before launch
  * (see seedLibraryLanding); the library id is resolved at runtime, never hardcoded.
+ * `group` and `caption` are the gallery's section and label (see the header).
  * `assert` adds an explicit post-nav check on top of the nav's own load gate.
+ * `columns` (items per row) and `titles` (boolean) seed the grid size for the landing tab
+ * (see seedLibraryLanding); left out, the library keeps its defaults.
  */
-const vw = (name, nav, collectionType, landing, assert) => ({
+const vw = (
+  name,
+  nav,
+  collectionType,
+  landing,
+  { group, caption, assert, columns, titles, requires } = {},
+) => ({
   name,
   state: 'home',
   nav,
-  view: { collectionType, landing },
-  capture: { eligible: true },
+  view: {
+    collectionType,
+    landing,
+    ...(columns !== undefined ? { columns } : {}),
+    ...(titles !== undefined ? { titles } : {}),
+  },
+  capture: { eligible: true, group, caption },
   ...(assert ? { assert } : {}),
+  ...(requires ? { requires } : {}),
 });
+
+/**
+ * The favorites `FAVORITES_FIXTURE.setup` found, for its `teardown` to put back. Cleared only
+ * by a restore that landed, so a retry after a failed restore keeps the first set found.
+ */
+let favoritesFound = null;
+
+/**
+ * The `setup` and `teardown` of every Favorites screen: the demo user's favorites become
+ * exactly a fixed set (`favoritesFixtureIds`), then the set found goes back. The demo is
+ * public and other visitors star items, so only an exact set draws the same screen twice.
+ * Spread it into the entry.
+ */
+export const FAVORITES_FIXTURE = {
+  setup: async (ctx) => {
+    if (!favoritesFound) favoritesFound = await favoriteIds(ctx.session);
+    await setExactFavorites(ctx.session, await favoritesFixtureIds(ctx.session, ctx.libraries));
+  },
+  teardown: async (ctx) => {
+    if (!favoritesFound) return;
+    await setExactFavorites(ctx.session, favoritesFound);
+    favoritesFound = null;
+  },
+};
+
+/**
+ * The hero's watch state `RESUME_FIXTURE.setup` found, for its `teardown` to put back. Saved
+ * before the change and cleared only by a restore that landed, like `favoritesFound`.
+ */
+let resumeFound = null;
+
+/**
+ * The `setup` and `teardown` of `movieDetails`: the hero movie gets a resume point at the
+ * OSD seek target and is unplayed, then the state found goes back. The demo is public and
+ * visitors play its films, so without this the screen shows whichever of Resume or Play
+ * the last visitor left. Does nothing when the hero is not on the server.
+ */
+export const RESUME_FIXTURE = {
+  setup: async (ctx) => {
+    if (!ctx?.heroId) return;
+    if (!resumeFound) {
+      resumeFound = { heroId: ctx.heroId, ...(await getUserData(ctx.session, ctx.heroId)) };
+    }
+    await setPlaybackPosition(ctx.session, ctx.heroId, secondsToTicks(RTA_CONFIG.seekSeconds), {
+      played: false,
+    });
+  },
+  teardown: async (ctx) => {
+    if (!resumeFound) return;
+    const { heroId, PlaybackPositionTicks, Played } = resumeFound;
+    await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, { played: Played });
+    resumeFound = null;
+  },
+};
+
+/**
+ * Run `body` between a screen's `setup` and `teardown` (see the header). The teardown runs
+ * even when setup or the body fails, so a half-made change is put back. When both the body
+ * and the teardown fail, the body's error is the one thrown, since it names what went wrong
+ * with the screen, and the teardown's is printed. Both registry consumers call this.
+ */
+export async function withScreenState(screen, ctx, body) {
+  let result;
+  let failed = false;
+  let failure;
+  try {
+    if (screen.setup) await screen.setup(ctx);
+    result = await body();
+  } catch (e) {
+    failed = true;
+    failure = e;
+  }
+  if (screen.teardown) {
+    try {
+      await screen.teardown(ctx);
+    } catch (e) {
+      if (!failed) throw e;
+      console.warn(`  ⚠ ${screen.name}: putting back its server state failed too: ${e.message}`);
+    }
+  }
+  if (failed) throw failure;
+  return result;
+}
 
 /**
  * The deterministic Movies landing view that every `#itemGrid` walk needs seeded, since
@@ -276,6 +413,20 @@ export const TRICKPLAY_DATA = {
     '(EnableTrickplayImageExtraction is off by default)',
 };
 
+/** The TV library must hold a network, or its Networks tab only shows "No Items". */
+export const TV_NETWORK_PRESENT = {
+  probe: (ctx) => libraryHasNetworks(ctx.session, libraryIdFor(ctx.libraries, 'tvshows')),
+  reason: 'the server\'s TV library has no network, so the Networks tab would only show "No Items"',
+};
+
+/** The gate for a `view` screen: the server must hold a library of its collection type. */
+function libraryGate(screen) {
+  return {
+    probe: (c) => Boolean(libraryIdFor(c?.libraries, screen.view.collectionType)),
+    reason: `server has no "${screen.view.collectionType}" library`,
+  };
+}
+
 /**
  * The first requirement this screen does not meet, or `null` when it meets them all.
  *
@@ -290,37 +441,136 @@ export const TRICKPLAY_DATA = {
  * expensive request: `HERO_PRESENT` is a field read and screens it from `TRICKPLAY_DATA`,
  * which would otherwise query the server with an empty item id.
  *
+ * A screen with a `view` also needs its library on the server. That gate is checked before
+ * the screen's own, so a later gate never runs against a library that is not there.
+ *
  * @returns {Promise<{probe: Function, reason: string} | null>}
  */
 export async function firstUnmetRequirement(screen, ctx) {
-  const gates = screen.requires ? [screen.requires].flat() : [];
+  const gates = [
+    ...(screen.view ? [libraryGate(screen)] : []),
+    ...(screen.requires ? [screen.requires].flat() : []),
+  ];
   for (const gate of gates) {
     if (!(await gate.probe(ctx))) return gate;
   }
   return null;
 }
 
+/** The gallery's sections, in order. A screen's `capture.group` is one of these ids. */
+export const GROUPS = [
+  { id: 'getting-started', title: 'Getting started' },
+  { id: 'playback', title: 'Playback' },
+  { id: 'movies', title: 'Movies' },
+  { id: 'shows', title: 'Shows' },
+  { id: 'music', title: 'Music' },
+  { id: 'playlists', title: 'Playlists' },
+  { id: 'collections', title: 'Collections' },
+  { id: 'music-videos', title: 'Music videos' },
+  { id: 'photos', title: 'Photos' },
+  { id: 'home-videos', title: 'Home videos' },
+  { id: 'live-tv', title: 'Live TV' },
+  { id: 'item-details', title: 'Item details' },
+];
+
+// Screens the gallery wants and the public demo server cannot serve. Each moves into
+// `SCREENS` with a `state` and a `nav` (and loses `needs`) once a server with that content exists.
+export const WANTED_SCREENS = [
+  {
+    name: 'moviesLibraryCollections',
+    capture: { group: 'movies', caption: 'Movie collections' },
+    needs: 'a movie collection (the demo user cannot create one)',
+  },
+  {
+    name: 'tvLibraryCollections',
+    capture: { group: 'shows', caption: 'TV collections' },
+    needs: 'a collection of shows',
+  },
+  {
+    name: 'collectionsLibrary',
+    capture: { group: 'collections', caption: 'Collections library' },
+    needs: 'a collections library',
+  },
+  {
+    name: 'musicVideosLibrary',
+    capture: { group: 'music-videos', caption: 'Music videos tab' },
+    needs: 'a music videos library',
+  },
+  {
+    name: 'musicVideosFolders',
+    capture: { group: 'music-videos', caption: 'Music video folders' },
+    needs: 'a music videos library',
+  },
+  {
+    name: 'photosLibrary',
+    capture: { group: 'photos', caption: 'Photos library' },
+    needs: 'a photo library',
+  },
+  {
+    name: 'homeVideosLibrary',
+    capture: { group: 'home-videos', caption: 'Home videos library' },
+    needs: 'a home videos library',
+  },
+  {
+    name: 'liveTvChannels',
+    capture: { group: 'live-tv', caption: 'TV channels' },
+    needs: 'a Live TV tuner or M3U source',
+  },
+  {
+    name: 'liveTvGuide',
+    capture: { group: 'live-tv', caption: 'TV guide' },
+    needs: 'a Live TV tuner or M3U source',
+  },
+];
+
 export const SCREENS = [
+  // The gallery's first screen, so it is first here.
+  {
+    name: 'serverSelect',
+    state: 'serverSelect',
+    assert: assertServerSelect,
+    capture: { eligible: true, group: 'getting-started', caption: 'Server select' },
+  },
   {
     name: 'userSelect',
     state: 'userSelect',
     assert: assertUserSelect,
-    capture: { eligible: true, store: true },
+    capture: { eligible: true, store: true, group: 'getting-started', caption: 'User select' },
   },
-  { name: 'home', state: 'home', assert: waitHome, capture: { eligible: true, store: true } },
+  {
+    name: 'home',
+    state: 'home',
+    assert: waitHome,
+    capture: { eligible: true, store: true, group: 'getting-started', caption: 'Home' },
+  },
+  {
+    name: 'homeGearMenu',
+    state: 'home',
+    nav: navHomeGearMenu,
+    capture: { eligible: true, group: 'getting-started', caption: 'Home settings menu' },
+  },
+  {
+    name: 'homeFavorites',
+    state: 'home',
+    nav: navHomeFavorites,
+    ...FAVORITES_FIXTURE,
+    capture: { eligible: true, group: 'getting-started', caption: 'Favorites on Home' },
+  },
   // No `view` on purpose: the store image is the Movies library as a viewer first opens it,
   // on the app's default tab and layout (the reset before each screen clears any saved one).
   {
     name: 'libraryGrid',
     state: 'home',
     nav: navLibraryGrid,
-    capture: { eligible: true, store: true },
+    capture: { eligible: true, store: true, group: 'movies', caption: 'Movies library' },
   },
   {
     name: 'movieDetails',
     state: 'home',
     nav: navMovieDetails,
-    capture: { eligible: true, store: true },
+    ...RESUME_FIXTURE,
+    assert: assertResumeButton,
+    capture: { eligible: true, store: true, group: 'item-details', caption: 'Movie details' },
   },
   {
     name: 'osd',
@@ -329,7 +579,13 @@ export const SCREENS = [
     // Seeks by the hero's ITEM ID (`#<heroId>.seek`), so without the film the seek is
     // skipped and the OSD is asserted at whatever position playback reached.
     requires: HERO_PRESENT,
-    capture: { eligible: true, store: true, backdrop: true },
+    capture: {
+      eligible: true,
+      store: true,
+      backdrop: true,
+      group: 'playback',
+      caption: 'Playback controls',
+    },
   },
   {
     name: 'trickplay',
@@ -346,28 +602,46 @@ export const SCREENS = [
     // black (realistic for an immediate scrub) and keep the REAL scrubber + times +
     // filmstrip. Movie + scrub position come from RTA_CONFIG (trickplayMovie /
     // trickplaySeekSeconds) so the bar's film + time match the reference.
-    capture: { eligible: true, store: true, scope: 'shared' },
+    capture: {
+      eligible: true,
+      store: true,
+      scope: 'shared',
+      group: 'playback',
+      caption: 'Seek preview',
+    },
   },
-  // --- Website-gallery screens (not in the frozen Roku-store 6) ----------------
   {
-    name: 'serverSelect',
-    state: 'serverSelect',
-    assert: assertServerSelect,
-    capture: { eligible: true },
+    name: 'osdGearMenu',
+    state: 'home',
+    nav: navOsdGearMenu,
+    // Reached through `navOsd`, which seeks by the hero's item id.
+    requires: HERO_PRESENT,
+    capture: { eligible: true, group: 'playback', caption: 'Playback settings menu' },
   },
-  { name: 'settings', state: 'home', nav: navSettings, capture: { eligible: true } },
-  { name: 'search', state: 'home', nav: navSearch, capture: { eligible: true } },
+  // --- More website-gallery screens (not in the frozen Roku-store 6) -----------
+  {
+    name: 'settings',
+    state: 'home',
+    nav: navSettings,
+    capture: { eligible: true, group: 'getting-started', caption: 'Settings' },
+  },
+  {
+    name: 'search',
+    state: 'home',
+    nav: navSearch,
+    capture: { eligible: true, group: 'getting-started', caption: 'Search' },
+  },
   {
     name: 'searchTyping',
     state: 'home',
     nav: navSearchTyping,
-    capture: { eligible: true },
+    capture: { eligible: true, group: 'getting-started', caption: 'Search while typing' },
   },
   {
     name: 'searchRecent',
     state: 'home',
     nav: navSearchRecent,
-    capture: { eligible: true },
+    capture: { eligible: true, group: 'getting-started', caption: 'Recent searches' },
   },
   {
     // Subtitle management panel (#750). A child of ItemDetails, not a routed
@@ -457,6 +731,8 @@ export const SCREENS = [
   // No `view`: search depends on server CONTENT matching RTA_CONFIG.searchQuery, not on a
   // library landing, same as the `search` and `searchReturn` entries above.
   { name: 'cellSweepSearch', state: 'home', nav: navCellSweepSearch },
+  // No `view`: Home's Favorites tab is not a library. The fixture fixes what it sweeps.
+  { name: 'cellSweepFavorites', state: 'home', nav: navCellSweepFavorites, ...FAVORITES_FIXTURE },
 
   // --- Grid paging workload: `npm run measure -- --measurement item-grid-paging --nav gridScroll` ---
   // A timed scroll through a library grid: did the user end up waiting at the last loaded row?
@@ -472,32 +748,165 @@ export const SCREENS = [
   // The Movies tab here is seeded; the store `libraryGrid` is not, so it shows the library
   // as a viewer first opens it (the default tab and layout).
   // Seeded by tab id (source/GridView/libraryTab.bs).
-  vw('moviesLibraryGrid', navLibraryGrid, 'movies', 'movies'),
-  vw('moviesLibraryStudios', navLibraryGrid, 'movies', 'studios'),
-  vw('moviesLibraryGenres', navLibraryGrid, 'movies', 'genres', assertGenreRowsOwnTheirItems),
-  vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows'),
-  // Networks view is empty on the demo (its single series has no network), but the
-  // empty-state ("No Items") is itself a valid, capture-worthy screen.
-  vw('tvLibraryNetworks', navTvLibrary, 'tvshows', 'networks'),
-  vw('tvLibraryGenres', navTvLibrary, 'tvshows', 'genres'),
-  vw('musicLibraryAlbumArtists', navMusicLibrary, 'music', 'albumartists'),
-  vw('musicLibraryAlbums', navMusicLibrary, 'music', 'albums'),
-  vw('musicLibraryArtists', navMusicLibrary, 'music', 'artists'),
-  vw('musicLibraryGenres', navMusicLibrary, 'music', 'genres'),
+  vw('moviesLibraryGrid', navLibraryGrid, 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies tab',
+  }),
+  // The grid sizes a viewer can pick, beside the default (7 per row) above
+  vw('moviesLibraryDense', navLibraryGrid, 'movies', 'movies', {
+    group: 'movies',
+    caption: 'More movies per row',
+    columns: 10,
+    titles: false,
+  }),
+  vw('moviesLibraryLarge', navLibraryGrid, 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Larger posters',
+    columns: 5,
+    titles: true,
+  }),
+  vw('moviesLibraryStudios', navLibraryGrid, 'movies', 'studios', {
+    group: 'movies',
+    caption: 'Movie studios',
+  }),
+  vw('moviesLibraryGenres', navLibraryGrid, 'movies', 'genres', {
+    group: 'movies',
+    caption: 'Movie genres',
+    assert: assertGenreRowsOwnTheirItems,
+  }),
+  vw('moviesLibraryGearMenu', navLibraryGearMenu('movies'), 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies settings menu',
+  }),
+  vw('moviesLibrarySortMenu', navLibraryChipMenu('movies', 'sort'), 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies sort menu',
+  }),
+  vw('moviesLibraryFilterMenu', navLibraryChipMenu('movies', 'filter'), 'movies', 'movies', {
+    group: 'movies',
+    caption: 'Movies filter menu',
+  }),
+  {
+    ...vw('moviesLibraryFavorites', navLibraryFavorites('movies'), 'movies', 'movies', {
+      group: 'movies',
+      caption: 'Favorite movies',
+    }),
+    ...FAVORITES_FIXTURE,
+  },
+  vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows', { group: 'shows', caption: 'Shows tab' }),
+  // The tab's content depends on the demo's series metadata, which is not always present,
+  // so the screen is gated on the library having a network.
+  vw('tvLibraryNetworks', navTvLibrary, 'tvshows', 'networks', {
+    group: 'shows',
+    caption: 'TV networks',
+    requires: TV_NETWORK_PRESENT,
+  }),
+  vw('tvLibraryGenres', navTvLibrary, 'tvshows', 'genres', {
+    group: 'shows',
+    caption: 'TV genres',
+  }),
+  vw('tvLibraryGearMenu', navLibraryGearMenu('tvshows'), 'tvshows', 'shows', {
+    group: 'shows',
+    caption: 'Shows settings menu',
+  }),
+  vw('tvLibrarySortMenu', navLibraryChipMenu('tvshows', 'sort'), 'tvshows', 'shows', {
+    group: 'shows',
+    caption: 'Shows sort menu',
+  }),
+  vw('tvLibraryFilterMenu', navLibraryChipMenu('tvshows', 'filter'), 'tvshows', 'shows', {
+    group: 'shows',
+    caption: 'Shows filter menu',
+  }),
+  {
+    ...vw('tvLibraryFavorites', navLibraryFavorites('tvshows'), 'tvshows', 'shows', {
+      group: 'shows',
+      caption: 'Favorite shows',
+    }),
+    ...FAVORITES_FIXTURE,
+  },
+  vw('musicLibraryAlbumArtists', navMusicLibrary, 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Album artists',
+  }),
+  vw('musicLibraryAlbums', navMusicLibrary, 'music', 'albums', {
+    group: 'music',
+    caption: 'Albums',
+  }),
+  vw('musicLibraryArtists', navMusicLibrary, 'music', 'artists', {
+    group: 'music',
+    caption: 'Artists',
+  }),
+  vw('musicLibraryGenres', navMusicLibrary, 'music', 'genres', {
+    group: 'music',
+    caption: 'Music genres',
+  }),
+  vw('musicLibraryGearMenu', navLibraryGearMenu('music'), 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Music settings menu',
+  }),
+  vw('musicLibrarySortMenu', navLibraryChipMenu('music', 'sort'), 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Music sort menu',
+  }),
+  vw('musicLibraryFilterMenu', navLibraryChipMenu('music', 'filter'), 'music', 'albumartists', {
+    group: 'music',
+    caption: 'Music filter menu',
+  }),
   // Nothing is seeded for a playlists library: the reset before each screen leaves it on
   // its first tab, Playlists.
-  vw('playlistsLibrary', navPlaylistsLibrary, 'playlists', ''),
+  vw('playlistsLibrary', navPlaylistsLibrary, 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists library',
+  }),
+  vw('playlistsLibraryGearMenu', navLibraryGearMenu('playlists'), 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists settings menu',
+  }),
+  vw('playlistsLibrarySortMenu', navLibraryChipMenu('playlists', 'sort'), 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists sort menu',
+  }),
+  vw('playlistsLibraryFilterMenu', navLibraryChipMenu('playlists', 'filter'), 'playlists', '', {
+    group: 'playlists',
+    caption: 'Playlists filter menu',
+  }),
 
   // --- Per-item-type detail screens (Movie detail is `movieDetails`, above) ----
   // Each opens the first tile of its (view-seeded) library as a representative.
-  vw('seriesDetails', navSeriesDetails, 'tvshows', 'shows'),
-  vw('seasonDetails', navSeasonDetails, 'tvshows', 'shows'),
-  vw('episodeDetails', navEpisodeDetails, 'tvshows', 'shows'),
-  vw('musicAlbumDetails', navMusicDetail, 'music', 'albums'),
-  vw('musicArtistDetails', navMusicDetail, 'music', 'artists'),
-  vw('audioDetails', navAudioDetails, 'music', 'albums'),
-  vw('playlistDetails', navPlaylistDetails, 'playlists', ''),
+  vw('seriesDetails', navSeriesDetails, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Series details',
+  }),
+  vw('seasonDetails', navSeasonDetails, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Season details',
+  }),
+  vw('episodeDetails', navEpisodeDetails, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Episode details',
+  }),
+  vw('musicAlbumDetails', navMusicDetail, 'music', 'albums', {
+    group: 'item-details',
+    caption: 'Album details',
+  }),
+  vw('musicArtistDetails', navMusicDetail, 'music', 'artists', {
+    group: 'item-details',
+    caption: 'Artist details',
+  }),
+  vw('audioDetails', navAudioDetails, 'music', 'albums', {
+    group: 'item-details',
+    caption: 'Song details',
+  }),
+  vw('playlistDetails', navPlaylistDetails, 'playlists', '', {
+    group: 'item-details',
+    caption: 'Playlist details',
+  }),
   // Person detail (movie -> Cast & Crew extras row -> first person), chained through the
   // movie navs.
-  { name: 'personDetails', state: 'home', nav: navPersonDetails, capture: { eligible: true } },
+  {
+    name: 'personDetails',
+    state: 'home',
+    nav: navPersonDetails,
+    capture: { eligible: true, group: 'item-details', caption: 'Cast member details' },
+  },
 ];

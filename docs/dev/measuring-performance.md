@@ -138,8 +138,9 @@ npm run measure -- --measurement cell-load --nav cellSweepExtras --component Ext
 | `cellSweepGrid` | A library grid | `--component BaseGridView` |
 | `cellSweepExtras` | `ItemDetails` extras rows | `--component ExtrasRowList` |
 | `cellSweepSearch` | Grouped search results | `--component SearchRow` |
+| `cellSweepFavorites` | Home's Favorites tab, over a fixed set of favorites | `--component FavoritesRows` |
 
-Favorites has no sweep yet. Both of Home's row lists now get their IDs when created, so `#favoritesRows` can be addressed; writing `navCellSweepFavorites` is a followup in [`progress.md`](../progress.md). The suite finds Home's active list through `homeListId()` and `focusIsInHomeContent` in [`tests/rta/lib/home-list.js`](../../tests/rta/lib/home-list.js), and `jellyrock-rta/home-list-resolved` keeps the IDs there.
+`cellSweepFavorites` sweeps whatever the user has marked favorite: `measure` does not run the entry's `setup`, which gives the functional suite a fixed set, and it says so when it starts. The suite finds Home's active list through `homeListId()` and `focusIsInHomeContent` in [`tests/rta/lib/home-list.js`](../../tests/rta/lib/home-list.js), and `jellyrock-rta/home-list-resolved` keeps the IDs there.
 
 Every `nav` but `cellSweepHome` mounts more than one cell-bearing screen per launch (reaching extras loads Home and the grid above them, and being hidden makes a screen publish), so the tool refuses a median until you name one. The extra samples are recorded beside it, never folded in.
 

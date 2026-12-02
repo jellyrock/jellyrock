@@ -12,7 +12,6 @@
  * those counts alone, and `RTA_GRID_TAG` keeps two runs apart.
  */
 import { beforeAll, it } from 'vitest';
-import { odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
@@ -48,14 +47,10 @@ beforeAll(async () => {
 /** A cold start with the count and the titles setting saved, the library opened, a capture. */
 async function drawAndCapture(part, libraryId, columns, areTitlesShown) {
   const expectedServer = await seedHome(session, RTA_CONFIG.languages[0]);
-  const landing = await seedLibraryLanding(session, libraryId, part.view, { layout: part.layout });
-  await odc.writeRegistry({
-    values: {
-      [session.userId]: {
-        itemGridShowTitles: areTitlesShown ? 'true' : 'false',
-        [`display.${libraryId}.columns_${part.view}`]: String(columns),
-      },
-    },
+  const landing = await seedLibraryLanding(session, libraryId, part.view, {
+    layout: part.layout,
+    columns,
+    titles: areTitlesShown,
   });
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, `grid ${part.name}`, landing ? { landing } : {});

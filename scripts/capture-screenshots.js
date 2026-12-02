@@ -11,7 +11,7 @@
  * Output: the gallery locale's folder holds every screen and every other locale's
  * folder holds only the store screens, so the website reads docs/screenshots/<locale>/
  * with no fallback logic:
- *   docs/screenshots/<locale>/<screen>.webp  one lossless WebP per screen, per language
+ *   docs/screenshots/<locale>/<screen>.webp  one lossy WebP (quality 95) per screen, per language
  *   docs/screenshots/screenshots.json        manifest: locales + screen order
  * Language-agnostic screens (capture.scope === 'shared') are captured ONCE then
  * copied into each locale folder that keeps them.
@@ -19,7 +19,8 @@
  * Store screenshots are captured from the PROD build (release branding, what
  * ships). RTA's deploy flips the manifest ENABLE_RTA on regardless of build
  * flavor, so prod works fine. Device creds: .env (ROKU_IP / ROKU_PASSWORD). The
- * device captures JPEG; we convert to lossless WebP.
+ * device captures JPEG; we convert to lossy WebP at 95. Each store screen's device frame is
+ * also kept in .store-frames/<locale>/ for `npm run screenshots:store`.
  *
  *   npm run screenshots:capture            # build:prod + deploy + capture (store default)
  *   npm run screenshots:capture:dev        # dev build instead of prod
@@ -53,6 +54,7 @@ import {
   hardRelaunch,
 } from '../tests/rta/lib/driver.js';
 import { getVal, sleep, waitFor } from '../tests/rta/lib/steps.js';
+import { stillFocusedTitles } from '../tests/rta/lib/still-titles.js';
 import {
   authenticate,
   findMovie,
@@ -73,8 +75,24 @@ import {
   restoreRegistry,
   armRestoreOnInterrupt,
 } from '../tests/rta/lib/registry.js';
-import { firstUnmetRequirement, SCREENS } from '../tests/rta/screens.js';
+import {
+  firstUnmetRequirement,
+  withScreenState,
+  SCREENS,
+  GROUPS,
+  WANTED_SCREENS,
+} from '../tests/rta/screens.js';
+import {
+  assertRegistry,
+  galleryScreens,
+  nonGalleryNames,
+  STORE_FRAME_EXTS,
+  storeFrameDir,
+  frameExt,
+  manifestScreens,
+} from './lib/screenshot-gallery.js';
 import { generateIndex } from './screenshots-index.js';
+import { summarizeSkips } from './lib/capture-skips.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -86,12 +104,15 @@ const CONFIG = {
   outDir: path.join(repoRoot, 'docs', 'screenshots'),
 };
 
-// Committed screenshots are LOSSLESS WebP. The device only outputs a fixed-quality
-// JPEG, so lossless adds nothing over that source while keeping every screen
-// pixel-perfect, and it's still ~3x smaller than PNG (2026-06-11). screenshots-store.js decodes the
-// store set back to PNG for the Roku upload with zero extra loss. To keep the repo lean,
-// only GALLERY_LOCALE holds the full screen set; other store locales hold only the store
+// Committed screenshots are lossy WebP at 95, from the device's JPEG. screenshots-store.js
+// does not decode them: it builds the store PNGs from the device frames kept in
+// .store-frames/, so the store listing never takes the gallery's lossy step. To keep the
+// repo lean, only GALLERY_LOCALE holds the full screen set; other store locales hold only the store
 // screens (a full per-language gallery isn't worth the weight). See docs/dev/rta-tests.md.
+// Lossy at 95 because the device frame is already a JPEG; q90 visibly softens small UI
+// marks such as the watched check. See decision `screenshot-lossy-webp-store-frames`.
+const GALLERY_WEBP = { quality: 95, effort: 6 };
+
 const GALLERY_LOCALE = CONFIG.languages.includes('en_US') ? 'en_US' : CONFIG.languages[0];
 
 function parseArgs() {
@@ -101,9 +122,20 @@ function parseArgs() {
       return m ? [m[1], m[2]] : [a.replace(/^--/, ''), true];
     }),
   );
+  const screens = args.screens
+    ? String(args.screens).split(',')
+    : galleryScreens(SCREENS).map((s) => s.name);
+  const notGallery = nonGalleryNames(SCREENS, screens);
+  if (notGallery.length) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new Error(
+      `--screens names screens that are not in the gallery (not capture.eligible, or unknown): ${notGallery.join(', ')}. ` +
+        'Capture those with RTA_CAPTURE=1 npm run test:rta.',
+    );
+  }
   return {
     languages: args.languages ? String(args.languages).split(',') : CONFIG.languages,
-    screens: args.screens ? String(args.screens).split(',') : SCREENS.map((s) => s.name),
+    screens,
     deploy: process.env.DEPLOY === '1',
     // Rebuild the manifest + README index from the files already on disk, no device.
     regen: process.argv.includes('--regen'),
@@ -261,8 +293,11 @@ async function settleBackdrop(screen, serverUrl) {
   });
 }
 
-/** Capture the current screen to docs/screenshots/<folder>/<name>.webp (JPEG to lossless WebP). */
-async function capture(name, folder) {
+/**
+ * Capture the current screen to docs/screenshots/<folder>/<name>.webp (device JPEG to lossy
+ * WebP at 95). With `keepFrame`, also keep the device frame in .store-frames/<folder>/.
+ */
+async function capture(name, folder, { keepFrame = false } = {}) {
   // Guard: a visible scene spinner means the screen is still loading, so the shot would
   // show the spinner instead of the content. Throw so captureScreen retries the whole nav.
   if ((await getVal('#spinner.visible')) === true) {
@@ -271,6 +306,7 @@ async function capture(name, folder) {
   }
   const tmp = path.join('/tmp/rta-shots', `${folder}-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
+  await stillFocusedTitles();
   const shot = await device.getScreenshot(tmp);
   // Guard: a pure-black capture is always a failure (for example, the trickplay bar
   // auto-closed before the shot, leaving only the un-capturable video plane).
@@ -287,8 +323,33 @@ async function capture(name, folder) {
   const destDir = path.join(CONFIG.outDir, folder);
   fs.mkdirSync(destDir, { recursive: true });
   const dest = path.join(destDir, `${name}.webp`);
-  await sharp(shot.path).webp({ lossless: true }).toFile(dest);
+  await sharp(shot.path).webp(GALLERY_WEBP).toFile(dest);
   console.log(`  captured ${path.relative(repoRoot, dest)} (from ${shot.format})`);
+  if (keepFrame) {
+    // The file extension can disagree with the content, so name the frame by its content.
+    const ext = frameExt((await sharp(shot.path).metadata()).format);
+    const frameDir = path.join(storeFrameDir(repoRoot), folder);
+    fs.mkdirSync(frameDir, { recursive: true });
+    for (const e of STORE_FRAME_EXTS)
+      fs.rmSync(path.join(frameDir, `${name}.${e}`), { force: true });
+    const frame = path.join(frameDir, `${name}.${ext}`);
+    fs.copyFileSync(shot.path, frame);
+    console.log(`  kept store frame ${path.relative(repoRoot, frame)}`);
+  }
+}
+
+/** Copy a store screen's kept device frame from one locale's frame folder to another's. */
+function copyStoreFrame(name, fromLocale, toLocale) {
+  const fromDir = path.join(storeFrameDir(repoRoot), fromLocale);
+  const ext = STORE_FRAME_EXTS.find((e) => fs.existsSync(path.join(fromDir, `${name}.${e}`)));
+  if (!ext) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new Error(`no kept store frame for ${fromLocale}/${name} to copy to ${toLocale}`);
+  }
+  const toDir = path.join(storeFrameDir(repoRoot), toLocale);
+  fs.mkdirSync(toDir, { recursive: true });
+  for (const e of STORE_FRAME_EXTS) fs.rmSync(path.join(toDir, `${name}.${e}`), { force: true });
+  fs.copyFileSync(path.join(fromDir, `${name}.${ext}`), path.join(toDir, `${name}.${ext}`));
 }
 
 /**
@@ -296,24 +357,40 @@ async function capture(name, folder) {
  * reads. The `galleryLocale` folder contains every screen and the other locale
  * folders only `storeScreens`, so the site renders, for the chosen locale,
  * `<locale>/<screen>.<format>` for each screen in that list's order.
- * Config-derived, so it always reflects the full intended set regardless of any
- * --screens/--languages subset captured this run.
+ * Built from the registry and the gallery locale's images on disk, so a --screens or
+ * --languages subset still lists every screen an earlier run captured, and a registry
+ * screen with no image yet is left out (and named) rather than listed as a missing file.
  */
 function writeManifest() {
+  assertRegistry({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS });
+  const hasImage = (name) =>
+    fs.existsSync(path.join(CONFIG.outDir, GALLERY_LOCALE, `${name}.webp`));
+  const { screens, storeScreens, groups, withoutImage } = manifestScreens(
+    { screens: SCREENS, groups: GROUPS },
+    hasImage,
+  );
+  if (withoutImage.length) {
+    console.warn(
+      `  ⚠ ${withoutImage.length} gallery screen(s) have no ${GALLERY_LOCALE} image, so the ` +
+        `manifest leaves them out: ${withoutImage.join(', ')}`,
+    );
+  }
   const manifest = {
     _comment:
       'Generated by scripts/capture-screenshots.js. Images are `format` (WebP). The ' +
       '`galleryLocale` folder contains the full `screens` set; every other locale folder ' +
       'contains only `storeScreens`. Render docs/screenshots/<locale>/<screen>.<format>. ' +
-      '`screens` is the full gallery set; `storeScreens` is the curated subset shown on ' +
-      'the homepage / shipped in the Roku store listing (capped at 6). storeLocales is ' +
-      'the curated subset of locales that ships in the store listing.',
+      '`screens` is the gallery set (the screens with an image); `storeScreens` is the curated subset shipped ' +
+      'in the Roku store listing (capped at 6). storeLocales is ' +
+      'the curated subset of locales that ships in the store listing. ' +
+      "`groups` is the gallery's sections in order, each `{ id, title, screens: [{ name, caption }] }`.",
     format: 'webp',
     galleryLocale: GALLERY_LOCALE,
     locales: CONFIG.languages,
     storeLocales: CONFIG.storeLanguages,
-    screens: SCREENS.filter((s) => s.capture?.eligible).map((s) => s.name),
-    storeScreens: SCREENS.filter((s) => s.capture?.eligible && s.capture?.store).map((s) => s.name),
+    screens,
+    storeScreens,
+    groups,
   };
   const dest = path.join(CONFIG.outDir, 'screenshots.json');
   fs.mkdirSync(CONFIG.outDir, { recursive: true });
@@ -435,7 +512,7 @@ async function main() {
       `trickplay=${CONFIG.trickplayMovie} tile#${trickTarget.heroIndex}`,
   );
 
-  const wanted = SCREENS.filter((s) => screens.includes(s.name));
+  const wanted = galleryScreens(SCREENS).filter((s) => screens.includes(s.name));
   // Build each distinct in-film backdrop frame ONCE (osd + trickplay may differ),
   // cached by movie+position so a per-language screen doesn't re-extract per locale.
   const backdrops = {};
@@ -467,6 +544,7 @@ async function main() {
         session,
         libraryIdFor(libraries, screen.view.collectionType),
         screen.view.landing,
+        { columns: screen.view.columns, titles: screen.view.titles },
       );
     }
     // hardRelaunch, not relaunch (see assertSeedTookEffect). A seed the app never
@@ -488,13 +566,16 @@ async function main() {
     }
     await showSyncPlayBadge();
     await settleBackdrop(screen, session.serverUrl);
-    await capture(screen.name, folder);
+    await capture(screen.name, folder, { keepFrame: !!screen.capture?.store });
   };
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
   // playback stall, a demo-server blip) is recoverable by retrying, and
   // one bad screen should never abandon a ~15-minute matrix run.
+  const skips = [];
   const captureScreen = async (screen, locale, folder, attempts = 3) => {
-    // A capability-gated screen the fixture cannot grant is SKIPPED, never retried.
+    // A screen the fixture cannot serve (a `requires` gate or its library, both from
+    // `firstUnmetRequirement()`) is SKIPPED, never retried, and recorded for the
+    // end-of-run summary. Returns true when captured, false when skipped.
     // `wanted` is not filtered by `capture`, so every registry entry's nav runs here,
     // and a nav whose button the fixture never renders would burn all three
     // attempts and then abandon a ~15-minute matrix run. Mirrors the same `requires`
@@ -502,8 +583,14 @@ async function main() {
     // the registry, so the two cannot disagree about what a screen needs.
     const unmet = await firstUnmetRequirement(screen, targetFor(screen));
     if (unmet) {
-      console.log(`  - ${folder}/${screen.name} skipped: ${unmet.reason}`);
-      return;
+      console.log(`  ⚠ ${folder}/${screen.name} skipped: ${unmet.reason}`);
+      skips.push({
+        folder,
+        name: screen.name,
+        reason: unmet.reason,
+        store: Boolean(screen.capture?.store),
+      });
+      return false;
     }
     for (let i = 1; i <= attempts; i++) {
       // Labels each failure record with the screen and which attempt produced it.
@@ -512,8 +599,10 @@ async function main() {
       // reads as if it had failed three times.
       setFailureContext({ screen: `${folder}/${screen.name}`, locale, attempt: i, attempts });
       try {
-        await seedAndNav(screen, locale, folder);
-        return;
+        // Server state the screen draws, set again on each attempt and put back after it
+        // (see `setup` in screens.js), so a failed attempt never leaves it behind.
+        await withScreenState(screen, targetFor(screen), () => seedAndNav(screen, locale, folder));
+        return true;
       } catch (e) {
         console.log(`  ! ${folder}/${screen.name} attempt ${i}/${attempts} failed: ${e.message}`);
         if (i === attempts) throw e;
@@ -539,7 +628,7 @@ async function main() {
     if (sharedScreens.length) {
       console.log(`\n=== shared (captured once via ${GALLERY_LOCALE}, copied per prune) ===`);
       for (const screen of sharedScreens) {
-        await captureScreen(screen, GALLERY_LOCALE, GALLERY_LOCALE);
+        if (!(await captureScreen(screen, GALLERY_LOCALE, GALLERY_LOCALE))) continue;
         const src = path.join(CONFIG.outDir, GALLERY_LOCALE, `${screen.name}.webp`);
         for (const locale of languages) {
           if (locale === GALLERY_LOCALE) continue;
@@ -548,6 +637,7 @@ async function main() {
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(src, dest);
           console.log(`  copied ${screen.name}.webp -> ${locale}/`);
+          copyStoreFrame(screen.name, GALLERY_LOCALE, locale);
         }
       }
     }
@@ -559,6 +649,16 @@ async function main() {
 
   writeManifest();
   generateIndex(); // regenerate docs/screenshots/README.md (the by-language index)
+  const { lines, storeSkipped } = summarizeSkips(skips);
+  for (const line of lines) console.warn(line);
+  if (storeSkipped) {
+    console.error(
+      'Store screen(s) skipped: the store set is not complete. Fix the server or the gate, then capture again.',
+    );
+    run.close(RUN_OUTCOMES.FAILED);
+    await lock.release();
+    process.exit(1);
+  }
   console.log('Done.');
   // This line is only reached after the whole matrix and the restore; every other
   // path exits through the `main().catch` below, where the net labels it `crashed`.

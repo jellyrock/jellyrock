@@ -148,6 +148,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // pulse. Because the write follows the response, `false` after an unfavorite also means the
   // server has applied it. Read against the app source 2026-11-12.
   '#favoriteButton.isButtonSelected',
+  // `ItemDetails.manageResumeButton` creates the Resume button with `isLoading` false, or sets it
+  // false once the resume position is known (a per-version server can hold it true while that
+  // loads), and only a user-data refresh (`onRefreshItemDetailsData`) sets it true again, then
+  // back. Terminal for the screen, not a pulse. Read against the app source 2026-12-01.
+  '#resumeButton.isLoading',
   // `JRTabBar.onTabReady` sets it true once every tab has sized, and only a tabs change that
   // rebuilds the tabs sets it false again: terminal for a given set of tabs. Read against the
   // app source 2026-11-12. `tab-strip.spec.js` waits on it after setting the tabs.

@@ -45,11 +45,13 @@ import {
   waitCellsQuiet,
   waitRowsSettled,
   readCellCounts,
+  readPlayer,
   formatCellCounts,
   axisEnd,
   sweepBudget,
   sleep,
   walkOverhangRowTo,
+  enterOverhangRow,
   focusIsInside,
   waitDialogClosed,
 } from './steps.js';
@@ -1761,11 +1763,7 @@ async function pickListDialogRow(index, label) {
  * the new list from the old.
  */
 async function listDialogRowNamed(name, firstRow, label) {
-  const isFirstRow = typeof firstRow === 'function' ? firstRow : (t) => t === firstRow;
-  await waitFor('#optionList.content.0.title', isFirstRow, {
-    label: `${label}: its first row`,
-    timeout: 10000,
-  });
+  await waitListDialogFirstRow(firstRow, label);
   const rows = await listDialogRows();
   const index = rows.findIndex(
     (t) => t === name || (typeof t === 'string' && t.startsWith(`${name} (`)),
@@ -1775,6 +1773,89 @@ async function listDialogRowNamed(name, firstRow, label) {
     throw new Error(`${label} has no row named "${name}": it has ${JSON.stringify(rows)}`);
   }
   return index;
+}
+
+/**
+ * The list dialog on show has its rows: its first row's text is `firstRow`, or passes it
+ * when it is a test. A list dialog that replaces another keeps the same node ids, so the first
+ * row is what tells the new list from the old.
+ */
+async function waitListDialogFirstRow(firstRow, label) {
+  const isFirstRow = typeof firstRow === 'function' ? firstRow : (t) => t === firstRow;
+  await waitFor('#optionList.content.0.title', isFirstRow, {
+    label: `${label}: its first row`,
+    timeout: 10000,
+  });
+}
+
+/**
+ * Whether a list dialog's row images have painted. `rows` holds one entry per row cell RTA
+ * can reach: its content's `selected` and `icon`, and the `visible`, `uri` and `loadStatus` of
+ * its `#checkIcon` and `#rowIcon`. Ready when every image the dialog shows (visible, with a
+ * uri) reports `loadStatus` `ready`, and, when the content says it should show one (a selected
+ * row, or a row with an icon), at least one image was found shown. Without that second half a
+ * menu whose cells are not built yet reads as "nothing pending" and passes on zero matches.
+ */
+export function menuImagesPainted(rows) {
+  let shown = 0;
+  let pending = 0;
+  let expected = false;
+  for (const r of rows) {
+    if (r.selected === true || (typeof r.icon === 'string' && r.icon.length > 0)) expected = true;
+    for (const img of [r.check, r.rowIcon]) {
+      if (img?.visible !== true || typeof img.uri !== 'string' || img.uri.length === 0) continue;
+      shown++;
+      if (img.loadStatus !== 'ready') pending++;
+    }
+  }
+  return { ready: pending === 0 && (!expected || shown > 0), shown, pending, expected };
+}
+
+/** Every row of the open list dialog, read in one batch (see `menuImagesPainted`). */
+async function readMenuImages() {
+  const count = await getVal('#optionList.content.getChildCount()');
+  if (typeof count !== 'number' || count < 1)
+    return { ready: false, shown: 0, pending: 0, expected: false, rows: 0 };
+  const fields = ['visible', 'uri', 'loadStatus'];
+  const paths = [];
+  for (let i = 0; i < count; i++) {
+    paths.push(`#optionList.content.${i}.isSelected`, `#optionList.content.${i}.icon`);
+    for (const id of ['checkIcon', 'rowIcon'])
+      for (const f of fields) paths.push(`#optionList.${i}.#${id}.${f}`);
+  }
+  const vals = await getVals(paths);
+  const per = 2 + 2 * fields.length;
+  const image = (v, at) => ({ visible: v[at], uri: v[at + 1], loadStatus: v[at + 2] });
+  const rows = Array.from({ length: count }, (_, i) => {
+    const v = vals.slice(i * per, (i + 1) * per);
+    return { selected: v[0], icon: v[1], check: image(v, 2), rowIcon: image(v, 5) };
+  });
+  return { ...menuImagesPainted(rows), rows: count };
+}
+
+/**
+ * Wait until the open list dialog has painted its row images. The first-row text and focus
+ * gates pass before the check and leading icons (Posters) have loaded their textures, so a
+ * capture taken then can miss them. Polled through a custom `read` (function keyPath, like
+ * `pressBarTab`'s `focusedTab()`): the state is a join over every row cell, not one field.
+ * Rows scrolled out of view have no cell and read `undefined`, which counts as not shown.
+ */
+export async function waitMenuImagesPainted(label) {
+  await waitFor('menuImages()', (m) => m?.ready === true, {
+    read: readMenuImages,
+    timeout: 8000,
+    interval: 250,
+    label: `${label}: row images painted`,
+  });
+}
+
+/** Any row text at all: the first-row test for a list whose first row is not known ahead. */
+const isRowText = (t) => typeof t === 'string' && t.length > 0;
+
+/** Focus the `sort` or `filter` chip and open its menu. Start with focus on the grid's first row. */
+async function openLibraryChipMenu(id) {
+  await focusLibraryChip(id);
+  await press(ecp.Key.Ok);
 }
 
 /** Down from a chip, back to the grid, once a chip's change has loaded. */
@@ -1792,8 +1873,7 @@ async function returnToGridFromChip(label) {
  * fields in order; the row after them is Order). Start with focus on the grid's first row.
  */
 export async function applyLibrarySort(index) {
-  await focusLibraryChip('sort');
-  await press(ecp.Key.Ok);
+  await openLibraryChipMenu('sort');
   await pickListDialogRow(index, `sort ${index}`);
   await waitDialogClosed(`the Sort menu after sort ${index}`);
   await returnToGridFromChip(`sort ${index}`);
@@ -1806,10 +1886,8 @@ export async function applyLibrarySort(index) {
  * first row. Names are the app's English ones, so run it in `en_US`.
  */
 export async function applyLibraryFilter(category, option) {
-  await focusLibraryChip('filter');
-  await press(ecp.Key.Ok);
-  const isString = (t) => typeof t === 'string' && t.length > 0;
-  const categoryRow = await listDialogRowNamed(category, isString, 'the Filter menu');
+  await openLibraryChipMenu('filter');
+  const categoryRow = await listDialogRowNamed(category, isRowText, 'the Filter menu');
   await pickListDialogRow(categoryRow, `the ${category} category`);
   // A single-choice list opens on "All", which clears the category
   const optionRow = await listDialogRowNamed(option, 'All', `the ${category} list`);
@@ -1819,6 +1897,111 @@ export async function applyLibraryFilter(category, option) {
   await press(ecp.Key.Back);
   await waitDialogClosed(`the Filter menu after ${category}: ${option}`);
   await returnToGridFromChip(`${category}: ${option}`);
+}
+
+/**
+ * Home -> the library of `collectionType` (the one the seed picked) -> focus on its grid. The
+ * opening every library menu nav shares: Up reaches the header strip and the overhang only
+ * from the content, so focus has to be there first.
+ */
+async function openLibraryFocused(ctx, collectionType) {
+  await navLibraryByType(collectionType, libraryIdFor(ctx?.libraries, collectionType));
+  await waitFocusInside('#itemGrid', {
+    label: `focus on the ${collectionType} grid`,
+    timeout: 20000,
+  });
+}
+
+/** Home -> the overhang's gear -> OK -> the gear's page menu, open on its first row. */
+export async function navHomeGearMenu() {
+  await focusOverhangIcon('settingsIcon');
+  await press(ecp.Key.Ok);
+  await waitPageMenu('the gear menu on Home');
+  await waitMenuImagesPainted('the gear menu on Home');
+}
+
+/**
+ * The nav to a library's gear menu, as it first opens: the library, Up into the overhang,
+ * along to the gear, OK. Which libraries have one depends on the tab and layout, so the app
+ * is asked (`activeScreenHasPageMenu`) before the press.
+ */
+export function navLibraryGearMenu(collectionType) {
+  return async (ctx) => {
+    await openLibraryFocused(ctx, collectionType);
+    await enterOverhangRow(`the ${collectionType} grid`);
+    await walkOverhangRowTo('settingsIcon', { label: `the gear on the ${collectionType} grid` });
+    if (!(await activeScreenHasPageMenu())) {
+      // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause: the app says this screen has no page menu
+      throw new Error(`the ${collectionType} library offers no gear menu on the tab on show`);
+    }
+    await press(ecp.Key.Ok);
+    await waitPageMenu(`the gear menu on the ${collectionType} grid`);
+    await waitMenuImagesPainted(`the gear menu on the ${collectionType} grid`);
+  };
+}
+
+/**
+ * The nav to a library's Sort or Filter menu (`chip` is `sort` or `filter`), as it first
+ * opens: no row is picked.
+ */
+export function navLibraryChipMenu(collectionType, chip) {
+  return async (ctx) => {
+    await openLibraryFocused(ctx, collectionType);
+    await openLibraryChipMenu(chip);
+    await waitListDialogFirstRow(isRowText, `the ${chip} menu on the ${collectionType} grid`);
+    await waitFocusInside('#optionList', {
+      label: `the ${chip} menu on the ${collectionType} grid: focused`,
+      timeout: 5000,
+      interval: 250,
+    });
+    await waitMenuImagesPainted(`the ${chip} menu on the ${collectionType} grid`);
+  };
+}
+
+/** Home -> its Favorites tab, with its rows built and still. */
+export async function navHomeFavorites() {
+  await selectHomeTab('favorites');
+  await waitHome();
+  await waitRowsSettled(await homeListId(), { read: getActiveVal, warn: false });
+  await sleep(1200); // let posters paint before capture
+}
+
+/** The nav to a library's Favorites tab (Movies, Shows and generic libraries have one). */
+export function navLibraryFavorites(collectionType) {
+  return async (ctx) => {
+    await openLibraryFocused(ctx, collectionType);
+    await selectLibraryTab('favorites');
+    await waitGridLoaded(`the ${collectionType} Favorites tab`);
+    await sleep(1200); // let posters paint before capture
+  };
+}
+
+/**
+ * The OSD's gear (`#showPlaybackSettings`) -> OK -> its menu, open with focus inside. Start
+ * with the OSD up. The first row is Maximum Bitrate, so a row count cannot mistake a short
+ * picker for it. `OSD.applyGearState()` removes the button when its menu would be empty, and
+ * the walk then times out naming the button.
+ */
+export async function openOsdGearMenu() {
+  const atGear = (f) => f.node?.id === 'showPlaybackSettings';
+  await waitFocused(atGear, {
+    timeout: 20000,
+    action: walkFocusUntil(ecp.Key.Right, atGear),
+    label: 'the OSD gear focused',
+  });
+  await press(ecp.Key.Ok);
+  await waitListDialogFirstRow(
+    (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate ('),
+    'the OSD gear menu',
+  );
+  await waitFocusInside('#optionList', { label: 'the OSD gear menu: focused', timeout: 5000 });
+  await waitMenuImagesPainted('the OSD gear menu');
+}
+
+/** Playback, paused with the OSD up (`navOsd`) -> the gear's menu. */
+export async function navOsdGearMenu(ctx) {
+  await navOsd(ctx);
+  await openOsdGearMenu();
 }
 
 /** grid -> focus the hero tile (Right x heroIndex) -> OK -> ItemDetails. */
@@ -2022,12 +2205,14 @@ export async function startPlayback(ctx) {
 }
 
 /**
- * Playback -> paused OSD overlay at the exact target position. OSD only appears
- * once the player reaches a playable state (`stateAllowsOSD`), so we retry Up
- * until it shows, then Play to PAUSE + re-show it (matches the reference's
- * play-button state and freezes the position so it never auto-hides), then seek
- * to the exact target. The store orchestrator injects the in-film backdrop after
- * this returns.
+ * Playback -> paused OSD overlay at the target position. OSD only appears
+ * once the player reaches a playable state (`stateAllowsOSD`), so we wait for it,
+ * hide it, then press Play to pause and re-show it. A seek written while paused
+ * rebuffers and resumes playback (`autoplayAfterSeek` defaults to true and the app
+ * does not set it), so after the seek lands the nav presses Play again. It ends
+ * gated on `state = paused` with the OSD visible, the state in which
+ * `OSD.inactiveCheck()` stops auto-hiding. The store orchestrator injects the
+ * in-film backdrop after this returns.
  */
 export async function navOsd(ctx) {
   await startPlayback(ctx);
@@ -2037,19 +2222,46 @@ export async function navOsd(ctx) {
   await press(ecp.Key.Back);
   await waitFor('#osd.visible', (v) => v === false, { timeout: 8000, label: 'osd hidden' });
   await press(ecp.Key.Play); // pause + show OSD
+  await waitFor('state', (v) => v === 'paused', {
+    timeout: 15000,
+    interval: 500,
+    label: 'player paused (first Play)',
+    read: readPlayer(ctx?.heroId),
+  });
+  if (ctx?.heroId) {
+    // Seek the player (found by its id == the item id) to the exact target.
+    await odc.setValue({ base: 'scene', keyPath: `#${ctx.heroId}.seek`, value: ctx.seekSeconds });
+    // The seek rebuffers and resumes; the player was paused, so `playing` can only come from it.
+    await waitFor('state', (v) => v === 'playing', {
+      timeout: 30000,
+      interval: 500,
+      label: 'player resumed after seek',
+      read: readPlayer(ctx.heroId),
+    });
+    const position = await readPlayer(ctx.heroId)('position');
+    if (
+      typeof position !== 'number' ||
+      position < ctx.seekSeconds - 1 ||
+      position > ctx.seekSeconds + 5
+    ) {
+      // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause, not a timeout
+      throw new Error(
+        `navOsd: player position ${position} after the seek is not near the target ${ctx.seekSeconds}`,
+      );
+    }
+    await press(ecp.Key.Play); // pause again, OSD up
+    await waitFor('state', (v) => v === 'paused', {
+      timeout: 15000,
+      interval: 500,
+      label: 'player paused (after seek)',
+      read: readPlayer(ctx.heroId),
+    });
+  }
   await waitFor('#osd.visible', (v) => v === true, {
     timeout: 15000,
     interval: 500,
     label: 'osd visible (paused)',
   });
-  // Seek the player (found by its id == the item id) to the exact target while
-  // paused, so the OSD shows that exact timestamp with no playback drift.
-  if (ctx?.heroId) {
-    await odc
-      .setValue({ base: 'scene', keyPath: `#${ctx.heroId}.seek`, value: ctx.seekSeconds })
-      .catch(() => {});
-  }
-  await sleep(2500); // let the (paused) seek settle + frame render
 }
 
 /**
@@ -2291,6 +2503,26 @@ async function sweepRowList(listId, { label } = {}) {
 export async function navCellSweepHome() {
   await waitHome();
   await waitFocusInHomeContent();
+  await sweepHomeTabAndLeave('cellSweepHome');
+}
+
+/**
+ * home -> its Favorites tab -> the same sweep and the same exit as `cellSweepHome`, over
+ * `FavoritesRows`. Selecting the tab destroys HomeRows (`Home.onTabChanged`), which emits
+ * Home's own sample before the sweep starts; run it with `--component FavoritesRows` to keep
+ * that one out. The fixture's favorites are few, so the sweep takes the rows and items there
+ * are and says so (`sweepBudget`).
+ */
+export async function navCellSweepFavorites() {
+  await selectHomeTab('favorites');
+  await sweepHomeTabAndLeave('cellSweepFavorites');
+}
+
+/**
+ * The sweep both Home tabs share, from focus inside the tab's row list: settle, sweep, back to
+ * row 0, wait for the cells to go quiet, report, leave through Settings.
+ */
+async function sweepHomeTabAndLeave(name) {
   const list = await homeListId();
   // The opening half of `waitCellsQuiet`, and the reason this sweep never reproduced:
   // `waitHome()` is satisfied by SKELETON rows, and Home keeps inserting and filling rows
@@ -2303,7 +2535,7 @@ export async function navCellSweepHome() {
   // rather than inside `sweepRowList` because the settle above is what makes the instant
   // meaningful: read before the structure stops moving and the baseline is a moving target.
   const atStart = await readCellCounts(list);
-  const legs = await sweepRowList(list, { label: 'cellSweepHome' });
+  const legs = await sweepRowList(list, { label: name });
   const back = await scrollFocus({
     keyPath: `${list}.rowItemFocused`,
     select: (v) => (Array.isArray(v) ? v[0] : undefined),
@@ -2311,11 +2543,11 @@ export async function navCellSweepHome() {
     target: 0,
     forwardKey: ecp.Key.Down,
     backKey: ecp.Key.Up,
-    label: 'cellSweepHome back to row 0',
+    label: `${name} back to row 0`,
   });
   legs.push({ axis: 'rows -> 0', walk: back, available: legs[0].available });
   const quiet = await waitCellsQuiet(list, { read: getActiveVal });
-  reportSweep('cellSweepHome', legs, quiet, { settle, atStart });
+  reportSweep(name, legs, quiet, { settle, atStart });
   await navSettings();
 }
 

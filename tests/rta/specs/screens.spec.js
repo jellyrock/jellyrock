@@ -22,7 +22,7 @@ import {
 } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { assertOneScreenShowing } from '../lib/steps.js';
-import { firstUnmetRequirement, SCREENS } from '../screens.js';
+import { firstUnmetRequirement, SCREENS, withScreenState } from '../screens.js';
 import { captureRawUI } from '../capture.js';
 import { recordAssertion } from '../../../scripts/run-record.js';
 
@@ -58,62 +58,56 @@ beforeAll(async () => {
 for (const screen of SCREENS) {
   // `testCtx` is Vitest's per-test context (for .skip); `ctx` remains the shared nav context.
   it(`screen "${screen.name}" loads`, async (testCtx) => {
-    // A `view` screen needs its library to exist on the server. The demo server's
-    // content is not a fixed contract: it resets and its libraries come and go (the
-    // playlists library was present when RTA was set up and has not been since), so a
-    // missing library is a statement about the fixture, not a regression in the app.
-    // Skipping (visibly, with a reason) beats a red run nobody reads. It is generic
-    // on purpose: any content-dependent screen self-skips, no per-screen allowlist to
-    // maintain.
-    if (screen.view && !libraryIdFor(libraries, screen.view.collectionType)) {
-      testCtx.skip(`server has no "${screen.view.collectionType}" library`);
-    }
-    // Same shape, one axis over: a screen can also need a CAPABILITY the fixture's
-    // user or server does not grant. `subtitlePanel`'s button only exists when the
-    // server would let this user search subtitles, and the public demo's user is
-    // neither an administrator nor holds EnableSubtitleManagement, so on the default
-    // fixture there is no button to press and the nav would fail obscurely. That is a
-    // statement about the fixture, not a regression, so it skips visibly for the same
-    // reason a missing library does. Generic on purpose: `requires` is a predicate on
-    // the registry entry, so a future capability-gated screen needs no change here.
+    // A screen skips, visibly and with a reason, when the fixture cannot serve it: a
+    // `view` screen whose library the server lacks (the demo server's libraries come and
+    // go), or a `requires` gate the user or server does not grant (`subtitlePanel`'s
+    // button exists only when this user may search subtitles, which the public demo's
+    // user may not). Either is a statement about the fixture, not a regression, and
+    // without the skip the nav would fail obscurely. Both come from
+    // `firstUnmetRequirement`, which the screenshot capture calls too.
     const unmet = await firstUnmetRequirement(screen, ctx);
     if (unmet) {
       testCtx.skip(unmet.reason);
     }
 
-    let expectedServer;
-    if (screen.state === 'home') expectedServer = await seedHome(session, LOCALE);
-    else if (screen.state === 'userSelect') expectedServer = await seedUserSelect(session, LOCALE);
-    else if (screen.state === 'serverSelect')
-      expectedServer = await seedServerSelect(session, LOCALE);
-    // Deterministic landing view for library-dependent screens (resolve id at runtime).
-    let landing = null;
-    if (screen.view) {
-      landing = await seedLibraryLanding(
-        session,
-        libraryIdFor(libraries, screen.view.collectionType),
-        screen.view.landing,
-      );
-    }
-    // hardRelaunch, not relaunch: the app reads the seed only on a cold start, and
-    // hardRelaunch confirms the exit before launching. assertSeedTookEffect proves it,
-    // the landing view included.
-    await hardRelaunch();
-    await assertSeedTookEffect(expectedServer, screen.name, { landing });
-    if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
-    // Loaded is not enough: the screen it covers must also be gone. Every route suspends
-    // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
-    await assertOneScreenShowing(screen.name);
-    if (screen.assert) {
-      // A content assertion that returns a NUMBER is reporting how much it actually
-      // checked; record it. Green says the invariant held, not that it held over
-      // anything: an assertion whose fixture has quietly stopped supplying data
-      // passes as loudly as ever right up until the run it fails. Recorded, never
-      // asserted on: a floor here would redden runs over fixture churn, which is the
-      // false-red this phase exists to remove. See `assertionsPath` in run-record.js.
-      const verified = await screen.assert(ctx);
-      if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
-    }
-    if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
+    // Server state the screen draws, put back even when the nav fails.
+    await withScreenState(screen, ctx, async () => {
+      let expectedServer;
+      if (screen.state === 'home') expectedServer = await seedHome(session, LOCALE);
+      else if (screen.state === 'userSelect')
+        expectedServer = await seedUserSelect(session, LOCALE);
+      else if (screen.state === 'serverSelect')
+        expectedServer = await seedServerSelect(session, LOCALE);
+      // Deterministic landing view for library-dependent screens (resolve id at runtime).
+      let landing = null;
+      if (screen.view) {
+        landing = await seedLibraryLanding(
+          session,
+          libraryIdFor(libraries, screen.view.collectionType),
+          screen.view.landing,
+          { columns: screen.view.columns, titles: screen.view.titles },
+        );
+      }
+      // hardRelaunch, not relaunch: the app reads the seed only on a cold start, and
+      // hardRelaunch confirms the exit before launching. assertSeedTookEffect proves it,
+      // the landing view included.
+      await hardRelaunch();
+      await assertSeedTookEffect(expectedServer, screen.name, { landing });
+      if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
+      // Loaded is not enough: the screen it covers must also be gone. Every route suspends
+      // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
+      await assertOneScreenShowing(screen.name);
+      if (screen.assert) {
+        // A content assertion that returns a NUMBER is reporting how much it actually
+        // checked; record it. Green says the invariant held, not that it held over
+        // anything: an assertion whose fixture has quietly stopped supplying data
+        // passes as loudly as ever right up until the run it fails. Recorded, never
+        // asserted on: a floor here would redden runs over fixture churn, which is the
+        // false-red this phase exists to remove. See `assertionsPath` in run-record.js.
+        const verified = await screen.assert(ctx);
+        if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
+      }
+      if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
+    });
   });
 }

@@ -13,13 +13,46 @@
  * first failure, it queries with an empty id, which answers "no trickplay" for a reason
  * that has nothing to do with trickplay.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { firstUnmetRequirement } from './screens.js';
+import http from 'node:http';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  firstUnmetRequirement,
+  FAVORITES_FIXTURE,
+  RESUME_FIXTURE,
+  withScreenState,
+  SCREENS,
+  GROUPS,
+  WANTED_SCREENS,
+} from './screens.js';
+import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
 
 const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${label} unmet` });
 const unmet = (label) => ({ probe: vi.fn().mockResolvedValue(false), reason: `${label} unmet` });
 
 describe('firstUnmetRequirement', () => {
+  describe('library gate for a `view` screen', () => {
+    const screen = (extra = {}) => ({ name: 'p', view: { collectionType: 'playlists' }, ...extra });
+
+    it('returns a gate naming the missing library', async () => {
+      const found = await firstUnmetRequirement(screen(), {
+        libraries: [{ name: 'Movies', collectionType: 'movies', id: 'm1' }],
+      });
+      expect(found.reason).toBe('server has no "playlists" library');
+    });
+
+    it('returns null when the library is present', async () => {
+      const libraries = [{ name: 'Playlists', collectionType: 'playlists', id: 'p1' }];
+      expect(await firstUnmetRequirement(screen(), { libraries })).toBeNull();
+    });
+
+    it('short-circuits: a declared gate is not called when the library is missing', async () => {
+      const gate = met('declared');
+      const found = await firstUnmetRequirement(screen({ requires: gate }), { libraries: [] });
+      expect(found.reason).toBe('server has no "playlists" library');
+      expect(gate.probe).not.toHaveBeenCalled();
+    });
+  });
+
   it('returns null for a screen that declares no requirements', async () => {
     expect(await firstUnmetRequirement({ name: 'home' }, {})).toBeNull();
   });
@@ -68,5 +101,285 @@ describe('firstUnmetRequirement', () => {
     const sync = { probe: (ctx) => Boolean(ctx.heroId), reason: 'no hero' };
     expect(await firstUnmetRequirement({ requires: sync }, { heroId: '' })).toBe(sync);
     expect(await firstUnmetRequirement({ requires: sync }, { heroId: 'x' })).toBeNull();
+  });
+});
+
+describe('tvLibraryNetworks gate', () => {
+  let server;
+  let count;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ Items: [], TotalRecordCount: count }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  const screen = SCREENS.find((s) => s.name === 'tvLibraryNetworks');
+  const ctx = () => ({
+    libraries: [{ name: 'Shows', collectionType: 'tvshows', id: 'tv1' }],
+    session: {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    },
+  });
+
+  it('is unmet when the TV library has no network', async () => {
+    count = 0;
+    const found = await firstUnmetRequirement(screen, ctx());
+    expect(found?.reason).toMatch(/no network/);
+  });
+
+  it('is met when the TV library has a network', async () => {
+    count = 1;
+    expect(await firstUnmetRequirement(screen, ctx())).toBeNull();
+  });
+});
+
+describe('the screen registry', () => {
+  it('has a group and a caption for every capture-eligible screen, and no other gallery problem', () => {
+    expect(registryProblems({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS })).toEqual(
+      [],
+    );
+  });
+
+  it("starts with serverSelect, the gallery's first screen", () => {
+    expect(SCREENS[0].name).toBe('serverSelect');
+  });
+});
+
+describe('RESUME_FIXTURE', () => {
+  let server;
+  let session;
+  let userData; // the demo's stored state for the hero
+  let posts;
+  let failPosts = 0; // how many of the next POSTs answer 500
+  let applyBeforeFailing = false; // a failing POST still changes the state, as a lost reply does
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          const sent = JSON.parse(body);
+          posts.push(sent);
+          if (failPosts > 0) {
+            failPosts--;
+            if (applyBeforeFailing) {
+              userData = { Played: sent.Played, PlaybackPositionTicks: sent.PlaybackPositionTicks };
+            }
+            res.writeHead(500, { 'Content-Type': 'application/json' }).end('{}');
+            return;
+          }
+          userData = { Played: sent.Played, PlaybackPositionTicks: sent.PlaybackPositionTicks };
+          res.writeHead(204).end();
+        });
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ UserData: userData }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    session = {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    };
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  it('sets an unplayed resume point, then puts back exactly what it found', async () => {
+    userData = { Played: true, PlaybackPositionTicks: 17140000000 };
+    posts = [];
+    const ctx = { session, heroId: 'hero' };
+
+    await RESUME_FIXTURE.setup(ctx);
+    expect(userData.Played).toBe(false);
+    expect(userData.PlaybackPositionTicks).toBeGreaterThan(0);
+
+    await RESUME_FIXTURE.teardown(ctx);
+    expect(userData).toEqual({ Played: true, PlaybackPositionTicks: 17140000000 });
+  });
+
+  it('puts back the state it first found when a retry follows a failed restore', async () => {
+    userData = { Played: true, PlaybackPositionTicks: 17140000000 };
+    posts = [];
+    const ctx = { session, heroId: 'hero' };
+
+    await RESUME_FIXTURE.setup(ctx);
+    failPosts = 1;
+    await expect(RESUME_FIXTURE.teardown(ctx)).rejects.toThrow();
+    // The capture's next attempt runs setup again while the fixture's state is still set.
+    await RESUME_FIXTURE.setup(ctx);
+    await RESUME_FIXTURE.teardown(ctx);
+    expect(userData).toEqual({ Played: true, PlaybackPositionTicks: 17140000000 });
+  });
+
+  it('puts back the state when the change landed but its reply failed', async () => {
+    userData = { Played: true, PlaybackPositionTicks: 17140000000 };
+    posts = [];
+    const ctx = { session, heroId: 'hero' };
+
+    failPosts = 1;
+    applyBeforeFailing = true;
+    await expect(RESUME_FIXTURE.setup(ctx)).rejects.toThrow();
+    applyBeforeFailing = false;
+    await RESUME_FIXTURE.teardown(ctx);
+    expect(userData).toEqual({ Played: true, PlaybackPositionTicks: 17140000000 });
+  });
+
+  it('touches nothing when the hero is not on the server', async () => {
+    userData = { Played: false, PlaybackPositionTicks: 0 };
+    posts = [];
+    await RESUME_FIXTURE.setup({ session, heroId: '' });
+    await RESUME_FIXTURE.teardown({ session, heroId: '' });
+    expect(posts).toEqual([]);
+  });
+});
+
+describe('FAVORITES_FIXTURE', () => {
+  let server;
+  let favorites; // the user's favorite ids on the fake server
+  let failWrites = 0; // how many of the next favorite writes answer 500
+  const library = {
+    mv: [
+      { Id: 'm1', Type: 'Movie' },
+      { Id: 'm2', Type: 'Movie' },
+      { Id: 'm3', Type: 'Movie' },
+      { Id: 'm4', Type: 'Movie' },
+    ],
+    tv: [{ Id: 's1', Type: 'Series' }],
+  };
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url, 'http://x');
+      const json = (status, body) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(body));
+      };
+      if (url.pathname === '/System/Info/Public') return json(200, { Version: '10.11.0' });
+      const fav = url.pathname.match(/^\/UserFavoriteItems\/(.+)$/);
+      if (fav) {
+        if (failWrites > 0) {
+          failWrites--;
+          return json(500, {});
+        }
+        if (req.method === 'POST') favorites.add(fav[1]);
+        else favorites.delete(fav[1]);
+        return json(200, {});
+      }
+      if (url.pathname === '/Items' && url.searchParams.get('Filters') === 'IsFavorite') {
+        return json(200, { Items: [...favorites].map((Id) => ({ Id })) });
+      }
+      if (url.pathname === '/Items') {
+        return json(200, { Items: library[url.searchParams.get('ParentId')] ?? [] });
+      }
+      return json(404, {});
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  const ctx = () => ({
+    session: { serverUrl: `http://127.0.0.1:${server.address().port}`, userId: 'u1', token: 't' },
+    libraries: [
+      { name: 'Movies', collectionType: 'movies', id: 'mv' },
+      { name: 'Shows', collectionType: 'tvshows', id: 'tv' },
+    ],
+  });
+
+  it('makes the favorites the fixed set, then puts back the set it found', async () => {
+    favorites = new Set(['m4', 'x9']);
+    await FAVORITES_FIXTURE.setup(ctx());
+    expect([...favorites].sort()).toEqual(['m1', 'm2', 'm3', 's1']);
+    await FAVORITES_FIXTURE.teardown(ctx());
+    expect([...favorites].sort()).toEqual(['m4', 'x9']);
+  });
+
+  it('puts back the set it first found when a retry follows a failed restore', async () => {
+    favorites = new Set(['m4', 'x9']);
+    await FAVORITES_FIXTURE.setup(ctx());
+    failWrites = 1;
+    await expect(FAVORITES_FIXTURE.teardown(ctx())).rejects.toThrow();
+    // The capture's next attempt runs setup again while the fixture's set is still in place.
+    await FAVORITES_FIXTURE.setup(ctx());
+    await FAVORITES_FIXTURE.teardown(ctx());
+    expect([...favorites].sort()).toEqual(['m4', 'x9']);
+  });
+});
+
+describe('withScreenState', () => {
+  const screen = (over = {}) => ({ name: 's', ...over });
+
+  it('runs setup, the body, then teardown, and returns what the body returned', async () => {
+    const order = [];
+    const result = await withScreenState(
+      screen({
+        setup: async () => order.push('setup'),
+        teardown: async () => order.push('teardown'),
+      }),
+      {},
+      async () => {
+        order.push('body');
+        return 7;
+      },
+    );
+    expect(order).toEqual(['setup', 'body', 'teardown']);
+    expect(result).toBe(7);
+  });
+
+  it('runs the body alone for a screen with no setup or teardown', async () => {
+    expect(await withScreenState(screen(), {}, async () => 'ok')).toBe('ok');
+  });
+
+  it("tears down after a failed body and throws the body's error", async () => {
+    const teardown = vi.fn().mockResolvedValue();
+    await expect(
+      withScreenState(screen({ teardown }), {}, async () => {
+        throw new Error('nav failed');
+      }),
+    ).rejects.toThrow('nav failed');
+    expect(teardown).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the body's error when the teardown fails too, and reports the teardown", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(
+      withScreenState(
+        screen({ teardown: vi.fn().mockRejectedValue(new Error('restore failed')) }),
+        {},
+        async () => {
+          throw new Error('nav failed');
+        },
+      ),
+    ).rejects.toThrow('nav failed');
+    expect(warn.mock.calls.flat().join(' ')).toContain('restore failed');
+    warn.mockRestore();
+  });
+
+  it("throws the teardown's error when the body passed", async () => {
+    await expect(
+      withScreenState(
+        screen({ teardown: vi.fn().mockRejectedValue(new Error('restore failed')) }),
+        {},
+        async () => 'ok',
+      ),
+    ).rejects.toThrow('restore failed');
+  });
+
+  it('tears down when setup itself fails, so a half-made change is put back', async () => {
+    const teardown = vi.fn().mockResolvedValue();
+    await expect(
+      withScreenState(
+        screen({ setup: vi.fn().mockRejectedValue(new Error('setup failed')), teardown }),
+        {},
+        async () => 'never',
+      ),
+    ).rejects.toThrow('setup failed');
+    expect(teardown).toHaveBeenCalledOnce();
   });
 });

@@ -34,7 +34,11 @@ import {
   getJson,
   getLibraries,
   isRequestError,
+  libraryHasNetworks,
+  getUserData,
   playOnSession,
+  secondsToTicks,
+  setPlaybackPosition,
   sessionDeviceId,
 } from './jellyfin.js';
 import { FAILURE_KINDS, readFailures } from '../../../scripts/run-record.js';
@@ -384,6 +388,29 @@ describe('findEpisodeWithNext', () => {
   });
 });
 
+describe('libraryHasNetworks', () => {
+  it('is true when the library has a network', async () => {
+    let url;
+    routes['/Studios'] = (req) => {
+      url = req.url;
+      return [200, { Items: [{ Name: 'lastsat productions' }], TotalRecordCount: 1 }];
+    };
+    await expect(libraryHasNetworks(session(), 'lib1')).resolves.toBe(true);
+    expect(url).toContain('ParentId=lib1');
+    expect(url).toContain('UserId=u1');
+  });
+
+  it('is false when the server answered and the library has none', async () => {
+    routes['/Studios'] = [200, { Items: [], TotalRecordCount: 0 }];
+    await expect(libraryHasNetworks(session(), 'lib1')).resolves.toBe(false);
+  });
+
+  it('throws on a failed request instead of reading it as "no networks"', async () => {
+    routes['/Studios'] = [500, {}];
+    await expect(libraryHasNetworks(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
 describe('appSession', () => {
   const ROKU = 'roku-device-a';
 
@@ -434,5 +461,43 @@ describe('playOnSession', () => {
     expect(sent.method).toBe('POST');
     expect(sent.url.searchParams.get('playCommand')).toBe('PlayNow');
     expect(sent.url.searchParams.get('itemIds')).toBe('m1,m2');
+  });
+});
+
+describe('watch state helpers', () => {
+  it('converts seconds to ticks of 100 ns', () => {
+    expect(secondsToTicks(1724)).toBe(17240000000);
+  });
+
+  it('reads the played flag and resume position, defaulting a missing field to unwatched', async () => {
+    routes['/Users/u1/Items/m1'] = [
+      200,
+      { UserData: { Played: true, PlaybackPositionTicks: 17140000000 } },
+    ];
+    routes['/Users/u1/Items/m2'] = [200, { UserData: {} }];
+
+    expect(await getUserData(session(), 'm1')).toEqual({
+      Played: true,
+      PlaybackPositionTicks: 17140000000,
+    });
+    expect(await getUserData(session(), 'm2')).toEqual({ Played: false, PlaybackPositionTicks: 0 });
+  });
+
+  it('posts the position and played flag, and throws when the server refuses', async () => {
+    let sent;
+    routes['/UserItems/m1/UserData'] = (req) => {
+      let body = '';
+      sent = { url: new URL(req.url, base), req };
+      req.on('data', (c) => (body += c));
+      sent.read = () => JSON.parse(body);
+      return [204, ''];
+    };
+    await setPlaybackPosition(session(), 'm1', 5, { played: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent.url.searchParams.get('userId')).toBe('u1');
+    expect(sent.read()).toEqual({ PlaybackPositionTicks: 5, Played: true });
+
+    routes['/UserItems/m1/UserData'] = [500, {}];
+    await expect(setPlaybackPosition(session(), 'm1', 0)).rejects.toThrow(JellyfinRequestError);
   });
 });
