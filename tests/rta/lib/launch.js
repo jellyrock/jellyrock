@@ -3,8 +3,8 @@
  * test depends on changed.
  *
  * A cold start costs seconds per test. When the registry, the test hooks and the hour are
- * what they were at the last cold start, and Back returns the app to Home with focus on
- * row 0 (the state a cold start gives), the next test can begin there instead.
+ * what they were at the last cold start, the next test can begin by returning to the
+ * Home tab with focus at row 0, column 0.
  */
 import path from 'node:path';
 import { expect } from 'vitest';
@@ -12,7 +12,7 @@ import { odc, ecp } from 'roku-test-automation';
 import { hardRelaunch } from './driver.js';
 import { assertSeedTookEffect } from './seed.js';
 import { readRegistryValues } from './registry.js';
-import { backToHome } from './nav.js';
+import { backToHome, selectHomeTab } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
 import {
   waitFocused,
@@ -20,6 +20,7 @@ import {
   press,
   walkHomeToFirstRow,
   getActiveVal,
+  getActiveVals,
 } from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
 import { crossesHourBoundary, recordTiming } from '../../../scripts/run-record.js';
@@ -154,8 +155,25 @@ export function invalidateLaunch(reason) {
   if (last) last.invalid = reason;
 }
 
+async function assertHomeStart(label) {
+  const [view, selectedTabId] = await getActiveVals(['subtype()', 'selectedTabId']);
+  const focused = await odc.getFocusedNode({ includeNode: true });
+  const at = focused?.node?.rowItemFocused;
+  if (
+    view !== 'Home' ||
+    selectedTabId !== 'home' ||
+    focused?.node?.subtype !== 'HomeRows' ||
+    at?.[0] !== 0 ||
+    at?.[1] !== 0
+  ) {
+    throw new Error(
+      `${label}: expected focus on Home tab row 0 col 0: view=${view} selectedTabId=${selectedTabId} focus=${focused?.node?.subtype} keyPath=${focused?.keyPath} rowItemFocused=${JSON.stringify(at)}`,
+    );
+  }
+}
+
 /**
- * Put the app at the start state `key` names: Home, focus in Home's content, on row 0.
+ * Put the app on Home's Home tab, with focus at row 0, column 0.
  *
  * @param {object} opts
  * @param {string} opts.key names the start; a different key always restarts
@@ -185,7 +203,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
           await odc.writeRegistry({ values: { [section]: { [k]: prevValue ?? null } } });
         }
         await backToHome(label);
-        let focused = await odc.getFocusedNode({ includeNode: true });
+        const focused = await odc.getFocusedNode({ includeNode: true });
         if (!focusIsInHomeContent(focused)) {
           // A direct Down: `walkFocusUntil` sends nothing while focus is outside the active
           // routed view, and the overhang is outside it. Down on an overhang icon only sets
@@ -198,15 +216,11 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
             label: `${label}: focus into Home's content`,
           });
         }
-        await walkHomeToFirstRow();
-        focused = await odc.getFocusedNode({ includeNode: true });
-        const at = focused?.node?.rowItemFocused;
-        if (!focusIsInHomeContent(focused) || at?.[0] !== 0 || at?.[1] !== 0) {
-          const view = await getActiveVal('subtype()').catch(() => undefined);
-          throw new Error(
-            `focus not on Home row 0 col 0: view=${view} keyPath=${focused?.keyPath} rowItemFocused=${JSON.stringify(at)}`,
-          );
+        if ((await getActiveVal('selectedTabId')) === 'favorites') {
+          await selectHomeTab('home');
         }
+        await walkHomeToFirstRow();
+        await assertHomeStart(label);
       });
       const putBack = restore.map((r) => `${r.section}/${r.key}`);
       const put = putBack.join(', ');
@@ -219,8 +233,10 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
   }
   console.log(`[rta] launch restarted (${label}): ${reason}`);
   recordLaunch(label, false, reason);
+  last = null;
   await seed();
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, label, { landing });
+  await assertHomeStart(label);
   last = { key, ...(await readCurrent()), at: new Date().toISOString() };
 }
