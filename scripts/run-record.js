@@ -397,7 +397,9 @@ export function readRecoveries(file = recoveriesPath()) {
  * A fifth stream, on the split the streams above argue for. Written as each file or suite
  * ends, never only at the close, so a run that is interrupted or blocked keeps what it
  * measured. Entry shape: `{ kind: 'file' | 'suite' | 'test', name, ms, state }`, plus
- * `file` on a `test`. `state` is the runner's word, or null when it gives none.
+ * `file` on a `test`. `state` is the runner's word, or null when it gives none. Two more
+ * kinds ride the same stream: `steps` (a test's or file's time per step category) and
+ * `launch` (`{ file, name, label, reused, reason, putBack }`, one per `startFrom` call).
  */
 export const timingsPath = () => path.join(recordDir(), 'timings.jsonl');
 
@@ -423,14 +425,23 @@ export function readTimings(file = timingsPath()) {
 /**
  * Split timing records into the ledger's `timings` (files and suites) and the per-test
  * `testTimings` that only `run-meta.json` carries, each slowest first, plus the per-step
- * `stepTimings` records, in recorded order. A record that is
- * not an object or has no finite `ms` is dropped.
+ * `stepTimings` records and the `launches` records (whether `startFrom` reused the app or
+ * restarted it, and why), each in recorded order. A record that is not an object or has no
+ * finite `ms` is dropped, and so is a launch record with no boolean `reused`.
  */
 export function foldTimings(records) {
   const timings = [];
   const testTimings = [];
   const stepTimings = [];
+  const launches = [];
   for (const r of records || []) {
+    if (r?.kind === 'launch') {
+      if (typeof r.reused !== 'boolean') continue;
+      const launch = { ...r };
+      delete launch.kind;
+      launches.push(launch);
+      continue;
+    }
     if (
       r?.kind === 'steps' &&
       r.steps &&
@@ -453,7 +464,7 @@ export function foldTimings(records) {
   }
   timings.sort((a, b) => b.ms - a.ms);
   testTimings.sort((a, b) => b.ms - a.ms);
-  return { timings, testTimings, stepTimings };
+  return { timings, testTimings, stepTimings, launches };
 }
 
 /**
@@ -1481,7 +1492,7 @@ export function endRun({
   outcome,
 }) {
   if (closedSummary) return closedSummary;
-  const { timings, testTimings, stepTimings } = foldTimings(readTimings());
+  const { timings, testTimings, stepTimings, launches } = foldTimings(readTimings());
   const summary = summarizeRun({
     run,
     outcome,
@@ -1527,6 +1538,7 @@ export function endRun({
       ...summary,
       ...(testTimings.length ? { testTimings } : {}),
       ...(stepTimings.length ? { stepTimings } : {}),
+      ...(launches.length ? { launches } : {}),
     },
     recordDir(),
   );

@@ -1684,6 +1684,22 @@ describe('the timing record', () => {
     expect(stepTimings[1]).toEqual({ scope: 'test', file: 'a', name: 'u', steps: {} });
   });
 
+  it('foldTimings returns launch records as launches, in order, apart from the rest', () => {
+    const { timings, testTimings, stepTimings, launches } = foldTimings([
+      { kind: 'launch', file: 'a', name: 't1', reused: false, reason: 'first test in the file' },
+      { kind: 'test', file: 'a', name: 't1', ms: 3, state: 'passed' },
+      { kind: 'launch', file: 'a', name: 't2', reused: true, reason: null, putBack: ['u/k'] },
+      { kind: 'launch', file: 'a', name: 'bad' },
+    ]);
+    expect(launches).toEqual([
+      { file: 'a', name: 't1', reused: false, reason: 'first test in the file' },
+      { file: 'a', name: 't2', reused: true, reason: null, putBack: ['u/k'] },
+    ]);
+    expect(timings).toEqual([]);
+    expect(stepTimings).toEqual([]);
+    expect(testTimings).toHaveLength(1);
+  });
+
   it('summarizeRun omits timings when empty and carries them when not', () => {
     const base = { startedAt: 'a', endedAt: 'b', run: 'test:rta' };
     expect(summarizeRun(base).timings).toBeUndefined();

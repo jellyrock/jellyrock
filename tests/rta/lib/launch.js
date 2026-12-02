@@ -6,6 +6,8 @@
  * what they were at the last cold start, and Back returns the app to Home with focus on
  * row 0 (the state a cold start gives), the next test can begin there instead.
  */
+import path from 'node:path';
+import { expect } from 'vitest';
 import { odc, ecp } from 'roku-test-automation';
 import { hardRelaunch } from './driver.js';
 import { assertSeedTookEffect } from './seed.js';
@@ -20,7 +22,7 @@ import {
   getActiveVal,
 } from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
-import { crossesHourBoundary } from '../../../scripts/run-record.js';
+import { crossesHourBoundary, recordTiming } from '../../../scripts/run-record.js';
 
 /** Every `m.global` test hook the specs set. `launch.test.js` fails when a spec sets one not listed here. */
 export const RTA_HOOK_FIELDS = [
@@ -126,6 +128,27 @@ async function readCurrent() {
   return { registry, hooks };
 }
 
+/**
+ * Write the launch verdict to the run record, so a run says why each restart happened.
+ * Registry keys appear by name only. A timing record must never fail a test.
+ */
+function recordLaunch(label, reused, reason, putBack = []) {
+  try {
+    const state = expect.getState();
+    recordTiming({
+      kind: 'launch',
+      file: path.relative(process.cwd(), state.testPath ?? ''),
+      name: state.currentTestName ?? null,
+      label,
+      reused,
+      reason,
+      ...(putBack.length ? { putBack } : {}),
+    });
+  } catch (err) {
+    console.warn(`[rta] launch record: ${err?.message ?? err}`);
+  }
+}
+
 /** Make the next `startFrom` restart, for a test that changed state the app caches. */
 export function invalidateLaunch(reason) {
   if (last) last.invalid = reason;
@@ -185,14 +208,17 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
           );
         }
       });
-      const put = restore.map((r) => `${r.section}/${r.key}`).join(', ');
+      const putBack = restore.map((r) => `${r.section}/${r.key}`);
+      const put = putBack.join(', ');
       console.log(`[rta] launch reused (${label})${put ? `, put back: ${put}` : ''}`);
+      recordLaunch(label, true, null, putBack);
       return;
     } catch (err) {
       reason = `back to Home failed: ${err?.message ?? err}`;
     }
   }
   console.log(`[rta] launch restarted (${label}): ${reason}`);
+  recordLaunch(label, false, reason);
   await seed();
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, label, { landing });
