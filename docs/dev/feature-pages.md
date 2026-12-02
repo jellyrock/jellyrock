@@ -3,7 +3,7 @@ topic: feature-pages
 related-files:
   - docs/user/features
   - docs/user/jellyfin-server-plugins.md
-  - docs/screenshots/screenshots.json
+  - tests/rta/screens.js
   - scripts/lint/docs-check.cjs
 last-reviewed: 2026-11-02
 ---
@@ -50,7 +50,7 @@ plugins: Chapter Segments Provider, Intro Skipper
 | `since` | yes | The JellyRock release the feature first shipped in. Later additions to the feature don't change it. A new feature's page says `unreleased`: publishing the release that ships it changes that to the version ([Releases](../admin/releases.md#4-publish-the-release)). |
 | `server` | yes | The oldest Jellyfin server the feature works with. A feature that works on every supported server takes the floor, `10.7.0`. |
 | `plugins` | no | The server plugins it needs one of, separated by commas, each named as in the table in [Jellyfin server plugins](../user/jellyfin-server-plugins.md). Add a new plugin's row there first. |
-| `screenshots` | no | Keys from [`screenshots.json`](../screenshots/screenshots.json)'s `screens`, separated by commas. |
+| `screenshots` | no | Names of gallery screens (`capture.eligible`) in [`tests/rta/screens.js`](../../tests/rta/screens.js), separated by commas. Their images are in [jellyrock/screenshots](https://github.com/jellyrock/screenshots). |
 | `httpsserver`, `httpsplugins` | no | What the feature needs on an HTTPS server when that differs from HTTP: the oldest Jellyfin server and the plugins, named as for `plugins`. Set both or neither. |
 | `highlight` | no | A rank from 1 to 6: the README lists the ranked features in that order, then links the features index. Leave it out otherwise. Rank the features that best say what JellyRock does, the strongest first; no two pages share a rank. |
 

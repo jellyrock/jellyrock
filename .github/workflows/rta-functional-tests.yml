@@ -59,7 +59,7 @@ jobs:
           #   package(-lock).json        the build RTA runs against
           #   this workflow file         so edits to the gate exercise the gate
           #
-          # Excluded on purpose: docs/**, docs/screenshots/**, *.md, CHANGELOG.md,
+          # Excluded on purpose: docs/**, *.md, CHANGELOG.md,
           # scripts/**, and every other workflow. A screenshot or docs push to the
           # release branch must never spin the shared device. That exclusion is the
           # whole reason this job exists.

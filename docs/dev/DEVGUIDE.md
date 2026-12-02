@@ -24,6 +24,8 @@ git clone https://github.com/jellyrock/jellyrock.git
 cd jellyrock
 ```
 
+Older history holds screenshots that now live in [jellyrock/screenshots](https://github.com/jellyrock/screenshots). For a smaller first download, clone with `git clone --filter=blob:none https://github.com/jellyrock/jellyrock.git`, which fetches old file contents only when a command needs them.
+
 ## Install dependencies
 
 You need [`node`](https://nodejs.org) 22 (22.22.1 or later), 24, or 26 and later. Then install the dependencies:

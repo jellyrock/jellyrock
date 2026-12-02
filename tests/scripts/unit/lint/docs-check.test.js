@@ -878,7 +878,6 @@ describe('docs-check: feature pages', () => {
     'docs/user/jellyfin-server-plugins.md':
       '# Jellyfin server plugins\n\n## Supported plugins\n\n| Plugin | What you get |\n| --- | --- |\n' +
       '| [Open Subtitles](https://example.com/os) | Subtitles |\n| [Intro Skipper](https://example.com/is) | Skips |\n',
-    'docs/screenshots/screenshots.json': JSON.stringify({ screens: ['home', 'osd'] }),
   };
 
   const page = (frontmatter) =>
@@ -977,9 +976,9 @@ describe('docs-check: feature pages', () => {
     ).toMatch(/plugin "Ghost" is not a row in docs\/user\/jellyfin-server-plugins\.md/);
   });
 
-  it('FAILs a screenshot key that screenshots.json does not list', () => {
+  it('FAILs a screenshot key that is not a gallery screen', () => {
     expect(run(good.replace('screenshots: osd, home', 'screenshots: osd, nope')).messages).toMatch(
-      /screenshot "nope" is not in docs\/screenshots\/screenshots\.json/,
+      /screenshot "nope" is not a gallery screen in tests\/rta\/screens\.js/,
     );
   });
 

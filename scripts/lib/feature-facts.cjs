@@ -8,6 +8,7 @@
 'use strict';
 
 const fs = require('fs');
+const { execFileSync } = require('child_process');
 const path = require('path');
 const { readFrontmatter } = require('./frontmatter.cjs');
 
@@ -110,8 +111,10 @@ function listedPlugins(root) {
   return new Set([...page.matchAll(/^\| \[([^\]]+)\]\(/gm)].map((m) => m[1]));
 }
 
-function screenshotKeys(root) {
-  return new Set(readJson(root, 'docs/screenshots/screenshots.json').screens);
+// The gallery screen names from this repo's registry, whatever `root` is.
+function screenshotKeys(_root) {
+  const script = path.join(__dirname, 'gallery-screen-names.js');
+  return new Set(JSON.parse(execFileSync(process.execPath, [script], { encoding: 'utf8' })));
 }
 
 // The feature pages' file names, sorted, without the generated index.

@@ -84,6 +84,9 @@ jobs:
       - name: Validate doc references
         if: steps.detect.outputs.relevant == 'true'
         run: node scripts/lint/docs-check.cjs
+      - name: Images only in their folders
+        if: steps.detect.outputs.relevant == 'true'
+        run: node scripts/lint/image-locations.cjs
       - name: House voice in code comments
         if: steps.detect.outputs.relevant == 'true'
         run: node scripts/lint/comment-voice-ratchet.js

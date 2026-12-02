@@ -13,7 +13,6 @@ on:
     paths:
       - "docs/user/**"
       - "docs/dev/**"
-      - "docs/screenshots/**"
       - "resources/branding/**"
       - "settings/**"
   # Manual run: redeploy the docs sites on demand, and test this workflow right

@@ -43,3 +43,6 @@ docs/projects/
 
 # translations:seed — sparse checkouts of the pinned source projects (locale/seed/sources.yml).
 .cache/translation-seed/
+
+# Screenshots live in jellyrock/screenshots, not in this repo.
+docs/screenshots/

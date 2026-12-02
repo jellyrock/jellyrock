@@ -1018,7 +1018,7 @@ function checkFeaturePages() {
     }
     for (const key of fields.screenshots || []) {
       if (!screens.has(key)) {
-        fail(`screenshot "${key}" is not in docs/screenshots/screenshots.json`, 'screenshots');
+        fail(`screenshot "${key}" is not a gallery screen in tests/rta/screens.js`, 'screenshots');
       }
     }
     if ('highlight' in fields) {
