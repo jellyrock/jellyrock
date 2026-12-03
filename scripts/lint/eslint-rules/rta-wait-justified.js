@@ -441,6 +441,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // Read 2026-10-21 against AudioPlayer.bs and AudioPlayerView.bs, which write only
   // `control`, `seek` and the engine's own `finished`; `paused` read 2026-10-29.
   'audioPlayer.state',
+  // Roku's `Video.position` on the same engine. The app never writes it (only `seek`,
+  // `control` and `content`), and while a stream plays it only climbs, so a `> p`
+  // predicate stays true once true. A seek or a new stream moves it back, so a gate on it
+  // must not seek while it waits. Read 2026-12-03 against AudioPlayer.bs and
+  // AudioPlayerView.bs (audio-seek.spec.js, after a refused seek).
   'audioPlayer.position',
   'itemId',
   'loadState',
