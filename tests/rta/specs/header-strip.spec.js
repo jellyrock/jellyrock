@@ -17,12 +17,14 @@ import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import {
+  activeScreenHasPageMenu,
   applyLibraryFilter,
   applyLibrarySort,
   focusGridTile,
   focusLibraryChip,
   listDialogRows,
   navLibraryByType,
+  navMovieDetails,
   pressGridTile,
   selectLibraryTab,
   waitGridLoaded,
@@ -543,15 +545,16 @@ it('Replay then Up reaches the strip from deep in the grid', async (testCtx) => 
 });
 
 it('Star on a screen with no page settings opens Settings, as the settings icon does', async (testCtx) => {
-  // A collections library has one view and one layout, so it declares no page settings
-  const libraryId = libraryIdFor(libraries, 'boxsets');
-  if (!libraryId) testCtx.skip('server has no collections library');
-  await startAtHome('header strip star, no page settings', libraryId);
+  const libraryId = libraryIdFor(libraries, 'movies');
+  if (!libraryId) testCtx.skip('server has no "movies" library');
+  await startAtHome('header strip star, no page settings', libraryId, 'movies');
   await waitHome();
-  await navLibraryByType('boxsets', libraryId);
-  await waitGridLoaded('the collections library');
-  await waitFocusInside('#itemGrid', { label: 'the collections library: focus on the grid' });
+  await navMovieDetails({ libraries });
+  await waitFocusInside('#buttons', { label: 'movie details: focus on the buttons' });
 
+  expect(await activeScreenHasPageMenu(), 'the active screen should have no page settings').toBe(
+    false,
+  );
   await press(ecp.Key.Option);
   await waitSettingsScreen();
 });
