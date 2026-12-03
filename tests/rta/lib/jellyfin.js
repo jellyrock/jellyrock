@@ -281,12 +281,12 @@ export async function favoritesFixtureIds(session, libraries) {
  */
 export async function commandChannelAvailable(session) {
   if (new URL(session.serverUrl).protocol === 'http:') return true;
-  try {
-    await getJson(`${session.serverUrl}/JellyRock/RemoteControl/info`, tokenHeader(session.token));
-    return true;
-  } catch {
-    return false;
-  }
+  const info = await getJson(
+    `${session.serverUrl}/JellyRock/RemoteControl/info`,
+    tokenHeader(session.token),
+    { allowNotFound: true },
+  );
+  return info !== undefined;
 }
 
 /**
@@ -329,7 +329,7 @@ export function getJson(...args) {
 }
 
 /** JSON GET over node http/https. */
-function getJsonUntimed(urlStr, headers) {
+function getJsonUntimed(urlStr, headers, { allowNotFound = false } = {}) {
   const url = new URL(urlStr);
   const mod = url.protocol === 'http:' ? http : https;
   return new Promise((resolve, reject) => {
@@ -338,6 +338,7 @@ function getJsonUntimed(urlStr, headers) {
       res.on('data', (c) => (data += c));
       res.on('end', () => {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(JSON.parse(data));
+        else if (allowNotFound && res.statusCode === 404) resolve(undefined);
         else
           reject(fail(new JellyfinRequestError('GET', urlStr, res.statusCode, res.statusMessage)));
       });

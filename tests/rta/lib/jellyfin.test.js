@@ -18,15 +18,17 @@
  * that resolves/rejects on command would assert the test's own idea of failure.
  */
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import {
   JellyfinRequestError,
   appSession,
   authenticate,
   authenticateForPush,
+  commandChannelAvailable,
   findEpisodeWithNext,
   findMovie,
   firstMovie,
@@ -83,6 +85,71 @@ const session = (over = {}) => ({
   userId: 'u1',
   token: 't1',
   ...over,
+});
+
+describe('command channel probe', () => {
+  const route = '/JellyRock/RemoteControl/info';
+  const secureSession = () => session({ serverUrl: base.replace('http:', 'https:') });
+  let request;
+
+  beforeEach(() => {
+    request = vi.spyOn(https, 'request').mockImplementation((url, options, callback) => {
+      return http.request(new URL(url.pathname, base), options, callback);
+    });
+  });
+
+  afterEach(() => request.mockRestore());
+
+  it('uses the direct HTTP channel without a probe request', async () => {
+    const httpRequest = vi.spyOn(http, 'request');
+    try {
+      await expect(commandChannelAvailable(session())).resolves.toBe(true);
+      expect(httpRequest).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      httpRequest.mockRestore();
+    }
+  });
+
+  it('accepts a successful authenticated HTTPS probe', async () => {
+    routes[route] = [200, null];
+    await expect(commandChannelAvailable(secureSession())).resolves.toBe(true);
+    expect(request).toHaveBeenCalledWith(
+      new URL(route, secureSession().serverUrl),
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'MediaBrowser Token="t1"' }),
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('reports an HTTPS 404 as absence without recording a server failure', async () => {
+    routes[route] = [404, {}];
+    await expect(commandChannelAvailable(secureSession())).resolves.toBe(false);
+    expect(readFailures(path.join(runDir, 'failures.jsonl'))).toEqual([]);
+  });
+
+  it.each([401, 503])('propagates an HTTPS %i as a typed request error', async (status) => {
+    routes[route] = [status, {}];
+    await expect(commandChannelAvailable(secureSession())).rejects.toMatchObject({
+      name: 'JellyfinRequestError',
+      status,
+      isAuth: status === 401,
+    });
+  });
+
+  it('propagates a transport error with its original cause', async () => {
+    const cause = new Error('mock connection reset');
+    request.mockImplementationOnce((url, options, callback) => {
+      const req = http.request(new URL(url.pathname, base), options, callback);
+      return req.destroy(cause);
+    });
+    await expect(commandChannelAvailable(secureSession())).rejects.toMatchObject({
+      name: 'JellyfinRequestError',
+      status: null,
+      cause,
+    });
+  });
 });
 
 describe('a failed request is never an empty result', () => {
