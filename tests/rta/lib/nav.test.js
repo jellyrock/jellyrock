@@ -138,6 +138,32 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('navLibraryByType poster paint wait', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    { mode: 'ordinary worker', runner: '1', capture: undefined, bench: undefined, waits: false },
+    { mode: 'capture worker', runner: '1', capture: '1', bench: undefined, waits: true },
+    { mode: 'benchmark worker', runner: '1', capture: undefined, bench: '1', waits: true },
+    {
+      mode: 'standalone caller',
+      runner: undefined,
+      capture: undefined,
+      bench: undefined,
+      waits: true,
+    },
+  ])('$mode: poster wait is $waits', async ({ runner, capture, bench, waits }) => {
+    vi.stubEnv('RTA_RUNNER', runner);
+    vi.stubEnv('RTA_CAPTURE', capture);
+    vi.stubEnv('RTA_BENCH', bench);
+    opensInOrder(SHOWS);
+
+    await navLibraryByType('tvshows', SHOWS);
+
+    expect(sleep.mock.calls.filter(([ms]) => ms === 1200)).toHaveLength(waits ? 1 : 0);
+  });
+});
+
 describe('navLibraryByType — which library actually opened', () => {
   it('accepts the grid and presses nothing further when the opened id matches', async () => {
     opensInOrder(SHOWS);

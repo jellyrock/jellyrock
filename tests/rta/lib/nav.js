@@ -834,7 +834,10 @@ export async function navLibraryByType(collectionType, libraryId = null) {
     // either way. The warning above is what will settle it.
     await backToHome(`${collectionType} retry`);
   }
-  await sleep(1200); // let posters paint before capture
+  // Capture and benchmark callers also need the posters to paint.
+  if (process.env.RTA_RUNNER !== '1' || process.env.RTA_CAPTURE || process.env.RTA_BENCH === '1') {
+    await sleep(1200);
+  }
 }
 
 /**
