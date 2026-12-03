@@ -15,8 +15,8 @@ import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getJson, getLibraries, tokenHeader } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { seedHome } from '../lib/seed.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { captureRawUI } from '../capture.js';
 import {
   focusOverhangIcon,
@@ -63,9 +63,12 @@ beforeAll(async () => {
 });
 
 async function freshApp(label) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label);
+  await startFrom({
+    key: 'home',
+    seed: () => seedHome(session, LOCALE),
+    expectedServer: session.serverUrl,
+    label,
+  });
 }
 
 /** Up until the row's first icon holds focus: a screen with no tabs and no user menu enters
@@ -226,6 +229,7 @@ it('Star on a library that is closed but still the active view is dropped', asyn
   await navLibraryGrid(ctx);
   await waitFocusInside('#itemGrid', { label: 'the library grid' });
 
+  invalidateLaunch('the test closes the library while it is still active');
   await odc.callFunc({ base: 'global', keyPath: 'activeRoutedView', funcName: 'beforeViewClose' });
   expect(await getActiveVal('isClosed'), 'the library reports itself closed').toBe(true);
 
@@ -540,6 +544,7 @@ async function assertMenuStopsAtTheLine(label) {
 it('a long user name ends at the line on Settings, Search and Home', async () => {
   await freshApp('overhang-cluster long name');
   await waitHome();
+  invalidateLaunch('the test changes the live user name');
   await odc.setValue({ base: 'global', keyPath: 'user.name', value: LONG_NAME });
 
   await navSettings();
