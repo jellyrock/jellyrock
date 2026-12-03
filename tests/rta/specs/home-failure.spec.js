@@ -42,8 +42,8 @@ import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, favoriteItemTypes, getJson, tokenHeader } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { seedHome } from '../lib/seed.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { focusHomeRow, navSearchReturn, selectHomeTab } from '../lib/nav.js';
 import { getGlobalVal, homeRow, press, waitHome, waitHomeRows } from '../lib/steps.js';
@@ -92,12 +92,18 @@ beforeAll(async () => {
 });
 
 async function freshApp() {
-  const expectedServer = await seedHome(session, LOCALE);
-  // Use the app's built-in Home layout, not the server's, so the demo's layout cannot change
-  // these cases. The runner's registry snapshot and restore undo the key.
-  await odc.writeRegistry({ values: { [session.userId]: { uiHomeUseWebArrangement: 'false' } } });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'home-failure');
+  await startFrom({
+    key: 'home-built-in-layout',
+    seed: async () => {
+      await seedHome(session, LOCALE);
+      // The demo's layout can change. Use the built-in layout for these cases.
+      await odc.writeRegistry({
+        values: { [session.userId]: { uiHomeUseWebArrangement: 'false' } },
+      });
+    },
+    expectedServer: session.serverUrl,
+    label: 'home-failure',
+  });
   await waitHome();
   const layout = await readHomeLayout();
   if (
@@ -211,6 +217,7 @@ it('the libraries failing with no My Media row show one Recently Added row, and 
   await freshApp();
   // The layout is the app's built-in one (seeded in `freshApp()`), held in memory on the
   // user's settings. Blanking the library slots there reaches only this app run.
+  invalidateLaunch('the test changes the live Home layout');
   const sections = await readHomeLayout();
   for (let i = 0; i < HOME_SLOT_COUNT; i++) {
     if (LIBRARY_SECTION_TYPES.includes(sections[i])) {
