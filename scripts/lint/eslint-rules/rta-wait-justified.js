@@ -78,6 +78,8 @@ import { calleeName, walkAst } from './_shared.js';
  * entry is worse than a failing lint, because it looks like it was checked.
  */
 const VERIFIED_SETTLE_KEYPATHS = new Set([
+  // sgRouter's `sgrouter_dispatchRouterState()` holds NavigationEnd until the next navigation.
+  '__router.routerState.type',
   '#buttons.buttonFocused',
   // `ItemDetails` writes it each time it draws the item (the tagline, or "" when Hide
   // Taglines is on or the item has none), and it holds until the next draw. Terminal, not a

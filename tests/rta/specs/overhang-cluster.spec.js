@@ -445,6 +445,10 @@ it('search: the submitted query shows after the title, and again after Back from
     interval: 250,
     label: 'a result opened',
   });
+  // The view can become active before the router accepts Back.
+  await waitFor('__router.routerState.type', (type) => type === 'NavigationEnd', {
+    label: 'navigation to the result ended',
+  });
   await press(ecp.Key.Back);
   await waitFor('subtype()', (v) => v === 'SearchScreen', {
     read: getActiveVal,
