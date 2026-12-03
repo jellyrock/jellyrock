@@ -17,6 +17,8 @@ namespace audioSeek
   const ACTION_RELOAD_DIRECT = "reloadDirect"
   ' Ask the server for a FLAC stream that starts at startSeconds.
   const ACTION_REMUX = "remux"
+  ' Leave the playing stream at its current position.
+  const ACTION_REFUSE = "refuse"
 
   ' The end-of-track guard arms this close to the end. A stuck stream stopped up to about half
   ' a second before its last frame, and position updates every half second, so this leaves room.
@@ -27,30 +29,25 @@ namespace audioSeek
 
   ' How to start the current track at targetSeconds.
   '
-  ' @param {dynamic} stream - the loaded stream's content node (isFlac, isServerSeek), or invalid
+  ' @param {dynamic} stream - the loaded stream's content node, or invalid
   ' @param {float} targetSeconds - the position in the whole track
   ' @param {boolean} canRemux - whether the server may make the stream (the user's audio transcoding policy)
-  ' @return {object} { action, startSeconds, isFallback }: isFallback marks a FLAC start that
-  '   could not go through the server, which Roku may not finish
+  ' @return {object} { action, startSeconds }
   function startAction(stream as dynamic, targetSeconds as float, canRemux as boolean) as object
     if not isValid(stream) or not isBooleanTrue(stream.isFlac)
-      return { action: ACTION_NATIVE, startSeconds: targetSeconds, isFallback: false }
+      return { action: ACTION_NATIVE, startSeconds: targetSeconds }
     end if
 
     ' From 0, the direct stream plays to its end, so the server has nothing to fix.
     if targetSeconds <= 0
-      return { action: ACTION_RELOAD_DIRECT, startSeconds: 0.0, isFallback: false }
+      return { action: ACTION_RELOAD_DIRECT, startSeconds: 0.0 }
     end if
 
     if canRemux
-      return { action: ACTION_REMUX, startSeconds: targetSeconds, isFallback: false }
+      return { action: ACTION_REMUX, startSeconds: targetSeconds }
     end if
 
-    ' A server stream ignores an in-stream seek, so the fallback goes back to the direct stream.
-    if isBooleanTrue(stream.isServerSeek)
-      return { action: ACTION_RELOAD_DIRECT, startSeconds: targetSeconds, isFallback: true }
-    end if
-    return { action: ACTION_NATIVE, startSeconds: targetSeconds, isFallback: true }
+    return { action: ACTION_REFUSE, startSeconds: targetSeconds }
   end function
 
   ' What a new stream does with the open session of the one it replaces (streamHandover).

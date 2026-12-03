@@ -36,3 +36,4 @@ A song's page shows its lyrics when your server has them.
 
 - **No lyrics on a song.** Your server has no lyrics for it, or runs a Jellyfin release older than 10.9.
 - **Seeking in a FLAC song takes a moment.** For some FLAC files, JellyRock asks your server for a new stream at the new position, so the song pauses briefly while it loads.
+- **If your account doesn't allow audio transcoding**, JellyRock shows a notice when you try to seek within a FLAC song. The song keeps playing from where it was. You can still restart it from the beginning.

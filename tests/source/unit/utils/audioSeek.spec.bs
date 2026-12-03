@@ -14,14 +14,12 @@ namespace tests
       result = audioSeek.startAction({ isFlac: false, isServerSeek: false }, 90, true)
       m.assertEqual(result.action, audioSeek.ACTION_NATIVE)
       m.assertEqual(result.startSeconds, 90.0)
-      m.assertFalse(result.isFallback)
     end function
 
     @it("seeks natively when the stream is unknown")
     function _()
       result = audioSeek.startAction(invalid, 90, true)
       m.assertEqual(result.action, audioSeek.ACTION_NATIVE)
-      m.assertFalse(result.isFallback)
     end function
 
     @it("asks the server for a FLAC stream from the target")
@@ -31,7 +29,6 @@ namespace tests
       result = audioSeek.startAction({ isFlac: true, isServerSeek: isServerSeek }, 91.5, true)
       m.assertEqual(result.action, audioSeek.ACTION_REMUX)
       m.assertEqual(result.startSeconds, 91.5)
-      m.assertFalse(result.isFallback)
     end function
 
     @it("restarts the direct FLAC stream from 0 for a target of 0 or less")
@@ -42,31 +39,26 @@ namespace tests
       result = audioSeek.startAction({ isFlac: true, isServerSeek: isServerSeek }, target, true)
       m.assertEqual(result.action, audioSeek.ACTION_RELOAD_DIRECT)
       m.assertEqual(result.startSeconds, 0.0)
-      m.assertFalse(result.isFallback)
     end function
 
     @it("restarts from 0 even when the server may not transcode")
     function _()
       result = audioSeek.startAction({ isFlac: true, isServerSeek: true }, 0, false)
       m.assertEqual(result.action, audioSeek.ACTION_RELOAD_DIRECT)
-      m.assertFalse(result.isFallback)
     end function
 
-    @it("falls back to a native seek in direct FLAC when the server may not transcode")
+    @it("refuses a positive seek in direct FLAC when the server may not transcode")
     function _()
       result = audioSeek.startAction({ isFlac: true, isServerSeek: false }, 60, false)
-      m.assertEqual(result.action, audioSeek.ACTION_NATIVE)
+      m.assertEqual(result.action, audioSeek.ACTION_REFUSE)
       m.assertEqual(result.startSeconds, 60.0)
-      m.assertTrue(result.isFallback)
     end function
 
-    @it("falls back to the direct stream at the target when a server stream cannot seek")
+    @it("refuses a positive seek in a FLAC server stream when the server may not transcode")
     function _()
-      ' A server stream ignores an in-stream seek, so the fallback leaves it for the direct URL.
       result = audioSeek.startAction({ isFlac: true, isServerSeek: true }, 60, false)
-      m.assertEqual(result.action, audioSeek.ACTION_RELOAD_DIRECT)
+      m.assertEqual(result.action, audioSeek.ACTION_REFUSE)
       m.assertEqual(result.startSeconds, 60.0)
-      m.assertTrue(result.isFallback)
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

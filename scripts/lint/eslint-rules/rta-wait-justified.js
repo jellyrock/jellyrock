@@ -441,6 +441,7 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // Read 2026-10-21 against AudioPlayer.bs and AudioPlayerView.bs, which write only
   // `control`, `seek` and the engine's own `finished`; `paused` read 2026-10-29.
   'audioPlayer.state',
+  'audioPlayer.position',
   'itemId',
   'loadState',
   // A screen's selected tab, read off the active view. BaseGridView and Home write it only
