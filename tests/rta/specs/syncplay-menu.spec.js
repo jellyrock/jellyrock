@@ -75,6 +75,7 @@ const isDisabled = (v) => v === true;
 let session;
 let member;
 let pushAvailable;
+let pushLandingVerified = false;
 // The movie-details walk (`startPlayback`): the libraries and the hero movie's tile index.
 let ctx;
 
@@ -91,33 +92,40 @@ beforeAll(async () => {
   session = await authenticateForPush(RTA_CONFIG.server, () =>
     getGlobalVal('device.serverDeviceName'),
   );
-  member = await authenticate(RTA_CONFIG.server, { role: 'member' });
-  // The join's GroupJoined update is pushed to the Roku: without a channel for it the
-  // manager never learns of the group, so the second test skips visibly rather than wait.
+  // Group and enabled-menu cases need push. The disabled-icon case only needs Home.
   pushAvailable = await commandChannelAvailable(session);
-  const libraries = await getLibraries(session);
-  const moviesId = libraryIdFor(libraries, 'movies');
-  const hero = await getHero(session, moviesId);
-  // A server without the configured hero title is walked to its first movie, so the id and the
-  // tile are that movie's: an empty id would make moviesOtherThanHero() return the group's own
-  // video, and tile 0 can be a collection on a library that groups its movies.
-  const fallback = hero.id ? hero : await firstMovie(session, { parentId: moviesId });
-  const heroId = fallback.id;
-  expect(heroId, 'a movie in the movies library for the group to play').toBeTruthy();
-  ctx = { heroIndex: fallback.index, heroId, session, libraries };
-  // A group a previous run left behind would double the rows this spec counts.
-  await syncPlay(member, 'Leave').catch(() => {});
+  if (pushAvailable) {
+    member = await authenticate(RTA_CONFIG.server, { role: 'member' });
+    const libraries = await getLibraries(session);
+    const moviesId = libraryIdFor(libraries, 'movies');
+    const hero = await getHero(session, moviesId);
+    // A server without the configured hero title is walked to its first movie, so the id and the
+    // tile are that movie's: an empty id would make moviesOtherThanHero() return the group's own
+    // video, and tile 0 can be a collection on a library that groups its movies.
+    const fallback = hero.id ? hero : await firstMovie(session, { parentId: moviesId });
+    const heroId = fallback.id;
+    expect(heroId, 'a movie in the movies library for the group to play').toBeTruthy();
+    ctx = { heroIndex: fallback.index, heroId, session, libraries };
+    // A group a previous run left behind would double the rows this spec counts.
+    await syncPlay(member, 'Leave').catch(() => {});
+  }
   const expectedServer = await seedHome(session, LOCALE);
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'syncplay-menu');
+  pushLandingVerified = pushAvailable;
 });
 
 afterAll(async () => {
   // Both members out, so the next run's row count starts from the server's own groups.
-  await odc
-    .callFunc({ base: 'global', keyPath: 'syncPlayManager', funcName: 'leave' }, { timeout: 10000 })
-    .catch(() => {});
-  await syncPlay(member, 'Leave').catch(() => {});
+  if (pushLandingVerified) {
+    await odc
+      .callFunc(
+        { base: 'global', keyPath: 'syncPlayManager', funcName: 'leave' },
+        { timeout: 10000 },
+      )
+      .catch(() => {});
+  }
+  if (member) await syncPlay(member, 'Leave').catch(() => {});
 });
 
 /**
