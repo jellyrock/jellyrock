@@ -998,9 +998,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
       if key = "OK" or key = "play"
         if m.isInScrubMode
           ' A seek that loads a new stream waits under its own spinner (reloadStreamAt); a
-          ' native one moves the stream in place, with nothing to wait for.
+          ' native one moves the stream in place, with nothing to wait for. A refused one
+          ' leaves focus on the bar, as a seek that lands does, with the thumb back where
+          ' the song is playing.
           m.isInScrubMode = false
-          if not startAudioAt(m.scrubTimestamp) then exitScrubMode()
+          if not startAudioAt(m.scrubTimestamp)
+            resetSeekbarThumb()
+            m.seekTimestamp.text = secondsToTimestamp(m.lastRecordedPositionTimestamp, false)
+          end if
           return true
         end if
 

@@ -163,7 +163,15 @@ it(
     const left = (length - position) * 1000;
     await press(ecp.Key.Ok);
     await waitToast(SEEK_UNAVAILABLE_NOTICE, { label: 'the seek permission notice' });
-    expect(await getActiveVal('#seekPosition.visible'), 'scrubbing closed').toBe(false);
+    await waitFocusInside('#thumb', {
+      timeout: 5000,
+      label: 'the scrub thumb keeps focus after the refused seek',
+    });
+    // The bar's time went back to where the song plays, not the refused target.
+    const [minutes, seconds] = (await getActiveVal('#seekTimestamp.text')).split(':').map(Number);
+    expect(minutes * 60 + seconds, 'the bar shows the playing position').toBeLessThan(
+      position + (Date.now() - refusedAt) / 1000 + 2,
+    );
     await waitFor('audioPlayer.position', (v) => Number.isFinite(v) && v > position, {
       read: getGlobalVal,
       timeout: 5000,
