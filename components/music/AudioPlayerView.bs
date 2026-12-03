@@ -394,8 +394,8 @@ function playAction() as boolean
   return true
 end function
 
-' Plays the current track again from 0. A stream that started mid-track (a server stream, or
-' a direct stream with a PlayStart) would replay from its own start, so it is loaded again.
+' Plays the current track again from 0. A stream the server started mid-track would replay
+' from its own start, so it is loaded again.
 sub replayFromStart()
   if audioSeek.startsMidTrack(m.audioPlayer.content)
     reloadStreamAt(0, false, false)

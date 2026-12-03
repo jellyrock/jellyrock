@@ -67,18 +67,13 @@ namespace tests
 
     @it("is true for a stream the server started mid-track")
     function _()
-      m.assertTrue(audioSeek.startsMidTrack({ isFlac: true, isServerSeek: true, PlayStart: 0 }))
+      m.assertTrue(audioSeek.startsMidTrack({ isFlac: true, isServerSeek: true }))
     end function
 
-    @it("is true for a direct stream with a start position")
-    function _()
-      m.assertTrue(audioSeek.startsMidTrack({ isFlac: true, isServerSeek: false, PlayStart: 60 }))
-    end function
-
-    @it("is false for a stream that starts at 0")
+    @it("is false for a direct stream")
     function _()
       streams = [
-        { isFlac: true, isServerSeek: false, PlayStart: 0 },
+        { isFlac: true, isServerSeek: false },
         { isFlac: false, isServerSeek: false },
         {}
       ]
