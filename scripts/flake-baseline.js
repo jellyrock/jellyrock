@@ -32,6 +32,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { readRuns, runDir, RUN_OUTCOMES, SAMPLE_OUTCOMES } from './run-record.js';
+import { AFFECTED_VARIANT } from './lib/rta-execution.js';
 
 /**
  * The variants that measure the same thing for a FLAKE rate.
@@ -74,7 +75,9 @@ export function selectBaseline(runs, { commit, deviceKey, variants } = {}) {
   for (const r of runs) {
     if (commit !== undefined && r.commit !== commit) excluded.otherCommit++;
     else if (deviceKey !== undefined && r.deviceKey !== deviceKey) excluded.otherDevice++;
-    else if (wanted && !wanted.has(r.variant)) excluded.otherVariant++;
+    else if (r.variant === AFFECTED_VARIANT || (wanted && !wanted.has(r.variant))) {
+      excluded.otherVariant++;
+    }
     // A dirty tree is excluded rather than recorded-and-mixed because `dirty: true`
     // carries no content hash: two dirty runs are not provably the same code, which
     // is the one thing a baseline's `commit` key exists to establish.

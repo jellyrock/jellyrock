@@ -16,6 +16,9 @@ related-files:
   - tests/rta/lib/driver.js
   - tests/rta/setup/global-setup.js
   - scripts/rta-run.js
+  - scripts/rta-selection.js
+  - scripts/lib/rta-execution.js
+  - tests/rta/areas.js
   - scripts/rta-restore.js
   - scripts/device-lock.js
   - scripts/measure.js
@@ -39,6 +42,7 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | Command | What it does |
 | --- | --- |
 | `npm run test:rta` | Builds (dev), deploys the RTA build and runs every screen test. The regression command |
+| `npm run test:rta:affected` | Selects specs for recognized changes, then builds, deploys and runs them. Falls back to the full suite when it cannot narrow the run |
 | `npm run test:rta:tdd` | Watch mode: deploys once and re-runs specs on save |
 | `npm run test:rta:fast` | `RTA_NO_DEPLOY=1`: runs against the build already on the device |
 | `npm run test:rta:servers -- <filter>` | Runs the suite once per server in `JELLYFIN_VERSION_SERVERS`. See [One run across several servers](#one-run-across-several-servers) |
@@ -48,6 +52,22 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | `RTA_HERO_MOVIE=… RTA_SEEK_SECONDS=… npm run test:rta` | Changes the content the suite expects. Also `RTA_TRICKPLAY_MOVIE`, `RTA_TRICKPLAY_SEEK_SECONDS`, `RTA_SEARCH_QUERY`, documented in `.env.example` and resolved by `resolveContent()` in [`tests/rta/config.js`](../../tests/rta/config.js). The defaults name films on the public demo server, so set them when you point the suite elsewhere |
 
 Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.config/jellyrock/env`, as for the Rooibos device tests. Run `npm run device:check` first; if no device answers, say the probe failed and don't claim a pass.
+
+### Run tests for the areas you changed
+
+`npm run test:rta:affected -- --dry-run` prints the base and the selected specs or the reason for a full run. It needs no device and does not build. Use `--base <ref>` to override the local `origin/HEAD`. The selector compares from the merge base. It includes changes in the index and working tree, plus untracked files Git does not ignore. It never fetches.
+
+`npm run test:rta:affected -- --replay <commit-id> ...` shows what the selector would choose for each local commit's first-parent patch. Supply full commit IDs. Replay uses today's map and spec inventory, so it measures selection, not run time.
+
+The map in [`tests/rta/areas.js`](../../tests/rta/areas.js) pairs exact files and directory prefixes with specs. Mapped directories recognize `.bs` and `.xml` changes. An existing spec selects itself, with its fixture and opt-in gates intact. A deleted spec, an unknown path, a harness change or an invalid map forces the full suite. Docs and tests outside RTA add no specs. If that leaves nothing selected, the command runs the full suite.
+
+When you add a spec, list it under the areas its cases cover or in the appropriate full-suite or opt-in tier. The Node test checks that the map lists every spec Vitest discovers and that mapped production roots still exist. Run the full suite with `npm run test:rta` when you need coverage beyond the listed specs. Use that command with Vitest arguments for a case filter; the affected command takes no Vitest arguments.
+
+### When cases skip
+
+A one-shot run must report at least one passing case. If all cases skip, it returns nonzero and records `blocked` because no test ran to completion. If Vitest exits zero without a trustworthy completion record, the runner returns nonzero and records `crashed`. Both outcomes still go through registry restore and verification.
+
+An affected or filtered run lists files with no executed cases and the skip reasons safe to print. Other skips can coexist with a passing run. Check those files before relying on the run for coverage. Affected runs stay out of the historical flake baseline even when they run the full suite.
 
 ### When a full run stops early
 

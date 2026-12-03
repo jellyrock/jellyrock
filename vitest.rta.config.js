@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitest/config';
+import { RTA_SPEC_GLOB } from './tests/rta/areas.js';
+import { TIMING_REPORTER } from './scripts/lib/rta-execution.js';
 
 // Dedicated config for the on-device RTA functional tests. Kept separate from
 // vitest.config.js (Node-side scripts tests) so `npm run test:scripts` never
@@ -6,7 +8,7 @@ import { defineConfig } from 'vitest/config';
 // serial execution against ONE device, long timeouts, and a once-per-run deploy.
 export default defineConfig({
   test: {
-    include: ['tests/rta/specs/**/*.spec.js'],
+    include: [RTA_SPEC_GLOB],
     globals: false,
     globalSetup: ['tests/rta/setup/global-setup.js'], // deploy once (main process)
     setupFiles: ['tests/rta/setup/env-setup.js'], // RTA env per worker
@@ -35,10 +37,6 @@ export default defineConfig({
     maxWorkers: 1,
     sequence: { concurrent: false },
     // Writes each spec file's and test's duration to the run record as the file ends.
-    reporters: [
-      'default',
-      './tests/rta/setup/timing-reporter.js',
-      './tests/rta/setup/early-stop-reporter.js',
-    ],
+    reporters: ['default', TIMING_REPORTER, './tests/rta/setup/early-stop-reporter.js'],
   },
 });

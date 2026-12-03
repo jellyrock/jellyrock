@@ -1,0 +1,99 @@
+import path from 'node:path';
+
+export const TIMING_REPORTER = './tests/rta/setup/timing-reporter.js';
+export const CASE_STATES = ['passed', 'failed', 'skipped', 'pending'];
+export const AFFECTED_VARIANT = 'test:rta:affected';
+
+export function executionArgs(args, watch) {
+  if (watch) return args;
+  const reporters = [];
+  for (const [index, arg] of args.entries()) {
+    const match = /^--reporters?(?:=(.*))?$/.exec(arg);
+    if (match) reporters.push(match[1] ?? args[index + 1]);
+  }
+  if (
+    !reporters.length ||
+    reporters.some((name) => name && path.resolve(name) === path.resolve(TIMING_REPORTER))
+  )
+    return args;
+  return [...args, '--reporter', TIMING_REPORTER];
+}
+
+// Skip notes can contain fixture data. Only publish reasons whose full text was audited.
+const PUBLIC_SKIP_NOTES = new Set([
+  'server has no Live TV library',
+  'server has no Live TV guide programs',
+  'server has no "movies" library',
+  'server has no "music" library',
+  'server has no collections library',
+  'server reports Quick Connect disabled',
+  'the library offers no Genres category',
+  'the movie library lists no studios',
+  'server has no FLAC track',
+  'server has no MP3 track',
+  'server has no photo album',
+  'server has no photo',
+]);
+
+export function safeSkipNote(note) {
+  if (!note) return null;
+  return PUBLIC_SKIP_NOTES.has(note) ? note : 'runtime skip reason withheld';
+}
+
+function validSpec(spec) {
+  return (
+    typeof spec?.path === 'string' &&
+    !/[\p{Cc}\p{Zl}\p{Zp}\\]/u.test(spec.path) &&
+    spec.path.split('/').every((part) => part && part !== '..' && part !== '.') &&
+    CASE_STATES.every(
+      (state) => Number.isSafeInteger(spec.counts?.[state]) && spec.counts[state] >= 0,
+    ) &&
+    Array.isArray(spec.notes) &&
+    spec.notes.every((note) => typeof note === 'string')
+  );
+}
+
+function crash(message) {
+  return { exitCode: 1, outcome: 'crashed', message };
+}
+
+export function assessExecution(records, { id, exitCode, interrupting, watch, selected }) {
+  if (exitCode !== 0 || interrupting || watch) return { exitCode };
+  const results = records.filter((record) => record?.kind === 'execution' && record.id === id);
+  if (results.length !== 1) return crash('Expected one terminal execution result for this run.');
+  const [{ reason, specs }] = results;
+  if (reason !== 'passed' || !Array.isArray(specs) || !specs.length || !specs.every(validSpec)) {
+    return crash('Vitest did not report a completed, passing execution result.');
+  }
+  const paths = new Set(specs.map((spec) => spec.path));
+  if (
+    paths.size !== specs.length ||
+    (selected && (paths.size !== selected.length || selected.some((file) => !paths.has(file))))
+  ) {
+    return crash('The completed spec paths do not match the selected specs.');
+  }
+  const counts = Object.fromEntries(
+    CASE_STATES.map((state) => [
+      state,
+      specs.reduce((total, spec) => total + spec.counts[state], 0),
+    ]),
+  );
+  if (counts.pending || counts.failed || (!counts.passed && !counts.skipped)) {
+    return crash('The case results contradict a completed, passing Vitest run.');
+  }
+  const unexecuted = specs
+    .filter(({ counts }) => !counts.passed)
+    .map(({ path, notes }) => ({
+      path,
+      notes: [...new Set(notes.map(safeSkipNote).filter(Boolean))],
+    }));
+  if (!counts.passed) {
+    return {
+      exitCode: 1,
+      outcome: 'blocked',
+      message: 'All cases skipped. No test coverage.',
+      unexecuted,
+    };
+  }
+  return { exitCode, unexecuted };
+}

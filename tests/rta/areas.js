@@ -1,0 +1,125 @@
+const syncPlay = ['syncplay-controls', 'syncplay-correction', 'syncplay-menu', 'syncplay-reload'];
+
+export const RTA_SPEC_DIR = 'tests/rta/specs/';
+export const RTA_SPEC_GLOB = `${RTA_SPEC_DIR}**/*.spec.js`;
+
+export const RTA_AREAS = [
+  {
+    name: 'Live TV',
+    roots: ['components/liveTv/', 'source/utils/guidePrograms.bs'],
+    specs: ['guide-favorites', 'search-programs'],
+  },
+  {
+    name: 'Library',
+    roots: ['components/ItemGrid/', 'source/GridView/', 'source/utils/headerStrip.bs'],
+    specs: [
+      'cell-load',
+      'default-tab',
+      'focus',
+      'genre-skeleton',
+      'grid-paging',
+      'header-strip',
+      'library-tab-link',
+      'library-tabs',
+      'page-settings',
+      'slow-library',
+      'leaks',
+    ],
+  },
+  {
+    name: 'Home',
+    roots: ['components/home/', 'source/home/'],
+    specs: [
+      'default-tab',
+      'home-failure',
+      'home-page-settings',
+      'focus',
+      'library-tabs',
+      'overhang-cluster',
+      'leaks',
+    ],
+  },
+  {
+    name: 'Search',
+    roots: ['components/search/', 'source/utils/searchOutcome.bs'],
+    specs: [
+      'search-failure',
+      'search-navigation',
+      'search-programs',
+      'search-rows',
+      'slow-search',
+      'leaks',
+    ],
+  },
+  {
+    name: 'Video',
+    roots: ['components/video/', 'source/utils/playbackEnd.bs'],
+    specs: [
+      'deeplink',
+      'dialogs',
+      'in-screen-action-waits',
+      'playback-advance',
+      'playback-check-in',
+      'playback-notifications',
+      'playback-start',
+      'still-watching',
+      'subtitle-search-failure',
+      ...syncPlay,
+    ],
+  },
+  {
+    name: 'Audio',
+    roots: ['components/music/'],
+    specs: ['audio-seek', 'playback-start'],
+  },
+  {
+    name: 'SyncPlay',
+    roots: ['components/syncplay/', 'source/syncplay/'],
+    specs: syncPlay,
+  },
+  {
+    name: 'Sign-in',
+    roots: ['components/auth/', 'components/login/'],
+    specs: ['quick-connect', 'sign-in-landing', 'sign-in-waits', 'user-select-empty'],
+  },
+  {
+    name: 'Shared UI and routing',
+    tier: 'full',
+    specs: [
+      'backdrop-mode',
+      'deeplink',
+      'dialogs',
+      'focus',
+      'header-strip',
+      'in-screen-action-waits',
+      'leaks',
+      'library-tab-link',
+      'overhang-clock',
+      'overhang-cluster',
+      'page-settings',
+      'screen-load-waits',
+      'settings-reach-screen',
+      'theme',
+    ],
+  },
+  {
+    name: 'Request and task guards',
+    tier: 'full',
+    specs: ['fail-requests', 'gaa-thread-scope', 'task-thread-peak'],
+  },
+  { name: 'Full screen sweep', tier: 'full', specs: ['screens'] },
+  {
+    name: 'Opt-in checks',
+    tier: 'opt-in',
+    specs: [
+      'grid-size-bench',
+      'grid-size-cost',
+      'header-strip-bench',
+      'overhang-ink',
+      'syncplay-stress',
+      'tab-strip',
+      'task-ledger-bench',
+      'task-ledger-screen-cost',
+    ],
+  },
+];

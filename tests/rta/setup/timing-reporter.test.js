@@ -33,6 +33,41 @@ const fakeModule = (overrides = {}) => ({
 });
 
 describe('timing reporter', () => {
+  it('records case counts and de-duplicates audited skip notes', () => {
+    vi.stubEnv('RTA_EXECUTION_ID', 'test-execution');
+    const skip = (note) => ({ result: () => ({ state: 'skipped', note }) });
+    new TimingReporter().onTestRunEnd(
+      [
+        fakeModule({
+          children: {
+            allTests: () => [
+              skip('server has no Live TV guide programs'),
+              skip('server has no Live TV guide programs'),
+              skip('unknown fixture at https://example.invalid'),
+              { result: () => ({ state: 'passed' }) },
+            ],
+          },
+        }),
+      ],
+      [],
+      'passed',
+    );
+    expect(readTimings(path.join(dir, 'timings.jsonl'))).toEqual([
+      {
+        kind: 'execution',
+        id: 'test-execution',
+        reason: 'passed',
+        specs: [
+          {
+            path: 'tests/rta/specs/home.spec.js',
+            counts: { passed: 1, failed: 0, skipped: 3, pending: 0 },
+            notes: ['runtime skip reason withheld', 'server has no Live TV guide programs'],
+          },
+        ],
+      },
+    ]);
+  });
+
   it('records one file line and one line per test', () => {
     new TimingReporter().onTestModuleEnd(fakeModule());
     const read = readTimings(path.join(dir, 'timings.jsonl'));

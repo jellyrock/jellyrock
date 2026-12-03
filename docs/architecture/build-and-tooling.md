@@ -8,6 +8,10 @@ related-files:
   - package.json
   - patches/
   - scripts/lib/install-freshness.cjs
+  - scripts/rta-run.js
+  - scripts/rta-selection.js
+  - scripts/lib/rta-execution.js
+  - tests/rta/areas.js
   - Makefile
   - scripts/create-package.cjs
   - scripts/create-signed-package.cjs
@@ -105,7 +109,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-11-24
+last-reviewed: 2026-12-03
 ---
 
 # Build and tooling
@@ -409,7 +413,7 @@ One makes it report more. A name built at runtime from a variable (`setField(nam
 | Build | `build` (dev), `build:prod` (then [manifest hardening](#production-hardening)), `build:analysis`, `build:tests`, `build:tests-unit`, `build:tests-integration`, `build:tests-complete`, `build:tdd`, `validate` (`bsc --noEmit`, then `validate:tests` and `validate:rta`) | [bsconfig variants](#bsconfig-variants) |
 | Package | `package` (sideload ZIP), `package:signed` (signed `.pkg`) | [Roku signing pipeline](#roku-signing-pipeline) |
 | Device tests | `test:unit`, `test:integration`, `test:all`, `test:complete`, `test:tdd`, `device:check` | [unit-tests-tdd.md](../dev/unit-tests-tdd.md) |
-| RTA | `test:rta`, `test:rta:tdd`, `test:rta:fast`, `test:rta:servers`, `test:rta:capture`, `demo`, `rta:restore`, `screenshots:*`, `device:status`, `device:release` | [rta-tests.md](../dev/rta-tests.md) |
+| RTA | `test:rta`, `test:rta:affected`, `test:rta:tdd`, `test:rta:fast`, `test:rta:servers`, `test:rta:capture`, `demo`, `rta:restore`, `screenshots:*`, `device:status`, `device:release` | [rta-tests.md](../dev/rta-tests.md) |
 | Measurement | `measure`, `measure:*`, `flake-baseline` | [measuring-performance.md](../dev/measuring-performance.md) |
 | Script tests | `test:scripts`, `test:scripts:tdd` (watch) | [scripts-development.md](../dev/scripts-development.md) |
 | Format | `format`, `check-formatting`, each with `:bs` (`bsfmt`) and `:js` (Prettier) | [Surfaces for JS and JSON](#surfaces-for-js-and-json) |
@@ -548,6 +552,8 @@ Both shapes ride `lint:js`, which already has a CI home, so they need no new scr
 - [`.prettierrc.json`](../../.prettierrc.json) matches the `bsfmt` style: 2-space indent, single quotes, semicolons, trailing commas, 100 columns. `.vscode/*.json` uses the JSONC parser.
 - [`.prettierignore`](../../.prettierignore) leaves out `package-lock.json`, `locale/`, the vendored OpenAPI specs, `CHANGELOG.md` and the formats other tools own (`.bs`, `.brs`, `.xml`, `.md`). Every Prettier run trusts it.
 - [`vitest.config.js`](../../vitest.config.js) picks up `tests/scripts/**/*.test.js` and `tests/rta/**/*.test.js`, the RTA harness's hardware-free parts. The suffix matters: `tests/rta/specs/**/*.spec.js` drives a real device and belongs to `vitest.rta.config.js`.
+- The local affected runner shares its spec discovery pattern with `vitest.rta.config.js`. It narrows recognized changes before the build and uses the full suite when selection is uncertain. CI checks the map on app changes without reserving a Roku.
+- The RTA parent checks a terminal record from the timing reporter before accepting a zero exit from a one-shot run. The record carries the invocation ID and case results, so an all-skipped run cannot pass. The same parent still hands off registry restore to the existing helper.
 - Its `globalSetup`, [`no-durable-writes.js`](../../tests/scripts/setup/no-durable-writes.js), fails the run if a test wrote into `.device-runs/`, the ledger of real device runs, or into `out/`, where a device run's package lives ([scripts-development.md](../dev/scripts-development.md#a-test-must-not-write-into-device-runs)).
 
 ### Surfaces for JS and JSON

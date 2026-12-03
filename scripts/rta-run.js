@@ -38,23 +38,12 @@
  * would bypass this file and leave a device stranded.
  */
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { constants } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setupRtaEnv, deployRtaBuild, relaunch } from '../tests/rta/lib/driver.js';
-import { snapshotRegistry, readSnapshotFile } from '../tests/rta/lib/registry.js';
-import { earlyStopForInvocation } from '../tests/rta/setup/early-stop-reporter.js';
 import { probeFixture } from './lib/fixture-probe.js';
 import { isThisMachine, probeHost } from './lib/host-probe.js';
-import { RTA_CONFIG } from '../tests/rta/config.js';
-import {
-  beginRun,
-  readFailures,
-  recordFixtureReading,
-  recordHostReading,
-  RUN_OUTCOMES,
-  rtaRunOutcome,
-} from './run-record.js';
-import { acquireDeviceLock } from './device-lock.js';
 import { startConsoleCapture, keepFailedConsole } from './lib/console-capture.js';
 import {
   interruptGate,
@@ -64,13 +53,135 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
+import { AFFECTED_VARIANT, assessExecution, executionArgs } from './lib/rta-execution.js';
+import {
+  DEFAULT_BASE,
+  FULL_COMMIT_ID,
+  liveChanges,
+  replayChanges,
+  selectSpecs,
+} from './rta-selection.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const watch = process.argv.includes('--watch');
-const passthrough = process.argv.slice(2).filter((a) => a !== '--watch');
+const args = process.argv.slice(2);
+const affected = args[0] === '--affected';
+
+function parseAffected(args) {
+  if (
+    args[0] === '--replay' &&
+    args.length > 1 &&
+    args.slice(1).every((id) => FULL_COMMIT_ID.test(id))
+  ) {
+    return { replay: args.slice(1) };
+  }
+  const dryRun = args.includes('--dry-run');
+  const rest = args.filter((arg) => arg !== '--dry-run');
+  if (
+    args.length - rest.length <= 1 &&
+    (!rest.length || (rest.length === 2 && rest[0] === '--base' && rest[1]))
+  ) {
+    return { dryRun, base: rest[1] ?? DEFAULT_BASE };
+  }
+  console.error(
+    '[rta] Usage: test:rta:affected -- [--dry-run] [--base <ref>] | --replay <full commit ID>...',
+  );
+  process.exit(1);
+}
+
+function selectionFor(input) {
+  return input.reason
+    ? { scope: 'full', reason: input.reason }
+    : selectSpecs(repoRoot, input.paths);
+}
+
+function describeSelection(selection) {
+  if (selection.scope === 'full') return `full: ${selection.reason}`;
+  return `subset: areas ${selection.areas.join(', ') || '(direct spec changes)'}; specs ${selection.specs.join(
+    ', ',
+  )}${selection.notes.length ? `; ${selection.notes.join('; ')}` : ''}`;
+}
+
+let selected;
+if (affected) {
+  const options = parseAffected(args.slice(1));
+  if (options.replay) {
+    let subset = 0;
+    for (const id of options.replay) {
+      const selection = selectionFor(replayChanges(repoRoot, id));
+      if (selection.scope === 'subset') subset++;
+      console.log(`[rta] ${id} ${describeSelection(selection)}`);
+    }
+    console.log(
+      `[rta] replay total: ${options.replay.length}; subset: ${subset}; full: ${options.replay.length - subset}`,
+    );
+    // Replay output is also consumed through a pipe, where writes are asynchronous.
+    await new Promise((resolve) => process.stdout.write('', resolve));
+    process.exit(0);
+  }
+  const changes = liveChanges(repoRoot, options.base);
+  const selection = selectionFor(changes);
+  console.log(
+    `[rta] affected base ${changes.base ?? '(unresolved)'}; ${describeSelection(selection)}`,
+  );
+  if (options.dryRun) {
+    await new Promise((resolve) => process.stdout.write('', resolve));
+    process.exit(0);
+  }
+  selected = selection.specs;
+}
+const watch = !affected && args.includes('--watch');
+const passthrough = affected ? (selected ?? []) : args.filter((arg) => arg !== '--watch');
 const runName = watch ? 'test:rta:tdd' : 'test:rta';
 
+const [
+  { setupRtaEnv, deployRtaBuild, relaunch },
+  { snapshotRegistry, readSnapshotFile },
+  { earlyStopForInvocation },
+  { RTA_CONFIG },
+  {
+    beginRun,
+    readFailures,
+    readTimings,
+    recordFixtureReading,
+    recordHostReading,
+    RUN_OUTCOMES,
+    rtaRunOutcome,
+  },
+  { acquireDeviceLock },
+] = await Promise.all([
+  import('../tests/rta/lib/driver.js'),
+  import('../tests/rta/lib/registry.js'),
+  import('../tests/rta/setup/early-stop-reporter.js'),
+  import('../tests/rta/config.js'),
+  import('./run-record.js'),
+  import('./device-lock.js'),
+]);
+
+if (affected && process.env.RTA_NO_DEPLOY === '1') {
+  console.error('[rta] test:rta:affected requires deploying the current checkout.');
+  process.exit(1);
+}
 setupRtaEnv(); // throws if ROKU_IP / ROKU_PASSWORD are missing: fail before touching anything
+
+if (affected) {
+  for (const script of ['check:install', 'build']) {
+    const result = await new Promise((resolve, reject) => {
+      const step = spawn('npm', ['run', script], { cwd: repoRoot, stdio: 'inherit' });
+      step.once('error', reject);
+      step.once('close', (code, signal) => resolve({ code, signal }));
+    }).catch((error) => {
+      console.error(`[rta] Could not start npm run ${script}: ${error.message}`);
+      process.exit(1);
+    });
+    if (result.signal) {
+      console.error(`[rta] npm run ${script} stopped by ${result.signal}`);
+      process.exit(128 + constants.signals[result.signal]);
+    }
+    if (result.code !== 0) process.exit(result.code ?? 1);
+  }
+  // The run kind keeps records in the existing RTA ledger, even when run directly.
+  process.env.npm_lifecycle_event = AFFECTED_VARIANT;
+}
 
 // Claim the device BEFORE the deploy. Acquisition is one API call, the deploy is
 // minutes, so a contended run fails in about a second instead of after a build,
@@ -229,6 +340,7 @@ if (process.env.RTA_NO_DEPLOY === '1') {
 
 await snapshotRegistry();
 
+const executionId = watch ? '' : randomUUID();
 child = spawn(
   process.execPath,
   [
@@ -236,7 +348,7 @@ child = spawn(
     ...(watch ? [] : ['run']),
     '--config',
     'vitest.rta.config.js',
-    ...passthrough,
+    ...executionArgs(passthrough, watch),
   ],
   // `run.env` carries RTA_RUN_DIR: the child is a separate process, so it cannot
   // inherit which directory this run's records belong in any other way.
@@ -256,6 +368,7 @@ child = spawn(
       RTA_RUNNER: '1',
       ...run.env,
       RTA_CONSOLE_LOG: consoleFile,
+      RTA_EXECUTION_ID: executionId,
       RTA_EARLY_STOP: earlyStopForInvocation(watch, passthrough) ? '1' : '0',
     },
   },
@@ -326,9 +439,28 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   });
 }
 
-const exitCode = await new Promise((resolve) => {
+const childExitCode = await new Promise((resolve) => {
   child.on('exit', (code, signal) => resolve(signal ? 130 : (code ?? 0)));
 });
+
+const execution = assessExecution(
+  !watch && childExitCode === 0 && !interrupting ? readTimings() : [],
+  { id: executionId, exitCode: childExitCode, interrupting, watch, selected },
+);
+const { exitCode } = execution;
+if (execution.message) console.error(`[rta] ${execution.message}`);
+if (affected || passthrough.length) {
+  const byNote = new Map();
+  for (const { path, notes } of execution.unexecuted ?? []) {
+    for (const note of notes.length ? notes : ['no runtime skip reason']) {
+      if (!byNote.has(note)) byNote.set(note, []);
+      byNote.get(note).push(path);
+    }
+  }
+  for (const [note, paths] of byNote) {
+    console.log(`[rta] No executed cases (${note}): ${paths.sort().join(', ')}`);
+  }
+}
 
 // Fold the child's failure records into the run record, and say what they show.
 // This is what `run-meta.json` has been missing: it was written by four entry
@@ -340,7 +472,7 @@ const exitCode = await new Promise((resolve) => {
 // In watch mode the record opened once at session start and folds once here, so
 // the window spans every iteration rather than one run, which is why the open
 // declared `cumulative` and the formatter drops the hour flag for it.
-// The child's exit code is the only account of whether the suite passed: only the
+// The child exit code and execution result give the suite verdict. Only the
 // throw sites that go through `diagnosedError()`, and a failed Jellyfin request, write
 // failure records, and the specs also assert with plain `expect()`, so a red run can
 // fold with an EMPTY failure list. Reading `failures` as the outcome would score that
@@ -353,7 +485,10 @@ recordFixtureReading(await probeFixture(RTA_CONFIG.server.url, { phase: 'end' })
 await recordHost('end');
 
 // Only a nonzero child verdict needs the failure records to classify it.
-run.close(rtaRunOutcome(exitCode, interrupting, exitCode === 0 ? [] : readFailures()));
+run.close(
+  (!interrupting && execution.outcome) ||
+    rtaRunOutcome(exitCode, interrupting, childExitCode === 0 ? [] : readFailures()),
+);
 
 if (exitCode !== 0) {
   // The next run on this device overwrites console.log, so keep a copy of a red run's.
