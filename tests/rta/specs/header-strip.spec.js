@@ -14,8 +14,8 @@ import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { seedHome, seedLibraryLanding } from '../lib/seed.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import {
   applyLibraryFilter,
   applyLibrarySort,
@@ -54,21 +54,40 @@ beforeAll(async () => {
   libraries = await getLibraries(session);
 });
 
+async function startAtHome(label, libraryId, view, gridWithDefaultSort = false) {
+  const landing = libraryId && view ? { libraryId, view } : null;
+  await startFrom({
+    key: JSON.stringify({ libraryId, view, gridWithDefaultSort }),
+    seed: async () => {
+      await seedHome(session, LOCALE);
+      if (landing) {
+        await seedLibraryLanding(
+          session,
+          libraryId,
+          view,
+          gridWithDefaultSort ? { layout: 'grid' } : {},
+        );
+      }
+      if (gridWithDefaultSort) {
+        await odc.writeRegistry({
+          values: { [session.userId]: { [`display.${libraryId}.sort_${view}`]: null } },
+        });
+      }
+    },
+    expectedServer: session.serverUrl,
+    landing,
+    label,
+  });
+}
+
 /**
- * A cold start, then the `collectionType` library opened on `tab` with focus on its first
- * item. `content` is the list that holds it: the grid, or the row list on a Genres tab.
+ * Open the `collectionType` library on `tab` with focus on its first item.
+ * `content` is the grid or the row list on a Genres tab.
  */
 async function openLibraryTab(collectionType, label, tab, testCtx, content = '#itemGrid') {
   const libraryId = libraryIdFor(libraries, collectionType);
   if (!libraryId) testCtx.skip(`server has no "${collectionType}" library`);
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, libraryId, tab, { layout: 'grid' });
-  // rta-run.js restores the whole registry after the run.
-  await odc.writeRegistry({
-    values: { [session.userId]: { [`display.${libraryId}.sort_${tab}`]: null } },
-  });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label, { landing });
+  await startAtHome(label, libraryId, tab, true);
   await waitHome();
   await navLibraryByType(collectionType, libraryId);
   await waitGridLoaded(label);
@@ -76,7 +95,7 @@ async function openLibraryTab(collectionType, label, tab, testCtx, content = '#i
   return libraryId;
 }
 
-/** A cold start, then the movie library opened on `tab` with focus on its first item. */
+/** Open the movie library on `tab` with focus on its first item. */
 const openMovies = (label, tab = 'movies', testCtx) =>
   openLibraryTab('movies', label, tab, testCtx);
 
@@ -92,6 +111,7 @@ async function openTabWithNoFilterCategory(label, testCtx) {
 
 /** Pick the rail's first letter ("A") from the content, and wait for the narrowed load. */
 async function pickFirstLetter(label) {
+  invalidateLaunch('the letter rail changes the session filter');
   await waitFocusInside('#alphaMenu', {
     label: `the letter rail (${label})`,
     timeout: 10000,
@@ -214,6 +234,7 @@ it('Sort opens under its chip, marks the field in force, and the Order row flips
 
 it('filters combine: a status and a checklist category, and Clear filters removes both', async (testCtx) => {
   const libraryId = await openMovies('header strip filters', 'movies', testCtx);
+  invalidateLaunch('the test changes session filters');
   expect(await chipText('filter'), 'no filter yet').toBe('Filter');
 
   await applyLibraryFilter('Status', 'Unplayed');
@@ -342,6 +363,7 @@ it('Clear filters moves the focus off a Filter chip it takes away', async (testC
 
 it('a voice search brings the Filter chip to a tab with no filter category', async (testCtx) => {
   await openTabWithNoFilterCategory('header strip voice on genres', testCtx);
+  invalidateLaunch('the test leaves the scene voice input set');
 
   // The firmware writes the spoken text to the voice box; the screen observes that field
   await odc.setValue({ base: 'scene', keyPath: '#VoiceBox.text', value: 'a' });
@@ -357,6 +379,7 @@ it('a voice search brings the Filter chip to a tab with no filter category', asy
 
 it('saying "All" ends a voice search and lists the tab again', async (testCtx) => {
   await openTabWithNoFilterCategory('header strip voice all', testCtx);
+  invalidateLaunch('the test changes the session voice filter');
   const before = await getActiveVal('#genreList.content.getChildCount()');
   expect(before, 'the Genres tab lists genres').toBeGreaterThan(0);
 
@@ -523,9 +546,7 @@ it('Star on a screen with no page settings opens Settings, as the settings icon 
   // A collections library has one view and one layout, so it declares no page settings
   const libraryId = libraryIdFor(libraries, 'boxsets');
   if (!libraryId) testCtx.skip('server has no collections library');
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'header strip star, no page settings');
+  await startAtHome('header strip star, no page settings', libraryId);
   await waitHome();
   await navLibraryByType('boxsets', libraryId);
   await waitGridLoaded('the collections library');
@@ -538,10 +559,7 @@ it('Star on a screen with no page settings opens Settings, as the settings icon 
 it('the TV guide shows the Filter chip only, and names the focused program', async (testCtx) => {
   const libraryId = libraryIdFor(libraries, 'livetv');
   if (!libraryId) testCtx.skip('server has no Live TV library');
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, libraryId, 'channels');
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'header strip guide', { landing });
+  await startAtHome('header strip guide', libraryId, 'channels');
   await waitHome();
   await navLibraryByType('livetv', libraryId);
   await waitGridLoaded('the Channels tab');
