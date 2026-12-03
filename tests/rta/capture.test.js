@@ -1,0 +1,129 @@
+import fs from 'node:fs';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { captureRawUI } from './capture.js';
+
+const { getValues, getScreenshot, toFile, stillFocusedTitles } = vi.hoisted(() => ({
+  getValues: vi.fn(),
+  getScreenshot: vi.fn(),
+  toFile: vi.fn(),
+  stillFocusedTitles: vi.fn(),
+}));
+
+vi.mock('roku-test-automation', () => ({
+  odc: { getValues },
+  device: { getScreenshot },
+  ecp: {},
+}));
+vi.mock('./lib/still-titles.js', () => ({ stillFocusedTitles }));
+vi.mock('./lib/diagnostics.js', () => ({
+  FAILURE_KINDS: { WAIT_FOR_TIMEOUT: 'wait-for-timeout' },
+  diagnosedError: async (message) => new Error(message),
+}));
+vi.mock('node:fs', () => ({ default: { mkdirSync: vi.fn() } }));
+vi.mock('sharp', () => ({
+  default: () => ({
+    stats: async () => ({ channels: [{ max: 255 }] }),
+    png: () => ({ toFile }),
+  }),
+}));
+
+const grid = '#itemGrid';
+const rangePath = `${grid}.content.loadedRowRange`;
+const withArtwork = { gridArtwork: true };
+const outDir = '/mock/captures';
+let fields;
+
+function setCell(index, poster, placeholder, itemType, glyph) {
+  const cell = `${grid}.${index}`;
+  fields[`${cell}.#itemPoster.loadStatus`] = poster;
+  fields[`${cell}.#placeholder.visible`] = placeholder;
+  fields[`${cell}.#placeholder.itemType`] = itemType;
+  fields[`${cell}.#placeholder.#glyph.loadStatus`] = glyph;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.resetAllMocks();
+  getScreenshot.mockResolvedValue({ path: '/mock/roku.png' });
+  fields = {
+    [`${grid}.numColumns`]: 2,
+    [rangePath]: [0, 1, 2, 2],
+    [`${grid}.content.getChildCount()`]: 5,
+  };
+  getValues.mockImplementation(async ({ requests }) => ({
+    results: Object.fromEntries(
+      Object.entries(requests).map(([key, { keyPath }]) => {
+        const value = fields[keyPath.replace(/^activeRoutedView\./, '')];
+        return [key, { found: value !== undefined, value }];
+      }),
+    ),
+  }));
+  setCell(2, 'ready', false);
+  setCell(3, 'failed', true, 'Movie', 'ready');
+  setCell(4, 'ready', false);
+});
+
+afterEach(() => vi.useRealTimers());
+
+it('does not take the screenshot while a visible tile is blank and loading', async () => {
+  setCell(4, 'loading', true, '', 'ready');
+  const capture = captureRawUI('grid', outDir, withArtwork);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(getScreenshot).not.toHaveBeenCalled();
+
+  setCell(4, 'ready', false);
+  await vi.advanceTimersByTimeAsync(250);
+  await expect(capture).resolves.toBe(`${outDir}/grid.png`);
+  expect(getScreenshot).toHaveBeenCalledOnce();
+  expect(toFile).toHaveBeenCalledWith(`${outDir}/grid.png`);
+});
+
+it('captures ready posters and loaded typed fallbacks in the inclusive visible rows', async () => {
+  await captureRawUI('grid', outDir, withArtwork);
+  expect(getValues).toHaveBeenCalledTimes(2);
+  const cellBatch = getValues.mock.calls[1][0].requests;
+  expect(Object.keys(cellBatch)).toHaveLength(12);
+  expect(Object.values(cellBatch).map(({ keyPath }) => keyPath)).toContain(
+    'activeRoutedView.#itemGrid.4.#itemPoster.loadStatus',
+  );
+  expect(getScreenshot).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { state: 'unreadable', range: undefined },
+  { state: 'empty', range: [] },
+  { state: 'reversed', range: [0, 2, 1, 2] },
+  { state: 'uninitialized', range: [-1, -1, -1, -1] },
+  { state: 'past the item count', range: [3, 3, 3, 3] },
+])('times out without a screenshot when the visible range is $state', async ({ range }) => {
+  fields[rangePath] = range;
+  const result = expect(captureRawUI('grid', outDir, withArtwork)).rejects.toThrow(/grid artwork/);
+  await vi.advanceTimersByTimeAsync(8000);
+  await result;
+  expect(getScreenshot).not.toHaveBeenCalled();
+});
+
+it('times out without a screenshot when a typed fallback glyph is still loading', async () => {
+  setCell(3, 'failed', true, 'Movie', 'loading');
+  const result = expect(captureRawUI('grid', outDir, withArtwork)).rejects.toThrow(
+    /"pending":\[3\]/,
+  );
+  await vi.advanceTimersByTimeAsync(8000);
+  await result;
+  expect(getScreenshot).not.toHaveBeenCalled();
+});
+
+it('propagates an artwork batch transport error', async () => {
+  const error = new Error('ODC connection closed');
+  getValues.mockRejectedValueOnce(error);
+  await expect(captureRawUI('grid', outDir, withArtwork)).rejects.toBe(error);
+  expect(getScreenshot).not.toHaveBeenCalled();
+});
+
+it('captures without reading the grid by default', async () => {
+  await captureRawUI('ordinary', outDir);
+  expect(getValues).not.toHaveBeenCalled();
+  expect(stillFocusedTitles).toHaveBeenCalledOnce();
+  expect(getScreenshot).toHaveBeenCalledOnce();
+  expect(fs.mkdirSync).toHaveBeenCalledWith(outDir, { recursive: true });
+});

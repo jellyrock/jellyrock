@@ -11,15 +11,77 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { device } from 'roku-test-automation';
 import { stillFocusedTitles } from './lib/still-titles.js';
+import { getActiveVals, waitFor } from './lib/steps.js';
 
 export const RAW_CAPTURE_DIR = path.join(process.cwd(), 'out', 'rta-captures');
 
+async function readGridArtwork() {
+  const [columns, range, count] = await getActiveVals([
+    '#itemGrid.numColumns',
+    '#itemGrid.content.loadedRowRange',
+    '#itemGrid.content.getChildCount()',
+  ]);
+  if (
+    !Number.isSafeInteger(columns) ||
+    columns < 1 ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    !Array.isArray(range) ||
+    range.length !== 4 ||
+    !range.every((row, i) => Number.isSafeInteger(row) && row >= (range[i - 1] ?? 0))
+  ) {
+    return { expected: 0 };
+  }
+
+  const [, visibleStart, visibleEnd] = range;
+  const first = visibleStart * columns;
+  const end = Math.min(count, (visibleEnd + 1) * columns);
+  if (end <= first) return { expected: 0 };
+
+  const indices = Array.from({ length: end - first }, (_, i) => first + i);
+  const values = await getActiveVals(
+    indices.flatMap((index) => {
+      const cell = `#itemGrid.${index}`;
+      return [
+        `${cell}.#itemPoster.loadStatus`,
+        `${cell}.#placeholder.visible`,
+        `${cell}.#placeholder.itemType`,
+        `${cell}.#placeholder.#glyph.loadStatus`,
+      ];
+    }),
+  );
+  const pending = indices.filter((_, i) => {
+    const [poster, placeholder, itemType, glyph] = values.slice(i * 4, i * 4 + 4);
+    const posterReady = poster === 'ready' && placeholder === false;
+    const fallbackReady =
+      placeholder === true &&
+      typeof itemType === 'string' &&
+      itemType.length > 0 &&
+      glyph === 'ready';
+    return !posterReady && !fallbackReady;
+  });
+  return { expected: indices.length, pending };
+}
+
 /** Capture the current screen to out/rta-captures/<name>.png. Warns (does not throw) on a black frame. */
-export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR) {
+export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR, { gridArtwork = false } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   const tmp = path.join('/tmp/rta-shots', `raw-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
   await stillFocusedTitles();
+  if (gridArtwork) {
+    // Readiness combines the visible row window with each cell's poster and fallback state.
+    await waitFor(
+      'gridArtwork()',
+      ({ expected, pending }) => expected > 0 && pending.length === 0,
+      {
+        read: readGridArtwork,
+        timeout: 8000,
+        interval: 250,
+        label: `${name}: grid artwork painted`,
+      },
+    );
+  }
   const shot = await device.getScreenshot(tmp);
   const stats = await sharp(shot.path).stats();
   const maxChannel = Math.max(...stats.channels.map((ch) => ch.max));

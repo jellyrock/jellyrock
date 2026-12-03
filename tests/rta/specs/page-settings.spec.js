@@ -268,7 +268,9 @@ it('Items per row lists the counts, and a pick redraws the grid and is kept', as
     columns: 9,
     itemSize: [168, 252],
   });
-  if (process.env.RTA_CAPTURE) await captureRawUI('page-settings-nine-per-row');
+  if (process.env.RTA_CAPTURE) {
+    await captureRawUI('page-settings-nine-per-row', undefined, { gridArtwork: true });
+  }
 
   const saved = await movieDisplaySettings();
   expect(saved.columns_movies, 'saved for the Movies view').toBe('9');
