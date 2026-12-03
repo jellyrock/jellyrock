@@ -33,6 +33,8 @@ const PUBLIC_SKIP_NOTES = new Set([
   'server has no MP3 track',
   'server has no photo album',
   'server has no photo',
+  'the server has no command channel to this Roku (https without the companion plugin)',
+  'the SyncPlay menu is not offered without a push channel (the icon is disabled)',
 ]);
 
 export function safeSkipNote(note) {

@@ -92,7 +92,7 @@ jobs:
         run: npm run test:scripts
       - name: Validate the RTA area map on app-only changes
         if: steps.detect.outputs.relevant != 'true' && steps.app.outputs.relevant == 'true'
-        run: npm run test:scripts -- tests/scripts/unit/rta-selection.test.js -t 'keeps the area map in sync'
+        run: npm run test:scripts -- tests/scripts/unit/rta-selection.test.js
       - name: Validate the ODC capability inventory covers the installed client
         if: steps.detect.outputs.relevant == 'true'
         run: npm run lint:rta-capabilities

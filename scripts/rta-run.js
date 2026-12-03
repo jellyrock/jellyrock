@@ -78,7 +78,8 @@ function parseAffected(args) {
   const rest = args.filter((arg) => arg !== '--dry-run');
   if (
     args.length - rest.length <= 1 &&
-    (!rest.length || (rest.length === 2 && rest[0] === '--base' && rest[1]))
+    (!rest.length ||
+      (rest.length === 2 && rest[0] === '--base' && rest[1] && !rest[1].startsWith('-')))
   ) {
     return { dryRun, base: rest[1] ?? DEFAULT_BASE };
   }

@@ -118,6 +118,7 @@ export function selectSpecs(cwd, changed, map) {
   const areas = [];
   const notes = [];
   for (const file of sorted(changed)) {
+    if (!isRepoPath(file)) return full(`invalid repository path ${printable(file)}`);
     if (file.startsWith(RTA_SPEC_DIR)) {
       const entry = inventory.specs.get(file);
       if (!entry) return full(`deleted or unmapped spec ${printable(file)}`);
