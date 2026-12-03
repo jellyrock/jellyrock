@@ -774,10 +774,10 @@ export const FAILURE_KINDS = Object.freeze({
   MEDIA_PLAYER_NOT_STARTED: 'media-player-not-started',
   /**
    * A request to the fixture server did not answer usefully: a non-2xx, or a
-   * transport error. Not an app failure, and the one kind that changes the run's
-   * OUTCOME rather than only describing it: see `RUN_OUTCOMES.BLOCKED`.
+   * transport error. Not an app failure: see `RUN_OUTCOMES.BLOCKED`.
    */
   SERVER_REQUEST_FAILED: 'server-request-failed',
+  RTA_STOPPED_EARLY: 'rta-stopped-early',
   /** A batched device read did not come back as a batch. See `getActiveVals`. */
   BATCH_READ_FAILED: 'batch-read-failed',
   /** The Genres view never presented the rows an assertion needs to read. */
@@ -837,6 +837,7 @@ export const RUN_OUTCOMES = Object.freeze({
   PASSED: 'passed',
   FAILED: 'failed',
   INTERRUPTED: 'interrupted',
+  STOPPED_EARLY: 'stopped-early',
   /** Nobody closed the run: the entry point died before it got there. */
   CRASHED: 'crashed',
   /**
@@ -860,20 +861,27 @@ export const RUN_OUTCOMES = Object.freeze({
   BLOCKED: 'blocked',
 });
 
+/** Ctrl-C keeps priority over a reporter cancellation or a dependency failure. */
+export function rtaRunOutcome(exitCode, interrupting, failures) {
+  if (interrupting) return RUN_OUTCOMES.INTERRUPTED;
+  if (exitCode === 0) return RUN_OUTCOMES.PASSED;
+  if (failures.some((failure) => failure?.kind === FAILURE_KINDS.RTA_STOPPED_EARLY)) {
+    return RUN_OUTCOMES.STOPPED_EARLY;
+  }
+  return wasBlocked(failures) ? RUN_OUTCOMES.BLOCKED : RUN_OUTCOMES.FAILED;
+}
+
 /**
  * The outcomes are not peers: they partition into two kinds, and a rate computed
  * without that split is wrong in both directions.
  *
- * A `passed` or `failed` run reached its verdict, so it is a SAMPLE: it belongs in
- * the population and in the numerator respectively. A `crashed`, `interrupted` or
- * `blocked` run never reached one (a deploy that 401'd, an operator's Ctrl-C, a
- * fixture server that stopped answering), so it is not evidence about the app either
- * way. Counting it red inflates the rate; counting it green hides a real failure; the
- * only correct move is to drop it from the population entirely.
+ * A `passed` or `failed` run reached a suite verdict. Both count in the population,
+ * and `failed` counts in the numerator. A `crashed`, `interrupted`, `blocked` or
+ * `stopped-early` run lacks a full verdict suitable for that rate, so it counts
+ * in neither. Its individual failures can still help diagnose what went wrong.
  *
  * `blocked` is the subtlest member and the reason this set is worth its own export.
- * The other two non-samples are obvious from outside: no suite ran, or a human
- * stopped it. A blocked run looks EXACTLY like a red one: the suite ran, tests
+ * A blocked run looks EXACTLY like a red one: the suite ran, tests
  * failed, the exit code is non-zero. Only the recorded cause separates them, which
  * is why the dependency failure has to be written down at the moment it happens
  * rather than inferred at the close.
@@ -1138,8 +1146,7 @@ export function formatRunSummary(summary, file = failuresPath()) {
     // only ever comes from an entry point closing explicitly on the abandon path.
     // What both share, and all the shared clause may claim, is the missing verdict.
     //
-    // `blocked` needs its own clause for the same reason and is the least obvious of
-    // the three: its entry point DID close it, and the operator DIDN'T stop it, so
+    // `blocked` needs its own clause: its entry point DID close it, and the operator DIDN'T stop it, so
     // both existing clauses are false of it. What it lacks is not an ending but a
     // fair trial, because a precondition underneath it did not hold.
     //
@@ -1152,6 +1159,7 @@ export function formatRunSummary(summary, file = failuresPath()) {
     // is to say only what every producer's record supports.
     const why = {
       [RUN_OUTCOMES.INTERRUPTED]: 'You stopped it',
+      [RUN_OUTCOMES.STOPPED_EARLY]: 'The full RTA suite stopped before completing',
       [RUN_OUTCOMES.BLOCKED]:
         'A precondition underneath it did not hold (a fixture request failed, or the ' +
         'device was not in the state the run requires), so its result says nothing about the app',
@@ -1162,7 +1170,10 @@ export function formatRunSummary(summary, file = failuresPath()) {
           ? 'It reached a verdict, so it counts: a rate over these runs reads `outcome`, never an empty failure list.'
           : `${why[outcome] ?? 'Nobody closed it'}, so it never reached a verdict ` +
             'about the app — it is NOT a sample: drop it from the population rather ' +
-            'than counting it as a failure.'),
+            'than counting it as a failure.') +
+        (outcome === RUN_OUTCOMES.STOPPED_EARLY
+          ? ' Rerun a focused spec after checking the original failures and the ECP response.'
+          : ''),
     );
   }
   if (flagUnknownOutcome) {

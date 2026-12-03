@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-02
+last-updated: 2026-12-03
 ---
 
 # Progress
@@ -2080,12 +2080,6 @@ When a brighterscript release carries it (expected in the next alpha): bump, del
 With the spec left out of the build, the coverage run finishes with one failure, and which one differs by Rooibos version: `ItemDetailsEpisode.spec.bs` "omits community and critic rating nodes when Disable Community Rating for Episodes is on" on alpha.58 (twice), a dialog focus case ("leaves focus alone when a dialog opened by its result handler...") on alpha.56. Both pass without coverage. The `ItemDetailsEpisode` case resets its settings right after writing `itemContent`, which an observer handles, so a timing dependence is likely and not proven.
 
 To close: decide how the simulation suite and coverage coexist (a tag that `bsconfig-tests-complete.json` leaves out, as it does `measurement`, or a smaller seed range under coverage), then make the two timing-dependent cases wait for the state they assert. Run `npm run test:complete` to a full pass. Not now: it is broken on `main` already and needs a design choice. Findings are on issue #945.
-
-#### A full RTA run whose first tests all fail runs for an hour instead of stopping `[fid: rta-run-no-stop-when-all-fail]` `[captured 2026-11-24]` `[touches: scripts/rta-run.js]`
-
-A full `npm run test:rta` on 2026-11-24 failed every test it reached (183 failed, 0 passed) for an hour, each waiting out its 10 to 20 second timeout. It started in the minute a Rooibos coverage run ended on the same device, and a spec from it passed alone right after. The cause is not established. `scripts/rta-run.js` has no guard for this shape, so the run costs its full length and the ledger gets an hour of noise.
-
-To close: stop the run, with an outcome that is not `failed`, when the first N tests all fail (pick N from the ledger: a healthy run has never opened with that many), and say what the device answered at that point. Add a script test for the guard. Also worth checking then: whether a Rooibos test build left resident makes the next RTA deploy start in a bad state. Not now: it needs a threshold chosen from ledger data and a test. Findings are on issue #945.
 
 #### The SyncPlay time offset pick case fails 1 to 2 runs in 20 on main after a slow seek `[fid: syncplay-time-offset-pick-case-flaky]` `[captured 2026-11-27]` `[project: syncplay]`
 

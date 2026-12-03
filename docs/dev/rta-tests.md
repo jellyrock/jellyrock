@@ -49,6 +49,14 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 
 Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.config/jellyrock/env`, as for the Rooibos device tests. Run `npm run device:check` first; if no device answers, say the probe failed and don't claim a pass.
 
+### When a full run stops early
+
+An RTA run without Vitest arguments can stop after three distinct spec files fail before any case passes. Skips don't count. The runner checks whether the Roku answers ECP device-info and reports the response. The cutoff applies either way and does not identify the cause of the failures.
+
+After a case passes, a later failed case can stop the run only after two consecutive ECP device-info checks get no valid answer. An answer means ECP responded. It does not establish that JellyRock is healthy.
+
+The command still exits nonzero, keeps the original failures and device console, and verifies the registry restore. If restore verification fails, run `npm run rta:restore` before retrying. Check the first failures, then run `npm run device:check` if ECP didn't answer. Use `npm run test:rta -- <spec>` to reproduce one failure. Focused and watch runs do not use the cutoff.
+
 ## When CI runs it
 
 [`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs the suite on a push to a release branch (`release-*.*.*`) and on `workflow_dispatch`. It is not a gate on each PR: there is one CI device, shared with the Rooibos device suite, and the suite runs one test at a time. A full pass took 35 to 44 minutes locally in early October 2026 (the RTA ledger). The job's time limit has not caught up with that: the pinned followup `release-rta-never-passes-in-ci` in [`progress.md`](../progress.md) tracks it.
@@ -215,7 +223,7 @@ A baseline is a filter over the ledger, never a deleted file. Each line carries 
 | `commit` | Short SHA at the start of the run | Whether the runs tested the same code |
 | `dirty` | The tree was modified at that SHA, untracked files included | A bare SHA would claim more than it can |
 | `deviceKey` | Which Roku: the lock's `sha256(device-id)`, never an address | Devices are not interchangeable. `null` when the lock couldn't identify the device |
-| `outcome` | `passed`, `failed`, `interrupted`, `crashed` or `blocked` | The only key about the run itself, not the invocation |
+| `outcome` | `passed`, `failed`, `interrupted`, `crashed`, `blocked` or `stopped-early` | The only key about the run itself, not the invocation |
 
 `assertions` (`{ <screen>: <count> }`) records how much each content assertion checked. A content assertion can check forty pairings or four and pass either way, so watch the count across a series; nothing asserts a floor on it, because fixture churn would make that fail for the wrong reason. A case can also land a number it measured there, under its own name: `resumeWithGroupJoinMs` is the time from the OK press on Resume with Group to the member being in step, taken on the test machine's clock.
 
@@ -252,7 +260,7 @@ $ npm run flake-baseline -- --commit HEAD --device ac4701ca4a5d8a0b
 
 How it chooses, and why:
 
-- **Only `passed` and `failed` runs are samples.** A `crashed`, `interrupted` or `blocked` run never reached a verdict, so it says nothing about the app either way: counting it red inflates the rate and counting it green hides a failure. `SAMPLE_OUTCOMES` in [`run-record.js`](../../scripts/run-record.js) is that set, shared with the run summary's advice.
+- **Only `passed` and `failed` runs are samples.** A `crashed`, `interrupted`, `blocked` or `stopped-early` run does not give a full verdict. `SAMPLE_OUTCOMES` in [`run-record.js`](../../scripts/run-record.js) defines the set used by the baseline and the run summary.
 - **`blocked` looks like an ordinary failed run,** but a request to the test server failed underneath it, so what went red after was not a fair test. `tests/rta/lib/jellyfin.js` records the failure where it happens, and it outranks `failed`. A `blocked` run in your series means the fixture failed you: take the run again.
 - **The rate reads `outcome`, never `failures.length`.** An empty `failures` list is true of a passed run, a run that failed somewhere the capture doesn't cover (a plain `expect()`, a Vitest error), and a run that never started. A run nobody closed is labeled `crashed`, and a run that didn't pass prints a line.
 - **A scoped run is excluded.** A `-t` run is not a weak sample of the suite but a sample of something else. It excludes on any passed argument, not a list of the narrowing ones, because Vitest's set of narrowing flags changes between versions; a harmless flag costs a sample loudly, with the arguments printed. There is no flag to include scoped runs. A line with no `runnerArgs` predates the key and counts as a full suite (checked against the ledger; see `flake-baseline.js`).

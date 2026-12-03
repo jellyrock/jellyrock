@@ -42,6 +42,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setupRtaEnv, deployRtaBuild, relaunch } from '../tests/rta/lib/driver.js';
 import { snapshotRegistry, readSnapshotFile } from '../tests/rta/lib/registry.js';
+import { earlyStopForInvocation } from '../tests/rta/setup/early-stop-reporter.js';
 import { probeFixture } from './lib/fixture-probe.js';
 import { isThisMachine, probeHost } from './lib/host-probe.js';
 import { RTA_CONFIG } from '../tests/rta/config.js';
@@ -51,7 +52,7 @@ import {
   recordFixtureReading,
   recordHostReading,
   RUN_OUTCOMES,
-  wasBlocked,
+  rtaRunOutcome,
 } from './run-record.js';
 import { acquireDeviceLock } from './device-lock.js';
 import { startConsoleCapture, keepFailedConsole } from './lib/console-capture.js';
@@ -250,7 +251,13 @@ child = spawn(
     cwd: repoRoot,
     stdio: 'inherit',
     detached: true,
-    env: { ...process.env, RTA_RUNNER: '1', ...run.env, RTA_CONSOLE_LOG: consoleFile },
+    env: {
+      ...process.env,
+      RTA_RUNNER: '1',
+      ...run.env,
+      RTA_CONSOLE_LOG: consoleFile,
+      RTA_EARLY_STOP: earlyStopForInvocation(watch, passthrough) ? '1' : '0',
+    },
   },
 );
 stopBeforeSpawn();
@@ -345,16 +352,8 @@ const exitCode = await new Promise((resolve) => {
 recordFixtureReading(await probeFixture(RTA_CONFIG.server.url, { phase: 'end' }));
 await recordHost('end');
 
-// A RED run is then read once more, and only ever downgraded: if the child recorded a
-// dependency failure, the run is `blocked` rather than `failed`: it never put the app
-// on trial, so it leaves the baseline population instead of entering it as evidence.
-// Narrow on purpose: a green run is never re-read (a suite that passed IS a verdict,
-// whatever the fixture did along the way), and the check cannot promote a failure into
-// a pass. See `RUN_OUTCOMES.BLOCKED` for why blocked outranks failed.
-const redOutcome = wasBlocked(readFailures()) ? RUN_OUTCOMES.BLOCKED : RUN_OUTCOMES.FAILED;
-run.close(
-  interrupting ? RUN_OUTCOMES.INTERRUPTED : exitCode === 0 ? RUN_OUTCOMES.PASSED : redOutcome,
-);
+// Only a nonzero child verdict needs the failure records to classify it.
+run.close(rtaRunOutcome(exitCode, interrupting, exitCode === 0 ? [] : readFailures()));
 
 if (exitCode !== 0) {
   // The next run on this device overwrites console.log, so keep a copy of a red run's.
