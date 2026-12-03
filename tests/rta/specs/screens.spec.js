@@ -21,6 +21,7 @@ import {
   assertSeedTookEffect,
 } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { assertOneScreenShowing } from '../lib/steps.js';
 import { firstUnmetRequirement, SCREENS, withScreenState } from '../screens.js';
 import { captureRawUI } from '../capture.js';
@@ -70,44 +71,50 @@ for (const screen of SCREENS) {
       testCtx.skip(unmet.reason);
     }
 
+    const changesFixture = screen.setup || screen.teardown;
+    if (changesFixture) invalidateLaunch('the screen changes the server fixture');
     // Server state the screen draws, put back even when the nav fails.
     await withScreenState(screen, ctx, async () => {
-      let expectedServer;
-      if (screen.state === 'home') expectedServer = await seedHome(session, LOCALE);
-      else if (screen.state === 'userSelect')
-        expectedServer = await seedUserSelect(session, LOCALE);
-      else if (screen.state === 'serverSelect')
-        expectedServer = await seedServerSelect(session, LOCALE);
-      // Deterministic landing view for library-dependent screens (resolve id at runtime).
-      let landing = null;
-      if (screen.view) {
-        landing = await seedLibraryLanding(
-          session,
-          libraryIdFor(libraries, screen.view.collectionType),
-          screen.view.landing,
-          { columns: screen.view.columns, titles: screen.view.titles },
-        );
+      const libraryId = screen.view && libraryIdFor(libraries, screen.view.collectionType);
+      const view = screen.view?.landing;
+      const landing = libraryId && view ? { libraryId, view } : null;
+      const options = { columns: screen.view?.columns, titles: screen.view?.titles };
+      try {
+        if (screen.state === 'home') {
+          await startFrom({
+            key: JSON.stringify({ state: 'home', landing, ...options }),
+            seed: async () => {
+              await seedHome(session, LOCALE);
+              if (landing) await seedLibraryLanding(session, libraryId, view, options);
+            },
+            expectedServer: session.serverUrl,
+            landing,
+            label: screen.name,
+          });
+        } else {
+          invalidateLaunch('the sign-in screen launches directly');
+          let expectedServer;
+          if (screen.state === 'userSelect') expectedServer = await seedUserSelect(session, LOCALE);
+          else if (screen.state === 'serverSelect')
+            expectedServer = await seedServerSelect(session, LOCALE);
+          if (landing) await seedLibraryLanding(session, libraryId, view, options);
+          await hardRelaunch();
+          await assertSeedTookEffect(expectedServer, screen.name, { landing });
+        }
+        if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
+        // Loaded is not enough: the screen it covers must also be gone. Every route suspends
+        // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
+        await assertOneScreenShowing(screen.name);
+        if (screen.assert) {
+          // Record how much the content assertion checked. Fixture churn can reduce that
+          // count without breaking the invariant. See `assertionsPath` in run-record.js.
+          const verified = await screen.assert(ctx);
+          if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
+        }
+        if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
+      } finally {
+        if (changesFixture) invalidateLaunch('the screen changes the server fixture');
       }
-      // hardRelaunch, not relaunch: the app reads the seed only on a cold start, and
-      // hardRelaunch confirms the exit before launching. assertSeedTookEffect proves it,
-      // the landing view included.
-      await hardRelaunch();
-      await assertSeedTookEffect(expectedServer, screen.name, { landing });
-      if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
-      // Loaded is not enough: the screen it covers must also be gone. Every route suspends
-      // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
-      await assertOneScreenShowing(screen.name);
-      if (screen.assert) {
-        // A content assertion that returns a NUMBER is reporting how much it actually
-        // checked; record it. Green says the invariant held, not that it held over
-        // anything: an assertion whose fixture has quietly stopped supplying data
-        // passes as loudly as ever right up until the run it fails. Recorded, never
-        // asserted on: a floor here would redden runs over fixture churn, which is the
-        // false-red this phase exists to remove. See `assertionsPath` in run-record.js.
-        const verified = await screen.assert(ctx);
-        if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
-      }
-      if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
     });
   });
 }
