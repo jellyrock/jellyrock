@@ -477,17 +477,17 @@ export async function waitSearchResults({ label, timeout = 20000 } = {}) {
 }
 
 /**
- * home -> overhang search icon -> SearchScreen -> type RTA_CONFIG.searchQuery.
+ * Open Search from Home and type the supplied query, or RTA_CONFIG.searchQuery by default.
  * The screen opens with the keyboard (#kbd) focused + active, so an
  * ECP text input both fills the visible search box AND triggers the search (the
  * keyboard's text change fans out to SearchTask). The grouped result rows render
  * into #searchSelect; its child count is the load gate. The query is tuned in config
  * to surface the richest spread of result-type rows on the demo server.
  */
-export async function navSearch() {
+export async function navSearch(query = RTA_CONFIG.searchQuery) {
   await openSearchKeyboard();
-  await ecp.sendText(RTA_CONFIG.searchQuery); // types into the focused search box
-  await waitSearchResults({ label: `search results for "${RTA_CONFIG.searchQuery}"` });
+  await ecp.sendText(query); // types into the focused search box
+  await waitSearchResults({ label: `search results for "${query}"` });
   await submitSearchFromKeyboard();
   await sleep(1500); // let the focus settle + result posters paint before capture
 }

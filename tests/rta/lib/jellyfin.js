@@ -647,6 +647,34 @@ export async function getLibraries(session) {
   }));
 }
 
+export async function getAudioItems(session, { limit } = {}) {
+  const query = new URLSearchParams({
+    IncludeItemTypes: 'Audio',
+    Recursive: 'true',
+    Fields: 'MediaSources',
+  });
+  if (limit !== undefined) query.set('Limit', limit);
+  const data = await getJson(
+    `${session.serverUrl}/Users/${session.userId}/Items?${query}`,
+    tokenHeader(session.token),
+  );
+  return data.Items;
+}
+
+export function selectFlacTrack(items, title = RTA_CONFIG.audioFlacTrack) {
+  const isFlac = (item) => item.MediaSources?.[0]?.Container === 'flac';
+  if (!title) return items.find(isFlac) ?? null;
+
+  const matches = items.filter((item) => item.Name === title);
+  if (matches.length !== 1 || !isFlac(matches[0])) {
+    throw new Error(
+      `Set RTA_AUDIO_FLAC_TRACK to the exact title of one FLAC track ` +
+        `(found ${matches.length} exact-title matches; a single match must be FLAC).`,
+    );
+  }
+  return matches[0];
+}
+
 /**
  * Every genre in a library, mapped to the FULL set of item names the server files
  * under it: `Map<genreName, Set<itemName>>`.

@@ -26,10 +26,12 @@ import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
+  getAudioItems,
   getHero,
   getJson,
   getLibraries,
   libraryIdFor,
+  selectFlacTrack,
   tokenHeader,
 } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
@@ -64,7 +66,7 @@ const KEYS_LAND_MS = 1500;
 let session;
 let libraries;
 let hero;
-let flacTrack;
+let audio;
 let mp3Track;
 let album;
 let photo;
@@ -73,12 +75,8 @@ beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   libraries = await getLibraries(session);
   hero = await getHero(session, libraryIdFor(libraries, 'movies'));
-  const audio = await getJson(
-    `${RTA_CONFIG.server.url}/Users/${session.userId}/Items?IncludeItemTypes=Audio&Recursive=true&Fields=MediaSources`,
-    tokenHeader(session.token),
-  );
-  flacTrack = audio.Items.find((t) => t.MediaSources?.[0]?.Container === 'flac') ?? null;
-  mp3Track = audio.Items.find((t) => t.MediaSources?.[0]?.Container === 'mp3') ?? null;
+  audio = await getAudioItems(session);
+  mp3Track = audio.find((t) => t.MediaSources?.[0]?.Container === 'mp3') ?? null;
   const albums = await getJson(
     `${RTA_CONFIG.server.url}/Users/${session.userId}/Items?IncludeItemTypes=PhotoAlbum&Recursive=true&Limit=1`,
     tokenHeader(session.token),
@@ -232,7 +230,7 @@ async function scrubAndCommit() {
 }
 
 /** Play the FLAC track, then commit a scrub whose new stream is held for `ms`. */
-async function seekHeld(ms) {
+async function seekHeld(flacTrack, ms) {
   await playTrack(flacTrack);
   // A FLAC seek asks the server for a stream that starts at the target (audioSeek).
   await failRequests([{ prefix: 'playbackInfo', kind: 'slow', ms, times: 1 }]);
@@ -241,8 +239,9 @@ async function seekHeld(ms) {
 }
 
 it('seek: the player stays on show and ignores keys but Back, which leaves it', async (testCtx) => {
+  const flacTrack = selectFlacTrack(audio);
   if (!flacTrack) testCtx.skip('server has no FLAC track');
-  await seekHeld(HELD_MS);
+  await seekHeld(flacTrack, HELD_MS);
   expect(await getActiveVal('subtype()')).toBe('AudioPlayerView');
   expect(await activeScreenShows(), 'the player stays on show during a seek').toBe(true);
   expect(await getVal('#spinner.visible'), 'the spinner is up during the seek').toBe(true);

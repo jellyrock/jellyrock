@@ -233,7 +233,7 @@ it('series watched button opens the standard confirm dialog; back cancels it', a
   const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'tvshows'), 'shows');
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'series watched dialog', { landing });
-  await navSeriesDetails();
+  await navSeriesDetails({ libraries });
 
   // The group walk, the identity gate and the pressed-on capture all live in
   // `focusDetailButton`, shared because `navSubtitlePanel` needs the identical

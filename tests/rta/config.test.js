@@ -113,6 +113,7 @@ describe('resolveServer', () => {
 describe('resolveContent', () => {
   it('falls back to the public demo content when nothing is set', () => {
     expect(resolveContent({})).toEqual(DEMO_CONTENT);
+    expect(resolveContent({})).toMatchObject({ sparseHintsQuery: 'pioneer', audioFlacTrack: null });
   });
 
   it('honours a real retune of every knob', () => {
@@ -123,6 +124,8 @@ describe('resolveContent', () => {
         RTA_TRICKPLAY_MOVIE: 'Big Buck Bunny',
         RTA_TRICKPLAY_SEEK_SECONDS: '120',
         RTA_SEARCH_QUERY: 'bun',
+        RTA_SPARSE_HINTS_QUERY: '  Sintel  ',
+        RTA_AUDIO_FLAC_TRACK: '  Jellyfin  ',
       }),
     ).toEqual({
       heroMovie: 'Sintel',
@@ -130,6 +133,8 @@ describe('resolveContent', () => {
       trickplayMovie: 'Big Buck Bunny',
       trickplaySeekSeconds: 120,
       searchQuery: 'bun',
+      sparseHintsQuery: 'Sintel',
+      audioFlacTrack: 'Jellyfin',
       // Not overridable from the environment: it only fills a picture.
       recentSearches: DEMO_CONTENT.recentSearches,
     });
@@ -144,6 +149,8 @@ describe('resolveContent', () => {
         RTA_HERO_MOVIE: '',
         RTA_TRICKPLAY_MOVIE: '   ',
         RTA_SEARCH_QUERY: '',
+        RTA_SPARSE_HINTS_QUERY: '',
+        RTA_AUDIO_FLAC_TRACK: '   ',
         RTA_SEEK_SECONDS: '',
       }),
     ).toEqual(DEMO_CONTENT);
