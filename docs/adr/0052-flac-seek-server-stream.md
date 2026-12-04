@@ -1,6 +1,7 @@
 # ADR 0052: A seek in a direct-played FLAC loads a FLAC stream the server starts at the target
 
 **Status:** Accepted
+**Partially superseded by:** [ADR 0067](0067-flac-seek-refused-without-transcoding.md) (the seek when the account can't transcode audio)
 **Date:** 2026-10-21
 
 **related-files**: `source/utils/audioSeek.bs`, `source/api/items.bs`, `components/mediaPlayers/AudioPlayer.bs`, `components/music/AudioPlayerView.bs`, `docs/architecture/playback.md`
@@ -10,8 +11,6 @@ Roku can't finish a FLAC it starts at a non-zero position (a `seek` or a `PlaySt
 A seek's new stream continues the same listen on the server: no `stop` for the old stream and no `start` for the new one, since Jellyfin adds a play on every `start`, and the replaced server stream's transcode ends through `DELETE /Videos/ActiveEncodings` instead (`audioSeek.streamHandover()`). A seek while the track's own stream is still loading is dropped, because the player then still holds the previous track's stream.
 
 Without the user's `EnableAudioPlaybackTranscoding` policy, the seek falls back to a native seek (or the direct stream with a `PlayStart`). The `AudioPlayer` end guard then ends a track left stuck at its end, and a one-time toast says why the track may end early. When the server stream fails instead, the seek is refused: the track plays on where it was and a toast asks the listener to try again. A native seek there ended the track within 2.5 s in 6 of 10 runs (Stick 4K, 2026-10-21), whatever the order of pause, resume and seek, and a failed server stream is usually brief.
-
-**2026-12-03 refinement:** JellyRock now refuses positive FLAC seeks when the account forbids audio transcoding. It keeps the current stream playing and explains the permission each time. A native fallback seek to 130 seconds on Jellyfin 12.0.0 finished with Roku error `-5` (“malformed data”) after rendering only 0.514 seconds. The public demo also ended early. The end guard cannot recover skipped audio.
 
 **Ruled out:** the guard alone (it ends a stuck track but can't recover the skipped seconds or early ends); transcoding every FLAC to AAC (loses lossless for every listener); the `Audio` node (the same defect, and only `Video` has `disableScreenSaver`).
 
