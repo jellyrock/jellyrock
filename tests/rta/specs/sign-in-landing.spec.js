@@ -21,9 +21,8 @@
  * app or into one sitting on the sign-in screen. Both must still open their item once the
  * user signs in.
  *
- * Every case signs in through the user picker's Manual Login, with the username prefilled
- * from the registry (the demo user has no password), so the path under test is the one the
- * bug was reported on and no keyboard dialog is involved.
+ * Every case uses the user picker's Manual Login. The registry prefills the credentials
+ * so the tests can exercise the reported path without opening a keyboard dialog.
  */
 import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
@@ -61,11 +60,13 @@ beforeAll(async () => {
 });
 
 /**
- * Seed the signed-out user picker with the username prefilled for Manual Login, and restart cold.
- * `password` prefills the password field the same way (`LoginScene.buildConfig` reads the global
- * `password` setting); without it the field is empty, which the demo user accepts.
+ * Seed the signed-out user picker with the fixture credentials and restart cold.
+ * Use null to delete any leftover password when the fixture has none.
  */
-async function startSignedOut({ launchParams, password = null } = {}) {
+async function startSignedOut({
+  launchParams,
+  password = RTA_CONFIG.server.password || null,
+} = {}) {
   const expectedServer = await seedUserSelect(session, LOCALE);
   await odc.writeRegistry({
     values: { [GLOBAL]: { username: RTA_CONFIG.server.username, password } },
