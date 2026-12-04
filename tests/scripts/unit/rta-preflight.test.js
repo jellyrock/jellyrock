@@ -1,0 +1,292 @@
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { promisify } from 'node:util';
+import { describe, expect, it } from 'vitest';
+import { FLAC_TRACK, MP3_TRACK } from '../../rta/lib/fixture-contract.js';
+
+const exec = promisify(execFile);
+const USER = 'synthetic-user';
+const PASS = 'synthetic-password';
+const TOKEN = 'synthetic-token';
+const ID = 'synthetic-user-id';
+const HERO = 'synthetic-hero';
+const QUERY = 'synthetic-query';
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
+const item = (Id, fields) => ({ Id, ...fields });
+const list = (Items, TotalRecordCount = Items.length) => ({ Items, TotalRecordCount });
+const track = (Name, Container) =>
+  item(`synthetic-${Container}`, {
+    Name,
+    RunTimeTicks: 1000000000,
+    MediaSources: [item(`synthetic-source-${Container}`, { Container })],
+  });
+
+async function fixture(run, override = () => false) {
+  const calls = [];
+  const server = createServer(async (req, res) => {
+    let requestBody = '';
+    for await (const chunk of req) requestBody += chunk;
+    const url = new URL(req.url, 'http://localhost');
+    const path = url.pathname.replace(/^\/synthetic-fixture/, '');
+    const query = Object.fromEntries(url.searchParams);
+    const call = {
+      path,
+      query,
+      requestBody,
+      method: req.method,
+      authorization: req.headers.authorization,
+    };
+    calls.push(call);
+    const send = (body, status = 200) =>
+      res.writeHead(status).end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    if (override(call, send, res)) return;
+    switch (path) {
+      case '/Users/Public':
+        return send([item(ID, { Name: USER, HasPassword: false })]);
+      case '/Users/AuthenticateByName':
+        return send({ AccessToken: TOKEN, User: item(ID) });
+      case '/Sessions/Logout':
+        return send(undefined, 204);
+      case `/Users/${ID}/Views`:
+        return send(
+          list(['movies', 'music', 'livetv'].map((type) => item(type, { CollectionType: type }))),
+        );
+      case '/LiveTv/Channels':
+        return send(list(['a', 'b', 'c', 'd'].map((id) => item(id))));
+      case '/LiveTv/Programs':
+        return send(list([item('program')]));
+      case '/Search/Hints':
+        return send({ SearchHints: [{ Name: HERO }] });
+      case '/Items/hero/Images/Backdrop/0':
+      case '/Videos/hero/Trickplay/320/2.jpg':
+        return send(JPEG);
+      case '/Items': {
+        if (query.filters === 'IsFavorite')
+          return send(list([item('favorite', { Type: 'Movie' })]));
+        if (query.includeItemTypes === 'LiveTvProgram') {
+          return send(list([item('program')], query.searchTerm ? 1 : 2));
+        }
+        if (query.parentId === 'music') return send(list([item('music-item')]));
+        if (query.includeItemTypes === 'Audio') {
+          return send(list([track(FLAC_TRACK, 'flac'), track(MP3_TRACK, 'mp3')]));
+        }
+        if (query.limit === '0') return send(list([], 9));
+        return send(
+          list([
+            item('hero', {
+              Name: HERO,
+              RunTimeTicks: 1000000000,
+              BackdropImageTags: ['synthetic-image-tag'],
+              Trickplay: {
+                'synthetic-media-source': { 320: { TileWidth: 2, TileHeight: 2, Interval: 1000 } },
+              },
+            }),
+          ]),
+        );
+      }
+      default:
+        return send({ unexpected: path }, 500);
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/synthetic-fixture`;
+  const env = {
+    ...process.env,
+    RTA_SERVER_URL: url,
+    RTA_SERVER_USER: USER,
+    RTA_SERVER_PASS: PASS,
+    RTA_HERO_MOVIE: HERO,
+    RTA_SEEK_SECONDS: '8',
+    RTA_AUDIO_FLAC_TRACK: FLAC_TRACK,
+    RTA_PROGRAMS_QUERY: QUERY,
+    RTA_SPARSE_HINTS_QUERY: QUERY,
+  };
+  try {
+    await run({ calls, env, url });
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function cli(env, args = ['--json'], timeoutMs) {
+  const invocation =
+    timeoutMs === undefined
+      ? ['scripts/rta-preflight.js', ...args]
+      : [
+          '--input-type=module',
+          '-e',
+          `import { main } from './scripts/rta-preflight.js';
+        process.exitCode = await main(['--json'], { timeoutMs: ${timeoutMs} });`,
+        ];
+  const result = await exec(process.execPath, invocation, { env, timeout: 5000 }).then(
+    (data) => ({ ...data, code: 0 }),
+    (error) => error,
+  );
+  expect(result.stderr).toBe('');
+  for (const privateValue of [
+    USER,
+    PASS,
+    TOKEN,
+    ID,
+    HERO,
+    QUERY,
+    env.RTA_SERVER_URL,
+    'synthetic-fixture',
+  ]) {
+    expect(result.stdout).not.toContain(privateValue);
+  }
+  return result;
+}
+
+const outcomes = (result) =>
+  Object.fromEntries(JSON.parse(result.stdout).checks.map((row) => [row.check, row.status]));
+
+describe('RTA preflight on a loopback fixture', () => {
+  it('checks all prerequisites and logs out with its own role', async () => {
+    await fixture(async ({ calls, env }) => {
+      const result = await cli(env);
+      expect(result.code).toBe(0);
+      expect(Object.keys(outcomes(result))).toHaveLength(20);
+      expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
+      expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
+        '/Users/AuthenticateByName',
+        '/Sessions/Logout',
+      ]);
+      const [publicCall, authCall] = calls;
+      expect(publicCall.authorization).toBeUndefined();
+      expect(authCall.authorization).toMatch(
+        /Client="JellyRock-rta-preflight".*DeviceId="jellyrock-rta-preflight-/,
+      );
+      expect(JSON.parse(authCall.requestBody)).toEqual({ Username: USER, Pw: PASS });
+      for (const call of calls.slice(2))
+        expect(call.authorization).toBe(`MediaBrowser Token="${TOKEN}"`);
+      expect(calls.find((call) => call.path === '/LiveTv/Programs').query).toMatchObject({
+        userId: ID,
+        channelIds: 'a',
+        isAiring: 'true',
+      });
+      expect(calls.find((call) => call.path === '/Search/Hints').query).toMatchObject({
+        searchTerm: QUERY,
+        includePeople: 'true',
+        includeGenres: 'false',
+        limit: '8',
+      });
+      expect(calls.find((call) => call.path.endsWith('/2.jpg')).query).toEqual({
+        mediaSourceId: 'synthetic-media-source',
+      });
+      expect(calls.at(-1).path).toBe('/Sessions/Logout');
+    });
+  });
+
+  it('makes no HTTP requests for help, unknown options or malformed configuration', async () => {
+    await fixture(async ({ calls, env }) => {
+      const help = await cli(env, ['--help']);
+      expect(help.code).toBe(0);
+      expect(help.stdout).toContain('Usage:');
+      expect((await cli(env, ['--synthetic-password'])).code).toBe(1);
+      expect(outcomes(await cli({ ...env, RTA_SEEK_SECONDS: 'invalid' }))).toEqual({
+        configuration: 'error',
+      });
+      expect(calls).toEqual([]);
+    });
+  });
+
+  it('reports empty results and absent policy separately from malformed replies', async () => {
+    await fixture(
+      async ({ calls, env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({
+          'public-users': 'pass',
+          'passwordless-visible-user': 'missing',
+          'guide-channels': 'missing',
+          'guide-airing-program': 'missing',
+          'program-search': 'error',
+          'hero-trickplay': 'missing',
+          'sparse-search-hints': 'error',
+          logout: 'pass',
+        });
+        expect(result.stdout).toContain('policy-not-reported');
+        expect(calls.at(-1).path).toBe('/Sessions/Logout');
+      },
+      ({ path, query }, send) => {
+        if (path === '/Users/Public') send([item(ID, { Name: USER })]);
+        else if (path === '/LiveTv/Channels') send(list([]));
+        else if (query.includeItemTypes === 'LiveTvProgram') send(list([], 'invalid'));
+        else if (path.endsWith('/2.jpg')) send(TOKEN, 404);
+        else if (path === '/Search/Hints') send({ SearchHints: TOKEN });
+        else return false;
+        return true;
+      },
+    );
+  });
+
+  it('reports invalid JPEG data and checks a failed logout', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'hero-trickplay': 'error', logout: 'error' });
+      },
+      ({ path }, send) => {
+        if (path.endsWith('/2.jpg')) send(JPEG.subarray(0, -1));
+        else if (path === '/Sessions/Logout') send(TOKEN, 401);
+        else return false;
+        return true;
+      },
+    );
+  });
+
+  it('does not follow a sign-in redirect or log out a session it did not receive', async () => {
+    await fixture(
+      async ({ calls, env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)['sign-in']).toBe('error');
+        expect(calls.map((call) => call.path)).toEqual([
+          '/Users/Public',
+          '/Users/AuthenticateByName',
+        ]);
+      },
+      ({ path }, _send, res) => {
+        if (path !== '/Users/AuthenticateByName') return false;
+        res.writeHead(307, { Location: '/synthetic-redirect' }).end();
+        return true;
+      },
+    );
+  });
+
+  it('checks logout when authentication returns a token but no usable user', async () => {
+    await fixture(
+      async ({ calls, env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'sign-in': 'error', logout: 'pass' });
+        expect(calls.at(-1).authorization).toBe(`MediaBrowser Token="${TOKEN}"`);
+      },
+      ({ path }, send) => {
+        if (path !== '/Users/AuthenticateByName') return false;
+        send({ AccessToken: TOKEN });
+        return true;
+      },
+    );
+  });
+
+  it('applies the deadline to a stalled response body and still checks logout', async () => {
+    await fixture(
+      async ({ calls, env }) => {
+        const result = await cli(env, ['--json'], 350);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'sparse-search-hints': 'error', logout: 'pass' });
+        expect(calls.at(-1).path).toBe('/Sessions/Logout');
+      },
+      ({ path }, _send, res) => {
+        if (path !== '/Search/Hints') return false;
+        res.writeHead(200);
+        res.write('{"SearchHints":');
+        return true;
+      },
+    );
+  });
+});

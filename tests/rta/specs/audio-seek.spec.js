@@ -14,6 +14,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
+import { FLAC_TRACK, MP3_TRACK } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -29,8 +30,6 @@ import {
 } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const FLAC_TRACK = 'Jellyfin';
-const MP3_TRACK = 'Thunderdays';
 // locale/custom/en_US.json MessageFlacSeekUnavailable.
 const SEEK_UNAVAILABLE_NOTICE =
   "Your account doesn't allow audio transcoding, which is needed to seek in FLAC. Playback continues.";

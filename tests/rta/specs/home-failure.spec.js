@@ -41,6 +41,7 @@ import fs from 'node:fs';
 import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
+import { readFavoriteTypes } from '../lib/fixture-contract.js';
 import { authenticate, favoriteItemTypes } from '../lib/jellyfin.js';
 import { seedHome } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
@@ -68,21 +69,6 @@ function readHomeSlotCount() {
   const count = Number(/const SLOT_COUNT = (\d+)/.exec(source)?.[1]);
   if (!count) throw new Error('source/constants/homeSlots.bs declares no `const SLOT_COUNT = <n>`');
   return count;
-}
-
-function readFavoriteTypes() {
-  const source = fs.readFileSync(
-    new URL('../../../source/constants/itemTypeOrder.bs', import.meta.url),
-    'utf8',
-  );
-  const list = /const FAVORITES = \[([\s\S]*?)\]/.exec(source)?.[1] ?? '';
-  const types = list
-    .split('\n')
-    .map((line) => /^\s*"(\w+)"/.exec(line)?.[1])
-    .filter((type) => type !== undefined && type !== 'Person');
-  if (types.length === 0)
-    throw new Error('source/constants/itemTypeOrder.bs declares no `const FAVORITES = [ ... ]`');
-  return types;
 }
 
 let session;
