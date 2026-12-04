@@ -554,13 +554,12 @@ function GetMediaSegments(id as string)
   return fetchJson(GetApi().BuildGetMediaSegmentsRequest(id), "mediaSegments")
 end function
 
-' The stream content for an audio item, starting at startSeconds.
+' The stream content for an audio item.
 '
-' With useServerSeek and a FLAC source, the server makes a FLAC stream that starts at
-' startSeconds, so the player starts it from zero (audioSeek explains why a FLAC must not start
-' mid-file on the player).
-' Otherwise the item plays as the server decides, direct or transcoded, and a direct stream
-' starts at startSeconds through PlayStart.
+' With useServerSeek, startSeconds above 0 and a FLAC source, the server makes a FLAC stream
+' that starts at startSeconds, so the player starts it from zero (audioSeek explains why a FLAC
+' must not start mid-file on the player).
+' Otherwise the item plays from its start as the server decides, direct or transcoded.
 '
 ' Besides url, streamformat and id (the PlaySessionId), the content carries the fields the
 ' player reads: length (the track's seconds), isFlac (a FLAC stream the player decodes),
@@ -622,7 +621,6 @@ function AudioStream(id as string, startSeconds = 0.0 as float, useServerSeek = 
       if not isValid(audioUrl) then return invalid
       content.url = audioUrl
       isFlac = isFlacSource
-      if startSeconds > 0 then content.PlayStart = startSeconds
     end if
   end if
 

@@ -5,7 +5,7 @@
  * frame size: it stalls in `playing` a moment before the end, or ends at once with "malformed
  * data". The demo track "Jellyfin" (Leap Fidei) is such a file. A FLAC seek therefore asks
  * the server for a stream that starts at the target (`audioSeek`, `AudioStream`), and when
- * that can't happen the AudioPlayer engine's end guard ends a stuck track. Each case here
+ * that can't happen the player leaves the current stream alone. Each case here
  * plays one song, so a song that ends leaves the audio player for the song's details.
  *
  * Measured 2026-10-21 on a Stick 4K, Roku OS 15.3.4, before the fix: a 50% seek in
@@ -24,15 +24,16 @@ import {
   press,
   stopPlayback,
   waitFor,
+  waitFocusInside,
   waitToast,
 } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const FLAC_TRACK = 'Jellyfin';
 const MP3_TRACK = 'Thunderdays';
-// locale/custom/en_US.json MessageFlacSeekNeedsTranscoding.
-const FALLBACK_NOTICE =
-  "Seeking in FLAC needs audio transcoding, which this account doesn't allow. The track may end early.";
+// locale/custom/en_US.json MessageFlacSeekUnavailable.
+const SEEK_UNAVAILABLE_NOTICE =
+  "Your account doesn't allow audio transcoding, which is needed to seek in FLAC. Playback continues.";
 // locale/custom/en_US.json MessageSeekFailedTryAgain.
 const SEEK_FAILED_NOTICE = "Couldn't move to that point in the track. Try again.";
 // Past the end of what is left to play: the guard's stall window and the swap to a server
@@ -101,7 +102,7 @@ async function scrubForward(steps, lengthSeconds) {
 /** Waits for the one-song queue to end, which leaves the audio player. Returns the wait in ms. */
 async function waitSongEnded(label, timeout) {
   const started = Date.now();
-  await waitFor('subtype()', (v) => v !== 'AudioPlayerView', {
+  await waitFor('subtype()', (v) => v === 'ItemDetails', {
     read: getActiveVal,
     timeout,
     interval: 250,
@@ -132,24 +133,55 @@ it('a FLAC seeked into its last seconds plays them, then the queue moves on', as
   expect(waited, 'the last seconds played instead of being skipped').toBeGreaterThan(left - 2000);
 });
 
-it('without audio transcoding, a FLAC seek says so once and the song still ends', async () => {
-  const flac = track(FLAC_TRACK);
-  const length = flac.RunTimeTicks / 1e7;
+it('without audio transcoding, a FLAC seek is refused and the song plays on', async () => {
+  const length = track(FLAC_TRACK).RunTimeTicks / 1e7;
   await playSong(FLAC_TRACK);
-  // An account whose policy forbids audio transcoding, which the demo user can't be made.
+  const streamId = await getGlobalVal('audioPlayer.content.id');
+  expect(streamId, 'the direct stream has an id').toBeTypeOf('string');
+  expect(streamId).not.toBe('');
+  expect(await getGlobalVal('audioPlayer.content.isFlac')).toBe(true);
+  expect(await getGlobalVal('audioPlayer.content.isServerSeek')).toBe(false);
+
   await odc.setValue({
     base: 'global',
     keyPath: 'user.policy.enableAudioPlaybackTranscoding',
     value: false,
   });
-  const target = await scrubForward(Math.floor((length * 0.75) / 10), length);
-  const seekedAt = Date.now();
-  const left = (length - target) * 1000;
-  await waitToast(FALLBACK_NOTICE, { label: 'the fallback notice' });
-  // The direct stream may stall at its end; the engine's guard ends it.
-  await waitSongEnded('the song ended through the fallback', left + END_SLACK_MS);
-  // Ending well before the rest could play is the "malformed data" early end, not a fallback.
-  expect(Date.now() - seekedAt, 'the rest of the song played').toBeGreaterThan(left - 5000);
+  await press(ecp.Key.Up);
+  await waitFocusInside('#thumb', {
+    timeout: 5000,
+    label: 'the scrub thumb has focus before moving it',
+  });
+  const steps = Math.floor((length * 0.75) / 10);
+  for (let i = 0; i < steps; i++) await press(ecp.Key.Right);
+
+  const position = await getGlobalVal('audioPlayer.position');
+  expect(position, 'the direct stream reports its position').toBeGreaterThanOrEqual(0);
+  const refusedAt = Date.now();
+  await press(ecp.Key.Ok);
+  await waitToast(SEEK_UNAVAILABLE_NOTICE, { label: 'the seek permission notice' });
+  await waitFocusInside('#thumb', {
+    timeout: 5000,
+    label: 'the scrub thumb keeps focus after the refused seek',
+  });
+  // The bar's time went back to where the song plays, not the refused target.
+  const [minutes, seconds] = (await getActiveVal('#seekTimestamp.text')).split(':').map(Number);
+  expect(minutes * 60 + seconds, 'the bar shows the playing position').toBeLessThan(
+    position + (Date.now() - refusedAt) / 1000 + 2,
+  );
+  await waitFor('audioPlayer.position', (v) => Number.isFinite(v) && v > position, {
+    read: getGlobalVal,
+    timeout: 5000,
+    interval: 250,
+    label: 'the original stream advances after the refused seek',
+  });
+  expect(await getGlobalVal('audioPlayer.state')).toBe('playing');
+  expect(await getGlobalVal('audioPlayer.content.id')).toBe(streamId);
+  const currentPosition = await getGlobalVal('audioPlayer.position');
+  expect(currentPosition, 'playback continued near the original position').toBeLessThan(
+    position + (Date.now() - refusedAt) / 1000 + 2,
+  );
+  await stopPlayback();
 });
 
 // A native FLAC seek can end the song at once (measured 2026-10-21: 6 of 10 runs on a Stick 4K
