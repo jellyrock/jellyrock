@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const REQUEST_TIMEOUT_MS = 10000;
+const PROGRAM_SEARCH_LIMIT = 20;
 const ROLE = 'rta-preflight';
 const LIMITS =
   'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
@@ -56,26 +57,31 @@ function hintsParams(query) {
   };
 }
 
-function trickplayTile(metadata, seconds) {
-  if (metadata === undefined || metadata === null) return null;
+function trickplayTiles(metadata, seconds) {
+  if (metadata === undefined || metadata === null) return [];
   requireValid(object(metadata));
-  let tile = null;
-  for (const [mediaSourceId, widths] of Object.entries(metadata)) {
-    requireValid(text(mediaSourceId) && object(widths));
-    for (const [width, info] of Object.entries(widths)) {
-      requireValid(
-        /^[1-9]\d*$/.test(width) &&
-          positive(Number(width)) &&
-          positive(info?.TileWidth) &&
-          positive(info?.TileHeight) &&
-          positive(info?.Interval),
-      );
-      const duration = info.TileWidth * info.TileHeight * info.Interval;
-      requireValid(positive(duration));
-      tile ??= { mediaSourceId, width, index: Math.floor((seconds * 1000) / duration) };
-    }
-  }
-  return tile;
+  const firstSource = Object.keys(metadata)[0];
+  if (firstSource === undefined) return [];
+  const widths = metadata[firstSource];
+  requireValid(text(firstSource) && object(widths));
+  return Object.entries(widths).map(([width, info]) => {
+    requireValid(
+      /^[1-9]\d*$/.test(width) &&
+        positive(Number(width)) &&
+        positive(info?.Height) &&
+        positive(info?.ThumbnailCount) &&
+        positive(info?.TileWidth) &&
+        positive(info?.TileHeight) &&
+        positive(info?.Interval),
+    );
+    const thumbsPerTile = info.TileWidth * info.TileHeight;
+    requireValid(positive(thumbsPerTile));
+    const thumbnail = Math.min(
+      Math.floor((seconds * 1000) / info.Interval),
+      info.ThumbnailCount - 1,
+    );
+    return { width, index: Math.floor(thumbnail / thumbsPerTile) };
+  });
 }
 
 function isJpeg(bytes) {
@@ -249,11 +255,20 @@ async function inspectFixture(timeoutMs) {
       return data.Items.length > 0;
     });
     await check('program-search', async () => {
-      const params = { includeItemTypes: 'LiveTvProgram', limit: 1 };
-      const all = await items(params);
-      const matches = await items({ ...params, searchTerm: programsQuery });
-      requireValid(matches.TotalRecordCount <= all.TotalRecordCount);
-      return matches.TotalRecordCount > 0 && all.TotalRecordCount > matches.TotalRecordCount;
+      const params = { includeItemTypes: 'LiveTvProgram' };
+      const all = await items({ ...params, limit: 1 });
+      const matches = await items({
+        ...params,
+        searchTerm: programsQuery,
+        limit: PROGRAM_SEARCH_LIMIT,
+      });
+      const query = programsQuery.toLowerCase();
+      requireValid(
+        matches.TotalRecordCount <= all.TotalRecordCount &&
+          matches.Items.length <= PROGRAM_SEARCH_LIMIT &&
+          matches.Items.every((item) => text(item.Name) && item.Name.toLowerCase().includes(query)),
+      );
+      return matches.Items.length > 0 && all.TotalRecordCount > matches.TotalRecordCount;
     });
     await check('home-favorites', async () => {
       const types = contract.readFavoriteTypes();
@@ -278,7 +293,11 @@ async function inspectFixture(timeoutMs) {
       requireValid(views);
       hero = null;
       if (!view('movies')) return false;
-      const data = await movies({ fields: 'Trickplay' });
+      const data = await movies({
+        sortBy: 'SortName',
+        sortOrder: 'Ascending',
+        fields: 'Trickplay',
+      });
       requireValid(data.Items.every((item) => text(item.Name)));
       hero = data.Items.find((item) => item.Name === config.heroMovie) ?? null;
       return Boolean(hero);
@@ -310,16 +329,19 @@ async function inspectFixture(timeoutMs) {
       requireValid(hero !== undefined);
       if (!hero || hero.RunTimeTicks == null) return false;
       requireValid(count(hero.RunTimeTicks));
-      const tile = trickplayTile(hero.Trickplay, config.seekSeconds);
-      if (!tile || config.seekSeconds * 1e7 >= hero.RunTimeTicks) return false;
-      const bytes = await get(
-        `/Videos/${encodeURIComponent(hero.Id)}/Trickplay/${tile.width}/${tile.index}.jpg`,
-        { mediaSourceId: tile.mediaSourceId },
-        { format: 'bytes', allow404: true },
-      );
-      if (bytes === null) return false;
-      requireValid(isJpeg(bytes));
-      return true;
+      const tiles = trickplayTiles(hero.Trickplay, config.seekSeconds);
+      if (!tiles.length || config.seekSeconds * 1e7 >= hero.RunTimeTicks) return false;
+      let complete = true;
+      for (const { width, index } of tiles) {
+        const bytes = await get(
+          `/Videos/${encodeURIComponent(hero.Id)}/Trickplay/${width}/${index}.jpg`,
+          undefined,
+          { format: 'bytes', allow404: true },
+        );
+        if (bytes === null) complete = false;
+        else requireValid(isJpeg(bytes));
+      }
+      return complete;
     });
     const tracks = async () => {
       if (audio) return audio;

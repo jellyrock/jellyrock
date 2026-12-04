@@ -20,6 +20,20 @@ const track = (Name, Container) =>
     RunTimeTicks: 1000000000,
     MediaSources: [item(`synthetic-source-${Container}`, { Container })],
   });
+const tileInfo = (Height, ThumbnailCount) => ({
+  Height,
+  ThumbnailCount,
+  TileWidth: 2,
+  TileHeight: 2,
+  Interval: 1000,
+});
+const hero = (Trickplay) =>
+  item('hero', {
+    Name: HERO,
+    RunTimeTicks: 1000000000,
+    BackdropImageTags: ['synthetic-image-tag'],
+    Trickplay,
+  });
 
 async function fixture(run, override = () => false) {
   const calls = [];
@@ -59,30 +73,34 @@ async function fixture(run, override = () => false) {
         return send({ SearchHints: [{ Name: HERO }] });
       case '/Items/hero/Images/Backdrop/0':
       case '/Videos/hero/Trickplay/320/2.jpg':
+      case '/Videos/hero/Trickplay/640/1.jpg':
         return send(JPEG);
       case '/Items': {
         if (query.filters === 'IsFavorite')
           return send(list([item('favorite', { Type: 'Movie' })]));
         if (query.includeItemTypes === 'LiveTvProgram') {
-          return send(list([item('program')], query.searchTerm ? 1 : 2));
+          return send(
+            list(
+              [item('program', { Name: `Show ${QUERY.toUpperCase()}` })],
+              query.searchTerm ? 1 : 2,
+            ),
+          );
         }
         if (query.parentId === 'music') return send(list([item('music-item')]));
         if (query.includeItemTypes === 'Audio') {
           return send(list([track(FLAC_TRACK, 'flac'), track(MP3_TRACK, 'mp3')]));
         }
         if (query.limit === '0') return send(list([], 9));
-        return send(
-          list([
-            item('hero', {
-              Name: HERO,
-              RunTimeTicks: 1000000000,
-              BackdropImageTags: ['synthetic-image-tag'],
-              Trickplay: {
-                'synthetic-media-source': { 320: { TileWidth: 2, TileHeight: 2, Interval: 1000 } },
-              },
-            }),
-          ]),
-        );
+        const selected = hero({
+          'synthetic-first-source': { 320: tileInfo(180, 10), 640: tileInfo(360, 5) },
+          'synthetic-second-source': { 960: tileInfo(540, 10) },
+        });
+        const duplicate = item('different-hero', { Name: HERO });
+        const sorted =
+          query.parentId === 'movies' &&
+          query.sortBy === 'SortName' &&
+          query.sortOrder === 'Ascending';
+        return send(list(sorted ? [selected, duplicate] : [duplicate, selected]));
       }
       default:
         return send({ unexpected: path }, 500);
@@ -172,11 +190,77 @@ describe('RTA preflight on a loopback fixture', () => {
         includeGenres: 'false',
         limit: '8',
       });
-      expect(calls.find((call) => call.path.endsWith('/2.jpg')).query).toEqual({
-        mediaSourceId: 'synthetic-media-source',
-      });
+      expect(
+        calls.find(
+          (call) => call.query.includeItemTypes === 'LiveTvProgram' && call.query.searchTerm,
+        ).query,
+      ).toMatchObject({ limit: '20', searchTerm: QUERY });
+      expect(
+        calls
+          .filter((call) => call.path.includes('/Trickplay/'))
+          .map(({ path, query }) => [path, query]),
+      ).toEqual([
+        ['/Videos/hero/Trickplay/320/2.jpg', {}],
+        ['/Videos/hero/Trickplay/640/1.jpg', {}],
+      ]);
       expect(calls.at(-1).path).toBe('/Sessions/Logout');
     });
+  });
+
+  it.each([
+    ['wrong title', [item('program', { Name: 'unrelated title' })], 'error'],
+    ['blank title', [item('program', { Name: ' ' })], 'error'],
+    ['empty items', [], 'missing'],
+  ])(
+    'cannot pass program search with %s despite matching totals',
+    async (_label, matches, status) => {
+      await fixture(
+        async ({ env }) => {
+          const result = await cli(env);
+          expect(result.code).toBe(1);
+          expect(outcomes(result)).toMatchObject({ 'program-search': status, logout: 'pass' });
+        },
+        ({ query }, send) => {
+          if (query.includeItemTypes !== 'LiveTvProgram' || !query.searchTerm) return false;
+          send(list(matches, 1));
+          return true;
+        },
+      );
+    },
+  );
+
+  it('does not pass when the second width is missing at the unqualified URL', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'hero-trickplay': 'missing', logout: 'pass' });
+      },
+      ({ path, query }, send) => {
+        if (path !== '/Videos/hero/Trickplay/640/1.jpg') return false;
+        if (query.mediaSourceId) send(JPEG);
+        else send(undefined, 404);
+        return true;
+      },
+    );
+  });
+
+  it.each(['Height', 'ThumbnailCount'])('rejects Trickplay metadata with no %s', async (field) => {
+    await fixture(
+      async ({ calls, env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'hero-trickplay': 'error', logout: 'pass' });
+        expect(calls.filter((call) => call.path.includes('/Trickplay/'))).toEqual([]);
+      },
+      ({ query }, send) => {
+        if (query.fields !== 'Trickplay') return false;
+        const info = tileInfo(180, 10);
+        delete info[field];
+        send(list([hero({ 'synthetic-first-source': { 320: info } })]));
+        return true;
+      },
+    );
   });
 
   it('makes no HTTP requests for help, unknown options or malformed configuration', async () => {
