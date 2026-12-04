@@ -24,6 +24,8 @@ import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.
 import { hardRelaunch, odc, ecp } from '../lib/driver.js';
 import {
   focusGridTile,
+  focusHomeLibraryTile,
+  navLibraryByType,
   navLibraryGrid,
   navSearch,
   openSettingsFromGear,
@@ -35,6 +37,7 @@ import {
 import {
   getActiveVal,
   getVal,
+  getVals,
   press,
   waitFor,
   waitFocused,
@@ -164,12 +167,19 @@ it('clears the backdrop on Back from an item to search results in details mode',
 
 it('shows the presentation pane and the Home backdrop when enabled', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
-  const ctx = { libraries: await getLibraries(session) };
+  expect(backdropMovieId, `Home backdrop fixture: ${NO_BACKDROP_MOVIE}`).toBeTruthy();
   await launchHome('enabled', 'backdrop enabled mode');
 
+  const { list, tile } = await focusHomeLibraryTile('movies', moviesId);
+  const [focused, tileId] = await getVals([
+    `${list}.rowItemFocused`,
+    `${list}.content.${tile.row}.${tile.col}.id`,
+  ]);
+  expect(focused, 'Home focus reached the Movies tile').toEqual([tile.row, tile.col]);
+  expect(tileId, 'focused Home tile is the selected Movies library').toBe(moviesId);
   await waitFor('#imageFader.uri', isImage, { label: 'Home backdrop shown', timeout: 20000 });
 
-  await navLibraryGrid(ctx);
+  await navLibraryByType('movies', moviesId);
   expect(await getActiveVal('#presentationBackdrop.visible')).toBe(true);
 });
 

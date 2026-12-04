@@ -1037,17 +1037,9 @@ const formatPressProbe = (p, i) =>
   ` selectedType=${p.selectedType ?? '?'}`;
 
 /**
- * The press-into-the-library half of navLibraryByType, WITHOUT the loaded wait.
- * Exists for specs that must interact with a view's intermediate stages (the Genres
- * skeleton window). Everything else should use navLibraryByType, which settles.
- *
- * `key` is what is pressed on the tile: OK opens the library, Play quick-plays it.
+ * Walk to the matching library tile on Home and leave it focused.
  */
-export async function openLibraryByType(
-  collectionType,
-  libraryId = null,
-  { key = ecp.Key.Ok } = {},
-) {
+export async function focusHomeLibraryTile(collectionType, libraryId = null) {
   await waitHome();
   // Focus must be INSIDE the row list before walking it. `rowItemFocused` RETAINS its
   // last value when the RowList doesn't hold focus, so a walk started while focus is
@@ -1064,16 +1056,29 @@ export async function openLibraryByType(
   // tabs). One round trip for the nav instead of one per scan pass.
   const list = await homeListId();
 
-  // Scan for the tile, walk focus to it, read what we are standing on, then press.
-  //
+  const tile = await findHomeLibraryTile(list, collectionType, libraryId);
+  const walk = await walkHomeRowsTo(list, tile, collectionType);
+  return { list, tile, walk };
+}
+
+/**
+ * Open the library without waiting for it to load. Use this to observe intermediate
+ * states such as the Genres skeleton. Use navLibraryByType when the view must settle.
+ *
+ * `key` is what is pressed on the tile: OK opens the library, Play quick-plays it.
+ */
+export async function openLibraryByType(
+  collectionType,
+  libraryId = null,
+  { key = ecp.Key.Ok } = {},
+) {
+  const { list, tile, walk } = await focusHomeLibraryTile(collectionType, libraryId);
   // The probe is the only thing between the walk's last read and the press, and it is
   // not a gate on purpose: an earlier revision of this branch did gate here, on the
   // tile's content matching at the walked-to coordinates, and that guard passed while
   // the press still opened Movies. Content-by-index cannot see this: after a row swap
   // completes, index N holds the same library it held before. So the reading is kept
   // and the judgement is made on the OUTCOME instead, by `navLibraryByType`.
-  const tile = await findHomeLibraryTile(list, collectionType, libraryId);
-  const walk = await walkHomeRowsTo(list, tile, collectionType);
   const probe = await pressProbe(list, tile);
   // Where the walk AIMED against where focus actually sits one read before the press.
   // They disagree when a key landed AFTER the wait that sent it had already returned:
