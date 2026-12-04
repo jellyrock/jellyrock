@@ -141,7 +141,7 @@ it("shows the focused movie's backdrop in the poster grid when enabled", async (
 it('clears the backdrop on Back from an item to search results in details mode', async () => {
   expect(heroWithBackdrop?.Id, 'set RTA_HERO_MOVIE to a movie with a backdrop').toBeTruthy();
   await launchHome('details', 'backdrop details mode, search');
-  await navSearch(heroWithBackdrop.Name);
+  await navSearch({ query: heroWithBackdrop.Name });
   await press(ecp.Key.Ok);
   await waitFor('#videoTitle.text', hasTitle, {
     label: 'details title from search',

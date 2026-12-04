@@ -484,7 +484,7 @@ export async function waitSearchResults({ label, timeout = 20000 } = {}) {
  * into #searchSelect; its child count is the load gate. The query is tuned in config
  * to surface the richest spread of result-type rows on the demo server.
  */
-export async function navSearch(query = RTA_CONFIG.searchQuery) {
+export async function navSearch({ query = RTA_CONFIG.searchQuery } = {}) {
   await openSearchKeyboard();
   await ecp.sendText(query); // types into the focused search box
   await waitSearchResults({ label: `search results for "${query}"` });
