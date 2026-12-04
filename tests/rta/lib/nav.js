@@ -1549,39 +1549,47 @@ export async function navAudioDetails(ctx) {
 }
 
 /**
- * Establish that focus is inside the loaded grid, then walk it rightward to tile
- * `target`. The walk is skipped for tile 0 (the grid focuses it on load); the focus
- * gate is not: every caller presses OK next, and "grid loaded" is not "grid focused",
- * so an OK sent before focus arrives goes to whatever does hold it. That gate used to
- * sit under the `target <= 0` return, which left exactly the tile-0 callers ungated.
- *
- * Extracted from `navMovieDetails` rather than copied for `navHomeReturn` below,
- * which walks the same grid to a different tile on every iteration: this file's own
- * rule is to put the retry in the SHARED helper so every caller inherits it, and a
- * second copy of a walk whose entire purpose is the stale-read guard is exactly the
- * drift that rule exists to prevent.
+ * Walk to the target row, then to the tile. The grid does not wrap across rows.
+ * Wait for focus even when the tile is already selected, since callers press OK next.
  */
 export async function focusGridTile(target) {
-  // Grid LOADED is not grid FOCUSED, and `itemFocused` retains its last value while
-  // the grid is unfocused, so without this the walk can read a stale 0 forever and
-  // press Right at whatever actually holds focus. Same precondition as the Home walk.
   await waitFocusInside('#itemGrid');
-  if (target <= 0) return;
-  // One Right at a time, each awaited until the index moves (`scrollFocus`'s stepped mode).
-  // A read-then-press loop on a fixed tick double-presses whenever a key shows later than
-  // the tick, and an extra Right opens the wrong tile. `getVal` stays the reader, as it was:
-  // it is scene-rooted like the `waitFocusInside` gate above, so the two resolve `#itemGrid`
-  // the same way.
-  await scrollFocus({
+  const [columns, focused] = await getVals(['#itemGrid.numColumns', '#itemGrid.itemFocused']);
+  if (!Number.isInteger(columns) || columns < 1) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new Error(`grid focus: expected a positive #itemGrid.numColumns, got ${columns}`);
+  }
+  if (focused === target) return;
+
+  // Stepped mode waits for each key to land and corrects for late retries.
+  // Keep the reads scene-rooted so they resolve the same grid as the focus gate.
+  const walk = {
     keyPath: '#itemGrid.itemFocused',
-    target,
-    forwardKey: ecp.Key.Right,
-    backKey: ecp.Key.Left,
     read: getVal,
     stepped: true,
     within: '#itemGrid',
     interval: 150,
     timeout: 15000,
+  };
+  const rowOf = (index) => (typeof index === 'number' ? Math.floor(index / columns) : undefined);
+  const targetRow = rowOf(target);
+  if (rowOf(focused) !== targetRow) {
+    await scrollFocus({
+      ...walk,
+      target: targetRow,
+      select: rowOf,
+      forwardKey: ecp.Key.Down,
+      backKey: ecp.Key.Up,
+      label: `grid focus -> row ${targetRow} for tile ${target}`,
+    });
+  }
+
+  // Entering a partial row can change the column. Start from the actual tile index.
+  await scrollFocus({
+    ...walk,
+    target,
+    forwardKey: ecp.Key.Right,
+    backKey: ecp.Key.Left,
     label: `grid focus -> tile ${target}`,
   });
 }
@@ -2007,7 +2015,7 @@ export async function navOsdGearMenu(ctx) {
   await openOsdGearMenu();
 }
 
-/** grid -> focus the hero tile (Right x heroIndex) -> OK -> ItemDetails. */
+/** Walk the grid to the hero tile, then press OK to open ItemDetails. */
 export async function navMovieDetails(ctx) {
   await navLibraryGrid(ctx);
   await pressGridTile(ctx?.heroIndex || 0);
