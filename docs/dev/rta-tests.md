@@ -336,7 +336,9 @@ The file holds auth tokens the app printed. It lives in the gitignored `.device-
 
 ## One run across several servers
 
-`npm run test:rta:servers -- <vitest filter>` builds once, then runs `scripts/rta-run.js` for each URL in `JELLYFIN_VERSION_SERVERS`, signed in with `JELLYFIN_VERSION_SERVERS_USER` and `_PASS` (see `.env.example`). Everything after `--` goes to Vitest. If the [device lock](#the-device-lock) refuses a run, it waits 30 seconds and tries again, up to 20 times. Any other failure is recorded and the next server runs. It ends with one table: server number, Jellyfin version, Vitest's `Tests` line and the console file, and exits 1 if any server failed. Each server's console goes to `.device-runs/rta/servers/`, which keeps the newest 12. A spec that expects demo-server content fails on a server without it; that is a finding about the spec, not the script.
+`npm run test:rta:servers -- --help` (or `npm run test:rta:servers -- -h`) prints wrapper usage without checking the server configuration, building, or deploying.
+
+`npm run test:rta:servers -- <vitest filter>` builds once, then runs `scripts/rta-run.js` for each URL in `JELLYFIN_VERSION_SERVERS`, signed in with `JELLYFIN_VERSION_SERVERS_USER` and `_PASS` (see `.env.example`). Except for a standalone help flag, everything after `--` goes to Vitest. If the [device lock](#the-device-lock) refuses a run, it waits 30 seconds and tries again, up to 20 times. Any other failure is recorded and the next server runs. It ends with one table: server number, Jellyfin version, Vitest's `Tests` line and the console file, and exits 1 if any server failed. Each server's console goes to `.device-runs/rta/servers/`, which keeps the newest 12. A spec that expects demo-server content fails on a server without it; that is a finding about the spec, not the script.
 
 ## Test hooks in RTA builds
 

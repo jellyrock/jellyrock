@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   stripAnsi,
   isLockRefusal,
@@ -16,6 +18,38 @@ import {
   consolesToPrune,
   startConsoleCapture,
 } from '../../../scripts/lib/console-capture.js';
+
+describe('rta-servers CLI', () => {
+  it.each(['--help', '-h'])('prints usage for standalone %s without building', (flag) => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-servers-'));
+    try {
+      fs.writeFileSync(
+        path.join(bin, 'npm'),
+        '#!/bin/sh\nprintf "%s\\n" "unexpected npm invocation: $*" >&2\nexit 99\n',
+        { mode: 0o755 },
+      );
+      const cli = fileURLToPath(new URL('../../../scripts/rta-servers.js', import.meta.url));
+      const result = spawnSync(process.execPath, [cli, flag], {
+        encoding: 'utf8',
+        env: {
+          PATH: bin,
+          JELLYFIN_VERSION_SERVERS: 'http://127.0.0.1:1',
+          JELLYFIN_VERSION_SERVERS_USER: 'test-user',
+          JELLYFIN_VERSION_SERVERS_PASS: '',
+          RTA_NO_DEPLOY: '0',
+        },
+      });
+
+      expect(result.error).toBeUndefined();
+      expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
+      expect(result.stdout).toContain('Usage: npm run test:rta:servers');
+      expect(result.stdout).not.toContain('[servers] building');
+      expect(result.stderr).not.toContain('unexpected npm invocation');
+    } finally {
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('rta-servers parsing', () => {
   it('strips colour codes', () => {
