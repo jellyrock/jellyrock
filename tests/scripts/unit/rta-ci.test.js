@@ -26,6 +26,7 @@ import {
 import { git } from '../../../scripts/lib/git-safe.cjs';
 import {
   readSnapshotFile,
+  readStrandedSnapshot,
   restoreRegistry,
   snapshotRegistry,
   writeSnapshotFile,
@@ -361,6 +362,56 @@ it('discovers each legacy location and refuses ambiguity before touching either 
   expect(result.stderr).not.toContain(sentinel);
   expect(fs.readFileSync(path.join(checkout, '.device-runs', snapshot), 'utf8')).toBe(sentinel);
   expect(fs.readFileSync(path.join(state, snapshot), 'utf8')).toBe('another synthetic snapshot');
+});
+
+it.each([
+  ['a scalar', 'invalid'],
+  ['a null registry', null],
+  ['an array registry', []],
+  ['an array section', { Test: [] }],
+  ['a null section', { Test: null }],
+  ['a scalar section', { Test: 'invalid' }],
+])('rejects malformed initial registry values with %s before writing', async (_label, values) => {
+  privateStateRoot(state, checkout, { create: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  driver.read.mockResolvedValue({ values });
+  await expect(snapshotRegistry()).rejects.toThrow('Invalid registry data for snapshot.');
+  expect(() => writeSnapshotFile(values)).toThrow('Invalid registry data for snapshot.');
+  expect(fs.readdirSync(state)).toEqual([]);
+  expect(driver.write).not.toHaveBeenCalled();
+  expect(driver.delete).not.toHaveBeenCalled();
+  expect(driver.relaunch).not.toHaveBeenCalled();
+});
+
+it('snapshots an empty registry under the private state root', async () => {
+  privateStateRoot(state, checkout, { create: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  driver.read.mockResolvedValue({ values: {} });
+  await expect(snapshotRegistry()).resolves.toEqual({});
+  expect(readSnapshotFile()?.values).toEqual({});
+  expect(driver.write).not.toHaveBeenCalled();
+  expect(driver.delete).not.toHaveBeenCalled();
+});
+
+it('checks recovery ownership before takeover without touching the device or snapshot', () => {
+  privateStateRoot(state, checkout, { create: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  expect(readStrandedSnapshot()).toBeNull();
+
+  const file = writeSnapshotFile({});
+  const liveSnapshot = fs.readFileSync(file, 'utf8');
+  expect(() => readStrandedSnapshot()).toThrow(/STILL RUNNING/);
+  expect(fs.readFileSync(file, 'utf8')).toBe(liveSnapshot);
+
+  const exited = spawnSync(process.execPath, ['-e', '']);
+  expect(exited.status).toBe(0);
+  const stranded = { ...JSON.parse(liveSnapshot), ownerPid: exited.pid };
+  const serialized = JSON.stringify(stranded);
+  fs.writeFileSync(file, serialized);
+  expect(readStrandedSnapshot()).toEqual({ ...stranded, file });
+  expect(fs.readFileSync(file, 'utf8')).toBe(serialized);
+
+  for (const operation of Object.values(driver)) expect(operation).not.toHaveBeenCalled();
 });
 
 it('keeps recovery evidence on failed verification and issues a receipt only after a verified read', async () => {

@@ -15,7 +15,6 @@ related-files:
   - scripts/lib/device-state-path.cjs
   - tests/rta/areas.js
   - tests/rta/lib/fixture-contract.js
-  - .github/workflows/rta-functional-tests.yml
   - Makefile
   - scripts/create-package.cjs
   - scripts/create-signed-package.cjs

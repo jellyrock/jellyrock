@@ -54,7 +54,6 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
-import { findSnapshot } from './lib/device-state-path.cjs';
 import {
   ciContext,
   formatCiReport,
@@ -95,7 +94,6 @@ if (ciRequested) {
     const { specs } = validateMap(repoRoot);
     process.env.RTA_STATE_ROOT = context.root;
     process.umask(0o077);
-    findSnapshot(process.env.ROKU_IP);
     ci = {
       ...context,
       phaseTimes,
@@ -180,7 +178,7 @@ const runName = watch ? 'test:rta:tdd' : 'test:rta';
 
 const [
   { setupRtaEnv, deployRtaBuild, relaunch },
-  { snapshotRegistry, readSnapshotFile },
+  { snapshotRegistry, readSnapshotFile, readStrandedSnapshot },
   { earlyStopForInvocation },
   { RTA_CONFIG },
   {
@@ -227,6 +225,9 @@ if (affected) {
   // The run kind keeps records in the existing RTA ledger, even when run directly.
   process.env.npm_lifecycle_event = AFFECTED_VARIANT;
 }
+
+// A helper can survive a canceled CI job. Check its snapshot before taking the device.
+if (ci) readStrandedSnapshot();
 
 // Claim the device BEFORE the deploy. Acquisition is one API call, the deploy is
 // minutes, so a contended run fails in about a second instead of after a build,

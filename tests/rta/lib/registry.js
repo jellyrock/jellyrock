@@ -381,6 +381,9 @@ function writeAcceptedRecord(diffs, label) {
  */
 export function writeSnapshotFile(values, file = snapshotPath()) {
   const privateState = Boolean(process.env.RTA_STATE_ROOT);
+  if (privateState && !validRegistry(values)) {
+    throw new Error('Invalid registry data for snapshot.');
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true, ...(privateState && { mode: 0o700 }) });
   fs.writeFileSync(
     file,
@@ -471,6 +474,13 @@ const ownerStillRunning = (stranded) =>
   'forever). Wait for that run to finish. If that pid is NOT an RTA run — pids get ' +
   'recycled — `npm run rta:restore -- --force` repairs the device and clears the file.';
 
+/** Check recovery ownership from disk before taking the device. */
+export function readStrandedSnapshot() {
+  const snapshot = readSnapshotFile();
+  if (snapshot && isProcessAlive(snapshot.ownerPid)) throw new Error(ownerStillRunning(snapshot));
+  return snapshot;
+}
+
 /**
  * Snapshot the device's ENTIRE registry, persisting it before returning.
  *
@@ -489,9 +499,8 @@ const ownerStillRunning = (stranded) =>
  * are ordinary local conditions rather than edge cases.
  */
 export async function snapshotRegistry() {
-  const stranded = readSnapshotFile();
+  const stranded = readStrandedSnapshot();
   if (stranded) {
-    if (isProcessAlive(stranded.ownerPid)) throw new Error(ownerStillRunning(stranded));
     console.warn(
       `\n[registry] ${stranded.file} exists — the previous run never restored this device.` +
         `\n[registry] Restoring from it first so this run does not snapshot its leftovers.`,
