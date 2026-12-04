@@ -6,7 +6,6 @@
 [![Translation Status](https://translate.jellyrock.app/widget/jellyrock/svg-badge.svg "Translation Status")](https://translate.jellyrock.app/engage/jellyrock/)
 [![License](https://img.shields.io/github/license/jellyrock/jellyrock.svg "GPL 2.0 License")](LICENSE)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/jellyrock/jellyrock/build.yml?logo=github&branch=main "Build Status")](https://github.com/jellyrock/jellyrock/actions/workflows/build.yml?query=branch%3Amain)
-<!-- [![Translation Status](https://translate.jellyfin.org/widgets/jellyfin/-/jellyfin-roku/svg-badge.svg "Translation Status")](https://translate.jellyfin.org/projects/jellyfin/jellyfin-roku/?utm_source=widget) -->
 
 JellyRock is a Jellyfin client for Roku, from a former maintainer of the original Jellyfin Roku app. It is built to stay smooth: every request to your server runs in the background, so menus keep moving while things load. It plays your media in its original quality whenever your Roku can, and it comes in 98 languages. It is the first Roku client for Jellyfin with SyncPlay, casting from other Jellyfin apps and display mirroring, on HTTP servers, and on HTTPS servers with the JellyRock Companion plugin. Free and open source, with no ads and no tracking. You need your own Jellyfin server.
 
@@ -23,7 +22,9 @@ See [all features](docs/user/features/index.md).
 
 <!-- END generated features -->
 
-Every feature has a page on [docs.jellyrock.app](https://docs.jellyrock.app/features/), and [jellyrock.app](https://jellyrock.app) has screenshots of them.
+## Changelog
+
+All notable changes to this project are documented in [CHANGELOG.md](CHANGELOG.md).
 
 ## What you need
 
@@ -52,49 +53,34 @@ It needs Jellyfin server 10.11 or later. To install it, and to see the other plu
 
 ## Screenshots
 
-  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/userSelect.webp" target="_blank" title="User Select">
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="User Select">
     <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/userSelect.webp" width="400" alt="User Select" />
   </a>
-  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/home.webp" target="_blank" title="Home">
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Home">
     <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/home.webp" width="400" alt="Home" />
   </a>
-  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/libraryGrid.webp" target="_blank" title="Library grid">
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Library grid">
     <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/libraryGrid.webp" width="400" alt="Library grid" />
   </a>
-  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/movieDetails.webp" target="_blank" title="Movie Details">
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Movie Details">
     <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/movieDetails.webp" width="400" alt="Movie Details" />
   </a>
-  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/osd.webp" target="_blank" title="On-Screen Display(OSD)">
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="On-Screen Display(OSD)">
     <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/osd.webp" width="400" alt="On-Screen Display(OSD)" />
   </a>
-  <a href="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/trickplay.webp" target="_blank" title="Trickplay">
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Trickplay">
     <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/trickplay.webp" width="400" alt="Trickplay" />
   </a>
 
-**🖼️ [View all screenshots →](https://github.com/jellyrock/screenshots)**
+View [all screenshots](https://github.com/jellyrock/screenshots).
 
 ## Docs
 
-The user docs are at [docs.jellyrock.app](https://docs.jellyrock.app). Beyond the feature pages:
-
 - [App settings](docs/user/app-settings.md)
+- [Features](docs/user/features/index.md)
 - [Jellyfin server feature matrix](docs/user/jellyfin-server-feature-matrix.md)
 - [Jellyfin server plugins](docs/user/jellyfin-server-plugins.md)
 - [Playback troubleshooting](docs/user/playback-troubleshooting.md)
-
-## Translations
-
-JellyRock uses Weblate for translations: <https://translate.jellyrock.app/projects/jellyrock>
-
-[![Translation status](https://translate.jellyrock.app/widget/jellyrock/multi-auto.svg)](https://translate.jellyrock.app/engage/jellyrock/)
-
-## History
-
-From 2019 to 2025, I worked on the original Jellyfin client for Roku as a member of the Jellyfin team, and was its sole maintainer for part of that time.
-
-That client is now archived as [jellyfin-roku-legacy](https://github.com/jellyfin-archive/jellyfin-roku-legacy). For its [v3 release](https://github.com/jellyfin/jellyfin-roku/releases/tag/3.0.0), the [official client](https://github.com/jellyfin/jellyfin-roku) adopted a different fork as its new base, one that had branched from the original back at v2.1.4.
-
-JellyRock continues the original's own line. I forked it at [v2.2.5](https://github.com/jellyfin-archive/jellyfin-roku-legacy/releases/tag/v2.2.5), the last release I'd personally vetted as stable, and have rebuilt and refined it independently ever since, cherry-picking select fixes from later commits along the way.
 
 ## Sideload / beta test
 
@@ -112,6 +98,16 @@ To run the latest version of JellyRock before it hits the Roku Channel Store:
 
 Start with the [contributing guide](docs/dev/contributing.md). To build the app and run it on your Roku, follow the [dev guide](docs/dev/DEVGUIDE.md). The developer docs are at [dev.jellyrock.app](https://dev.jellyrock.app), and every guide is listed in [docs/architecture/README.md](docs/architecture/README.md#existing-dev-guides).
 
-## Changelog
+## Translations
 
-All notable changes to this project are documented in [CHANGELOG.md](CHANGELOG.md).
+JellyRock uses Weblate for translations: <https://translate.jellyrock.app/projects/jellyrock>
+
+[![Translation status](https://translate.jellyrock.app/widget/jellyrock/multi-auto.svg)](https://translate.jellyrock.app/engage/jellyrock/)
+
+## History
+
+From 2019 to 2025, I worked on the original Jellyfin client for Roku as a member of the Jellyfin team, and was its sole maintainer for part of that time.
+
+That client is now archived as [jellyfin-roku-legacy](https://github.com/jellyfin-archive/jellyfin-roku-legacy). For its [v3 release](https://github.com/jellyfin/jellyfin-roku/releases/tag/3.0.0), the [official client](https://github.com/jellyfin/jellyfin-roku) adopted a different fork as its new base, one that had branched from the original back at v2.1.4.
+
+JellyRock continues the original's own line. I forked it at [v2.2.5](https://github.com/jellyfin-archive/jellyfin-roku-legacy/releases/tag/v2.2.5), the last release I'd personally vetted as stable, and have rebuilt and refined it independently ever since, cherry-picking select fixes from later commits along the way.
