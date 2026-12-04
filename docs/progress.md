@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-03
+last-updated: 2026-12-04
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-04: fix(audio): Keep FLAC playing when seeking is unavailable
 - 2026-12-02: chore(screenshots): Remove `docs/screenshots`, keep images in folders
 - 2026-12-02: chore(screenshots): Capture into its own repo and publish through a PR
 - 2026-12-02: chore(screenshots): Capture menu and Favorites screens as lossy WebP
@@ -54,8 +55,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-24: feat(library): Library views as overhang tabs (integration branch)
 - 2026-11-23: test(syncplay): Keep the outside SyncPlay probe as a tested tool
 - 2026-11-21: fix(syncplay): Stop a short lander resuming late after a second Seek
-- 2026-11-18: update(syncplay): Stay in step with a new engine; rejoin a lost group
-- 2026-11-18: ci: Wait out a busy Weblate repository; count translations in the changelog
 
 ## Open followups
 
