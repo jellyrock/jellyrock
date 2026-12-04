@@ -1,6 +1,7 @@
 # ADR 0052: A seek in a direct-played FLAC loads a FLAC stream the server starts at the target
 
 **Status:** Accepted
+**Partially superseded by:** [ADR 0067](0067-flac-seek-refused-without-transcoding.md) (the seek when the account can't transcode audio)
 **Date:** 2026-10-21
 
 **related-files**: `source/utils/audioSeek.bs`, `source/api/items.bs`, `components/mediaPlayers/AudioPlayer.bs`, `components/music/AudioPlayerView.bs`, `docs/architecture/playback.md`

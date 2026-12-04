@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-03
+last-updated: 2026-12-04
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-04: fix(audio): Keep FLAC playing when seeking is unavailable
 - 2026-12-02: chore(screenshots): Remove `docs/screenshots`, keep images in folders
 - 2026-12-02: chore(screenshots): Capture into its own repo and publish through a PR
 - 2026-12-02: chore(screenshots): Capture menu and Favorites screens as lossy WebP
@@ -54,8 +55,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-24: feat(library): Library views as overhang tabs (integration branch)
 - 2026-11-23: test(syncplay): Keep the outside SyncPlay probe as a tested tool
 - 2026-11-21: fix(syncplay): Stop a short lander resuming late after a second Seek
-- 2026-11-18: update(syncplay): Stay in step with a new engine; rejoin a lost group
-- 2026-11-18: ci: Wait out a busy Weblate repository; count translations in the changelog
 
 ## Open followups
 
@@ -756,22 +755,6 @@ Before choosing a fix, measure on a device whether `opacity = 0` hides the video
 A server re-scan that ends while `SetServerScreen` is on screen moves the focus to the picker (or to the URL box when no server answered), from wherever the viewer moved it meanwhile. Back on the picker, then OK, puts the focus on Submit; when the scan ends the focus jumps back to the picker, so the next OK picks a row instead of submitting. With no servers, Up then Down lands on Submit and the scan's end moves the focus to the URL box, where OK opens the keyboard. `SetServerScreen.onScanForServersComplete` assumes it owns the focus whenever the screen does. #1242 fixed only the hidden-screen case (a connect's wait holding the focus). Read from code on 2026-10-22, not run on a device.
 
 **Not fixed now:** the server select screen is due to be redone, so this belongs in that redesign. **Fix shape:** a scan moves the focus only when it is still where the scan started (the screen itself on first load, or the node Back or Up was pressed on), and the URL box outline follows wherever the focus actually goes.
-
-#### The FLAC seek fallback (no audio transcoding) now ends the song about 1 s after the seek on the demo server `[fid: flac-seek-fallback-ends-early-demo]` `[captured 2026-10-23]` `[pinned]`
-
-`audio-seek.spec.js`, case "without audio transcoding, a FLAC seek says so once and the song still ends", failed 3 of 3 on `main` (`34a621e3`) on 2026-10-23 on a Stick 4K (Roku OS 15.3.4), 6 of 7 counting the phase C branch runs. Every time the song ended 1,084 to 1,643 ms after the seek. The same case passed at 01:33 UTC that day on `a92781b3`, and 5 of 5 when #1234 merged. The app code did not change between the pass and the failures (`git diff a92781b3 34a621e3` touches only `CHANGELOG.md`, `docs/progress.md` and one unit spec), and the device OS is the same. The fallback path is `audioSeek.startAction()`: with no transcoding permission and a direct stream, a native seek (`AudioPlayerView.startAudioAt()`).
-
-Root cause not confirmed. Lead: the demo server now reports Jellyfin 12.2.0, and Jellyfin 12.3 was published at 00:30 UTC that day, so the demo may have been redeployed. The run records do not store the server version.
-
-Options: `measure` (recommended): run this one case against the local server matrix (12.0, 12.1, 12.2) with the debug console captured, find what changed, then fix. `loosen`: make the case accept what the fallback's toast promises (notice once, queue moves on) whether or not the rest plays; test only, and it would hide a real change for users.
-
-Not checked: which server version the demo ran at 01:33; whether this case passes against a local 12.1 or 12.0 server; whether the early end is the "malformed data" end or something else (no debug console capture yet).
-
-Why not now: found mid-way through blocking-spinners phase C; it needs its own device session.
-
-Measured again 2026-10-31 on unmodified `main` on a Stick 4K: the case failed 4 of 6 runs, with the song ending 1 to 2 s after the seek, so it still fails on and off rather than every time. Which server version those runs used was not recorded.
-
-2026-12-01: failed once more (the song ended 1,531 ms after the seek) in a full `test:rta` on `.177` that crossed the demo reset, on `d93a8a49`; the same case then passed 5 of 5 alone at 16:21 UTC.
 
 #### The OSD gear offers no quality rows for Live TV until a channel reload is shown to release its stream once `[fid: live-tv-gear-quality-rows]` `[captured 2026-10-23]` `[project: playback-settings]` `[touches: source/utils/playbackSettingsMenu.bs#rows]`
 

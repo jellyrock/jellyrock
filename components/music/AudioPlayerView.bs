@@ -34,7 +34,6 @@ sub init()
   ' The current track's own stream is loading (pageContentChanged until onAudioStreamLoaded).
   ' The player still holds the previous track's stream then, so a seek has nothing to act on.
   m.isTrackLoading = false
-  m.hasShownSeekFallbackNotice = false
 
   m.queueManager = m.global.queueManager
   ' The playback start this screen was opened for (QueueManager.beginPlaybackStart): done when
@@ -395,8 +394,8 @@ function playAction() as boolean
   return true
 end function
 
-' Plays the current track again from 0. A stream that started mid-track (a server stream, or
-' a direct stream with a PlayStart) would replay from its own start, so it is loaded again.
+' Plays the current track again from 0. A stream the server started mid-track would replay
+' from its own start, so it is loaded again.
 sub replayFromStart()
   if audioSeek.startsMidTrack(m.audioPlayer.content)
     reloadStreamAt(0, false, false)
@@ -417,7 +416,7 @@ end function
 ' A FLAC can't be started mid-file on the player (audioSeek), so it gets a stream the server
 ' starts there; anything else seeks inside the stream that is playing.
 '
-' @return {boolean} false when the seek was dropped because the track's stream is still loading
+' @return {boolean} false when the stream is still loading or the account forbids the seek
 function startAudioAt(seconds as float) as boolean
   if m.isTrackLoading
     m.log.info("Seek dropped: the track's stream is still loading", "seconds", seconds)
@@ -429,7 +428,10 @@ function startAudioAt(seconds as float) as boolean
   if isValid(policy) and policy.enableAudioPlaybackTranscoding = false then canRemux = false
 
   plan = audioSeek.startAction(m.audioPlayer.content, seconds, canRemux)
-  if plan.isFallback then showSeekFallbackNotice()
+  if plan.action = audioSeek.ACTION_REFUSE
+    displayToast(translate(translationKeys.MessageFlacSeekUnavailable), "info")
+    return false
+  end if
 
   if plan.action = audioSeek.ACTION_NATIVE
     m.audioPlayer.seek = plan.startSeconds
@@ -518,15 +520,6 @@ sub holdDisplayAt(seconds as float)
   m.lastRecordedPositionTimestamp = seconds
   m.positionTimestamp.text = secondsToTimestamp(seconds, false)
   m.seekTimestamp.text = secondsToTimestamp(seconds, false)
-end sub
-
-' Tells the listener once per player screen why a seek in a FLAC may misbehave: the server
-' could make a stream that starts at the target, but this account may not transcode audio.
-sub showSeekFallbackNotice()
-  m.log.warn("Seeking in a FLAC without a server stream: the account may not transcode audio")
-  if m.hasShownSeekFallbackNotice then return
-  m.hasShownSeekFallbackNotice = true
-  displayToast(translate(translationKeys.MessageFlacSeekNeedsTranscoding), "info")
 end sub
 
 function previousClicked() as boolean
@@ -1005,9 +998,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
       if key = "OK" or key = "play"
         if m.isInScrubMode
           ' A seek that loads a new stream waits under its own spinner (reloadStreamAt); a
-          ' native one moves the stream in place, with nothing to wait for.
+          ' native one moves the stream in place, with nothing to wait for. A refused one
+          ' leaves focus on the bar, as a seek that lands does, with the thumb back where
+          ' the song is playing.
           m.isInScrubMode = false
-          startAudioAt(m.scrubTimestamp)
+          if not startAudioAt(m.scrubTimestamp)
+            resetSeekbarThumb()
+            m.seekTimestamp.text = secondsToTimestamp(m.lastRecordedPositionTimestamp, false)
+          end if
           return true
         end if
 

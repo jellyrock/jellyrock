@@ -68,7 +68,7 @@ related-files:
   - source/syncplay/syncPlayQueue.bs
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayState.bs
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-03
 ---
 
 # Video and audio playback
@@ -520,7 +520,7 @@ Two instances overlay playback:
 
 A stream a seek loaded is not a new listen. `AudioPlayerView` marks it `continuesListen`, and `audioSeek.streamHandover()` then has the engine send no `stop` for the old session and no `start` for the new one, only `update`s under the new `PlaySessionId`. This matters because Jellyfin adds a play on every `start` (`SessionManager.OnPlaybackStart()`, on 10.7.7 and on master): reporting each reload as a new listen counted a FLAC play with one seek as two (measured 2026-10-21 on the demo server, against one for an MP3 play with a seek). A server stream replaced this way still has a transcode the server runs until told otherwise, so the engine ends it with `BuildStopEncodingRequest` (`DELETE /Videos/ActiveEncodings`), which kills the job without a playstate report.
 
-**The end-of-track guard.** A one-shot `Timer` that `init()` creates and registers once. It restarts on every position change within `audioSeek.END_MARGIN_SECONDS` of the track's length (`content.length`, from `RunTimeTicks`) while `playing`, and stops on any other state. If it fires and the position has not moved for `audioSeek.STALL_SECONDS`, `forceEnd()` reports the stop and sets `state = "finished"` itself, as `VideoPlayerView.forceFinishPlayback()` does, so `AudioPlayerView` advances as for a real end. It exists for the FLAC case below when no server stream could be had, and for any other stall at the very end.
+**The end-of-track guard.** A one-shot `Timer` that `init()` creates and registers once. It restarts on every position change within `audioSeek.END_MARGIN_SECONDS` of the track's length (`content.length`, from `RunTimeTicks`) while `playing`, and stops on any other state. If it fires and the position has not moved for `audioSeek.STALL_SECONDS`, `forceEnd()` reports the stop and sets `state = "finished"` itself, as `VideoPlayerView.forceFinishPlayback()` does, so `AudioPlayerView` advances as for a real end. It remains a backstop for stalls at the very end. It cannot recover audio skipped by a native FLAC seek that ends the track early.
 
 Video reports differently: an end once, through `reportPlaybackEnd()`, and updates on a timer.
 
@@ -537,7 +537,7 @@ So `AudioPlayerView.startAudioAt()` takes every seek (scrub, voice, Jellyfin rem
 | not FLAC | any | `seek` in the playing stream |
 | FLAC | 0 | load the direct stream again, from 0 |
 | FLAC | above 0, server may transcode audio | load a FLAC stream the server starts at the target |
-| FLAC | above 0, it may not | `seek` (or the direct stream with a `PlayStart`, from a server stream), the guard as backstop, and a one-time toast |
+| FLAC | above 0, the account forbids audio transcoding | refuse the seek, leave the current stream playing, and show a toast explaining the policy |
 | FLAC | above 0, the server stream failed | no seek: the track plays on where it was, and a toast asks to try again (a native seek there often ends the track at once) |
 
 The server stream comes from `AudioStream(id, startSeconds, true)`: `PlaybackInfo` with `StartTimeTicks`, `EnableDirectPlay: false`, `EnableDirectStream: false` and one FLAC transcoding profile (`audioSeek.applyFlacRemuxProfile`). Without the direct-stream switch, Jellyfin 10.7 answers with no stream URL. It has no `MaxAudioChannels`, which would mix a multichannel source down, and its decoded samples matched the source's (checked 2026-10-21 against both demo FLACs, and on Jellyfin 10.7.7, 10.8.13, 10.11.11 and 12.0.0). An in-stream seek inside such a stream is ignored, so every later seek loads again. The reload took about 1.3 to 2.0 s on the Stick 4K; the old stream pauses and the progress bar holds the target meanwhile (`m.pendingSeek`). The reload is the player's own buffering wait (`beginSeekWait`): the player stays on show under the spinner and ignores every key but Back until the new stream plays or fails.
