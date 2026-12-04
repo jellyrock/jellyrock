@@ -43,13 +43,14 @@
  * once": deterministic bookkeeping done by a human N times over.
  *
  * It lives under `.device-runs/`, not `out/`, because every `build*` script a
- * device run uses starts with `rimraf build/ out/`. See `LEDGER_ROOT`.
+ * device run uses starts with `rimraf build/ out/`.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { writeRunMeta } from './device-lock.js';
+import { deviceStateRoot } from './lib/device-state-path.cjs';
 
 /**
  * Run kind -> record directory, under `out/` and relative to cwd (every entry
@@ -148,7 +149,7 @@ let activeRecordDir;
  * fallback, every real run's records went to the throwaway path instead.
  */
 function derivedRecordDir() {
-  return path.join(LEDGER_ROOT, path.basename(getRunDir()), 'runs', deviceScope());
+  return path.join(deviceStateRoot(), path.basename(getRunDir()), 'runs', deviceScope());
 }
 
 /**
@@ -199,7 +200,7 @@ const runMetaPath = () => path.join(recordDir(), 'run-meta.json');
  * overlapping runs broke that, and they moved here too (see `deviceScope`). A file
  * whose contract is "never reset" could never live there.
  */
-const LEDGER_ROOT = '.device-runs';
+const activeLedgerRoot = () => activeAttemptDir ?? deviceStateRoot();
 
 /**
  * The ACCUMULATOR: one line per completed run, never reset.
@@ -220,7 +221,7 @@ export const runsLedgerPath = () => ledgerPath('runs.jsonl');
  * for free.
  */
 export const ledgerPath = (filename) =>
-  path.join(LEDGER_ROOT, path.basename(getRunDir()), filename);
+  path.join(activeLedgerRoot(), path.basename(getRunDir()), filename);
 
 /**
  * WHERE the measurement accumulator lives: pinned to the `measure` run kind rather than
@@ -241,7 +242,7 @@ export const ledgerPath = (filename) =>
  * WRITERS were on the other derivation.
  */
 export const measurementsLedgerPath = () =>
-  path.join(LEDGER_ROOT, path.basename(runDir('measure')), 'measurements.jsonl');
+  path.join(deviceStateRoot(), path.basename(runDir('measure')), 'measurements.jsonl');
 
 /**
  * Append one JSON line. Never throws: bookkeeping must not mask the thing it is
@@ -263,7 +264,7 @@ export function appendJsonLine(file, entry) {
  * read by `measure-compare.js`), so a second reader does not grow a second parser with
  * its own idea of what a half-written line means.
  */
-export function readJsonLines(file) {
+export function readJsonLines(file, { strict = false } = {}) {
   let raw;
   try {
     raw = fs.readFileSync(file, 'utf8');
@@ -276,6 +277,7 @@ export function readJsonLines(file) {
     try {
       out.push(JSON.parse(line));
     } catch {
+      if (strict) return [];
       // A half-written line means the process died mid-append; the rest still counts.
     }
   }
@@ -418,8 +420,8 @@ export function resetTimings(file = timingsPath()) {
 }
 
 /** Read back this run's timing records. */
-export function readTimings(file = timingsPath()) {
-  return readJsonLines(file);
+export function readTimings(file = timingsPath(), options) {
+  return readJsonLines(file, options);
 }
 
 /**
@@ -1345,8 +1347,11 @@ function codeState() {
  * and the demo runner parse their OWN options, which narrow nothing about a test
  * suite. Reading argv here would record all three as though they had.
  */
-export function beginRun({ lock, run, cumulative = false, runnerArgs = [] }) {
+let activeAttemptDir;
+
+export function beginRun({ lock, run, cumulative = false, runnerArgs = [], attemptDir }) {
   activeRunDir = runDir(run);
+  activeAttemptDir = attemptDir;
   // Resolved here rather than read from the environment inside `recordDir`, for the
   // same reason `activeRunDir` is: this process OWNS the run, and the lock already
   // paid the ECP lookup the key comes from. A child gets it via `RTA_DEVICE_KEY`
@@ -1354,7 +1359,9 @@ export function beginRun({ lock, run, cumulative = false, runnerArgs = [] }) {
   activeDeviceKey = lock?.meta?.deviceKey;
   // Resolved once, AFTER the two values it derives from, so the handle and the child
   // cannot disagree with this process about where the records went.
-  activeRecordDir = derivedRecordDir();
+  activeRecordDir = attemptDir
+    ? path.join(attemptDir, path.basename(activeRunDir), 'record')
+    : derivedRecordDir();
   runMetaCache = undefined; // a new run means a new record to read back
   closedSummary = undefined; // ...and a close that has not happened yet
   // Written BEFORE the work so it survives a run that never reaches `endRun`.

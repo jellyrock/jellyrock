@@ -89,17 +89,33 @@ The command still exits nonzero, keeps the original failures and device console,
 
 ## When CI runs it
 
-[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs the suite on a push to a release branch (`release-*.*.*`) and on `workflow_dispatch`. It is not a gate on each PR: there is one CI device, shared with the Rooibos device suite, and the suite runs one test at a time. A full pass took 35 to 44 minutes locally in early October 2026 (the RTA ledger). The job's time limit has not caught up with that: the pinned followup `release-rta-never-passes-in-ci` in [`progress.md`](../progress.md) tracks it.
+[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs on a push to a release branch (`release-*.*.*`) or by manual dispatch. CI has one Roku, shared with the Rooibos suite, and runs one spec at a time. Use the elapsed phase times in the attempt's `rta-verdict` artifact for current CI timings.
 
 Three guards keep it from running on a push that can't change what it tests:
 
 | Guard | Why |
 | --- | --- |
 | [`changed-paths`](../../.github/actions/changed-paths/action.yml) | A push touching only screenshots, docs or `CHANGELOG.md` skips the device. Branch creation and a dispatch always run, so it can never skip wrongly |
-| `github.actor != 'jellyrock[bot]'` | The release workflow pushes its version bump to the same branch as the bot, and that commit changes nothing the suite sees |
+| Release bot push | The release workflow pushes its version bump to the same branch as the bot. A manual dispatch on that branch still runs the suite |
 | `concurrency` with `cancel-in-progress: false` | Concurrency is decided before any job runs, so with `true` a docs push would cancel a run started by an earlier code push and then skip itself, leaving that code untested. A skipped run costs seconds |
 
-The cost: a regression shows up only on the release branch, after several merged PRs, which makes it harder to bisect. When a PR touches navigation, screens or `tests/rta/`, run `npm run test:rta` yourself.
+When a PR touches navigation, screens or `tests/rta/`, run `npm run test:rta` locally. Waiting for the release branch makes regressions harder to bisect.
+
+### Verify a release candidate
+
+Check the full commit SHA of the candidate you are about to release. Open its **RTA Functional Tests** run and check that the workflow succeeded and its verdict says `passed`. The artifact must match the candidate SHA, run ID and attempt. It must show verified restoration, a released lock and a pass for every required fixture case.
+
+If the candidate has no valid proof, manually dispatch **RTA Functional Tests** on a trusted branch at that SHA. Confirm the run's SHA after dispatch. A skipped push, a canceled run, a missing report or a pass on another SHA supplies no proof for this candidate. Review a red run before deciding whether to dispatch again.
+
+CI requires the `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` secrets. Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. Supply optional fixture inputs as secrets using the workflow's environment names. The preflight verifies the fixture before the build and device deployment.
+
+### Recover a CI device
+
+CI keeps raw logs and records under `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci/attempts/<run-id>-<attempt>/`. Keep those files private. The workflow uploads only the attempt's sanitized verdict.
+
+An authorized operator can run `npm run rta:restore` from the CI checkout using the same runner account, Roku credentials and state root. Set `RTA_STATE_ROOT` to the same absolute override as the failed run, or set it to `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci` if the workflow used the default.
+
+Recovery checks the private root and the current checkout's older snapshot locations. If more than one snapshot matches, stop and determine which snapshot is authoritative before restoring. A snapshot under `out/rta/` blocks the CI build because the build clears that directory. Keep snapshot contents private and wait for any active restore helper to finish before starting manual recovery.
 
 ## How it works
 
@@ -149,7 +165,7 @@ The app shell's fields answer on every screen. Each prints only when set:
 | `playerError=true` | The OS media player | The player itself faulted |
 | `dialog=<type>("<title>")` | The open overlay dialog (`#jrDialog`) | Which dialog was up when the wait gave up. Focus alone only says `#jrDialog.#buttonRow.0` |
 
-The dialog's `message` is never read: it can hold a search term or cast text, and CI uploads the run records. Its title can hold server data, such as an item name or a SyncPlay group, so keep waits behind their seed. Keyboard dialogs open through `scene.dialog` without the overlay id, so they aren't named.
+The dialog's `message` is never read: it can hold a search term or cast text. Its title can hold server data, such as an item name or a SyncPlay group, so keep waits behind their seed. Keyboard dialogs open through `scene.dialog` without the overlay id, so they aren't named.
 
 `input=BLOCKED` is the most useful. `JRScene.onKeyEvent` returns `true` while `isRemoteDisabled` is set, so every key sent was consumed: the "we pressed before it was ready" failure [`tests/rta/CLAUDE.md`](../../tests/rta/CLAUDE.md) opens with.
 
@@ -311,7 +327,7 @@ Taking a series:
 | Your device | `ROKU_IP` and `ROKU_PASSWORD` in your `.env` | Yes |
 | The CI device | The org secrets `ROKU_DEVICE_IP` and `ROKU_DEVICE_PASSWORD` | No |
 
-**Take the series on your device, and cross-check on the CI device** by dispatching [`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml), which uploads the ledger. Not the other way round:
+**Take the series on your device, and cross-check on the CI device** by dispatching [`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml). The public report gives the verdict and phase times. An authorized operator reads the private ledger on the runner when a comparison needs more detail.
 
 - **You can't deploy to the CI device.** Its password is an org secret, so the deploy fails with `401 Unauthorized`, after the lock is taken.
 - **Holding its lock blocks CI.** CI's device jobs only read the lock and fail rather than wait, so a long series would fail every PR's device check meanwhile. Running the series inside CI has the same problem: the one self-hosted runner takes one job at a time.

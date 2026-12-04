@@ -39,6 +39,7 @@
  */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import { constants } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,18 +54,61 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
+import { findSnapshot } from './lib/device-state-path.cjs';
+import {
+  ciContext,
+  formatCiReport,
+  requirePreSuiteProof,
+  suiteVerdict,
+  validateSuiteInputs,
+  waitForCiSuite,
+  writeCiReport,
+} from './lib/rta-ci.js';
 import { AFFECTED_VARIANT, assessExecution, executionArgs } from './lib/rta-execution.js';
+import { REQUIRED_FIXTURE_CASES } from '../tests/rta/lib/fixture-contract.js';
 import {
   DEFAULT_BASE,
   FULL_COMMIT_ID,
   liveChanges,
   replayChanges,
   selectSpecs,
+  validateMap,
 } from './rta-selection.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const affected = args[0] === '--affected';
+const ciRequested = args.includes('--ci-full');
+let ci;
+const setupStarted = performance.now();
+if (ciRequested) {
+  try {
+    validateSuiteInputs(args, process.env);
+    if (fs.realpathSync(repoRoot) !== process.cwd()) {
+      throw new Error('Start RTA CI from the checkout.');
+    }
+    if (fs.lstatSync(path.join(repoRoot, '.env'), { throwIfNoEntry: false })) {
+      throw new Error('RTA CI does not use a checkout environment file.');
+    }
+    const context = ciContext(process.env, repoRoot);
+    const phaseTimes = requirePreSuiteProof(context.attemptDir);
+    const { specs } = validateMap(repoRoot);
+    process.env.RTA_STATE_ROOT = context.root;
+    process.umask(0o077);
+    findSnapshot(process.env.ROKU_IP);
+    ci = {
+      ...context,
+      phaseTimes,
+      expectedSpecs: [...specs.keys()],
+      requiredCases: REQUIRED_FIXTURE_CASES,
+    };
+  } catch {
+    console.error(
+      '[rta] CI setup refused. Check the attempt, fixture, spec map and registry recovery.',
+    );
+    process.exit(1);
+  }
+}
 
 function parseAffected(args) {
   if (
@@ -131,7 +175,7 @@ if (affected) {
   selected = selection.specs;
 }
 const watch = !affected && args.includes('--watch');
-const passthrough = affected ? (selected ?? []) : args.filter((arg) => arg !== '--watch');
+const passthrough = ci ? [] : affected ? (selected ?? []) : args.filter((arg) => arg !== '--watch');
 const runName = watch ? 'test:rta:tdd' : 'test:rta';
 
 const [
@@ -188,6 +232,10 @@ if (affected) {
 // minutes, so a contended run fails in about a second instead of after a build,
 // which is the difference between an agent being able to react and not.
 const lock = await acquireDeviceLock({ what: runName });
+if (ci && lock.degraded) {
+  console.error('[rta] CI could not establish the device lock state.');
+  process.exit(1);
+}
 
 // A throw anywhere below this line exits the module without reaching any of the
 // three `lock.release()` calls, leaving the device claimed by a dead process until
@@ -311,7 +359,13 @@ async function recordHost(phase) {
 // it shows up in `variant`, so before this a `test:rta:fast -- -t "…"` appended a line
 // a flake baseline could not tell from a full suite. `--watch` is left out of it on
 // purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
-const run = beginRun({ lock, run: runName, cumulative: watch, runnerArgs: passthrough });
+const run = beginRun({
+  lock,
+  run: runName,
+  cumulative: watch,
+  runnerArgs: passthrough,
+  attemptDir: ci?.attemptDir,
+});
 
 // Take the fixture's pulse BEFORE the suite, and again after it. A red run against a
 // degraded demo server is not a verdict on the app, and until this the record could not
@@ -342,6 +396,7 @@ if (process.env.RTA_NO_DEPLOY === '1') {
 await snapshotRegistry();
 
 const executionId = watch ? '' : randomUUID();
+const suiteStarted = performance.now();
 child = spawn(
   process.execPath,
   [
@@ -381,72 +436,89 @@ relayJobControl(child);
 // waits for Vitest's group to exit, restores, and releases the lock if this process is gone.
 function handOff() {
   if (helperPid) return helperPid;
-  helperPid = spawnOutsideTree([
-    path.join(repoRoot, 'scripts', 'rta-restore.js'),
-    '--takeover',
-    `--owner=${process.pid}`,
-    `--wait-group=${child.pid}`,
-    ...(lock.held ? ['--release-lock'] : []),
-  ]);
+  helperPid = spawnOutsideTree(
+    [
+      path.join(repoRoot, 'scripts', 'rta-restore.js'),
+      '--takeover',
+      `--owner=${process.pid}`,
+      `--wait-group=${child.pid}`,
+      ...(lock.held ? ['--release-lock'] : []),
+    ],
+    ci ? { env: { ...process.env, RTA_CI_RESTORE_ID: executionId } } : undefined,
+  );
   return helperPid;
 }
 
 let interrupting = false;
 let abandoned = false;
 const classifySignal = interruptGate();
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(signal, async () => {
-    const verdict = classifySignal();
-    // The same stop delivered twice (see `interruptGate`): abandoning here would kill the
-    // restore the first copy has started.
-    if (verdict === 'repeat') return;
-    if (verdict === 'abandon') {
-      // Never trap someone in an un-killable process. The snapshot is on disk,
-      // so abandoning here is recoverable rather than destructive. Kill the child
-      // outright on the way out: a Vitest that outlives its parent keeps driving
-      // the device (measured 2026-08-10: an orphaned run kept re-seeding the demo
-      // server underneath three restore attempts), which is far worse than a
-      // device left dirty, because it silently fights the recovery.
-      console.log('\n[rta] second interrupt — abandoning restore. Recover: npm run rta:restore');
-      // The kills below wake the main flow, which would judge the abandoned restore.
-      abandoned = true;
-      signalGroup(child, 'SIGKILL');
-      if (helperPid) {
-        try {
-          process.kill(-helperPid, 'SIGKILL');
-        } catch {
-          /* already gone */
-        }
+async function requestStop(signal) {
+  // Actions escalates cancellation signals. Keep the recovery helper running.
+  if (ci && interrupting) return;
+  const verdict = classifySignal();
+  // The same stop delivered twice (see `interruptGate`): abandoning here would kill the
+  // restore the first copy has started.
+  if (verdict === 'repeat') return;
+  if (verdict === 'abandon') {
+    // Never trap someone in an un-killable process. The snapshot is on disk,
+    // so abandoning here is recoverable rather than destructive. Kill the child
+    // outright on the way out: a Vitest that outlives its parent keeps driving
+    // the device (measured 2026-08-10: an orphaned run kept re-seeding the demo
+    // server underneath three restore attempts), which is far worse than a
+    // device left dirty, because it silently fights the recovery.
+    console.log('\n[rta] second interrupt — abandoning restore. Recover: npm run rta:restore');
+    // The kills below wake the main flow, which would judge the abandoned restore.
+    abandoned = true;
+    signalGroup(child, 'SIGKILL');
+    if (helperPid) {
+      try {
+        process.kill(-helperPid, 'SIGKILL');
+      } catch {
+        /* already gone */
       }
-      // Fold before the exit rather than leaving it to the net, which would label
-      // an operator's deliberate abandon `crashed`. The device is left dirty here;
-      // the RECORD does not have to be wrong as well.
-      run.close(RUN_OUTCOMES.INTERRUPTED);
-      // Release even on the abandon path: the device is left dirty, but leaving
-      // the LOCK behind too would wedge every other contender until the TTL
-      // expires, for no benefit. `rta:restore` is the documented repair.
-      await lock.release();
-      process.exit(130);
     }
-    interrupting = true;
-    console.log(
-      `\n[rta] ${signal} — stopping the suite, then restoring the device (~30s).` +
-        ' Ctrl-C again to abandon.',
-    );
-    // Forward the signal we got, to the whole group: Vitest's worker is a grandchild.
-    // SIGINT stays SIGINT so Vitest's own graceful handling still runs.
-    signalGroup(child, signal);
-    handOff();
-  });
+    // Fold before the exit rather than leaving it to the net, which would label
+    // an operator's deliberate abandon `crashed`. The device is left dirty here;
+    // the RECORD does not have to be wrong as well.
+    run.close(RUN_OUTCOMES.INTERRUPTED);
+    // Release even on the abandon path: the device is left dirty, but leaving
+    // the LOCK behind too would wedge every other contender until the TTL
+    // expires, for no benefit. `rta:restore` is the documented repair.
+    await lock.release();
+    process.exit(130);
+  }
+  interrupting = true;
+  console.log(
+    `\n[rta] ${signal} — stopping the suite, then restoring the device (~30s).` +
+      ' Ctrl-C again to abandon.',
+  );
+  // Forward the signal we got, to the whole group: Vitest's worker is a grandchild.
+  // SIGINT stays SIGINT so Vitest's own graceful handling still runs.
+  signalGroup(child, signal);
+  handOff();
+}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => requestStop(signal));
 }
 
-const childExitCode = await new Promise((resolve) => {
-  child.on('exit', (code, signal) => resolve(signal ? 130 : (code ?? 0)));
-});
+const { exitCode: childExitCode, timedOut } = ci
+  ? await waitForCiSuite(child, () => {
+      if (interrupting) return false;
+      void requestStop('SIGINT');
+      return true;
+    })
+  : {
+      exitCode: await new Promise((resolve) => {
+        child.on('exit', (code, signal) => resolve(signal ? 130 : (code ?? 0)));
+      }),
+    };
+const suiteEnded = performance.now();
 
 const execution = assessExecution(
-  !watch && childExitCode === 0 && !interrupting ? readTimings() : [],
-  { id: executionId, exitCode: childExitCode, interrupting, watch, selected },
+  !watch && childExitCode === 0 && !interrupting
+    ? readTimings(undefined, { strict: Boolean(ci) })
+    : [],
+  { id: executionId, exitCode: childExitCode, interrupting, watch, selected, ci },
 );
 const { exitCode } = execution;
 if (execution.message) console.error(`[rta] ${execution.message}`);
@@ -505,15 +577,55 @@ while (!abandoned && isProcessAlive(helperPid)) await new Promise((r) => setTime
 // An abandon owns the exit; park so this flow neither reports nor releases a second time.
 if (abandoned) await new Promise(() => {});
 // The helper removes the snapshot only after a verified restore.
-if (readSnapshotFile() === null) {
+let restored;
+if (ci) {
+  try {
+    restored =
+      readSnapshotFile() === null &&
+      fs.readFileSync(path.join(ci.attemptDir, 'restored'), 'utf8') === executionId;
+  } catch {
+    restored = false;
+  }
+} else {
+  restored = readSnapshotFile() === null;
+}
+if (restored) {
   console.log('[rta] device registry restored — left as found.');
 } else {
   console.error('\n[rta] the device registry restore failed. Recover: npm run rta:restore');
-  await lock.release();
-  process.exit(1);
+  if (!ci) {
+    await lock.release();
+    process.exit(1);
+  }
 }
 
 // Release only after the restore: the device is not actually free for the next
 // contender until it has been put back the way we found it.
-await lock.release();
+const released = await lock.release();
+if (ci) {
+  const lockReleased = released === true;
+  const verdict = suiteVerdict({
+    execution,
+    interrupted: interrupting || childExitCode === 130,
+    timedOut,
+    restored,
+    lockReleased,
+  });
+  writeCiReport(
+    ci.reportPath,
+    formatCiReport(ci.identity, {
+      verdict,
+      coverage: execution.coverage,
+      restored,
+      lockReleased,
+      elapsedMs: {
+        ...ci.phaseTimes,
+        setup: Math.round(suiteStarted - setupStarted),
+        suite: Math.round(suiteEnded - suiteStarted),
+        restore: Math.round(performance.now() - suiteEnded),
+      },
+    }),
+  );
+  if (verdict !== 'passed') process.exit(interrupting ? 130 : exitCode || 1);
+}
 process.exit(interrupting ? 130 : exitCode);

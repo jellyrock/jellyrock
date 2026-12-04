@@ -35,14 +35,19 @@
  * turns both cases into recoveries: `snapshotRegistry()` finds the leftover
  * file, restores from it FIRST, and only then takes its own snapshot.
  *
- * The file is `.device-runs/registry-<host>.json` (gitignored) and it holds auth
- * tokens, so nothing here ever prints its contents, only its path. It lives
- * outside `out/` for a reason given at `SNAPSHOT_DIR` below.
+ * Local runs use `.device-runs/`; an explicit state root lets CI share recovery
+ * across checkouts. The snapshot holds auth tokens and stays out of build output.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { odc, device, hardRelaunch, ensureOdcReachable, withTimeout } from './driver.js';
 import { isProcessAlive } from '../../../scripts/lib/process-liveness.cjs';
+import {
+  ciAttemptDir,
+  deviceStateRoot,
+  findSnapshot,
+  snapshotRoots,
+} from '../../../scripts/lib/device-state-path.cjs';
 
 /**
  * Wall clock on a registry read, covering the one failure the reachability gate cannot see.
@@ -98,35 +103,6 @@ export async function readRegistryValues() {
 
 /** Test seams. The bound above is the point of this module's ODC handling, so it has a gate. */
 export const _internals = { readRegistryBounded, REGISTRY_READ_TIMEOUT_MS };
-
-/**
- * Where the snapshot lives: not under `out/`, and gitignored.
- *
- * The `build*` scripts (all but `build:analysis`) open with `npx rimraf build/ out/`
- * and `npm run test:rta` builds first, so a snapshot under `out/` was deleted before the recovery in
- * `snapshotRegistry` could use it. A file whose contract is "survives across runs"
- * cannot live in the build output directory (the same fix as the run ledger in
- * `scripts/run-record.js`).
- *
- * Kept SHARED across entry points, unlike the per-run-kind record directory, and
- * that difference matters: the record is per-run evidence, so a shared path
- * clobbers it; the snapshot is cross-run recovery state, so a device stranded by
- * `npm run demo` must be repairable by the next `npm run test:rta` and
- * `rta:restore` has to find it with no arguments.
- *
- * Evidence, the reproduction and the ruled-out alternatives:
- * `decisions.md` -> `registry-snapshot-outside-build-output`. Gated by
- * `registry.test.js` ("the snapshot survives a build").
- */
-const SNAPSHOT_DIR = '.device-runs';
-
-/**
- * Where snapshots lived before the move above. Read-only, and only as a
- * fallback: without it, upgrading across this change orphans a snapshot for a
- * device that is stranded right now, the one moment the file matters most.
- * Harmless to keep, harmless to delete once no such snapshot can exist.
- */
-const LEGACY_SNAPSHOT_DIR = path.join('out', 'rta');
 
 /**
  * Keys the app itself rewrites as a normal consequence of booting, so they
@@ -195,12 +171,7 @@ function deviceHost() {
 }
 
 function snapshotPath() {
-  return path.join(SNAPSHOT_DIR, `registry-${deviceHost()}.json`);
-}
-
-/** The pre-move location, read as a fallback and never written. See `LEGACY_SNAPSHOT_DIR`. */
-function legacySnapshotPath() {
-  return path.join(LEGACY_SNAPSHOT_DIR, `registry-${deviceHost()}.json`);
+  return path.join(snapshotDir(), `registry-${deviceHost()}.json`);
 }
 
 /**
@@ -214,14 +185,15 @@ function legacySnapshotPath() {
  * is later edited.
  */
 function acceptedPath() {
-  return path.join(SNAPSHOT_DIR, `accepted-${deviceHost()}.json`);
+  return path.join(snapshotDir(), `accepted-${deviceHost()}.json`);
 }
 
-/** Both places a stranded snapshot could be, newest location first. */
-const snapshotCandidates = () => [snapshotPath(), legacySnapshotPath()];
+/** Places a stranded snapshot could be, newest location first. */
+const snapshotCandidates = () =>
+  snapshotRoots().map((root) => path.join(root, `registry-${deviceHost()}.json`));
 
 /** The snapshot directory, exported so a test can assert it is outside the build output. */
-export const snapshotDir = () => SNAPSHOT_DIR;
+export const snapshotDir = deviceStateRoot;
 
 function redact(key, value) {
   if (value === null || value === undefined) return '<absent>';
@@ -408,7 +380,8 @@ function writeAcceptedRecord(diffs, label) {
  * that by producing a real snapshot somewhere other than the real `.device-runs/`.
  */
 export function writeSnapshotFile(values, file = snapshotPath()) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const privateState = Boolean(process.env.RTA_STATE_ROOT);
+  fs.mkdirSync(path.dirname(file), { recursive: true, ...(privateState && { mode: 0o700 }) });
   fs.writeFileSync(
     file,
     JSON.stringify(
@@ -416,6 +389,7 @@ export function writeSnapshotFile(values, file = snapshotPath()) {
       null,
       2,
     ),
+    privateState ? { mode: 0o600, flag: 'wx' } : undefined,
   );
   return file;
 }
@@ -434,18 +408,19 @@ export function adoptSnapshotFile(expectedOwnerPid, file = readSnapshotFile()?.f
     );
   }
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ ...parsed, ownerPid: process.pid }, null, 2));
+  fs.writeFileSync(
+    tmp,
+    JSON.stringify({ ...parsed, ownerPid: process.pid }, null, 2),
+    process.env.RTA_STATE_ROOT ? { mode: 0o600, flag: 'wx' } : undefined,
+  );
   fs.renameSync(tmp, file);
   return file;
 }
 
-/**
- * Clears BOTH locations. A restore driven from the legacy fallback has to remove
- * the file it actually read, or every later run would re-detect it as stranded
- * and restore from it again, turning a one-off recovery into a permanent one.
- */
-function clearSnapshotFile() {
-  for (const file of snapshotCandidates()) fs.rmSync(file, { force: true });
+// With private state, recovery has selected one file. Clear only that snapshot.
+function clearSnapshotFile(restoredFile) {
+  if (process.env.RTA_STATE_ROOT) fs.unlinkSync(restoredFile);
+  else for (const file of snapshotCandidates()) fs.rmSync(file, { force: true });
 }
 
 /**
@@ -459,7 +434,10 @@ function clearSnapshotFile() {
  * name the path it actually found, not the one it would write.
  */
 export function readSnapshotFile(file) {
-  const found = (file ? [file] : snapshotCandidates()).find((f) => fs.existsSync(f));
+  const found =
+    !file && process.env.RTA_STATE_ROOT
+      ? findSnapshot(deviceHost())
+      : (file ? [file] : snapshotCandidates()).find((f) => fs.existsSync(f));
   if (!found) return null;
   const parsed = JSON.parse(fs.readFileSync(found, 'utf8'));
   const host = deviceHost();
@@ -468,6 +446,9 @@ export function readSnapshotFile(file) {
       `${found} was taken from ${parsed.host}, but this run targets ${host}. ` +
         "Refusing to restore one device's registry onto another — delete the file if it is stale.",
     );
+  }
+  if (process.env.RTA_STATE_ROOT && !validRegistry(parsed.values)) {
+    throw new Error('Invalid saved registry data. The snapshot was kept for recovery.');
   }
   parsed.file = found;
   return parsed;
@@ -516,7 +497,7 @@ export async function snapshotRegistry() {
         `\n[registry] Restoring from it first so this run does not snapshot its leftovers.`,
     );
     await applyRestore(stranded.values, { attempts: 3, label: 'stranded snapshot' });
-    clearSnapshotFile();
+    clearSnapshotFile(stranded.file);
   }
 
   const { values } = await readRegistryBounded('the registry snapshot read');
@@ -541,10 +522,21 @@ export async function snapshotRegistry() {
  * that file is the recovery path, for the next run and for `npm run rta:restore`.
  */
 export async function restoreRegistry(saved, { attempts = 3, accept = false } = {}) {
+  const snapshot = process.env.RTA_STATE_ROOT ? readSnapshotFile() : null;
+  if (process.env.RTA_STATE_ROOT && !snapshot) throw new Error('No registry snapshot to restore.');
   await applyRestore(saved, { attempts, label: 'restoreRegistry', accept });
-  clearSnapshotFile();
+  clearSnapshotFile(snapshot?.file);
+  const receipt = process.env.RTA_CI_RESTORE_ID;
+  if (receipt && snapshot && !accept) {
+    const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT } = process.env;
+    const attemptDir = ciAttemptDir(deviceStateRoot(), GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
+    fs.writeFileSync(path.join(attemptDir, 'restored'), receipt, { mode: 0o600, flag: 'wx' });
+  }
   armed = null; // nothing left for the interrupt handler to do
 }
+
+const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+const validRegistry = (values) => isRecord(values) && Object.values(values).every(isRecord);
 
 async function applyRestore(saved, { attempts, label, accept = false }) {
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -559,15 +551,22 @@ async function applyRestore(saved, { attempts, label, accept = false }) {
     // and its server may be slow or unreachable, so no screen is promised to land.
     await hardRelaunch({ timing: 'fixed' });
 
-    // Bounded like the read above, but its failure is still swallowed into "nothing came
+    // Local reads keep their retry behavior. CI requires an actual verification read.
+    // Locally the failure is swallowed into "nothing came
     // back" so the retry semantics do not move: this loop exists to converge a restore that
     // did not take, and a device that vanished mid-restore should be reported by the NEXT
     // attempt's gate (which throws the real diagnosis) rather than by this line guessing
     // at one. Costs one extra iteration (~30 s) before that diagnosis lands, against an
     // unbounded wait before this change.
-    const { values: after } = await readRegistryBounded(`the ${label} verify read`).catch(() => ({
-      values: {},
-    }));
+    const read = readRegistryBounded(`the ${label} verify read`);
+    const { values: after } = await (process.env.RTA_STATE_ROOT
+      ? read
+      : read.catch(() => ({
+          values: {},
+        })));
+    if (process.env.RTA_STATE_ROOT && !validRegistry(after)) {
+      throw new Error('The registry verification read returned no usable data.');
+    }
     const diffs = compareRegistries(saved, after);
     if (diffs.length === 0) return;
 

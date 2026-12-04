@@ -35,8 +35,8 @@ backstop for what the gate's coverage and the compile rules cannot see.
 ⚠️ **"Primary" describes its authority, not its frequency — the gate fires at RELEASE PREP,
 not per-PR.** `rta-functional-tests.yml` triggers only on `push: release-*.*.*` and
 `workflow_dispatch`, because there is one physical device shared with the Rooibos suite and
-with manual work, and a full pass is ~10–15 minutes of exclusive time; the workflow states
-that the trigger surface is deliberately narrow. So a fan-out regression is caught
+with manual work. The [CI attempt report](../dev/rta-tests.md#when-ci-runs-it) shows
+the current phase times. So a fan-out regression is caught
 **already-merged**, possibly stacked behind other PRs, where bisecting costs more. That is a
 real weakness of this decision and it is accepted rather than solved here: moving the gate
 earlier (per-PR, merge queue, or nightly on `main`) contends for the same single device, so

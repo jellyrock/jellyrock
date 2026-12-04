@@ -60,6 +60,49 @@ it('rejects a mismatch between selected and executed files', () => {
   });
 });
 
+const optIn = 'tests/rta/specs/opt-in.spec.js';
+const ci = { expectedSpecs: [file, optIn], requiredCases: { [file]: ['required'] } };
+const result = (name, state, spec = file) => ({ kind: 'test', file: spec, name, state });
+const terminal = (passed = 2, skipped = 0) => {
+  const execution = report({ passed, skipped });
+  execution.specs.push({
+    path: optIn,
+    counts: { passed: 0, skipped: 1, failed: 0, pending: 0 },
+    notes: [],
+  });
+  return execution;
+};
+const ordinary = result('ordinary', 'passed');
+const required = result('required', 'passed');
+const optional = result('opt-in case', 'skipped', optIn);
+
+it('proves the full inventory, including a module whose opt-in case skips', () => {
+  expect(assess([ordinary, required, optional, terminal()], { ci })).toMatchObject({
+    exitCode: 0,
+    coverage: { specs: 2, passed: 2, skipped: 1, required: 1, requiredPassed: 1 },
+  });
+});
+
+it.each([
+  ['missing required case', [ordinary, optional, terminal(1)]],
+  ['duplicate required case', [required, required, optional, terminal()]],
+  [
+    'ordinary case passes while required case skips',
+    [ordinary, { ...required, state: 'skipped' }, optional, terminal(1, 1)],
+  ],
+  ['inconsistent case counts', [ordinary, required, optional, terminal(1, 1)]],
+  ['missing opt-in module', [ordinary, required, report({ passed: 2, skipped: 0 })]],
+  ['missing terminal report', [ordinary, required, optional]],
+  ['stale terminal report', [ordinary, required, optional, { ...terminal(), id: 'stale' }]],
+  [
+    'mixed terminal reports',
+    [ordinary, required, optional, terminal(), { ...terminal(), id: 'stale' }],
+  ],
+  ['duplicate terminal report', [ordinary, required, optional, terminal(), terminal()]],
+])('rejects CI evidence: %s', (_label, records) => {
+  expect(assess(records, { ci })).toMatchObject({ exitCode: 1, outcome: 'crashed' });
+});
+
 it.each([{ exitCode: 7 }, { exitCode: 130, interrupting: true }, { exitCode: 1 }, { watch: true }])(
   'preserves the existing outcome path for %o',
   (options) => {
@@ -124,6 +167,49 @@ it.each([false, true])('reads Vitest runtime skips with mixed=%s', async (mixed)
       ],
     });
     expect(assess(records).exitCode).toBe(mixed ? 0 : 1);
+  } finally {
+    await runner?.close();
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('gets case records for a module containing only declared skips', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'rta-opt-in-'));
+  vi.stubEnv('RTA_RECORD_DIR', root);
+  vi.stubEnv('RTA_EXECUTION_ID', 'current');
+  const vitest = fileURLToPath(import.meta.resolve('vitest'));
+  const cases = {
+    'required.test.mjs': "test('required case', () => {});",
+    'opt-in.test.mjs': "test.skip('opt-in case', () => {});",
+  };
+  for (const [file, body] of Object.entries(cases)) {
+    writeFileSync(
+      path.join(root, file),
+      `import { test } from ${JSON.stringify(vitest)};\n${body}`,
+    );
+  }
+  let runner;
+  try {
+    runner = await startVitest('test', [], {
+      root,
+      config: false,
+      watch: false,
+      reporters: [new TimingReporter()],
+    });
+    const records = readTimings(path.join(root, 'timings.jsonl'));
+    // The real runner sets Vitest's cwd to its configured root.
+    for (const record of records.filter(({ kind }) => kind === 'test')) {
+      record.file = path.relative(root, path.resolve(record.file));
+    }
+    expect(
+      assess(records, {
+        ci: {
+          expectedSpecs: Object.keys(cases),
+          requiredCases: { 'required.test.mjs': ['required case'] },
+        },
+      }),
+    ).toMatchObject({ exitCode: 0, coverage: { specs: 2, passed: 1, skipped: 1 } });
   } finally {
     await runner?.close();
     vi.unstubAllEnvs();

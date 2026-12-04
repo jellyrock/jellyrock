@@ -130,6 +130,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { isProcessAlive } from './lib/process-liveness.cjs';
+import { deviceStateRoot, snapshotRoots } from './lib/device-state-path.cjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -644,7 +645,7 @@ export async function acquireDeviceLock({
       // minting tag objects and PATCHing a ref that no longer exists.
       release: async () => {
         stopRefresh();
-        await releaseRef(repo, token, ref, tookRef);
+        return releaseRef(repo, token, ref, tookRef);
       },
       stopRefresh,
     };
@@ -686,7 +687,7 @@ const RELEASE_RETRY_MS = 250;
 const RELEASE_TRY_MS = 8_000;
 
 async function releaseRef(repo, token, ref, tookRef) {
-  if (!tookRef) return;
+  if (!tookRef) return true;
   for (let attempt = 1; attempt <= RELEASE_TRIES; attempt++) {
     try {
       const { status } = await api(`/repos/${repo}/git/refs/${ref}`, {
@@ -695,7 +696,7 @@ async function releaseRef(repo, token, ref, tookRef) {
         timeoutMs: RELEASE_TRY_MS,
       });
       // 404 and 422 both mean the ref is already gone.
-      if ((status >= 200 && status < 300) || status === 404 || status === 422) return;
+      if ((status >= 200 && status < 300) || status === 404 || status === 422) return true;
     } catch {
       // Counts as a failed try.
     }
@@ -704,6 +705,7 @@ async function releaseRef(repo, token, ref, tookRef) {
   // A leaked lease expires on its own once the heartbeat stops, so a failed
   // release is not fatal.
   console.warn('[device-lock] could not release the lock; the lease will expire on its own');
+  return false;
 }
 
 /**
@@ -928,6 +930,7 @@ export const _internals = {
   },
   /** Test seam: takes the directory so a test never reads the real `.device-runs/`. */
   strandedSnapshotLines,
+  recoveryStatusLines,
   acceptedResidueLines,
 };
 
@@ -971,17 +974,39 @@ export const _internals = {
  * about a device wants to know a run owns it, and the auth token in that file is
  * on disk either way. Only the recommended action changes.
  */
-function strandedSnapshotLines(dir = '.device-runs') {
-  const out = [];
-  let entries;
+function snapshotEntries(dir, strict = false) {
   try {
-    entries = fs
+    return fs
       .readdirSync(dir)
       .map((f) => ({ file: f, host: /^registry-(.+)\.json$/.exec(f)?.[1] }))
       .filter((e) => e.host);
-  } catch {
-    return out; // no `.device-runs/` yet: no device run has ever been taken here
+  } catch (error) {
+    if (strict && error.code !== 'ENOENT') throw error;
+    return [];
   }
+}
+
+function recoveryStatusLines() {
+  if (!process.env.RTA_STATE_ROOT) return strandedSnapshotLines();
+  const roots = snapshotRoots();
+  const entriesByRoot = roots.map((root) => snapshotEntries(root, true));
+  const hosts = entriesByRoot.flatMap((entries) => entries.map(({ host }) => host));
+  const duplicates = new Set(hosts.filter((host, i) => hosts.indexOf(host) !== i));
+  return [
+    ...[...duplicates].map(
+      () => 'Multiple registry snapshots exist for a device. Recovery requires operator review.',
+    ),
+    ...roots.flatMap((dir, i) =>
+      strandedSnapshotLines(
+        dir,
+        entriesByRoot[i].filter(({ host }) => !duplicates.has(host)),
+      ),
+    ),
+  ];
+}
+
+function strandedSnapshotLines(dir = '.device-runs', entries = snapshotEntries(dir)) {
+  const out = [];
   for (const { file, host: hostFromName } of entries) {
     // The FILENAME is the fallback, not a placeholder. A truncated snapshot (what
     // a killed write leaves) is exactly when an operator needs the recovery
@@ -1126,10 +1151,10 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     }
     // After the lock line, not instead of it: "free" and "left dirty" are both true
     // at once, and the second is the one that costs you the next run.
-    for (const line of strandedSnapshotLines()) console.log(line);
+    for (const line of recoveryStatusLines()) console.log(line);
     // And after THAT: an accepted residue is the one state no run will ever
     // re-report, because accepting is what cleared the file a run would have found.
-    for (const line of acceptedResidueLines()) console.log(line);
+    for (const line of acceptedResidueLines(deviceStateRoot())) console.log(line);
   } else if (cmd === 'release') {
     const token = await getToken();
     const repo = await getRepo();

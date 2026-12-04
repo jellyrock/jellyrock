@@ -59,18 +59,68 @@ function crash(message) {
   return { exitCode: 1, outcome: 'crashed', message };
 }
 
-export function assessExecution(records, { id, exitCode, interrupting, watch, selected }) {
+function ciCoverage(records, specs, counts, requiredCases) {
+  const cases = new Map(specs.map(({ path }) => [path, []]));
+  for (const record of records) {
+    if (record?.kind !== 'test') continue;
+    if (
+      !cases.has(record.file) ||
+      !CASE_STATES.includes(record.state) ||
+      typeof record.name !== 'string'
+    ) {
+      return crash('Invalid per-case execution evidence.');
+    }
+    cases.get(record.file).push(record);
+  }
+  for (const spec of specs) {
+    const tests = cases.get(spec.path);
+    if (
+      CASE_STATES.some(
+        (state) => tests.filter((test) => test.state === state).length !== spec.counts[state],
+      )
+    ) {
+      return crash('Per-case results disagree with the terminal module counts.');
+    }
+  }
+  let required = 0;
+  let requiredPassed = 0;
+  for (const [file, names] of Object.entries(requiredCases)) {
+    for (const name of names) {
+      required++;
+      const matches = cases.get(file)?.filter((test) => test.name === name);
+      if (matches?.length === 1 && matches[0].state === 'passed') requiredPassed++;
+    }
+  }
+  const coverage = {
+    specs: specs.length,
+    passed: counts.passed,
+    skipped: counts.skipped,
+    required,
+    requiredPassed,
+  };
+  if (!required || requiredPassed !== required) {
+    return { ...crash('Expected exactly one pass for each required fixture case.'), coverage };
+  }
+  return { exitCode: 0, coverage };
+}
+
+export function assessExecution(records, { id, exitCode, interrupting, watch, selected, ci }) {
   if (exitCode !== 0 || interrupting || watch) return { exitCode };
-  const results = records.filter((record) => record?.kind === 'execution' && record.id === id);
-  if (results.length !== 1) return crash('Expected one terminal execution result for this run.');
+  const results = records.filter(
+    (record) => record?.kind === 'execution' && (ci || record.id === id),
+  );
+  if (results.length !== 1 || results[0].id !== id) {
+    return crash('Expected one terminal execution result for this run.');
+  }
   const [{ reason, specs }] = results;
   if (reason !== 'passed' || !Array.isArray(specs) || !specs.length || !specs.every(validSpec)) {
     return crash('Vitest did not report a completed, passing execution result.');
   }
   const paths = new Set(specs.map((spec) => spec.path));
+  const expected = ci?.expectedSpecs ?? selected;
   if (
     paths.size !== specs.length ||
-    (selected && (paths.size !== selected.length || selected.some((file) => !paths.has(file))))
+    (expected && (paths.size !== expected.length || expected.some((file) => !paths.has(file))))
   ) {
     return crash('The completed spec paths do not match the selected specs.');
   }
@@ -83,6 +133,7 @@ export function assessExecution(records, { id, exitCode, interrupting, watch, se
   if (counts.pending || counts.failed || (!counts.passed && !counts.skipped)) {
     return crash('The case results contradict a completed, passing Vitest run.');
   }
+  if (ci) return ciCoverage(records, specs, counts, ci.requiredCases);
   const unexecuted = specs
     .filter(({ counts }) => !counts.passed)
     .map(({ path, notes }) => ({
