@@ -57,7 +57,9 @@ Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.
 
 Run `npm run rta:preflight` before taking the Roku. It reads the configured Jellyfin fixture and signs in and out under a separate session identity. It does not deploy, change the library, or update run records. Add `-- --json` for a report you can save privately.
 
-`missing` means a successful check lacked fixture data or password policy evidence. `error` means a check could not establish a result. Either makes the command exit nonzero. Normal RTA runs do not invoke preflight.
+The command reuses the main fixture sign-in if the account is visible and signs in with an empty `RTA_SERVER_PASS`. Otherwise set `RTA_PICKER_USER` to the exact visible username of a different fixture account that accepts an empty password. The command tries only that named account and signs out its separate session. It checks the login result because Jellyfin's `HasPassword` flag does not establish whether the account accepts an empty password.
+
+`missing` means a prerequisite was absent or the picker rejected the empty password. `error` means a check could not establish a result or could not sign out. Either makes the command exit nonzero. Normal RTA runs do not invoke preflight.
 
 On the fixture host, verify that the Jellyfin service user can read the media files. On the Roku, verify that Home has populated rows for the retry cases. Before counting coverage, inspect the completed run's named case outcomes and skips. The server checks do not verify any of these steps or that playback works.
 

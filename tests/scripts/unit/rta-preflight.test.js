@@ -9,6 +9,9 @@ const USER = 'synthetic-user';
 const PASS = 'synthetic-password';
 const TOKEN = 'synthetic-token';
 const ID = 'synthetic-user-id';
+const PICKER = 'synthetic-picker';
+const PICKER_ID = 'synthetic-picker-id';
+const PICKER_TOKEN = 'synthetic-picker-token';
 const HERO = 'synthetic-hero';
 const QUERY = 'synthetic-query';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
@@ -112,7 +115,8 @@ async function fixture(run, override = () => false) {
     ...process.env,
     RTA_SERVER_URL: url,
     RTA_SERVER_USER: USER,
-    RTA_SERVER_PASS: PASS,
+    RTA_SERVER_PASS: '',
+    RTA_PICKER_USER: '',
     RTA_HERO_MOVIE: HERO,
     RTA_SEEK_SECONDS: '8',
     RTA_AUDIO_FLAC_TRACK: FLAC_TRACK,
@@ -147,6 +151,9 @@ async function cli(env, args = ['--json'], timeoutMs) {
     PASS,
     TOKEN,
     ID,
+    PICKER,
+    PICKER_ID,
+    PICKER_TOKEN,
     HERO,
     QUERY,
     env.RTA_SERVER_URL,
@@ -176,7 +183,7 @@ describe('RTA preflight on a loopback fixture', () => {
       expect(authCall.authorization).toMatch(
         /Client="JellyRock-rta-preflight".*DeviceId="jellyrock-rta-preflight-/,
       );
-      expect(JSON.parse(authCall.requestBody)).toEqual({ Username: USER, Pw: PASS });
+      expect(JSON.parse(authCall.requestBody)).toEqual({ Username: USER, Pw: '' });
       for (const call of calls.slice(2))
         expect(call.authorization).toBe(`MediaBrowser Token="${TOKEN}"`);
       expect(calls.find((call) => call.path === '/LiveTv/Programs').query).toMatchObject({
@@ -206,6 +213,72 @@ describe('RTA preflight on a loopback fixture', () => {
       expect(calls.at(-1).path).toBe('/Sessions/Logout');
     });
   });
+
+  it.each([
+    ['accepted despite HasPassword', 200, PICKER_ID, 204, 'pass'],
+    ['rejected', 401, null, 204, 'missing'],
+    ['mismatched ID', 200, ID, 204, 'error'],
+    ['malformed reply', 200, null, 204, 'error'],
+    ['server error', 500, null, 204, 'error'],
+    ['failed logout', 200, PICKER_ID, 500, 'error'],
+    ['missing named picker', null, null, 204, 'missing'],
+    ['protected main account designated as picker', null, null, 204, 'missing', USER],
+  ])(
+    'checks the designated picker: %s',
+    async (_label, status, userId, logoutStatus, expected, picker = PICKER) => {
+      await fixture(
+        async ({ calls, env }) => {
+          const result = await cli({ ...env, RTA_SERVER_PASS: PASS, RTA_PICKER_USER: picker });
+          expect(outcomes(result)).toMatchObject({
+            'public-users': 'pass',
+            'passwordless-visible-user': expected,
+            'sign-in': 'pass',
+            logout: 'pass',
+          });
+          expect(result.code).toBe(expected === 'pass' ? 0 : 1);
+          const authCalls = calls.filter((call) => call.path === '/Users/AuthenticateByName');
+          expect(authCalls.map((call) => JSON.parse(call.requestBody))).toEqual(
+            expect.arrayContaining([{ Username: USER, Pw: PASS }]),
+          );
+          expect(authCalls).toHaveLength(status === null ? 1 : 2);
+          const pickerAuth = authCalls.find((call) => JSON.parse(call.requestBody).Pw === '');
+          if (status !== null) {
+            expect(JSON.parse(pickerAuth.requestBody)).toEqual({ Username: PICKER, Pw: '' });
+            expect(pickerAuth.authorization).toMatch(
+              /Client="JellyRock-rta-preflight-picker".*DeviceId="jellyrock-rta-preflight-picker-/,
+            );
+          }
+          const logouts = calls.filter((call) => call.path === '/Sessions/Logout');
+          expect(logouts.map((call) => call.authorization).sort()).toEqual(
+            (status === 200 ? [TOKEN, PICKER_TOKEN] : [TOKEN])
+              .map((token) => `MediaBrowser Token="${token}"`)
+              .sort(),
+          );
+        },
+        ({ path, requestBody, authorization }, send) => {
+          if (path === '/Users/Public') {
+            const users = [
+              item(ID, { Name: USER, HasPassword: true }),
+              item('other-id', { Name: 'other-user', HasPassword: status === 200 }),
+            ];
+            if (status !== null) users.push(item(PICKER_ID, { Name: PICKER, HasPassword: true }));
+            send(users);
+          } else if (path === '/Users/AuthenticateByName') {
+            const { Username, Pw } = JSON.parse(requestBody);
+            if (Username === USER && Pw === PASS) return false;
+            if (Username === PICKER && Pw === '' && status !== null) {
+              send(status === 200 ? { AccessToken: PICKER_TOKEN, User: item(userId) } : {}, status);
+            } else {
+              send({}, 500);
+            }
+          } else if (path === '/Sessions/Logout' && authorization?.includes(PICKER_TOKEN)) {
+            send(undefined, logoutStatus);
+          } else return false;
+          return true;
+        },
+      );
+    },
+  );
 
   it.each([
     ['wrong title', [item('program', { Name: 'unrelated title' })], 'error'],
@@ -276,10 +349,10 @@ describe('RTA preflight on a loopback fixture', () => {
     });
   });
 
-  it('reports empty results and absent policy separately from malformed replies', async () => {
+  it('reports empty results and an unconfigured picker separately from malformed replies', async () => {
     await fixture(
       async ({ calls, env }) => {
-        const result = await cli(env);
+        const result = await cli({ ...env, RTA_SERVER_PASS: PASS });
         expect(result.code).toBe(1);
         expect(outcomes(result)).toMatchObject({
           'public-users': 'pass',
@@ -291,7 +364,6 @@ describe('RTA preflight on a loopback fixture', () => {
           'sparse-search-hints': 'error',
           logout: 'pass',
         });
-        expect(result.stdout).toContain('policy-not-reported');
         expect(calls.at(-1).path).toBe('/Sessions/Logout');
       },
       ({ path, query }, send) => {

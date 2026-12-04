@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 const REQUEST_TIMEOUT_MS = 10000;
 const PROGRAM_SEARCH_LIMIT = 20;
 const ROLE = 'rta-preflight';
+const PICKER_ROLE = 'rta-preflight-picker';
+const AUTH_REJECTED = Symbol('authentication rejected');
 const LIMITS =
   'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
 const HELP = `Usage: npm run rta:preflight -- [--json | --help]\n${LIMITS}`;
@@ -95,7 +97,10 @@ function isJpeg(bytes) {
 }
 
 function requestFrom(base, timeoutMs) {
-  return async (path, { params, headers, method, body, format = 'json', allow404 } = {}) => {
+  return async (
+    path,
+    { params, headers, method, body, format = 'json', allow404, allowAuthRejection } = {},
+  ) => {
     const url = new URL(`${base}${path}`);
     url.search = new URLSearchParams(params);
     const response = await fetch(url, {
@@ -108,6 +113,7 @@ function requestFrom(base, timeoutMs) {
     if (!response.ok) {
       await response.body?.cancel();
       if (allow404 && response.status === 404) return null;
+      if (allowAuthRejection && [401, 403].includes(response.status)) return AUTH_REJECTED;
       throw new Error('unsuccessful request');
     }
     if (format === 'json') return response.json();
@@ -172,26 +178,36 @@ async function inspectFixture(timeoutMs) {
     publicUsers = data;
     return data.length > 0;
   });
-  await check('passwordless-visible-user', () => {
-    requireValid(
-      publicUsers &&
-        publicUsers.every(
-          (user) => user.HasPassword === undefined || typeof user.HasPassword === 'boolean',
-        ),
-    );
-    if (publicUsers.some((user) => user.HasPassword === false)) return true;
-    return publicUsers.some((user) => user.HasPassword === undefined)
-      ? 'policy-not-reported'
-      : false;
-  });
-
   const session = {};
-  const get = (path, params, options) =>
-    request(path, {
-      params,
-      headers: jellyfin.tokenHeader(session.token),
-      ...options,
+  async function signIn(target, username, password, role, allowAuthRejection = false) {
+    const data = await request('/Users/AuthenticateByName', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `MediaBrowser Client="JellyRock-${role}", Device="${role}", DeviceId="${jellyfin.sessionDeviceId(role)}", Version="1.0.0"`,
+      },
+      body: JSON.stringify({ Username: username, Pw: password }),
+      allowAuthRejection,
     });
+    if (data === AUTH_REJECTED) return false;
+    requireValid(text(data?.AccessToken) && !/[\r\n"]/.test(data.AccessToken));
+    target.token = data.AccessToken;
+    requireValid(text(data.User?.Id));
+    target.userId = data.User.Id;
+    return true;
+  }
+  async function logout(token) {
+    requireValid(
+      await request('/Sessions/Logout', {
+        headers: jellyfin.tokenHeader(token),
+        method: 'POST',
+        format: 'logout',
+      }),
+    );
+    return true;
+  }
+  const get = (path, params, options) =>
+    request(path, { params, headers: jellyfin.tokenHeader(session.token), ...options });
   const list = async (path, params) => itemList(await get(path, params));
   const items = (params) =>
     list('/Items', {
@@ -206,20 +222,30 @@ async function inspectFixture(timeoutMs) {
     items({ parentId: view('movies').Id, includeItemTypes: 'Movie', ...params });
 
   try {
-    const signedIn = await check('sign-in', async () => {
-      const data = await request('/Users/AuthenticateByName', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `MediaBrowser Client="JellyRock-${ROLE}", Device="${ROLE}", DeviceId="${jellyfin.sessionDeviceId(ROLE)}", Version="1.0.0"`,
-        },
-        body: JSON.stringify({ Username: config.server.username, Pw: config.server.password }),
-      });
-      requireValid(text(data?.AccessToken) && !/[\r\n"]/.test(data.AccessToken));
-      session.token = data.AccessToken;
-      requireValid(text(data.User?.Id));
-      session.userId = data.User.Id;
-      return true;
+    const { username, password } = config.server;
+    const signedIn = await check('sign-in', () => signIn(session, username, password, ROLE));
+    await check('passwordless-visible-user', async () => {
+      requireValid(publicUsers);
+      const mainUser = publicUsers.find((user) => user.Name === username);
+      if (mainUser && password === '' && signedIn) {
+        requireValid(session.userId === mainUser.Id);
+        return true;
+      }
+      const picker = publicUsers.find((user) => user.Name === process.env.RTA_PICKER_USER);
+      if (!picker) return 'named-picker-not-visible';
+      if (picker.Name === username || picker.Id === mainUser?.Id || picker.Id === session.userId)
+        return 'named-picker-must-be-distinct';
+
+      const pickerSession = {};
+      try {
+        if (!(await signIn(pickerSession, picker.Name, '', PICKER_ROLE, true))) {
+          return 'blank-password-rejected';
+        }
+        requireValid(pickerSession.userId === picker.Id);
+        return true;
+      } finally {
+        if (pickerSession.token) await logout(pickerSession.token);
+      }
     });
     if (!signedIn) return rows;
 
@@ -401,12 +427,7 @@ async function inspectFixture(timeoutMs) {
       return usable >= 1 && usable <= 5;
     });
   } finally {
-    if (session.token) {
-      await check('logout', async () => {
-        requireValid(await get('/Sessions/Logout', {}, { method: 'POST', format: 'logout' }));
-        return true;
-      });
-    }
+    if (session.token) await check('logout', () => logout(session.token));
   }
   return rows;
 }
