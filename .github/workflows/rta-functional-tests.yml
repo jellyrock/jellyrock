@@ -228,8 +228,15 @@ jobs:
     needs: [check-skip, rta]
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Report the attempt verdict
         env:
           BOT_PUSH: ${{ github.event_name == 'push' && github.actor == 'jellyrock[bot]' }}
@@ -238,13 +245,19 @@ jobs:
           RTA_JOB: ${{ needs.rta.result }}
           PREFLIGHT: ${{ needs.rta.outputs.preflight }}
           PROOF: ${{ needs.rta.outputs.proof }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           verdict=unverified
           code=1
           if [[ "$GITHUB_EVENT_NAME" == push && "$RTA_JOB" == skipped &&
             ( "$BOT_PUSH" == true || ( "$PATH_CHECK" == success && "$RELEVANT" == false ) ) ]]; then
-            verdict=skipped
-            code=0
+            if carried=$(node scripts/lib/rta-release-proof.js); then
+              read -r _ from carried_run <<<"$carried"
+              verdict="passed, carried from $from (run $carried_run)"
+              code=0
+            else
+              verdict="not-run (${carried#not-run })"
+            fi
           elif [[ "$RTA_JOB" == success && "$PROOF" == passed ]]; then
             verdict=passed
             code=0

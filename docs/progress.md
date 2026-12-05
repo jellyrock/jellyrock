@@ -319,10 +319,6 @@ A BrightScript runtime error during an RTA spec suspends the app in the micro de
 
 **Update 2026-11-06:** since #1305 the runner does save the console (`console-capture.js`), but it still never reads it. On PR #1329's dev build the app stopped at launch with `runtime error &hf3` before ODC answered, and the run printed `registry.js`'s `readTimedOut()` message (blaming the `setupClientSocket` defect of the RTA library, followup `rta-odc-connect-hang`). The `uncaughtException` handler exits without printing the console path, and the run closes as `crashed`, which the ledger drops from the pass/fail record, so a build that crashes at launch is never counted as failing. Recommended fix (`scan`): on the read timeout or any `uncaughtException`, read the lines captured since the deploy; if they hold `runtime error` or `Backtrace:`, report the app crash with its error line, print the console path, and close the run `failed`. Rejected: printing the path only (keeps the wrong verdict and the dropped record). Not checked: whether a Vitest worker's own mid-suite ODC calls mislabel a crash the same way.
 
-#### An RTA run whose named specs skip every case looks like a pass `[fid: rta-run-silent-skips]` `[captured 2026-11-01]` `[touches: scripts/rta-run.js]`
-
-With no `RTA_SERVER_*` set, `npm run test:rta` targets the public demo, which has no push channel, so `syncplay-controls` and `syncplay-correction` skip every case and the run exits 0 (10 of 10 skipped, 2026-10-31). A reader takes that for a pass, and CI runs no RTA. Not fixed now: it is a change to `scripts/rta-run.js` with its own tests, unrelated to PR #1296. Closes when the run's summary names how many cases skipped and why, or fails when a named spec ran nothing.
-
 #### The Rooibos runner prints a stack trace when the device lock refuses `[fid: test-runner-lock-refusal-trace]` `[captured 2026-11-01]` `[touches: scripts/run-roku-tests.js]` `[ride-along]`
 
 `main()` in `scripts/run-roku-tests.js` calls `acquireDeviceLock()` outside its `try`, so a busy device ends the run in an unhandled stack trace, with no run record. Seen 2026-11-01 while other sessions' RTA runs held the lock. The lock itself worked: nothing deployed.
@@ -2171,6 +2167,10 @@ To close: restore both coordinates on the warm path with the existing `focusHome
 
 To close: make both titles fixture inputs resolved in `resolveContent()` (`tests/rta/config.js`) with the demo titles as defaults, or fold the FLAC one into `RTA_AUDIO_FLAC_TRACK`. Pass them to the preflight and suite steps of the workflow, and document them in `.env.example`. Not now: the CI fixture works with the demo titles today.
 
+#### Four RTA specs take over half of the Video affected-run subset `[fid: rta-video-subset-slow-specs]` `[captured 2026-12-05]` `[project: faster-device-tests]` `[touches: tests/rta/specs/dialogs.spec.js, tests/rta/specs/playback-start.spec.js, tests/rta/specs/syncplay-menu.spec.js, tests/rta/specs/playback-advance.spec.js]`
+
+Four spec files take over half of the Video area's affected-run subset. Per-file times from the passing full run at `0781bbf6` on the default Roku against the local 12.4 fixture (2026-12-04): `dialogs.spec.js` 4.2 min, `playback-start.spec.js` 3.8 min, `syncplay-menu.spec.js` 3.3 min, `playback-advance.spec.js` 3.2 min. The Video subset adds up to an estimated 28 minutes, under the 35-minute limit for a subset run (Charter criterion 4) with little headroom. Not now: each spec needs profiling of its setup and waits from the run record's per-step times before any change, and no case may be dropped. Closes when the Video subset measures under 20 minutes on that fixture with the same cases passing.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
@@ -2221,6 +2221,10 @@ Close when the next release-management run's log shows the `ancestor` call print
 `waitForCiSuite()` in `scripts/lib/rta-ci.js` starts its `CI_SUITE_MS` deadline (105 minutes) when Vitest starts, and the `rta` job in `.github/workflows/rta-functional-tests.yml` has a 135-minute limit. The steps before the suite carry their own caps (19 minutes in total), and the lock, deploy and snapshot before Vitest have none. So "time left for registry recovery" holds only while setup is fast. It was fast in run 47458302076 (2026-12-05): install 7 s, build 24 s, setup 18 s, restore 15 s. A slow deploy or a hung step before the suite would eat into the restore's time, and a job canceled at its limit leaves a verdict of `unverified`, with the restore helper still running outside the job.
 
 To close: measure the deadline from the job's start (pass the start time into the suite step, for example from the install step's phase files) so the time before the job limit always covers a restore with headroom, and add a script test for a slow setup. Not now: it works at today's setup times, and the fix touches the CI timing contract.
+
+#### Make the release RTA verdict a required check once CI RTA can pass `[fid: release-rta-verdict-required]` `[captured 2026-12-05]` `[waits-on: fid:release-rta-never-passes-in-ci]` `[project: faster-device-tests:nightly-release]` `[touches: .github/workflows/rta-functional-tests.yml]`
+
+The release `verdict` check in `.github/workflows/rta-functional-tests.yml` is advisory by choice (2026-12-04): it turns red with "RTA did not run" when no passing RTA proof covers the release head, but nothing blocks the release PR's merge. It stays advisory until the RTA suite has a fixture server the CI runner can reach and has passed in CI at least once, since a required check would block every release until then. Making it required is not a plain entry in `main`'s required checks: the `verdict` job runs only on a `release-*` push or a dispatch, so a required context would never report on an ordinary PR and would block it. The fix needs a rule scoped to release PRs, or a check that reports on every PR and passes when the head is not a release branch. Closes when the release PR cannot merge without a passed or carried `verdict`.
 
 ### Components
 

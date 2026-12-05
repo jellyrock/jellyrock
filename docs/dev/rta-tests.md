@@ -103,6 +103,10 @@ When a PR touches navigation, screens or `tests/rta/`, run `npm run test:rta` lo
 
 ### Verify a release candidate
 
+The **verdict** check on the release PR does this check for you. On a push whose RTA run was skipped (a bot push, or a push that changes nothing RTA can observe), it looks back through the branch for a passing run that still covers the head. It reports `passed, carried from <sha>` when it finds one, which means every push since that pass was a bot push or changed nothing RTA can observe. It fails as `not-run` when it finds none: dispatch **RTA Functional Tests** at the head SHA. A proof artifact expires after 30 days (`retention-days: 30`), so an older proof no longer carries.
+
+To check by hand, or for a red run:
+
 Check the full commit SHA of the candidate you are about to release. Open its **RTA Functional Tests** run and check that the workflow succeeded and its verdict says `passed`. The artifact must match the candidate SHA, run ID and attempt. It must show verified restoration and a pass for every required fixture case. CI only reads the device lock and never takes it, so `lockReleased` is always `true` in CI and proves nothing there.
 
 If the candidate has no valid proof, manually dispatch **RTA Functional Tests** on a trusted branch at that SHA. Confirm the run's SHA after dispatch. A skipped push, a canceled run, a missing report or a pass on another SHA supplies no proof for this candidate. Review a red run before deciding whether to dispatch again.

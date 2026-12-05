@@ -555,7 +555,9 @@ it('keeps recovery evidence on failed verification and issues a receipt only aft
 const workflow = parse(
   fs.readFileSync(path.join(repo, '.github/workflows/rta-functional-tests.yml'), 'utf8'),
 );
-const summaryScript = workflow.jobs.verdict.steps[0].run;
+const summaryScript = workflow.jobs.verdict.steps.find(
+  (step) => step.name === 'Report the attempt verdict',
+).run;
 
 it('runs the workflow preflight shell against synthetic output and withholds private diagnostics', () => {
   const preflightScript = workflow.jobs.rta.steps.find(({ id }) => id === 'preflight').run;
@@ -608,8 +610,17 @@ it('runs the workflow preflight shell against synthetic output and withholds pri
 });
 
 it.each([
-  [{ RTA_JOB: 'skipped', RELEVANT: 'false', PATH_CHECK: 'success' }, 'skipped', 0],
-  [{ RTA_JOB: 'skipped', BOT_PUSH: 'true' }, 'skipped', 0],
+  [
+    { RTA_JOB: 'skipped', RELEVANT: 'false', PATH_CHECK: 'success' },
+    'not-run (could not read the run history)',
+    1,
+  ],
+  [{ RTA_JOB: 'skipped', BOT_PUSH: 'true' }, 'not-run (could not read the run history)', 1],
+  [
+    { RTA_JOB: 'skipped', BOT_PUSH: 'true', STUB_NODE: 'carried' },
+    `passed, carried from ${'b'.repeat(40)} (run 777)`,
+    0,
+  ],
   [{ RTA_JOB: 'skipped', RELEVANT: 'false', PATH_CHECK: 'failure' }, 'unverified', 1],
   [
     {
@@ -630,16 +641,26 @@ it.each([
   [{ RTA_JOB: 'success', PROOF: sentinel }, 'unverified', 1],
   [{ RTA_JOB: 'success', PROOF: 'passed' }, 'passed', 0],
 ])('summarizes the actual workflow verdict for %o', (changes, verdict, code) => {
+  const { STUB_NODE, ...extra } = changes;
+  let stubPath = process.env.PATH;
+  if (STUB_NODE) {
+    const bin = path.join(temp, 'stub-bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'node'), `#!/bin/sh\necho "carried ${'b'.repeat(40)} 777"\n`, {
+      mode: 0o755,
+    });
+    stubPath = `${bin}:${stubPath}`;
+  }
   const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', summaryScript], {
-    cwd: checkout,
+    cwd: repo,
     env: {
-      PATH: process.env.PATH,
+      PATH: stubPath,
       GITHUB_STEP_SUMMARY: file,
       GITHUB_EVENT_NAME: 'push',
       GITHUB_SHA: identity.commit,
       GITHUB_RUN_ID: identity.runId,
       GITHUB_RUN_ATTEMPT: identity.attempt,
-      ...changes,
+      ...extra,
     },
     encoding: 'utf8',
   });
