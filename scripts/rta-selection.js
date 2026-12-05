@@ -9,12 +9,12 @@ export const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 const appPath = /^(?:components|source)\//;
 const appFile = /\.(?:bs|xml)$/;
 const neutralPath =
-  /^(?:docs\/|tests\/(?:scripts|source|components)\/)|(?:^|\/)(?:README|AGENTS|CLAUDE|CHANGELOG|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY)\.md$/;
+  /^(?:docs\/|\.claude\/|scripts\/lint\/|tests\/(?:scripts|source|components)\/|\.voice-baseline\.tsv$|\.doc-voice-baseline\.json$|\.promise-ratchet-baseline$)|(?:^|\/)(?:README|AGENTS|CLAUDE|CHANGELOG|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY)\.md$/;
 const harnessPath =
   /^(?:tests\/rta\/|scripts\/(?:rta[^/]*|device[^/]*|run-record|build[^/]*)\.[cm]?js$|scripts\/(?:lib|bsc-plugins)\/|manifest$|package(?:-lock)?\.json$|(?:vitest|bsconfig)[^/]*\.(?:js|json)$)/;
 const sorted = (values) => [...new Set(values)].sort();
 const full = (reason) => ({ scope: 'full', reason });
-const printable = (value) =>
+export const printable = (value) =>
   JSON.stringify(String(value)).replace(
     /[\u007f-\u009f\u2028\u2029]/gu,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
@@ -114,6 +114,7 @@ export function selectSpecs(cwd, changed, map) {
   } catch (error) {
     return full(`invalid area map: ${printable(error.message)}`);
   }
+  if (!changed.length) return full('no changed paths to select from');
   const files = [];
   const areas = [];
   const notes = [];
@@ -140,7 +141,13 @@ export function selectSpecs(cwd, changed, map) {
     areas.push(area.name);
     files.push(...area.specs);
   }
-  if (!files.length) return full('no changed paths selected any RTA specs');
+  if (!files.length) {
+    return {
+      scope: 'none',
+      reason: 'no device test needed: every changed path is docs, agent or lint files',
+      paths: sorted(changed),
+    };
+  }
   return { scope: 'subset', specs: sorted(files), areas: sorted(areas), notes };
 }
 

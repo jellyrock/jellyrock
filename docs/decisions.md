@@ -3164,6 +3164,16 @@ Ruled out: an app-side reset hook (product test code, and it skips the path a vi
 
 Full RTA runs distinguish an all-red startup from a device that stops answering after tests have passed. A cumulative failure limit could cut short a working run after unrelated test failures. Requiring an outage at startup would miss a stuck app or fixture while ECP still answers. Early stops retain their original failures and exit nonzero, but stay out of the full-suite flake baseline because the suite did not finish.
 
+## decision-id: rta-affected-no-device-paths
+
+**date**: 2026-12-04
+**status**: accepted
+**related-files**: scripts/rta-selection.js, scripts/rta-run.js
+
+When every changed path is one that never reaches the device, `npm run test:rta:affected` prints "no device test needed" with the paths and exits 0 before it builds or takes the device lock. It writes no run-ledger row, so the result can never be read as a pass. Those paths are docs, agent files (`.claude/`, `AGENTS.md`, `CLAUDE.md`), lint tooling under `scripts/lint/` and the lint baselines (`.voice-baseline.tsv`, `.doc-voice-baseline.json`, `.promise-ratchet-baseline`). None of them is in the app build (`bsconfig-base.json`'s `files`) or imported by the RTA harness, so a run would only test what `main` already has. With no changed paths at all, the command still runs the full suite. A replay of the 50 most recent merged PRs on 2026-12-04 showed agent-file-only PRs (#1397, #1454) falling back to the full suite.
+
+Ruled out: keeping the full fallback for these paths, since the commit that added it gave no reason, and a separate non-zero exit code, which would break `&&` chains and hooks on a correct outcome. Revisit if the build or the RTA harness ever imports a file under `scripts/lint/` or `.claude/`: that path then leaves the list.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

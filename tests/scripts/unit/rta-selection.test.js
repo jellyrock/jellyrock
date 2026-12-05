@@ -88,10 +88,47 @@ it('falls back for an unprintable path even under a mapped prefix', () => {
   });
 });
 
-it('gives a reason when documentation alone selects no specs', () => {
-  expect(selectSpecs(repo, ['README.md'])).toMatchObject({
+it('selects no device run when documentation alone changed', () => {
+  expect(selectSpecs(repo, ['README.md', 'docs/dev/rta-tests.md'])).toEqual({
+    scope: 'none',
+    reason: expect.stringMatching(/no device test needed/),
+    paths: ['README.md', 'docs/dev/rta-tests.md'],
+  });
+});
+
+it.each([
+  '.claude/skills/pr/SKILL.md',
+  '.claude/settings.json',
+  'scripts/lint/eslint-rules/rta-wait-justified.js',
+  'scripts/lint/docs-check.cjs',
+  '.voice-baseline.tsv',
+  '.doc-voice-baseline.json',
+  '.promise-ratchet-baseline',
+])('selects no device run when only %s changed', (file) => {
+  expect(selectSpecs(repo, [file])).toMatchObject({ scope: 'none' });
+});
+
+it('still runs the full suite when no paths changed', () => {
+  expect(selectSpecs(repo, [])).toMatchObject({
     scope: 'full',
-    reason: expect.stringMatching(/no.*spec/i),
+    reason: expect.stringMatching(/no changed paths/),
+  });
+});
+
+it('keeps the subset when docs-like paths sit beside a mapped app file', () => {
+  const selection = selectSpecs(repo, [
+    'components/home/Home.xml',
+    'scripts/lint/eslint-rules/rta-wait-justified.js',
+    '.voice-baseline.tsv',
+  ]);
+  expect(selection.scope).toBe('subset');
+  expect(selection.specs).toContain('tests/rta/specs/home-failure.spec.js');
+});
+
+it('falls back to the full suite when a docs-like path sits beside an unclassified one', () => {
+  expect(selectSpecs(repo, ['.claude/settings.json', 'components/JRScene.bs'])).toMatchObject({
+    scope: 'full',
+    reason: expect.stringMatching(/unclassified/),
   });
 });
 
@@ -138,6 +175,10 @@ it('runs dry selection and replay without loading device configuration', () => {
   const replay = invoke('--replay', '0'.repeat(40));
   expect(replay.status, replay.stderr).toBe(0);
   expect(replay.stdout).toMatch(/total.*1/i);
+  const docsOnly = invoke('--replay', '779f65064c0156e35c74459e98348ed48d91bf2c');
+  expect(docsOnly.status, docsOnly.stderr).toBe(0);
+  expect(docsOnly.stdout).toMatch(/779f6506\S* none: no device test needed/);
+  expect(docsOnly.stdout).toMatch(/none: 1/);
   expect(invoke('--watch').status).toBe(1);
   for (const args of [['--dry-run', '--base', '--watch'], ['--base', '--watch'], ['--base']]) {
     const malformed = invoke(...args);
