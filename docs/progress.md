@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-05: ci(rta): Carry a release's RTA proof or fail as not-run
 - 2026-12-05: test(rta): Skip the device run when no change can reach it
 - 2026-12-05: ci(rta): Prove release coverage and speed up local device tests
 - 2026-12-04: fix(audio): Keep FLAC playing when seeking is unavailable
