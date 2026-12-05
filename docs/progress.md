@@ -1803,7 +1803,7 @@ All five test configs (`bsconfig-tests.json`, `-tests-unit`, `-tests-integration
 
 Measured 2026-09-20 with `The Dark Knight` on the local servers: **9/9 passes in isolation** (three runs each on 10.11.11, 12.0.0, 12.1.0) against **2 of 3 failures in-suite** (failed on 10.11 and 12.1, passed on 12.0). The isolation result is what rules out a server-version cause, and it is worth keeping: the in-suite pattern looked exactly like a 12.1 regression until the isolated runs were done, and a spec that only fails in company is a gate nobody will trust. The failing assertion is that the transcode reasons contain a label matching `Bitrate`/`BitRat`, so the likely mechanism is residual state from an earlier `dialogs` test (the report/OSD is left open, or the capped user setting has not settled) rather than the cap itself. **Fix shape:** find what the preceding tests leave behind before touching the assertion — the assertion is probably right. Reproduce either way with `node scripts/rta-run.js tests/rta/specs/dialogs.spec.js` (fails) vs adding `-t "user-capped bitrate"` (passes).
 
-#### The TV guide has no automated regression test. `[fid: tv-guide-no-regression-test]` `[captured 2026-09-22]` `[touches: docs/dev/rta-tests.md]`
+#### The TV guide has no automated regression test. `[fid: tv-guide-no-regression-test]` `[captured 2026-09-22]` `[touches: docs/dev/rta-tests.md]` `[related: rta-test-server]`
 
 The bug #991 fixed — the guide stopped at 25 channels, since pagination was added — was caught by a hand-run device probe, not a gate. Promote the probe's `cold` trial (every channel page delivered; each held block's programs equal one `/LiveTv/Programs` query for its range) to an RTA spec with a `requires` gate on a Live TV library, so it skips on the public demo server, which has no Live TV, and runs against a local fixture (a synthetic `M3U` + `XMLTV` lineup on a throwaway Jellyfin). Document the fixture in `docs/dev/rta-tests.md` too, or the spec will only ever skip.
 
@@ -2150,23 +2150,11 @@ On 2026-12-03, `npm run test:rta -- tests/rta/specs/slow-search.spec.js` timed o
 
 If the timeout recurs, trace the hold and release events for all three answers. Use that trace to distinguish a missed overlap from an answer that was never held. Keep coverage that a late Search answer cannot stop the grid spinner or take focus. The cause remains unconfirmed, and the focused reruns passed, so no test change was made for this timeout.
 
-#### Four Home Favorites cases fail when the demo account has no eligible favorites `[fid: home-favorites-fixture-empty]` `[captured 2026-12-04]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/home-failure.spec.js#favoriteRowType]`
-
-On December 4, 2026, a full `npm run test:rta` run on a Streaming Stick 4K failed all four Home Favorites cases. `favoriteRowType()` found no favorite of a type the Favorites tab shows. A separate Jellyfin probe confirmed that the public demo account had no eligible favorites. See [#1141](https://github.com/jellyrock/jellyrock/issues/1141) for the underlying fixture dependency.
-
-All four cases passed in a focused run and in the full suite against a controlled fixture. Both runs verified registry restoration. The demo account can still lose its Favorites. Keep the missing-fixture check and verify repeatable coverage with a fixture the tests can rely on. A demo rerun that happens to find Favorites does not establish that.
-
 #### A warm `startFrom()` return to Home at row 0, column 1 always falls back to a cold start `[fid: start-from-warm-column-one]` `[captured 2026-12-05]` `[project: faster-device-tests:trim]` `[touches: tests/rta/lib/launch.js#startFrom, tests/rta/lib/launch.js#assertHomeStart]`
 
 `startFrom()` in `tests/rta/lib/launch.js` can return to Home with focus at row 0, column 1. Its warm path calls `walkHomeToFirstRow()`, which moves to row 0 but leaves the column as it was, so `assertHomeStart()` rejects the warm reset and the test pays for a cold start. Seen 2026-12-03: three Header Strip cases took this fallback in one run on a configured fixture. A passing and a blocked Library run on the public demo the same day recorded no column mismatch.
 
 To close: restore both coordinates on the warm path with the existing `focusHomeRow()` walk, keep `assertHomeStart()` on both paths, and keep the cold fallback for a failed warm walk. Add a hardware-free test for a warm return at column 1, then check the restart count on a fixture that reproduces it (`launches` in `run-meta.json` gives each restart's reason). Not now: it needs a device run to confirm, and the launch-reuse migration it came from has shipped. Not checked: how often other specs reach this position, or how much time the fix saves across the suite.
-
-#### The audio-seek fixture tracks are fixed demo-server titles, separate from `RTA_AUDIO_FLAC_TRACK` `[fid: rta-audio-seek-fixed-track-titles]` `[captured 2026-12-05]` `[project: faster-device-tests:nightly-release]` `[touches: tests/rta/lib/fixture-contract.js#FLAC_TRACK, tests/rta/lib/fixture-contract.js#MP3_TRACK, tests/rta/config.js#resolveContent, .github/workflows/rta-functional-tests.yml]`
-
-`FLAC_TRACK` (`Jellyfin`) and `MP3_TRACK` (`Thunderdays`) in `tests/rta/lib/fixture-contract.js` are demo-server titles with no override. The five `audio-seek.spec.js` cases on the required list (`REQUIRED_FIXTURE_CASES`) use them, and `rta:preflight` checks them as `audio-seek-flac` and `audio-seek-mp3`. So the private CI fixture must hold tracks with those exact demo titles. Meanwhile `RTA_AUDIO_FLAC_TRACK` can be overridden but feeds only the held-seek check (`selectFlacTrack()` in `tests/rta/lib/jellyfin.js`), so there are two FLAC settings and only one of them can be changed.
-
-To close: make both titles fixture inputs resolved in `resolveContent()` (`tests/rta/config.js`) with the demo titles as defaults, or fold the FLAC one into `RTA_AUDIO_FLAC_TRACK`. Pass them to the preflight and suite steps of the workflow, and document them in `.env.example`. Not now: the CI fixture works with the demo titles today.
 
 #### Four RTA specs take over half of the Video affected-run subset `[fid: rta-video-subset-slow-specs]` `[captured 2026-12-05]` `[project: faster-device-tests]` `[touches: tests/rta/specs/dialogs.spec.js, tests/rta/specs/playback-start.spec.js, tests/rta/specs/syncplay-menu.spec.js, tests/rta/specs/playback-advance.spec.js]`
 
