@@ -118,6 +118,12 @@ async function fixture(run, override = () => false) {
           query.sortOrder === 'Ascending';
         return send(list(sorted ? [selected, duplicate] : [duplicate, selected]));
       }
+      case '/System/Info/Public':
+        return send({ Version: '12.4.0' });
+      case `/Users/${ID}`:
+        return send(item(ID, { Policy: { IsAdministrator: true } }));
+      case '/Libraries/AvailableOptions':
+        return send({ SubtitleFetchers: [{ Name: 'synthetic-provider' }] });
       default:
         return send({ unexpected: path }, 500);
     }
@@ -188,7 +194,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(20);
+      expect(Object.keys(outcomes(result))).toHaveLength(21);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -348,6 +354,36 @@ describe('RTA preflight on a loopback fixture', () => {
       ({ query }, send) => {
         if (!isFavoriteProbe(query)) return false;
         send(list([]));
+        return true;
+      },
+    );
+  });
+
+  it('reports subtitle-provider missing when the server lists no subtitle provider', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'subtitle-provider': 'missing', logout: 'pass' });
+      },
+      ({ path }, send) => {
+        if (path !== '/Libraries/AvailableOptions') return false;
+        send({ SubtitleFetchers: [] });
+        return true;
+      },
+    );
+  });
+
+  it('reports subtitle-provider missing when the user may not manage subtitles', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'subtitle-provider': 'missing', logout: 'pass' });
+      },
+      ({ path }, send) => {
+        if (path !== `/Users/${ID}`) return false;
+        send(item(ID, { Policy: { IsAdministrator: false, EnableSubtitleManagement: false } }));
         return true;
       },
     );

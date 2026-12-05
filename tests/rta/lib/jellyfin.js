@@ -836,7 +836,8 @@ export async function favoriteItemTypes(session, includeItemTypes) {
 }
 
 /**
- * Would the app offer "Manage Subtitles" to THIS user on THIS server?
+ * Would the app offer "Manage Subtitles" to a user with this policy on a server
+ * with this version and these subtitle fetchers?
  *
  * A capability probe, in the same family as `quickConnectEnabled` and read the
  * same way: a false answer is a fact about the fixture that the caller acts on
@@ -866,6 +867,31 @@ export async function favoriteItemTypes(session, includeItemTypes) {
  * not render there, so `subtitlePanel` skips on the default fixture. That is expected,
  * not a broken probe.
  *
+ * @param {{version: unknown, policy: unknown, subtitleFetchers: unknown}} facts
+ *   `version` from `/System/Info/Public`, `policy` from the user, `subtitleFetchers`
+ *   from `/Libraries/AvailableOptions`.
+ * @returns {boolean}
+ */
+export function subtitleSearchOffered({ version, policy, subtitleFetchers }) {
+  // Same boundary as resolveApiVersion(): >= 10.9.0 is apiVersion 2.
+  const [maj, min] = String(version ?? '')
+    .split('.')
+    .map((n) => Number.parseInt(n, 10));
+  const isV2 =
+    Number.isFinite(maj) && Number.isFinite(min) && (maj > 10 || (maj === 10 && min >= 9));
+
+  if (isV2 && policy?.IsAdministrator !== true && policy?.EnableSubtitleManagement !== true) {
+    return false;
+  }
+  return Array.isArray(subtitleFetchers) && subtitleFetchers.length > 0;
+}
+
+/**
+ * Would the app offer "Manage Subtitles" to THIS user on THIS server?
+ *
+ * Fetches `/System/Info/Public`, the user and `/Libraries/AvailableOptions`, and
+ * answers with `subtitleSearchOffered()`, which holds the rule and why.
+ *
  * Throws on any failed request, like every other helper here: a 401 must not be
  * read as "this user cannot manage subtitles". (The APP fails open on a failed
  * provider check; the suite cannot, because it has to know whether to press.)
@@ -875,27 +901,19 @@ export async function favoriteItemTypes(session, includeItemTypes) {
  */
 export async function manageSubtitlesOffered(session) {
   const info = await getJson(`${session.serverUrl}/System/Info/Public`, {});
-  // Same boundary as resolveApiVersion(): >= 10.9.0 is apiVersion 2.
-  const [maj, min] = String(info?.Version ?? '')
-    .split('.')
-    .map((n) => Number.parseInt(n, 10));
-  const isV2 =
-    Number.isFinite(maj) && Number.isFinite(min) && (maj > 10 || (maj === 10 && min >= 9));
-
-  if (isV2) {
-    const user = await getJson(
-      `${session.serverUrl}/Users/${session.userId}`,
-      tokenHeader(session.token),
-    );
-    const policy = user?.Policy ?? {};
-    if (policy.IsAdministrator !== true && policy.EnableSubtitleManagement !== true) return false;
-  }
-
+  const user = await getJson(
+    `${session.serverUrl}/Users/${session.userId}`,
+    tokenHeader(session.token),
+  );
   const options = await getJson(
     `${session.serverUrl}/Libraries/AvailableOptions`,
     tokenHeader(session.token),
   );
-  return Array.isArray(options?.SubtitleFetchers) && options.SubtitleFetchers.length > 0;
+  return subtitleSearchOffered({
+    version: info?.Version,
+    policy: user?.Policy,
+    subtitleFetchers: options?.SubtitleFetchers,
+  });
 }
 
 /**
