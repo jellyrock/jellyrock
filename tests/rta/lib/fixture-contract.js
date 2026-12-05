@@ -10,6 +10,10 @@ export const MIN_SEEK_TRACK_SECONDS = 60;
 // keeps half the track plus those well under it. Raising `testTimeout` is what would let
 // this rise.
 export const MAX_SEEK_TRACK_SECONDS = 420;
+// The capped-bitrate cases set the app's lowest Maximum Bitrate step, 1 Mbps
+// (`playbackBitrateLimit` stores whole Mbps). A source at least twice that must transcode
+// under it without relying on how the server rounds.
+export const MIN_BITRATE_CAP_SOURCE_BPS = 2000000;
 export const MIN_CHANNELS = 4;
 export const PAGE_SIZE = 4;
 

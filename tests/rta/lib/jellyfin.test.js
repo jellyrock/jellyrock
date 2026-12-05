@@ -40,6 +40,7 @@ import {
   getUserData,
   playOnSession,
   secondsToTicks,
+  selectBitrateCapMovie,
   selectSeekTrack,
   setPlaybackPosition,
   sessionDeviceId,
@@ -434,6 +435,43 @@ describe('selectSeekTrack', () => {
 
   it('names the MP3 variable for an MP3', () => {
     expect(() => selectSeekTrack([], 'mp3', 'n')).toThrow(/RTA_AUDIO_MP3_TRACK/);
+  });
+});
+
+describe('selectBitrateCapMovie', () => {
+  const movie = (Name, bitrate, Id = Name) => ({
+    Id,
+    Name,
+    MediaSources: bitrate === undefined ? [{}] : [{ Bitrate: bitrate }],
+  });
+
+  it('picks the lowest qualifying bitrate', () => {
+    const items = [
+      movie('big', 7405457),
+      movie('under', 833000),
+      movie('best', 2204879),
+      movie('mid', 2546573),
+    ];
+    expect(selectBitrateCapMovie(items).Name).toBe('best');
+  });
+
+  it('counts a movie exactly at the floor', () => {
+    expect(selectBitrateCapMovie([movie('edge', 2000000), movie('over', 3000000)]).Name).toBe(
+      'edge',
+    );
+  });
+
+  it('breaks a bitrate tie by Name', () => {
+    expect(selectBitrateCapMovie([movie('b', 3000000), movie('a', 3000000)]).Name).toBe('a');
+  });
+
+  it('skips an item with no MediaSources or no Bitrate', () => {
+    const items = [{ Id: 'n', Name: 'none' }, movie('nobitrate'), movie('ok', 2500000)];
+    expect(selectBitrateCapMovie(items).Name).toBe('ok');
+  });
+
+  it('returns null when none qualifies', () => {
+    expect(selectBitrateCapMovie([movie('a', 833000), movie('b', 1999999)])).toBeNull();
   });
 });
 

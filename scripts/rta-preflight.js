@@ -379,6 +379,13 @@ async function inspectFixture(timeoutMs) {
       }
       return complete;
     });
+    await check('bitrate-cap-movie', async () => {
+      requireValid(views);
+      if (!view('movies')) return false;
+      const data = await movies({ fields: 'MediaSources' });
+      requireValid(Array.isArray(data.Items));
+      return jellyfin.selectBitrateCapMovie(data.Items) !== null;
+    });
     const tracks = async () => {
       if (audio) return audio;
       const data = await items({ includeItemTypes: 'Audio', fields: 'MediaSources' });

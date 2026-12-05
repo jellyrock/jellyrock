@@ -21,7 +21,15 @@
  */
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import {
+  authenticate,
+  getHero,
+  getLibraries,
+  getMovieItems,
+  libraryIdFor,
+  selectBitrateCapMovie,
+} from '../lib/jellyfin.js';
+import { MIN_BITRATE_CAP_SOURCE_BPS } from '../lib/fixture-contract.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch, ecp, odc } from '../lib/driver.js';
 import { navSeriesDetails, navMovieDetails, focusDetailButton } from '../lib/nav.js';
@@ -53,13 +61,29 @@ const LOCALE = RTA_CONFIG.languages[0];
 let session;
 let libraries;
 let heroId;
+let capMovie;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   libraries = await getLibraries(session);
   heroId = (await getHero(session)).id;
   if (!heroId) throw new Error('dialogs spec setup: could not resolve the hero movie on the demo');
+  // Not thrown here: only the capped cases need it, and capMovieId() reports it.
+  const moviesId = libraryIdFor(libraries, 'movies');
+  capMovie = moviesId ? selectBitrateCapMovie(await getMovieItems(session, moviesId)) : null;
 });
+
+// The capped cases play the movie selectBitrateCapMovie() picks, because the hero may
+// already be under the cap and then direct plays.
+function capMovieId() {
+  if (!capMovie) {
+    throw new Error(
+      `no movie at or above ${MIN_BITRATE_CAP_SOURCE_BPS / 1e6} Mbps in the Movies library on ` +
+        `${RTA_CONFIG.server.url}; the capped-bitrate cases need one`,
+    );
+  }
+  return capMovie.Id;
+}
 
 // Cleanup does not depend on a later spec in this file happening to call
 // pausedOsd() again. Without this, the 1 Mbps cap seeded by the two transcode
@@ -122,7 +146,7 @@ async function seedPlaybackSettings(userSettings) {
  * OPENS the OSD (it is not a toggle), so it has to be hidden again before Play
  * can reach the player and pause it.
  */
-async function pausedOsd(userSettings = null) {
+async function pausedOsd(userSettings = null, itemId = heroId) {
   const expectedServer = await seedHome(session, LOCALE);
   await seedPlaybackSettings(userSettings);
   await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
@@ -131,14 +155,14 @@ async function pausedOsd(userSettings = null) {
 
   // Cast rather than walk the grid: this spec is about the dialogs, and every
   // press between Home and the player is a chance to fail for another reason.
-  await ecp.sendInput({ params: { contentId: `id=${heroId}|action=play` } });
+  await ecp.sendInput({ params: { contentId: `id=${itemId}|action=play` } });
   // Both gates, because they answer different questions. `waitMediaPlaying` reads the OS
   // media player over ECP and reports `media-player-not-started` ("did a stream open at
   // all"). `waitOsdUp` then reads the APP's own `state`, which is what `stateAllowsOSD()`
   // consults before it will open the OSD for an Up. Dropping the first would report a
   // stream that never opened as an OSD timeout.
   await waitMediaPlaying('osd dialogs');
-  await waitOsdUp('osd visible', { itemId: heroId });
+  await waitOsdUp('osd visible', { itemId });
   await press(ecp.Key.Back);
   await waitFor('#osd.visible', (v) => v === false, { timeout: 8000, label: 'osd hidden' });
   await press(ecp.Key.Play); // pause + re-show the OSD
@@ -162,7 +186,7 @@ async function pausedOsd(userSettings = null) {
  * measured 2026-10-23 on the stable demo), so the figure compared is the `VideoBitrate`
  * of the transcode URL the player was handed.
  */
-async function expectBitrateCapApplied(reasons, capBps) {
+async function expectBitrateCapApplied(reasons, capBps, itemId) {
   const bitrateRows = reasons.rows.filter((r) => /bitrate/i.test(r.label));
   expect(bitrateRows.length, 'a capped transcode must report a bitrate reason').toBeGreaterThan(0);
   expect(
@@ -170,7 +194,7 @@ async function expectBitrateCapApplied(reasons, capBps) {
     'the bitrate reason must name the Maximum Bitrate setting',
   ).toBe(true);
 
-  const url = await getVal(`#${heroId}.content.url`);
+  const url = await getVal(`#${itemId}.content.url`);
   const videoBitrate = Number(new URL(url).searchParams.get('VideoBitrate'));
   expect(videoBitrate, 'the transcode must carry a video bitrate').toBeGreaterThan(0);
   expect(videoBitrate, 'the transcode must not target more than the cap').toBeLessThanOrEqual(
@@ -651,7 +675,8 @@ it('osd info button opens the playback-info report; back dismisses it', async ()
 // Maximum Bitrate setting actually reaching the device profile: until it was
 // fixed, the user's number was discarded and this would have direct-played.
 it('a user-capped bitrate transcodes, and the report says which setting did it', async () => {
-  await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' });
+  const itemId = capMovieId();
+  await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }, itemId);
   await pressOsdButton('showVideoInfoPopup');
 
   await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
@@ -666,7 +691,7 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
   const reasons = sections.find((sec) => sec.id === 'reasons');
   expect(reasons, 'a transcode must report why').toBeTruthy();
 
-  await expectBitrateCapApplied(reasons, 1000000);
+  await expectBitrateCapApplied(reasons, 1000000, itemId);
 
   // An arrow appears only where something actually changed, so a transcode must
   // produce at least one.
@@ -708,7 +733,8 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
 // trim, label and lifetime rules are unit-gated (playbackSettingsMenu.spec.bs,
 // playbackCaps.spec.bs, queueArrival.spec.bs); this proves the flow on a device.
 it('osd gear caps the bitrate for this playback without saving it, and Back steps out one level', async () => {
-  await pausedOsd();
+  const itemId = capMovieId();
+  await pausedOsd(null, itemId);
   await pressOsdButton('showPlaybackSettings');
 
   // The gear menu, carrying each value (No limit: pausedOsd cleared any bitrate cap). Waited on
@@ -820,7 +846,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   expect(section.playbackBitrateLimit, 'a gear pick must not be saved').toBeUndefined();
 
   // ...and applied: the stream now transcodes, and the report names the cap.
-  await waitOsdUp('osd visible after the reload', { itemId: heroId });
+  await waitOsdUp('osd visible after the reload', { itemId });
   await pressOsdButton('showVideoInfoPopup');
   await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
     label: 'playback info report reached the dialog',
@@ -833,7 +859,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   const reasons = sections.find((sec) => sec.id === 'reasons');
   expect(reasons, 'a transcode must report why').toBeTruthy();
   // The cause is the picked cap, which the report must see although Settings hold none.
-  await expectBitrateCapApplied(reasons, 1000000);
+  await expectBitrateCapApplied(reasons, 1000000, itemId);
 
   await press(ecp.Key.Back);
   await waitDialogClosed('playback info dismissed', { timeout: 10000 });
@@ -931,7 +957,8 @@ it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pic
 // from the scroll area. None of that was covered, which is how a dialog that
 // looked broken shipped through every gate.
 it('the playback report scrolls, hands focus to OK, and only closes from the button', async () => {
-  await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' });
+  const itemId = capMovieId();
+  await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }, itemId);
   await pressOsdButton('showVideoInfoPopup');
 
   await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
