@@ -1858,21 +1858,16 @@ Home opens on the Favorites tab, so the spec's Home-tab gate times out (`tab "ho
 
 Closes when the same press-to-index delay has been measured on `.176` and `.178` (a scratch ODC script that presses one key and polls the index until it changes, for both Home rows and a library grid). Then either confirm the wait still has headroom, or set it from the slowest device and record that measurement next to the constant. Came from the row-walk and grid-walk fixes on `fix/rta-row-walk-step`.
 
-#### The release RTA job has never passed in CI: a 25-minute limit on a suite that now takes over half an hour, and the rest of its setup needs redoing with it `[fid: release-rta-never-passes-in-ci]` `[captured 2026-10-08]` `[prompt: /start-project]` `[touches: .github/workflows/rta-functional-tests.yml]` `[pinned]`
+#### The release RTA job has not passed in CI yet: get a first green run, then audit the suite and decide how a release shows a missing verdict `[fid: release-rta-never-passes-in-ci]` `[captured 2026-10-08]` `[prompt: /start-project]` `[touches: .github/workflows/rta-functional-tests.yml]` `[pinned]`
 
-The `rta` job in `.github/workflows/rta-functional-tests.yml` has `timeout-minutes: 25`, set in #772 (2026-08-06) when a full pass took 10-15 min. The suite has since grown from 10 tests in 5 spec files (2026-08-14) to 62 in 21 (2026-10-04), and a full pass now takes 35-44 min locally (RTA ledger, early October: `.178` Ultra 35, `.177` Stick 4K 35-42, `.176` 43-44). Every release run where the job started (15 since 2026-08-07) failed or was canceled, most at the limit; run 37243742270 (release-2.35.0) reports `The job has exceeded the maximum execution time of 25m0s` and uploaded no run record. Releases still showed green because the path gate skips the job on release pushes that touch no app or test paths. The "10-15 min" figure survives only in ADR 0031. The workflow's header comment still gives "over ten minutes (13.6 min, measured 2026-08-11)", which the limit change should correct.
+PR #1488 rebuilt the `rta` job in `.github/workflows/rta-functional-tests.yml`: a 135-minute limit with a 105-minute suite deadline, an explicit fixture server checked by `rta:preflight` before the device is taken, a `verdict` job that prints the attempt's verdict, and a sanitized report that names what a red run got through. The stale "10-15 min" figures in ADR 0031 and the workflow header are gone. What the original entry asked for and is still open:
 
-Do this as one project, not piecemeal, because the parts depend on each other:
-
-- **Suite audit:** decide whether all 62 tests earn their device time, or whether some were written during implementation and never retired. The audit sets the run time, which sets the limit.
-- **Server:** the workflow sets no `RTA_SERVER_URL`, so `tests/rta/config.js` falls back to the public demo server, unless the self-hosted runner's per-user env file overrides it. The operator believes that file has not changed since the runner was set up, so it probably does not, but this needs verifying on the runner. Decide which server the release run should target. Cases that need data the demo server wipes hourly (the Favorites cases in `home-failure.spec.js` need a favorite Movie) either seed it themselves (the app uses `POST /UserFavoriteItems/{id}`; RTA already writes to the demo server when it signs in and authorizes Quick Connect) or wait for the new demo server.
-- **Limit:** raise `timeout-minutes` with headroom over the audited run time, and replace the "10-15 min" figure in ADR 0031 and the stale figure in the workflow's header with a scale plus the command that shows it live.
-- **Loud failure:** a skipped or canceled `rta` job should show on the release as "RTA did not run". Read the release flow first.
+- **A first green run.** Both dispatches on the PR's head failed (2026-12-05): run 47454919714 at the fixture preflight, and run 47458302076 after 125 s of suite time with no counts, before the red-run report existed. The cause was not recoverable from GitHub. The next red run's job summary names the failed spec files and cases: start from there.
+- **Suite audit:** decide whether every test earns its device time. The audit sets the run time, which should then confirm the 135-minute limit has headroom (the attempt report's `elapsedMs` gives the phase times).
+- **Loud failure on the release:** the `verdict` job fails on `unverified` and passes on `skipped`. Read the release flow and decide whether a release should show "RTA did not run" instead of relying on someone opening the run.
 - **Optional trim:** move measurement-style specs (leaks, task-thread peak) to an on-demand job.
 
-Options weighed: `limit` (raise to 60 min, fix the docs), `trim` (limit plus move measurement specs out), `loud` (limit plus a visible did-not-run signal). Recommended `limit` as the first step; the operator chose to defer and do all of it together.
-
-Not checked: whether the 2026-08-07 and 2026-08-17 failures would pass today; whether anything in the release flow reads this job's result; the CI device's actual run time (assumed to match `.177`, the same model); whether a single spec got slower, since the ledger has no per-spec times; the self-hosted runner's env file.
+Not checked: whether anything in the release flow reads this workflow's result.
 
 #### `MockDataLoader` has two loaders for a mock folder that does not exist `[fid: mockdataloader-roku-loaders-no-mocks]` `[captured 2026-10-10]` `[touches: tests/source/shared/MockDataLoader.bs#LoadRokuDeviceInfo, tests/source/shared/MockDataLoader.bs#LoadRokuCapabilities]` `[ride-along]`
 
@@ -2142,14 +2137,6 @@ To close: at the next sighting, run `npm run test:rta:servers` without truncatin
 
 Not checked: which assertion failed (the output was cut by a tail pipe; `test:rta:servers` prints it in full); whether the player read paused or buffering at the check; whether the server's participant count lags on 10.10.7.
 
-#### Move the six other slow RTA spec files onto `startFrom()` `[fid: rta-launch-reuse-rollout]` `[captured 2026-12-02]` `[project: faster-device-tests:trim]` `[touches: tests/rta/lib/launch.js#startFrom, tests/rta/specs/screens.spec.js, tests/rta/specs/overhang-cluster.spec.js, tests/rta/specs/library-tabs.spec.js, tests/rta/specs/playback-start.spec.js, tests/rta/specs/header-strip.spec.js, tests/rta/specs/home-failure.spec.js]`
-
-The `startFrom()` pilot cut `search-navigation.spec.js` from 4.1 to 1.97 minutes (18 to 3 restarts) on the Ultra test device on 2026-12-01 (decision `rta-launch-reuse`). The migration covered the other six slow specs: `screens`, `overhang-cluster`, `library-tabs`, `playback-start`, `header-strip`, `home-failure` (15 of their 28.8 minutes that day was restarts). `backToHome()` already refuses to press Back on a sign-in view, so a test ending on the user picker restarts instead of signing out. The six migrations and their matching device runs are on the project branch. Publication and closeout remain. `launches` in `run-meta.json` gives each restart reason.
-
-2026-12-03 launch reuse check: `startFrom()` can return to Home at row 0, column 1. The warm path calls `walkHomeToFirstRow()`, which leaves the column as it was. `assertHomeStart()` then rejects the warm reset. Three Header Strip cases took this fallback in one run on a configured fixture. A passing and a blocked Library run on the public demo later that day recorded no column mismatch. This belongs with launch reuse.
-
-Reuse the existing `focusHomeRow()` walk to restore both coordinates. Keep `assertHomeStart()` on both paths. A failed warm walk still falls back to a cold start. Add a hardware-free test for a warm return at column 1 and check the resulting restart count on a fixture that reproduces it. Not checked: how often other RTA specs encounter this position or how much time the change would save across the full suite.
-
 #### `walkFocusUntil` never presses when focus starts on the overhang, so other callers may time out silently `[fid: walk-focus-until-overhang-gap]` `[captured 2026-12-02]` `[touches: tests/rta/lib/steps.js#walkFocusUntil]`
 
 `walkFocusUntil()` in `tests/rta/lib/steps.js` sends no key while focus is outside the active routed view, and the overhang is outside it. A walk that can start on the overhang therefore never presses, and its wait times out with `actionErrors=0`. Found on 2026-12-01: `startFrom()` used it to leave the overhang and timed out 14 times in one run; fixed there with a direct Down and `resendUntilFocused`. Close by reading each other `walkFocusUntil` caller for a start on the overhang, and switching any that can to a direct press. Not done now: each caller needs its own read and a device check.
@@ -2169,6 +2156,18 @@ If the timeout recurs, trace the hold and release events for all three answers. 
 On December 4, 2026, a full `npm run test:rta` run on a Streaming Stick 4K failed all four Home Favorites cases. `favoriteRowType()` found no favorite of a type the Favorites tab shows. A separate Jellyfin probe confirmed that the public demo account had no eligible favorites. See [#1141](https://github.com/jellyrock/jellyrock/issues/1141) for the underlying fixture dependency.
 
 All four cases passed in a focused run and in the full suite against a controlled fixture. Both runs verified registry restoration. The demo account can still lose its Favorites. Keep the missing-fixture check and verify repeatable coverage with a fixture the tests can rely on. A demo rerun that happens to find Favorites does not establish that.
+
+#### A warm `startFrom()` return to Home at row 0, column 1 always falls back to a cold start `[fid: start-from-warm-column-one]` `[captured 2026-12-05]` `[project: faster-device-tests:trim]` `[touches: tests/rta/lib/launch.js#startFrom, tests/rta/lib/launch.js#assertHomeStart]`
+
+`startFrom()` in `tests/rta/lib/launch.js` can return to Home with focus at row 0, column 1. Its warm path calls `walkHomeToFirstRow()`, which moves to row 0 but leaves the column as it was, so `assertHomeStart()` rejects the warm reset and the test pays for a cold start. Seen 2026-12-03: three Header Strip cases took this fallback in one run on a configured fixture. A passing and a blocked Library run on the public demo the same day recorded no column mismatch.
+
+To close: restore both coordinates on the warm path with the existing `focusHomeRow()` walk, keep `assertHomeStart()` on both paths, and keep the cold fallback for a failed warm walk. Add a hardware-free test for a warm return at column 1, then check the restart count on a fixture that reproduces it (`launches` in `run-meta.json` gives each restart's reason). Not now: it needs a device run to confirm, and the launch-reuse migration it came from has shipped. Not checked: how often other specs reach this position, or how much time the fix saves across the suite.
+
+#### The audio-seek fixture tracks are fixed demo-server titles, separate from `RTA_AUDIO_FLAC_TRACK` `[fid: rta-audio-seek-fixed-track-titles]` `[captured 2026-12-05]` `[project: faster-device-tests:nightly-release]` `[touches: tests/rta/lib/fixture-contract.js#FLAC_TRACK, tests/rta/lib/fixture-contract.js#MP3_TRACK, tests/rta/config.js#resolveContent, .github/workflows/rta-functional-tests.yml]`
+
+`FLAC_TRACK` (`Jellyfin`) and `MP3_TRACK` (`Thunderdays`) in `tests/rta/lib/fixture-contract.js` are demo-server titles with no override. The five `audio-seek.spec.js` cases on the required list (`REQUIRED_FIXTURE_CASES`) use them, and `rta:preflight` checks them as `audio-seek-flac` and `audio-seek-mp3`. So the private CI fixture must hold tracks with those exact demo titles. Meanwhile `RTA_AUDIO_FLAC_TRACK` can be overridden but feeds only the held-seek check (`selectFlacTrack()` in `tests/rta/lib/jellyfin.js`), so there are two FLAC settings and only one of them can be changed.
+
+To close: make both titles fixture inputs resolved in `resolveContent()` (`tests/rta/config.js`) with the demo titles as defaults, or fold the FLAC one into `RTA_AUDIO_FLAC_TRACK`. Pass them to the preflight and suite steps of the workflow, and document them in `.env.example`. Not now: the CI fixture works with the demo titles today.
 
 ### docs
 
@@ -2214,6 +2213,12 @@ Five commits on #1299's branch had `noreply@anthropic.com` as author and committ
 Commit 72176577 (branch `fix/weblate-cherry-pick-ancestor`) makes the release workflow's "Cherry-pick translator commits from Weblate" step skip Weblate branch history up to the last shipped release's sync commit, through the new `translations:merge ancestor` mode. It was checked in Vitest and against real refs locally, but the step has not run in CI, and only a release run exercises it. Not doable now: it needs the next release.
 
 Close when the next release-management run's log shows the `ancestor` call printing a commit, and the step picking only translator commits made after that release's previous sync (`8fe906f86` from 2026-11-11 must not appear again).
+
+#### The CI RTA suite deadline counts from Vitest's start, not the job's, so recovery time depends on a fast setup `[fid: rta-ci-deadline-from-job-start]` `[captured 2026-12-05]` `[project: faster-device-tests:nightly-release]` `[touches: scripts/lib/rta-ci.js#waitForCiSuite, .github/workflows/rta-functional-tests.yml]`
+
+`waitForCiSuite()` in `scripts/lib/rta-ci.js` starts its `CI_SUITE_MS` deadline (105 minutes) when Vitest starts, and the `rta` job in `.github/workflows/rta-functional-tests.yml` has a 135-minute limit. The steps before the suite carry their own caps (19 minutes in total), and the lock, deploy and snapshot before Vitest have none. So "time left for registry recovery" holds only while setup is fast. It was fast in run 47458302076 (2026-12-05): install 7 s, build 24 s, setup 18 s, restore 15 s. A slow deploy or a hung step before the suite would eat into the restore's time, and a job canceled at its limit leaves a verdict of `unverified`, with the restore helper still running outside the job.
+
+To close: measure the deadline from the job's start (pass the start time into the suite step, for example from the install step's phase files) so the time before the job limit always covers a restore with headroom, and add a script test for a slow setup. Not now: it works at today's setup times, and the fix touches the CI timing contract.
 
 ### Components
 
