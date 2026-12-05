@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-05: test(rta): Check the subtitle provider in preflight
 - 2026-12-05: test(rta): Play the bitrate cases on a movie picked by bitrate
 - 2026-12-05: chore(rta): Print `rta-run.js` help without taking the device
 - 2026-12-05: test(rta): Pick seek tracks by need and set the Home favorites
