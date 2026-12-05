@@ -40,6 +40,7 @@ import {
   getUserData,
   playOnSession,
   secondsToTicks,
+  selectSeekTrack,
   setPlaybackPosition,
   sessionDeviceId,
 } from './jellyfin.js';
@@ -386,6 +387,53 @@ describe('authenticateForPush', () => {
     await expect(authenticateForPush(target(), async () => undefined)).rejects.toThrow(
       /serverDeviceName/,
     );
+  });
+});
+
+describe('selectSeekTrack', () => {
+  const song = (Name, container, seconds, Id = Name) => ({
+    Id,
+    Name,
+    RunTimeTicks: seconds * 1e7,
+    MediaSources: [{ Container: container }],
+  });
+
+  it('picks the shortest qualifying track of the container', () => {
+    const items = [
+      song('long', 'flac', 300),
+      song('short-mp3', 'mp3', 90),
+      song('too-short', 'flac', 30),
+      song('too-long', 'flac', 900),
+      song('best', 'flac', 120),
+    ];
+    expect(selectSeekTrack(items, 'flac').Name).toBe('best');
+  });
+
+  it('breaks a length tie by Name', () => {
+    const items = [song('b', 'flac', 100), song('a', 'flac', 100)];
+    expect(selectSeekTrack(items, 'flac').Name).toBe('a');
+  });
+
+  it('returns null when none qualifies', () => {
+    expect(selectSeekTrack([song('x', 'mp3', 100), song('y', 'flac', 10)], 'flac')).toBeNull();
+  });
+
+  it('with a title, returns the one exact match', () => {
+    const items = [song('short', 'flac', 100), song('named', 'flac', 200)];
+    expect(selectSeekTrack(items, 'flac', 'named').Name).toBe('named');
+  });
+
+  it.each([
+    ['matches no item', [song('a', 'flac', 100)]],
+    ['matches two items', [song('n', 'flac', 100, '1'), song('n', 'flac', 100, '2')]],
+    ['is the other container', [song('n', 'mp3', 100)]],
+    ['is outside the bounds', [song('n', 'flac', 20)]],
+  ])('with a title, throws when it %s', (_label, items) => {
+    expect(() => selectSeekTrack(items, 'flac', 'n')).toThrow(/RTA_AUDIO_FLAC_TRACK/);
+  });
+
+  it('names the MP3 variable for an MP3', () => {
+    expect(() => selectSeekTrack([], 'mp3', 'n')).toThrow(/RTA_AUDIO_MP3_TRACK/);
   });
 });
 

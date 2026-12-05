@@ -32,6 +32,7 @@ import crypto from 'node:crypto';
 import { FAILURE_KINDS, recordFailure } from '../../../scripts/run-record.js';
 import { RTA_CONFIG } from '../config.js';
 import { timed } from './step-timing.js';
+import { MAX_SEEK_TRACK_SECONDS, MIN_SEEK_TRACK_SECONDS } from './fixture-contract.js';
 
 /**
  * A request that reached a verdict we cannot use: a non-2xx status, or a transport
@@ -661,18 +662,41 @@ export async function getAudioItems(session, { limit } = {}) {
   return data.Items;
 }
 
-export function selectFlacTrack(items, title = RTA_CONFIG.audioFlacTrack) {
-  const isFlac = (item) => item.MediaSources?.[0]?.Container === 'flac';
-  if (!title) return items.find(isFlac) ?? null;
+/**
+ * The track the audio-seek cases play for one container (`'flac'` or `'mp3'`).
+ *
+ * One rule for every spec that needs "the FLAC track": an item qualifies when its container
+ * matches and its length is within the seek-track bounds of `fixture-contract.js`. Without a
+ * `title`, the shortest qualifying track wins (the cases play the rest of the song, so the
+ * shortest is the fastest run), ties broken by `Name` then `Id` so every run picks the same
+ * one; `null` when none qualifies. On the demo that is `Jellyfin` and `Thunderdays`.
+ *
+ * With a `title` (the env override), an exact-name match that qualifies is returned and
+ * anything else throws: a named track that is missing is a configuration error, not a reason
+ * to play a different fixture.
+ */
+export function selectSeekTrack(items, container, title = null) {
+  const seconds = (item) => item.RunTimeTicks / 1e7;
+  const qualifies = (item) =>
+    item.MediaSources?.[0]?.Container === container &&
+    seconds(item) >= MIN_SEEK_TRACK_SECONDS &&
+    seconds(item) <= MAX_SEEK_TRACK_SECONDS;
 
-  const matches = items.filter((item) => item.Name === title);
-  if (matches.length !== 1 || !isFlac(matches[0])) {
-    throw new Error(
-      `Set RTA_AUDIO_FLAC_TRACK to the exact title of one FLAC track ` +
-        `(found ${matches.length} exact-title matches; a single match must be FLAC).`,
-    );
+  if (title) {
+    const matches = items.filter((item) => item.Name === title);
+    if (matches.length !== 1 || !qualifies(matches[0])) {
+      throw new Error(
+        `Set RTA_AUDIO_${container.toUpperCase()}_TRACK to the exact title of one ${container} track ` +
+          `between ${MIN_SEEK_TRACK_SECONDS}s and ${MAX_SEEK_TRACK_SECONDS}s ` +
+          `(found ${matches.length} exact-title matches; a single match must qualify).`,
+      );
+    }
+    return matches[0];
   }
-  return matches[0];
+
+  const byLength = (a, b) =>
+    seconds(a) - seconds(b) || a.Name.localeCompare(b.Name) || a.Id.localeCompare(b.Id);
+  return items.filter(qualifies).sort(byLength)[0] ?? null;
 }
 
 /**

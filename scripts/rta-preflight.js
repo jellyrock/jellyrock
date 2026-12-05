@@ -385,33 +385,18 @@ async function inspectFixture(timeoutMs) {
       requireValid(text(source.Id) && text(source.Container));
       return source.Container === container && positive(item.RunTimeTicks);
     };
-    await check('audio-seek-flac', async () =>
-      hasTrack(
-        (await tracks()).find((item) => item.Name === contract.FLAC_TRACK),
-        'flac',
-      ),
-    );
-    await check('audio-seek-mp3', async () =>
-      hasTrack(
-        (await tracks()).find((item) => item.Name === contract.MP3_TRACK),
-        'mp3',
-      ),
-    );
-    await check('held-seek-flac', async () => {
-      const candidates = (await tracks()).filter(
-        (item) => !config.audioFlacTrack || item.Name === config.audioFlacTrack,
-      );
-      for (const item of candidates) {
-        requireValid(item.MediaSources == null || Array.isArray(item.MediaSources));
-      }
+    const seekTrack = async (container, title) => {
+      const all = await tracks();
       let track;
       try {
-        track = jellyfin.selectFlacTrack(candidates);
+        track = jellyfin.selectSeekTrack(all, container, title);
       } catch {
         return false;
       }
-      return hasTrack(track, 'flac');
-    });
+      return hasTrack(track, container);
+    };
+    await check('audio-seek-flac', () => seekTrack('flac', config.audioFlacTrack));
+    await check('audio-seek-mp3', () => seekTrack('mp3', config.audioMp3Track));
     await check('sparse-search-hints', async () => {
       const data = await get('/Search/Hints', { userId: session.userId, ...hints.params });
       requireValid(

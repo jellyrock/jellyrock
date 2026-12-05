@@ -2,7 +2,6 @@ import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { FLAC_TRACK, MP3_TRACK } from '../../rta/lib/fixture-contract.js';
 
 const exec = promisify(execFile);
 const USER = 'synthetic-user';
@@ -14,13 +13,15 @@ const PICKER_ID = 'synthetic-picker-id';
 const PICKER_TOKEN = 'synthetic-picker-token';
 const HERO = 'synthetic-hero';
 const QUERY = 'synthetic-query';
+const FLAC_TRACK = 'synthetic-flac-track';
+const MP3_TRACK = 'synthetic-mp3-track';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
 const item = (Id, fields) => ({ Id, ...fields });
 const list = (Items, TotalRecordCount = Items.length) => ({ Items, TotalRecordCount });
 const track = (Name, Container) =>
   item(`synthetic-${Container}`, {
     Name,
-    RunTimeTicks: 1000000000,
+    RunTimeTicks: 120 * 1e7,
     MediaSources: [item(`synthetic-source-${Container}`, { Container })],
   });
 const tileInfo = (Height, ThumbnailCount) => ({
@@ -120,6 +121,7 @@ async function fixture(run, override = () => false) {
     RTA_HERO_MOVIE: HERO,
     RTA_SEEK_SECONDS: '8',
     RTA_AUDIO_FLAC_TRACK: FLAC_TRACK,
+    RTA_AUDIO_MP3_TRACK: MP3_TRACK,
     RTA_PROGRAMS_QUERY: QUERY,
     RTA_SPARSE_HINTS_QUERY: QUERY,
   };
@@ -156,6 +158,8 @@ async function cli(env, args = ['--json'], timeoutMs) {
     PICKER_TOKEN,
     HERO,
     QUERY,
+    FLAC_TRACK,
+    MP3_TRACK,
     env.RTA_SERVER_URL,
     'synthetic-fixture',
   ]) {
@@ -172,7 +176,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(20);
+      expect(Object.keys(outcomes(result))).toHaveLength(19);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',

@@ -14,7 +14,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getAudioItems, getLibraries, selectFlacTrack } from '../lib/jellyfin.js';
+import { authenticate, getAudioItems, getLibraries, selectSeekTrack } from '../lib/jellyfin.js';
 import { seedHome } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { captureRawUI } from '../capture.js';
@@ -581,9 +581,8 @@ it('a long user name ends at the line on Settings, Search and Home', async () =>
 });
 
 it('the audio player shows no cluster: leaving a player through it would strand the music', async () => {
-  const title = RTA_CONFIG.audioFlacTrack;
-  const audio = await getAudioItems(session, { limit: title ? undefined : 1 });
-  const song = title ? selectFlacTrack(audio, title) : audio[0];
+  const audio = await getAudioItems(session);
+  const song = selectSeekTrack(audio, 'flac', RTA_CONFIG.audioFlacTrack) ?? audio[0];
   expect(song?.Id, 'the demo server has a song to play').toBeTruthy();
 
   await freshApp('overhang-cluster audio player');

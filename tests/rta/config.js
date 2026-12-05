@@ -135,6 +135,7 @@ export const DEMO_CONTENT = Object.freeze({
   searchQuery: 'a',
   sparseHintsQuery: 'pioneer',
   audioFlacTrack: null,
+  audioMp3Track: null,
   // The recent searches the searchRecent screenshot seeds, newest first. Titles the demo
   // has (checked 2026-10-29), so a pick from the list finds them. Not overridable from the
   // environment: the list only fills a picture, and no check reads it against the server.
@@ -184,6 +185,7 @@ export function resolveContent(env = process.env, fallback = DEMO_CONTENT) {
     searchQuery: override(env.RTA_SEARCH_QUERY) ?? fallback.searchQuery,
     sparseHintsQuery: override(env.RTA_SPARSE_HINTS_QUERY) ?? fallback.sparseHintsQuery,
     audioFlacTrack: override(env.RTA_AUDIO_FLAC_TRACK) ?? fallback.audioFlacTrack,
+    audioMp3Track: override(env.RTA_AUDIO_MP3_TRACK) ?? fallback.audioMp3Track,
     recentSearches: fallback.recentSearches,
   });
 }
