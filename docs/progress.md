@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-04
+last-updated: 2026-12-05
 ---
 
 # Progress
@@ -2157,6 +2157,18 @@ Reuse the existing `focusHomeRow()` walk to restore both coordinates. Keep `asse
 #### Tier moves for phase C: `screens.spec.js` and the `syncPlayConverge` fault seeds to the nightly run `[fid: rta-tier-moves-screens-syncplay]` `[captured 2026-12-02]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/screens.spec.js, tests/source/unit/syncplay/syncPlayConvergeSim.spec.bs]`
 
 Measured on 2026-12-01 for phase C's tiers: `screens.spec.js` is the slowest RTA file (8 to 10 minutes on the test devices), and the `syncPlayConverge` seeded runs take 65 s of a 333 s `test:unit` on the Stick 4K test device, 80 of their 120 seeds being the fault sweep. Phase C puts `screens.spec.js` in the nightly tier and runs only the 40 clean seeds before a PR, with the 80 fault seeds nightly. It is phase C work: done when the tiers are built.
+
+#### Slow Search can miss the three held answers on the Library grid `[fid: slow-search-grid-held-request-timeout]` `[captured 2026-12-03]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/slow-search.spec.js#waitHeld]`
+
+On 2026-12-03, `npm run test:rta -- tests/rta/specs/slow-search.spec.js` timed out on the late Search answer case while the Library grid was loading. It expected three held answers and last observed one. The device log showed both Search slowdown rules and the grid rule matched. The count reports answers currently held, so the log does not show whether all three overlapped. Reruns of the parent and `2c1282c6` each passed all five cases with verified registry restoration. An older run recorded the same timeout.
+
+If the timeout recurs, trace the hold and release events for all three answers. Use that trace to distinguish a missed overlap from an answer that was never held. Keep coverage that a late Search answer cannot stop the grid spinner or take focus. The cause remains unconfirmed, and the focused reruns passed, so no test change was made for this timeout.
+
+#### Four Home Favorites cases fail when the demo account has no eligible favorites `[fid: home-favorites-fixture-empty]` `[captured 2026-12-04]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/home-failure.spec.js#favoriteRowType]`
+
+On December 4, 2026, a full `npm run test:rta` run on a Streaming Stick 4K failed all four Home Favorites cases. `favoriteRowType()` found no favorite of a type the Favorites tab shows. A separate Jellyfin probe confirmed that the public demo account had no eligible favorites. See [#1141](https://github.com/jellyrock/jellyrock/issues/1141) for the underlying fixture dependency.
+
+All four cases passed in a focused run and in the full suite against a controlled fixture. Both runs verified registry restoration. The demo account can still lose its Favorites. Keep the missing-fixture check and verify repeatable coverage with a fixture the tests can rely on. A demo rerun that happens to find Favorites does not establish that.
 
 ### docs
 
