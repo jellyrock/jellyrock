@@ -101,6 +101,11 @@ async function fixture(run, override = () => false) {
         if (query.includeItemTypes === 'Audio') {
           return send(list([track(FLAC_TRACK, 'flac'), track(MP3_TRACK, 'mp3')]));
         }
+        if (query.parentId === 'movies' && query.fields === 'MediaSources') {
+          return send(
+            list([item('cap-movie', { Name: 'Cap', MediaSources: [{ Bitrate: 2500000 }] })]),
+          );
+        }
         if (query.limit === '0') return send(list([], 9));
         const selected = hero({
           'synthetic-first-source': { 320: tileInfo(180, 10), 640: tileInfo(360, 5) },
@@ -183,7 +188,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(19);
+      expect(Object.keys(outcomes(result))).toHaveLength(20);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -312,6 +317,21 @@ describe('RTA preflight on a loopback fixture', () => {
       );
     },
   );
+
+  it('reports bitrate-cap-movie missing when every movie is under the floor', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'bitrate-cap-movie': 'missing', logout: 'pass' });
+      },
+      ({ query }, send) => {
+        if (query.parentId !== 'movies' || query.fields !== 'MediaSources') return false;
+        send(list([item('low', { Name: 'Low', MediaSources: [{ Bitrate: 833000 }] })]));
+        return true;
+      },
+    );
+  });
 
   it('reports home-favorites missing when the library has nothing to favorite', async () => {
     await fixture(

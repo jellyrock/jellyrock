@@ -32,7 +32,11 @@ import crypto from 'node:crypto';
 import { FAILURE_KINDS, recordFailure } from '../../../scripts/run-record.js';
 import { RTA_CONFIG } from '../config.js';
 import { timed } from './step-timing.js';
-import { MAX_SEEK_TRACK_SECONDS, MIN_SEEK_TRACK_SECONDS } from './fixture-contract.js';
+import {
+  MAX_SEEK_TRACK_SECONDS,
+  MIN_BITRATE_CAP_SOURCE_BPS,
+  MIN_SEEK_TRACK_SECONDS,
+} from './fixture-contract.js';
 
 /**
  * A request that reached a verdict we cannot use: a non-2xx status, or a transport
@@ -670,6 +674,39 @@ export async function getAudioItems(session, { limit } = {}) {
     tokenHeader(session.token),
   );
   return data.Items;
+}
+
+export async function getMovieItems(session, parentId) {
+  const query = new URLSearchParams({
+    ParentId: parentId,
+    IncludeItemTypes: 'Movie',
+    Recursive: 'true',
+    Fields: 'MediaSources',
+  });
+  const data = await getJson(
+    `${session.serverUrl}/Users/${session.userId}/Items?${query}`,
+    tokenHeader(session.token),
+  );
+  return data.Items;
+}
+
+/**
+ * The movie the capped-bitrate cases play.
+ *
+ * An item qualifies when its first media source's `Bitrate` is at least
+ * `MIN_BITRATE_CAP_SOURCE_BPS`, so a 1 Mbps cap must transcode it. The qualifying movie with
+ * the lowest bitrate wins (the cheapest transcode that still proves the cap; the highest
+ * could be a 4K remux on a real server), ties broken by `Name` then `Id`; `null` when none
+ * qualifies. The caller scopes `items` to the Movies library, since a recursive query
+ * without it also returns trailers and pre-rolls.
+ */
+export function selectBitrateCapMovie(items) {
+  const bitrate = (item) => item.MediaSources?.[0]?.Bitrate;
+  const qualifies = (item) =>
+    typeof bitrate(item) === 'number' && bitrate(item) >= MIN_BITRATE_CAP_SOURCE_BPS;
+  const byBitrate = (a, b) =>
+    bitrate(a) - bitrate(b) || a.Name.localeCompare(b.Name) || a.Id.localeCompare(b.Id);
+  return items.filter(qualifies).sort(byBitrate)[0] ?? null;
 }
 
 /**

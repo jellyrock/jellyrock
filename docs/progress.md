@@ -745,6 +745,8 @@ Close it by reporting the defect to Roku (developer forum or partner channel) wi
 
 Why not now: it needs an account and a public post, which are the operator's to make.
 
+Checked again on Roku OS 16.0.4 (Streaming Stick 4K, 2026-12-05), with `audioSeek.startAction()` forced to the native seek for every FLAC in a working tree only: the mid-track seek case in `audio-seek.spec.js` finished 6 of 6 on a test-fixture FLAC that ends on a short frame, and 5 of 5 on the demo's `Jellyfin` FLAC, which froze 13 of 13 on Roku OS 15.3.4. So the stall did not reproduce on 16.0.4. A stall rate of 50% or more would show 0 of 5 less than 5% of the time, but a rare stall is not ruled out. The Roku Stick and the Ultra were not measured.
+
 #### A server switch confirmed over a player can't be canceled with Back `[fid: server-switch-over-player-not-cancellable]` `[captured 2026-10-22]` `[project: blocking-spinners]`
 
 A cast naming another saved server can show the "Switch server?" prompt while a video plays: the `roInputEvent` branch in `main.bs` calls `onRuntimeDeepLink`, which reaches `promptServerSwitch` with no check of the active view (the remote-control socket's Play command takes the same path). On Switch, `performServerSwitch` opens the `SESSION` wait with the player as `launchedFrom`, and `AppWaitHost.begin` never hides a playback screen (the exception channel switches need). So the wait holds no keys: Back goes to the player while the switch goes on, and ADR 0053's "Back cancels a server switch" does not hold there. `main` behaved the same before PR #1238, so this is not a regression; found reading the code in that PR's review, not run on a device.
