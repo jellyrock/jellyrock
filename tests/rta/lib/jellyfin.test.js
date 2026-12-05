@@ -44,6 +44,7 @@ import {
   selectSeekTrack,
   setPlaybackPosition,
   sessionDeviceId,
+  subtitleSearchOffered,
 } from './jellyfin.js';
 import { FAILURE_KINDS, readFailures } from '../../../scripts/run-record.js';
 
@@ -652,5 +653,61 @@ describe('watch state helpers', () => {
 
     routes['/UserItems/m1/UserData'] = [500, {}];
     await expect(setPlaybackPosition(session(), 'm1', 0)).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('subtitleSearchOffered', () => {
+  const fetchers = [{ Name: 'synthetic-provider' }];
+
+  it('needs no permission below 10.9', () => {
+    expect(
+      subtitleSearchOffered({ version: '10.8.13', policy: {}, subtitleFetchers: fetchers }),
+    ).toBe(true);
+  });
+
+  it('refuses from 10.9 when the user is neither admin nor allowed', () => {
+    expect(
+      subtitleSearchOffered({ version: '10.9.0', policy: {}, subtitleFetchers: fetchers }),
+    ).toBe(false);
+  });
+
+  it('accepts an administrator from 10.9', () => {
+    expect(
+      subtitleSearchOffered({
+        version: '10.9.0',
+        policy: { IsAdministrator: true },
+        subtitleFetchers: fetchers,
+      }),
+    ).toBe(true);
+  });
+
+  it('accepts EnableSubtitleManagement on 10.11', () => {
+    expect(
+      subtitleSearchOffered({
+        version: '10.11.11',
+        policy: { EnableSubtitleManagement: true },
+        subtitleFetchers: fetchers,
+      }),
+    ).toBe(true);
+  });
+
+  it('refuses when the server lists no provider', () => {
+    expect(
+      subtitleSearchOffered({
+        version: '12.4.0',
+        policy: { IsAdministrator: true },
+        subtitleFetchers: [],
+      }),
+    ).toBe(false);
+  });
+
+  it('refuses when the provider list is absent', () => {
+    expect(
+      subtitleSearchOffered({
+        version: '12.4.0',
+        policy: { IsAdministrator: true },
+        subtitleFetchers: undefined,
+      }),
+    ).toBe(false);
   });
 });

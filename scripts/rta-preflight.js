@@ -428,6 +428,19 @@ async function inspectFixture(timeoutMs) {
       );
       return usable >= 1 && usable <= 5;
     });
+    await check('subtitle-provider', async () => {
+      const info = await get('/System/Info/Public');
+      const user = await get(`/Users/${encodeURIComponent(session.userId)}`);
+      const options = await get('/Libraries/AvailableOptions');
+      requireValid(
+        text(info?.Version) && object(user?.Policy) && Array.isArray(options?.SubtitleFetchers),
+      );
+      return jellyfin.subtitleSearchOffered({
+        version: info.Version,
+        policy: user.Policy,
+        subtitleFetchers: options.SubtitleFetchers,
+      });
+    });
   } finally {
     if (session.token) await check('logout', () => logout(session.token));
   }

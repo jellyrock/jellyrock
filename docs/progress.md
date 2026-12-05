@@ -2165,6 +2165,10 @@ To close: restore both coordinates on the warm path with the existing `focusHome
 
 Four spec files take over half of the Video area's affected-run subset. Per-file times from the passing full run at `0781bbf6` on the default Roku against the local 12.4 fixture (2026-12-04): `dialogs.spec.js` 4.2 min, `playback-start.spec.js` 3.8 min, `syncplay-menu.spec.js` 3.3 min, `playback-advance.spec.js` 3.2 min. The Video subset adds up to an estimated 28 minutes, under the 35-minute limit for a subset run (Charter criterion 4) with little headroom. Not now: each spec needs profiling of its setup and waits from the run record's per-step times before any change, and no case may be dropped. Closes when the Video subset measures under 20 minutes on that fixture with the same cases passing.
 
+#### The RTA test server has no film with external and embedded subtitles, so the subtitle panel's two-section spec has no fixture `[fid: subtitle-panel-two-section-fixture]` `[captured 2026-12-05]` `[project: rta-test-server:fixture-build]` `[touches: tests/rta/specs/subtitle-panel.spec.js (new)]`
+
+The RTA test server's films have no subtitle track of any kind (probed 2026-12-05: no `Subtitle` stream on any movie or episode). So the deeper spec that tech-debt `subtitle-panel-rta-fixture-gated` asks for has no fixture. That spec checks that both panel sections render and take focus, and that Down crosses from External files into In the video file. Not now: it needs fixture content (one film with a committed external `.srt` beside it, and one with an embedded text track), which lands in the test server's own repo, and then a new gated spec here. Closes when the spec runs and passes against the test server.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
