@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - (audio) Keep FLAC playing when seeking is unavailable ([#1486](https://github.com/jellyrock/jellyrock/pull/1486)) by [@cewert](https://github.com/cewert)
 
+### Dependencies
+
+- Update prettier from v3.10.1 to v3.10.2 ([#1485](https://github.com/jellyrock/jellyrock/pull/1485)) by [@renovate[bot]](https://github.com/apps/renovate)
+
 ## [3.6.0](https://github.com/jellyrock/jellyrock/compare/v3.5.0...v3.6.0) - 2026-12-02
 
 ### Summary
