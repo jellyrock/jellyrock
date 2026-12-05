@@ -14,7 +14,7 @@ const harnessPath =
   /^(?:tests\/rta\/|scripts\/(?:rta[^/]*|device[^/]*|run-record|build[^/]*)\.[cm]?js$|scripts\/(?:lib|bsc-plugins)\/|manifest$|package(?:-lock)?\.json$|(?:vitest|bsconfig)[^/]*\.(?:js|json)$)/;
 const sorted = (values) => [...new Set(values)].sort();
 const full = (reason) => ({ scope: 'full', reason });
-export const printable = (value) =>
+const printable = (value) =>
   JSON.stringify(String(value)).replace(
     /[\u007f-\u009f\u2028\u2029]/gu,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
@@ -149,6 +149,17 @@ export function selectSpecs(cwd, changed, map) {
     };
   }
   return { scope: 'subset', specs: sorted(files), areas: sorted(areas), notes };
+}
+
+export function describeSelection(selection) {
+  if (selection.scope === 'full') return `full: ${selection.reason}`;
+  if (selection.scope === 'none') {
+    const shown = selection.paths.slice(0, 3).map(printable).join(', ');
+    return `none: ${selection.reason} (${selection.paths.length} paths: ${shown}${selection.paths.length > 3 ? ', …' : ''})`;
+  }
+  return `subset: areas ${selection.areas.join(', ') || '(direct spec changes)'}; specs ${selection.specs.join(
+    ', ',
+  )}${selection.notes.length ? `; ${selection.notes.join('; ')}` : ''}`;
 }
 
 function nulPaths(output) {

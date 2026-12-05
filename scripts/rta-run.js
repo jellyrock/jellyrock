@@ -74,8 +74,8 @@ import { REQUIRED_FIXTURE_CASES } from '../tests/rta/lib/fixture-contract.js';
 import {
   DEFAULT_BASE,
   FULL_COMMIT_ID,
+  describeSelection,
   liveChanges,
-  printable,
   replayChanges,
   selectSpecs,
   validateMap,
@@ -142,17 +142,6 @@ function selectionFor(input) {
   return input.reason
     ? { scope: 'full', reason: input.reason }
     : selectSpecs(repoRoot, input.paths);
-}
-
-function describeSelection(selection) {
-  if (selection.scope === 'full') return `full: ${selection.reason}`;
-  if (selection.scope === 'none') {
-    const shown = selection.paths.slice(0, 3).map(printable).join(', ');
-    return `none: ${selection.reason} (${selection.paths.length} paths: ${shown}${selection.paths.length > 3 ? ', …' : ''})`;
-  }
-  return `subset: areas ${selection.areas.join(', ') || '(direct spec changes)'}; specs ${selection.specs.join(
-    ', ',
-  )}${selection.notes.length ? `; ${selection.notes.join('; ')}` : ''}`;
 }
 
 let selected;

@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { git } from '../../../scripts/lib/git-safe.cjs';
 import {
+  describeSelection,
   liveChanges,
   replayChanges,
   selectSpecs,
@@ -175,10 +176,6 @@ it('runs dry selection and replay without loading device configuration', () => {
   const replay = invoke('--replay', '0'.repeat(40));
   expect(replay.status, replay.stderr).toBe(0);
   expect(replay.stdout).toMatch(/total.*1/i);
-  const docsOnly = invoke('--replay', '779f65064c0156e35c74459e98348ed48d91bf2c');
-  expect(docsOnly.status, docsOnly.stderr).toBe(0);
-  expect(docsOnly.stdout).toMatch(/779f6506\S* none: no device test needed/);
-  expect(docsOnly.stdout).toMatch(/none: 1/);
   expect(invoke('--watch').status).toBe(1);
   for (const args of [['--dry-run', '--base', '--watch'], ['--base', '--watch'], ['--base']]) {
     const malformed = invoke(...args);
@@ -186,4 +183,37 @@ it('runs dry selection and replay without loading device configuration', () => {
     expect(malformed.stderr).toContain('Usage:');
     expect(malformed.stdout).toBe('');
   }
+});
+
+describe('describeSelection', () => {
+  const none = (paths) => ({
+    scope: 'none',
+    reason: 'no device test needed: every changed path is docs, agent or lint files',
+    paths,
+  });
+
+  it('describes a none selection with its paths', () => {
+    expect(describeSelection(none(['README.md', 'docs/a.md']))).toBe(
+      'none: no device test needed: every changed path is docs, agent or lint files (2 paths: "README.md", "docs/a.md")',
+    );
+  });
+
+  it('shows the first three paths of a longer none selection', () => {
+    const text = describeSelection(none(['a.md', 'b.md', 'c.md', 'd.md', 'e.md']));
+    expect(text).toContain('(5 paths: "a.md", "b.md", "c.md", …)');
+    expect(text).not.toContain('d.md');
+  });
+
+  it('escapes a control character in a none path', () => {
+    const text = describeSelection(none(['bad\u0085name.md']));
+    expect(text).not.toMatch(/[\n\u0085]/);
+    expect(text).toContain('\\u0085');
+  });
+
+  it('keeps the full and subset descriptions', () => {
+    expect(describeSelection({ scope: 'full', reason: 'why' })).toBe('full: why');
+    expect(
+      describeSelection({ scope: 'subset', areas: ['home'], specs: ['a.spec.js'], notes: [] }),
+    ).toBe('subset: areas home; specs a.spec.js');
+  });
 });
