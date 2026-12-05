@@ -154,6 +154,7 @@ jobs:
           RTA_HERO_MOVIE: ${{ secrets.RTA_HERO_MOVIE }}
           RTA_SEEK_SECONDS: ${{ secrets.RTA_SEEK_SECONDS }}
           RTA_AUDIO_FLAC_TRACK: ${{ secrets.RTA_AUDIO_FLAC_TRACK }}
+          RTA_AUDIO_MP3_TRACK: ${{ secrets.RTA_AUDIO_MP3_TRACK }}
           RTA_PROGRAMS_QUERY: ${{ secrets.RTA_PROGRAMS_QUERY }}
           RTA_SEARCH_QUERY: ${{ secrets.RTA_SEARCH_QUERY }}
           RTA_SPARSE_HINTS_QUERY: ${{ secrets.RTA_SPARSE_HINTS_QUERY }}
@@ -188,6 +189,7 @@ jobs:
           RTA_HERO_MOVIE: ${{ secrets.RTA_HERO_MOVIE }}
           RTA_SEEK_SECONDS: ${{ secrets.RTA_SEEK_SECONDS }}
           RTA_AUDIO_FLAC_TRACK: ${{ secrets.RTA_AUDIO_FLAC_TRACK }}
+          RTA_AUDIO_MP3_TRACK: ${{ secrets.RTA_AUDIO_MP3_TRACK }}
           RTA_PROGRAMS_QUERY: ${{ secrets.RTA_PROGRAMS_QUERY }}
           RTA_SEARCH_QUERY: ${{ secrets.RTA_SEARCH_QUERY }}
           RTA_SPARSE_HINTS_QUERY: ${{ secrets.RTA_SPARSE_HINTS_QUERY }}

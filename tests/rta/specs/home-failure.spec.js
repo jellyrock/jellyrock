@@ -27,8 +27,9 @@
  * The Home cases run on the app's built-in layout (`uiHomeUseWebArrangement` seeded to false), so
  * the public demo's layout cannot change what they test.
  *
- * The Favorites cases need at least one favorite of a type the Favorites tab shows; they throw,
- * not skip, when there is none, so a thinned fixture is not read as a pass.
+ * The Favorites cases set the user's favorites to the fixed set `FAVORITES_FIXTURE` makes and
+ * put the found set back afterwards. They throw, not skip, when the server has nothing to
+ * favorite, so a thinned fixture is not read as a pass.
  *
  * A first load only runs when a HomeRows is mounted: at launch, before a spec can set a rule,
  * or when the Home tab is selected again, which mounts a fresh one. So the first-load cases
@@ -38,17 +39,18 @@
  * there; this proves the wiring on a device, end to end.
  */
 import fs from 'node:fs';
-import { beforeAll, it, expect } from 'vitest';
+import { afterAll, beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { readFavoriteTypes } from '../lib/fixture-contract.js';
-import { authenticate, favoriteItemTypes } from '../lib/jellyfin.js';
+import { authenticate, favoriteItemTypes, getLibraries } from '../lib/jellyfin.js';
 import { seedHome } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { focusHomeRow, navSearchReturn, selectHomeTab } from '../lib/nav.js';
 import { getGlobalVal, homeRow, press, waitHome, waitHomeRows } from '../lib/steps.js';
 import { captureRawUI } from '../capture.js';
+import { FAVORITES_FIXTURE } from '../screens.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const LIBRARY_SECTION_TYPES = ['smalllibrarytiles', 'librarybuttons'];
@@ -72,9 +74,18 @@ function readHomeSlotCount() {
 }
 
 let session;
+let fixtureCtx;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
+  fixtureCtx = { session, libraries: await getLibraries(session) };
+  await FAVORITES_FIXTURE.setup(fixtureCtx);
+  // The favorites the app shows changed on the server.
+  invalidateLaunch('the Favorites fixture set the favorites');
+});
+
+afterAll(async () => {
+  if (fixtureCtx) await FAVORITES_FIXTURE.teardown(fixtureCtx);
 });
 
 async function freshApp() {
@@ -332,8 +343,11 @@ it('OK on a failed Recently Added row while the rest are still loading spins it,
 
 /**
  * The type of the row the Favorites cases assert on: the first type, in the Favorites tab's
- * order, that the user has a favorite of. Thrown, not skipped, when there is none: a case that
- * loads nothing would pass on the very blank tab it exists to catch.
+ * order, that the user has a favorite of. The favorites are the fixed set `FAVORITES_FIXTURE`
+ * sets in `beforeAll` and puts back in `afterAll`; a killed run leaves them set (the demo's
+ * hourly reset clears them there). Thrown, not skipped, when there is none, as on a server
+ * with neither a movies nor a TV library: a case that loads nothing would pass on the very
+ * blank tab it exists to catch.
  */
 async function favoriteRowType() {
   const have = await favoriteItemTypes(session, FAVORITE_TYPES.join(','));

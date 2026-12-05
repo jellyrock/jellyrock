@@ -297,10 +297,20 @@ async function inspectFixture(timeoutMs) {
       return matches.Items.length > 0 && all.TotalRecordCount > matches.TotalRecordCount;
     });
     await check('home-favorites', async () => {
+      requireValid(views);
       const types = contract.readFavoriteTypes();
-      const data = await items({ filters: 'IsFavorite', includeItemTypes: types.join(',') });
-      requireValid(data.Items.every((item) => types.includes(item.Type)));
-      return types.some((type) => data.Items.some((item) => item.Type === type));
+      for (const pick of jellyfin.FAVORITES_FIXTURE_PICKS) {
+        const library = view(pick.collectionType);
+        if (!types.includes(pick.type) || !library) continue;
+        const data = await items({
+          parentId: library.Id,
+          includeItemTypes: pick.type,
+          limit: 1,
+        });
+        requireValid(data.Items.every((item) => text(item.Type)));
+        if (data.Items.some((item) => item.Type === pick.type)) return true;
+      }
+      return false;
     });
     await check('movies-paging', async () => {
       requireValid(views);
@@ -385,33 +395,18 @@ async function inspectFixture(timeoutMs) {
       requireValid(text(source.Id) && text(source.Container));
       return source.Container === container && positive(item.RunTimeTicks);
     };
-    await check('audio-seek-flac', async () =>
-      hasTrack(
-        (await tracks()).find((item) => item.Name === contract.FLAC_TRACK),
-        'flac',
-      ),
-    );
-    await check('audio-seek-mp3', async () =>
-      hasTrack(
-        (await tracks()).find((item) => item.Name === contract.MP3_TRACK),
-        'mp3',
-      ),
-    );
-    await check('held-seek-flac', async () => {
-      const candidates = (await tracks()).filter(
-        (item) => !config.audioFlacTrack || item.Name === config.audioFlacTrack,
-      );
-      for (const item of candidates) {
-        requireValid(item.MediaSources == null || Array.isArray(item.MediaSources));
-      }
+    const seekTrack = async (container, title) => {
+      const all = await tracks();
       let track;
       try {
-        track = jellyfin.selectFlacTrack(candidates);
+        track = jellyfin.selectSeekTrack(all, container, title);
       } catch {
         return false;
       }
-      return hasTrack(track, 'flac');
-    });
+      return hasTrack(track, container);
+    };
+    await check('audio-seek-flac', () => seekTrack('flac', config.audioFlacTrack));
+    await check('audio-seek-mp3', () => seekTrack('mp3', config.audioMp3Track));
     await check('sparse-search-hints', async () => {
       const data = await get('/Search/Hints', { userId: session.userId, ...hints.params });
       requireValid(

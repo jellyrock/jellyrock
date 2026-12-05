@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 
-export const FLAC_TRACK = 'Jellyfin';
-export const MP3_TRACK = 'Thunderdays';
+// Length bounds for the audio-seek tracks (`selectSeekTrack()` in jellyfin.js).
+// The seek cases scrub up to three-quarters in and assert the player stayed at least 10 s
+// short of the target (the failed-stream case in audio-seek.spec.js), and the MP3 case
+// scrubs 30 s, so 60 s leaves headroom over both.
+export const MIN_SEEK_TRACK_SECONDS = 60;
+// The mid-track case waits for the second half to play, inside Vitest's per-test
+// `testTimeout` (vitest.rta.config.js) along with the cold start and `END_SLACK_MS`. 420 s
+// keeps half the track plus those well under it. Raising `testTimeout` is what would let
+// this rise.
+export const MAX_SEEK_TRACK_SECONDS = 420;
 export const MIN_CHANNELS = 4;
 export const PAGE_SIZE = 4;
 

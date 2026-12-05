@@ -126,6 +126,7 @@ describe('resolveContent', () => {
         RTA_SEARCH_QUERY: 'bun',
         RTA_SPARSE_HINTS_QUERY: '  Sintel  ',
         RTA_AUDIO_FLAC_TRACK: '  Jellyfin  ',
+        RTA_AUDIO_MP3_TRACK: '  Thunderdays  ',
       }),
     ).toEqual({
       heroMovie: 'Sintel',
@@ -135,6 +136,7 @@ describe('resolveContent', () => {
       searchQuery: 'bun',
       sparseHintsQuery: 'Sintel',
       audioFlacTrack: 'Jellyfin',
+      audioMp3Track: 'Thunderdays',
       // Not overridable from the environment: it only fills a picture.
       recentSearches: DEMO_CONTENT.recentSearches,
     });
@@ -151,6 +153,7 @@ describe('resolveContent', () => {
         RTA_SEARCH_QUERY: '',
         RTA_SPARSE_HINTS_QUERY: '',
         RTA_AUDIO_FLAC_TRACK: '   ',
+        RTA_AUDIO_MP3_TRACK: '',
         RTA_SEEK_SECONDS: '',
       }),
     ).toEqual(DEMO_CONTENT);

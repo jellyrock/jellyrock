@@ -31,7 +31,7 @@ import {
   getJson,
   getLibraries,
   libraryIdFor,
-  selectFlacTrack,
+  selectSeekTrack,
   tokenHeader,
 } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
@@ -239,7 +239,7 @@ async function seekHeld(flacTrack, ms) {
 }
 
 it('seek: the player stays on show and ignores keys but Back, which leaves it', async (testCtx) => {
-  const flacTrack = selectFlacTrack(audio);
+  const flacTrack = selectSeekTrack(audio, 'flac', RTA_CONFIG.audioFlacTrack);
   if (!flacTrack) testCtx.skip('server has no FLAC track');
   await seekHeld(flacTrack, HELD_MS);
   expect(await getActiveVal('subtype()')).toBe('AudioPlayerView');
