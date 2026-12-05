@@ -2,11 +2,11 @@
  * Hardware-free gate on the grid TILE walk (`focusGridTile`) against a device whose
  * `itemFocused` shows up LATER than a poll tick.
  *
- * `focusGridTile` is not exported, so this drives it through `navMovieDetails`, with the
+ * This drives the walk through `navMovieDetails`, with the
  * real `nav.js` and the real `steps.js`. Only the device is modelled (`roku-test-automation`
  * is stubbed) plus the three Home gates that precede the grid, which have their own specs.
  * Home is a single library tile that already holds focus, so the library nav presses
- * exactly one OK and the grid walk is the only thing that presses Right.
+ * exactly one OK and the grid walk is the only thing that presses directional keys.
  *
  * The defect: a read-then-press loop reads the old index while an earlier Right is still
  * unseen, presses again, and OK then opens a tile too far along. The latency here is
@@ -52,22 +52,28 @@ const PRESS_LATENCY_MS = 600;
 const TARGET = 3;
 
 /**
- * A Movies grid whose focus index changes `latencyMs` after each Right or Left, or
- * `latencies[n]` after the n-th of them.
+ * A Movies grid with non-wrapping rows. Moves use `latencyMs` unless `latencies`
+ * supplies a delay for that press.
  */
-function installDevice({ latencyMs, latencies = [] }) {
+function installDevice({ latencyMs, latencies = [], columns = 7, tiles = 21, initialIndex = 0 }) {
   let moves = 0;
-  const device = { index: 0, presses: [], opened: null };
+  const device = { index: initialIndex, presses: [], opened: null };
   sendKeypress.mockImplementation(async (key) => {
     device.presses.push(key);
     if (key === 'Ok' && device.presses.filter((k) => k === 'Ok').length > 1) {
       // The second OK is the one on the grid tile; record which tile it landed on.
       device.opened = device.index;
     }
-    if (key === 'Right' || key === 'Left') {
-      const step = key === 'Right' ? 1 : -1;
-      setTimeout(() => (device.index += step), latencies[moves++] ?? latencyMs);
-    }
+    if (!['Right', 'Left', 'Down', 'Up'].includes(key)) return;
+    setTimeout(() => {
+      const column = device.index % columns;
+      if (key === 'Right' && column < columns - 1 && device.index + 1 < tiles) device.index++;
+      if (key === 'Left' && column > 0) device.index--;
+      if (key === 'Down' && (Math.floor(device.index / columns) + 1) * columns < tiles) {
+        device.index = Math.min(device.index + columns, tiles - 1);
+      }
+      if (key === 'Up' && device.index >= columns) device.index -= columns;
+    }, latencies[moves++] ?? latencyMs);
   });
   // Focus sits on Home's row list until the first OK opens the library, then on the grid.
   getFocusedNode.mockImplementation(async () =>
@@ -75,7 +81,16 @@ function installDevice({ latencyMs, latencies = [] }) {
       ? { found: true, keyPath: '#itemGrid', node: { subtype: 'MarkupGrid' } }
       : { found: true, keyPath: '#viewTarget.#homeRows', node: { subtype: 'HomeRows' } },
   );
-  getValues.mockRejectedValue(new Error('not modelled'));
+  getValues.mockImplementation(async ({ requests }) => {
+    const fields = { '#itemGrid.numColumns': columns, '#itemGrid.itemFocused': device.index };
+    const results = Object.fromEntries(
+      Object.entries(requests).map(([id, { base, keyPath }]) => [
+        id,
+        { found: base === 'scene' && Object.hasOwn(fields, keyPath), value: fields[keyPath] },
+      ]),
+    );
+    return { results };
+  });
   getValue.mockImplementation(async ({ base, keyPath }) => {
     const found = (value) => ({ found: true, value });
     if (base === 'global') {
@@ -146,10 +161,29 @@ describe('focusGridTile against a device slower than a poll tick', () => {
     expect(device.opened).toBe(TARGET);
   });
 
-  it('presses no Right for tile 0', async () => {
+  it('walks down to a later row before moving right', async () => {
+    const device = installDevice({ latencyMs: PRESS_LATENCY_MS });
+    await walk({ heroIndex: 15 });
+    expect(device.presses).toEqual(['Ok', 'Down', 'Down', 'Right', 'Ok']);
+    expect(device.opened).toBe(15);
+  });
+
+  it('reads the column again after Down clamps focus on a partial row', async () => {
+    const device = installDevice({
+      latencyMs: PRESS_LATENCY_MS,
+      columns: 5,
+      tiles: 8,
+      initialIndex: 4,
+    });
+    await walk({ heroIndex: 6 });
+    expect(device.presses).toEqual(['Ok', 'Down', 'Left', 'Ok']);
+    expect(device.opened).toBe(6);
+  });
+
+  it('presses no directional keys for tile 0 on a fresh grid', async () => {
     const device = installDevice({ latencyMs: PRESS_LATENCY_MS });
     await walk({ heroIndex: 0 });
-    expect(device.presses).not.toContain('Right');
+    expect(device.presses).toEqual(['Ok', 'Ok']);
     expect(device.opened).toBe(0);
   });
 });

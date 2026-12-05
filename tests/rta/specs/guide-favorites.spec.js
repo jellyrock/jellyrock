@@ -24,6 +24,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
+import { MIN_CHANNELS } from '../lib/fixture-contract.js';
 import {
   authenticate,
   getJson,
@@ -54,7 +55,6 @@ import {
 } from '../lib/steps.js';
 
 const LOCALE = 'en_US';
-const MIN_CHANNELS = 4;
 
 let session;
 let libraryId;

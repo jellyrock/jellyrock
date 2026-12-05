@@ -53,6 +53,14 @@ const rowWithoutRunnerArgs = () => {
 const CRITERIA = { commit: 'abc1234', deviceKey: 'dev-a', variants: FLAKE_VARIANTS };
 
 describe('selecting a baseline series', () => {
+  it('excludes affected runs even when they fell back to the full suite', () => {
+    const legacy = rowWithoutRunnerArgs();
+    const affected = row({ variant: 'test:rta:affected' });
+    const selection = selectBaseline([legacy, affected]);
+    expect(selection.samples).toEqual([legacy]);
+    expect(selection.excluded.otherVariant).toBe(1);
+  });
+
   it('counts a rate over the runs that reached a verdict', () => {
     const runs = [row(), row(), row({ outcome: 'failed' }), row()];
     const sel = selectBaseline(runs, CRITERIA);

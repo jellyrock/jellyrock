@@ -33,6 +33,47 @@ const fakeModule = (overrides = {}) => ({
 });
 
 describe('timing reporter', () => {
+  it('records case counts and de-duplicates audited skip notes', () => {
+    vi.stubEnv('RTA_EXECUTION_ID', 'test-execution');
+    const skip = (note) => ({ result: () => ({ state: 'skipped', note }) });
+    const noCommandChannel =
+      'the server has no command channel to this Roku (https without the companion plugin)';
+    const noPushMenu =
+      'the SyncPlay menu is not offered without a push channel (the icon is disabled)';
+    new TimingReporter().onTestRunEnd(
+      [
+        fakeModule({
+          children: {
+            allTests: () => [
+              skip(noCommandChannel),
+              skip(noCommandChannel),
+              skip(noPushMenu),
+              skip(`${noCommandChannel}: https://example.invalid`),
+              skip('unknown fixture at https://example.invalid'),
+              { result: () => ({ state: 'passed' }) },
+            ],
+          },
+        }),
+      ],
+      [],
+      'passed',
+    );
+    expect(readTimings(path.join(dir, 'timings.jsonl'))).toEqual([
+      {
+        kind: 'execution',
+        id: 'test-execution',
+        reason: 'passed',
+        specs: [
+          {
+            path: 'tests/rta/specs/home.spec.js',
+            counts: { passed: 1, failed: 0, skipped: 5, pending: 0 },
+            notes: ['runtime skip reason withheld', noPushMenu, noCommandChannel],
+          },
+        ],
+      },
+    ]);
+  });
+
   it('records one file line and one line per test', () => {
     new TimingReporter().onTestModuleEnd(fakeModule());
     const read = readTimings(path.join(dir, 'timings.jsonl'));

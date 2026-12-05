@@ -63,6 +63,7 @@ const PAUSE_ROUND_DRIFT_MS = 100;
 let session;
 let member;
 let pushAvailable;
+let seedStarted = false;
 let heroId;
 
 const syncPlay = (who, action, body = {}) =>
@@ -219,8 +220,9 @@ beforeAll(async () => {
   session = await authenticateForPush(RTA_CONFIG.server, () =>
     getGlobalVal('device.serverDeviceName'),
   );
-  member = await authenticate(RTA_CONFIG.server, { role: 'member' });
   pushAvailable = await commandChannelAvailable(session);
+  if (!pushAvailable) return;
+  member = await authenticate(RTA_CONFIG.server, { role: 'member' });
   const query = new URLSearchParams({
     UserId: session.userId,
     IncludeItemTypes: 'Movie',
@@ -236,10 +238,10 @@ beforeAll(async () => {
   heroId = (data?.Items ?? []).find((i) => (i.RunTimeTicks ?? 0) >= tenMinutesTicks)?.Id ?? '';
   expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
   await syncPlay(member, 'Leave').catch(() => {});
+  seedStarted = true;
   const expectedServer = await seedHome(session, LOCALE);
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'syncplay-correction');
-  if (!pushAvailable) return;
 
   await syncPlay(member, 'New', { GroupName: GROUP_NAME });
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
@@ -261,15 +263,17 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await setOffset(0).catch(() => {});
-  await stopPlayback().catch(() => {});
-  await managerCall('leave').catch(() => {});
-  await syncPlay(member, 'Leave').catch(() => {});
+  if (seedStarted) {
+    await setOffset(0).catch(() => {});
+    await stopPlayback().catch(() => {});
+    await managerCall('leave').catch(() => {});
+  }
+  if (member) await syncPlay(member, 'Leave').catch(() => {});
 });
 
 // A failed case must not leave the next one reading a drift it did not ask for.
 afterEach(async () => {
-  await setOffset(0).catch(() => {});
+  if (seedStarted) await setOffset(0).catch(() => {});
 });
 
 const skipWithoutPush = (testCtx) => {

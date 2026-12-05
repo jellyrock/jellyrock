@@ -53,15 +53,14 @@ beforeAll(async () => {
 });
 
 /**
- * The user picker, signed out, with no saved token for the demo user and its name prefilled.
- * `password: null` deletes a prefilled password another spec may have left (the demo user has
- * none; `sign-in-landing.spec.js` seeds a wrong one).
+ * Start signed out with the fixture username prefilled and no saved token.
+ * Delete any leftover password unless the caller supplies one for Manual Login.
  */
-async function startOnUserPicker() {
+async function startOnUserPicker(password = null) {
   const expectedServer = await seedUserSelect(session, LOCALE);
   await odc.writeRegistry({
     values: {
-      [GLOBAL]: { username: RTA_CONFIG.server.username, password: null },
+      [GLOBAL]: { username: RTA_CONFIG.server.username, password },
       [session.userId]: { authToken: null },
     },
   });
@@ -72,6 +71,11 @@ async function startOnUserPicker() {
     label: 'the user picker after a signed-out start',
     timeout: 30000,
   });
+}
+
+async function startOnManualLogin() {
+  await startOnUserPicker(RTA_CONFIG.server.password || null);
+  await openManualLogin();
 }
 
 /**
@@ -107,8 +111,7 @@ async function expectShownOn(subtype) {
 }
 
 it('extra OK presses during a sign-in send one sign-in, and it lands on Home', async () => {
-  await startOnUserPicker();
-  await openManualLogin();
+  await startOnManualLogin();
   await holdSignIn('token', 3000);
   await submitSignIn();
   await waitHeld('the sign-in holds the keys');
@@ -121,8 +124,7 @@ it('extra OK presses during a sign-in send one sign-in, and it lands on Home', a
 }, 180000);
 
 it('Back during a password sign-in returns to Submit, and the late answer is dropped', async () => {
-  await startOnUserPicker();
-  await openManualLogin();
+  await startOnManualLogin();
   await holdSignIn('token', HOLD_MS);
   await submitSignIn();
   await waitHeld('the sign-in holds the keys');
@@ -265,8 +267,7 @@ it('a server re-scan ending during a connect leaves the focus on the wait', asyn
 // Held after user.Login set up the session and saved the token the viewer asked to keep, so
 // Back lands on the commit: the session is dropped and the token this attempt wrote removed.
 it('Back after a password sign-in reached the server leaves no session and no saved token', async () => {
-  await startOnUserPicker();
-  await openManualLogin();
+  await startOnManualLogin();
   await holdSignIn('session', HOLD_MS);
   await submitSignIn({ save: true });
   await waitHeld('the sign-in holds the keys');

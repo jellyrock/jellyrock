@@ -3156,6 +3156,14 @@ RTA tests that share a start reuse the running app through `startFrom()` and col
 
 Ruled out: an app-side reset hook (product test code, and it skips the path a viewer takes) and per-spec opt-in marks (each is a judgment a later edit can make wrong, coupling tests silently). Its blind spot is app state cached in memory but not in the registry; a test that changes such state calls `invalidateLaunch()`.
 
+## decision-id: rta-early-stop-policy
+
+**date**: 2026-12-03
+**status**: accepted
+**related-files**: tests/rta/setup/early-stop-reporter.js, scripts/rta-run.js, scripts/run-record.js
+
+Full RTA runs distinguish an all-red startup from a device that stops answering after tests have passed. A cumulative failure limit could cut short a working run after unrelated test failures. Requiring an outage at startup would miss a stuck app or fixture while ECP still answers. Early stops retain their original failures and exit nonzero, but stay out of the full-suite flake baseline because the suite did not finish.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

@@ -1,0 +1,414 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { FULL_COMMIT_ID, validateMap } from '../rta-selection.js';
+import { REQUIRED_FIXTURE_CASES } from '../../tests/rta/lib/fixture-contract.js';
+import { CASE_STATES } from './rta-execution.js';
+import { git } from './git-safe.cjs';
+import {
+  assertBuildPreservesSnapshots,
+  ciAttemptDir,
+  defaultCiStateRoot,
+  privateStateRoot,
+  safeDeviceHost,
+} from './device-state-path.cjs';
+
+export const CI_SUITE_MS = 105 * 60 * 1000;
+const VERDICTS = [
+  'passed',
+  'suite-failed',
+  'coverage-failed',
+  'timed-out',
+  'interrupted',
+  'restore-failed',
+  'lock-release-failed',
+];
+const COVERAGE_FIELDS = ['specs', 'passed', 'skipped', 'required', 'requiredPassed'];
+const PRE_SUITE_PHASES = ['install', 'preflight', 'build'];
+const PHASES = [...PRE_SUITE_PHASES, 'setup', 'suite', 'restore'];
+const EARLY_STOP_REASONS = ['startup', 'device-loss'];
+const CASE_LIST_LIMIT = 50;
+const SCREENS_SPEC = 'tests/rta/specs/screens.spec.js';
+const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const text = (value) => typeof value === 'string' && value.trim().length > 0;
+
+function validIdentity({ commit, runId, attempt }) {
+  return (
+    typeof commit === 'string' &&
+    FULL_COMMIT_ID.test(commit) &&
+    [runId, attempt].every((value) => typeof value === 'string' && /^[1-9]\d{0,19}$/.test(value))
+  );
+}
+
+export function ciContext(env, cwd) {
+  const identity = {
+    commit: env.GITHUB_SHA,
+    runId: env.GITHUB_RUN_ID,
+    attempt: env.GITHUB_RUN_ATTEMPT,
+  };
+  if (env.GITHUB_ACTIONS !== 'true' || !validIdentity(identity)) {
+    throw new Error('RTA CI requires a full Actions checkout and attempt identity.');
+  }
+  if (git(cwd, ['rev-parse', 'HEAD']).trim() !== identity.commit) {
+    throw new Error('RTA CI checkout does not match the Actions commit.');
+  }
+  const reportPath = env.RTA_CI_REPORT;
+  const temporaryRoot = env.RUNNER_TEMP;
+  if (
+    !temporaryRoot ||
+    !path.isAbsolute(temporaryRoot) ||
+    reportPath !==
+      path.join(temporaryRoot, `rta-verdict-${identity.runId}-${identity.attempt}.json`)
+  ) {
+    throw new Error('RTA CI requires the report path for this attempt in runner temp.');
+  }
+  const root = privateStateRoot(env.RTA_STATE_ROOT || defaultCiStateRoot(env), cwd);
+  const attemptDir = ciAttemptDir(root, identity.runId, identity.attempt);
+  if (
+    privateStateRoot(path.dirname(attemptDir), cwd) !== path.dirname(attemptDir) ||
+    privateStateRoot(attemptDir, cwd) !== attemptDir
+  ) {
+    throw new Error('Private attempt directories must stay under the state root.');
+  }
+  return { identity, root, attemptDir, reportPath };
+}
+
+export function validateFixtureEnv(env) {
+  let url;
+  try {
+    if (text(env.RTA_SERVER_URL)) url = new URL(env.RTA_SERVER_URL);
+  } catch {
+    // The error from URL includes its input.
+  }
+  if (
+    !url ||
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !text(env.RTA_SERVER_USER)
+  ) {
+    throw new Error('RTA CI requires an explicit fixture URL and account.');
+  }
+  if (
+    typeof env.RTA_SERVER_PASS !== 'string' ||
+    (env.RTA_SERVER_PASS === '' && env.RTA_CI_PASSWORDLESS !== 'true')
+  ) {
+    throw new Error('RTA CI requires a fixture password or explicit passwordless mode.');
+  }
+}
+
+export function validateSuiteInputs(args, env) {
+  validateFixtureEnv(env);
+  if (
+    args.length !== 1 ||
+    args[0] !== '--ci-full' ||
+    env.RTA_NO_DEPLOY === '1' ||
+    env.RTA_BENCH === '1' ||
+    env.RTA_CAPTURE ||
+    env.RTA_STRESS_ROUNDS ||
+    env.RTA_STRESS_STEPS ||
+    env.RTA_CONSOLE_LOG ||
+    env.RTA_SKIP_LOCK === '1'
+  ) {
+    throw new Error('RTA CI requires an unfiltered suite with deployment and private logs.');
+  }
+  if (!safeDeviceHost(env.ROKU_IP) || !text(env.ROKU_PASSWORD)) {
+    throw new Error('RTA CI requires explicit device credentials.');
+  }
+}
+
+export function fixtureProof(report) {
+  const checks = report?.checks;
+  return (
+    Array.isArray(checks) &&
+    checks.every((row) => typeof row?.check === 'string' && row.status === 'pass') &&
+    new Set(checks.map(({ check }) => check)).size === checks.length &&
+    ['configuration', 'sign-in', 'passwordless-visible-user', 'logout'].every((name) =>
+      checks.some(({ check }) => check === name),
+    )
+  );
+}
+
+function checkFixtureProof(attemptDir) {
+  const report = JSON.parse(fs.readFileSync(path.join(attemptDir, 'preflight.json'), 'utf8'));
+  if (!fixtureProof(report)) throw new Error('No successful fixture preflight report.');
+}
+
+export function requirePreSuiteProof(attemptDir) {
+  try {
+    checkFixtureProof(attemptDir);
+    return Object.fromEntries(
+      PRE_SUITE_PHASES.map((phase) => {
+        const raw = fs.readFileSync(path.join(attemptDir, `${phase}.seconds`), 'utf8').trim();
+        const ms = Number(raw) * 1000;
+        if (!/^\d+$/.test(raw) || !isCount(ms)) throw new Error();
+        return [phase, ms];
+      }),
+    );
+  } catch {
+    throw new Error('RTA CI is missing successful install, fixture preflight or build evidence.');
+  }
+}
+
+export function waitForCiSuite(child, stop, deadlineMs = CI_SUITE_MS) {
+  return new Promise((resolve, reject) => {
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = stop() !== false;
+    }, deadlineMs);
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once('exit', (code, signal) => {
+      clearTimeout(timer);
+      resolve({ exitCode: signal ? 130 : (code ?? 1), timedOut });
+    });
+  });
+}
+
+export function suiteVerdict({ execution, interrupted, timedOut, restored, lockReleased }) {
+  if (!restored) return 'restore-failed';
+  if (!lockReleased) return 'lock-release-failed';
+  if (timedOut) return 'timed-out';
+  if (interrupted) return 'interrupted';
+  if (execution.outcome) return 'coverage-failed';
+  return execution.exitCode === 0 ? 'passed' : 'suite-failed';
+}
+
+function selectCounts(source, fields) {
+  return Object.fromEntries(
+    fields.map((key) => [key, isCount(source?.[key]) ? source[key] : null]),
+  );
+}
+
+/**
+ * Which spec paths and case names a public report may carry. A case name is public only
+ * when the checkout's own source proves it: it is on the audited required-case list, it
+ * appears word for word in its spec file, or it is a `screens.spec.js` name built from a
+ * screen the registry declares. A name built at run time from anything else (a fixture
+ * value, an environment variable) fails all three and is withheld.
+ */
+export function publicNames(root) {
+  const specs = validateMap(root).specs;
+  const sources = new Map();
+  const source = (file) => {
+    if (!sources.has(file)) sources.set(file, fs.readFileSync(path.join(root, file), 'utf8'));
+    return sources.get(file);
+  };
+  const isSpec = (file) => typeof file === 'string' && specs.has(file);
+  return {
+    isSpec,
+    isPublic(spec, name) {
+      if (
+        !isSpec(spec) ||
+        typeof name !== 'string' ||
+        !name.trim() ||
+        name.length > 300 ||
+        /[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)
+      ) {
+        return false;
+      }
+      if (REQUIRED_FIXTURE_CASES[spec]?.includes(name) || source(spec).includes(name)) return true;
+      const screen = spec === SCREENS_SPEC && /^screen "([A-Za-z]\w*)" loads$/.exec(name)?.[1];
+      return Boolean(screen) && source('tests/rta/screens.js').includes(`name: '${screen}',`);
+    },
+  };
+}
+
+function projectCases(list, names) {
+  return (Array.isArray(list) ? list : [])
+    .filter((entry) => names.isSpec(entry?.spec))
+    .map(({ spec, name }) => ({ spec, name: names.isPublic(spec, name) ? name : null }));
+}
+
+function projectFailures(failures, names) {
+  if (failures === null || typeof failures !== 'object' || Array.isArray(failures)) return null;
+  const cases = projectCases(failures.cases, names);
+  const missingRequired = projectCases(failures.missingRequired, names);
+  return {
+    stoppedEarly: EARLY_STOP_REASONS.includes(failures.stoppedEarly) ? failures.stoppedEarly : null,
+    notRun: isCount(failures.notRun) ? failures.notRun : null,
+    specs: (Array.isArray(failures.specs) ? failures.specs : [])
+      .filter((spec) => names.isSpec(spec?.path))
+      .map((spec) => ({ path: spec.path, ...selectCounts(spec, CASE_STATES) })),
+    cases: cases.slice(0, CASE_LIST_LIMIT),
+    missingRequired: missingRequired.slice(0, CASE_LIST_LIMIT),
+    omittedCases:
+      (isCount(failures.omittedCases) ? failures.omittedCases : 0) +
+      Math.max(0, cases.length - CASE_LIST_LIMIT) +
+      Math.max(0, missingRequired.length - CASE_LIST_LIMIT),
+  };
+}
+
+// The report and its verifier both project fields. Nothing from runtime error
+// strings, notes, paths or private fixture data can fill a public field, and a case
+// name passes only the `publicNames()` proof against the checkout.
+export function formatCiReport(
+  identity,
+  { verdict, coverage, restored, lockReleased, elapsedMs, failures = null },
+  { names } = {},
+) {
+  if (!validIdentity(identity) || !VERDICTS.includes(verdict)) {
+    throw new Error('Invalid RTA CI result identity or verdict.');
+  }
+  const selected = selectCounts(coverage, COVERAGE_FIELDS);
+  const phases = selectCounts(elapsedMs, PHASES);
+  const failed =
+    failures === null ? null : projectFailures(failures, names ?? publicNames(process.cwd()));
+  if (
+    verdict === 'passed' &&
+    (failed !== null ||
+      restored !== true ||
+      lockReleased !== true ||
+      !selected.specs ||
+      !selected.required ||
+      selected.required !== selected.requiredPassed ||
+      selected.passed < selected.required ||
+      Object.values(selected).includes(null) ||
+      Object.values(phases).includes(null))
+  ) {
+    throw new Error('RTA CI success requires complete coverage and verified recovery.');
+  }
+  return {
+    version: 2,
+    commit: identity.commit,
+    runId: identity.runId,
+    attempt: identity.attempt,
+    verdict,
+    coverage: selected,
+    restored: restored === true,
+    lockReleased: lockReleased === true,
+    elapsedMs: phases,
+    failures: failed,
+  };
+}
+
+export function writeCiReport(file, report) {
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, `${JSON.stringify(report, null, 2)}\n`, {
+      mode: 0o600,
+      flag: 'wx',
+    });
+    fs.renameSync(temporary, file);
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
+}
+
+/** The verified report, or null when the file is not exactly what the projection writes. */
+export function readCiReport(file, identity, options) {
+  try {
+    if (!fs.lstatSync(file).isFile()) return null;
+    const raw = fs.readFileSync(file, 'utf8');
+    const report = JSON.parse(raw);
+    const projected = formatCiReport(identity, report, options);
+    // Check the exact bytes before approving the file for upload. Even unused
+    // fields, duplicate keys and trailing whitespace could carry private data.
+    if (raw === `${JSON.stringify(projected, null, 2)}\n`) return projected;
+  } catch {
+    // A missing, stale or unreadable report supplies no evidence.
+  }
+  return null;
+}
+
+export function readCiVerdict(file, identity, options) {
+  return readCiReport(file, identity, options)?.verdict ?? 'unverified';
+}
+
+const markdown = (value) => String(value).replace(/[\\`*_[\]<>|&#]/g, (char) => `\\${char}`);
+const STOP_REASONS = {
+  startup: 'three spec files failed before any case passed',
+  'device-loss': 'a case failed after a pass and the Roku stopped answering ECP',
+};
+
+/** The job summary for a verified report: what a red run got through and what failed. */
+export function formatCiSummary(report) {
+  const { verdict, coverage, failures } = report;
+  if (verdict === 'passed') return '';
+  const lines = ['### What the RTA run got through', ''];
+  if (coverage.specs !== null) {
+    lines.push(
+      `- Spec files finished: ${coverage.specs}. Cases passed: ${coverage.passed}, skipped: ${coverage.skipped}.`,
+      `- Required fixture cases passed: ${coverage.requiredPassed} of ${coverage.required}.`,
+    );
+  }
+  if (failures?.stoppedEarly) {
+    lines.push(`- Stopped early: ${STOP_REASONS[failures.stoppedEarly]}.`);
+  }
+  if (failures?.notRun) lines.push(`- Spec files that never finished: ${failures.notRun}.`);
+  if (failures?.specs.length) {
+    lines.push(
+      '',
+      '| Spec file | Passed | Failed | Skipped | Pending |',
+      '| --- | --- | --- | --- | --- |',
+    );
+    for (const spec of failures.specs) {
+      lines.push(
+        `| ${markdown(spec.path)} | ${spec.passed} | ${spec.failed} | ${spec.skipped} | ${spec.pending} |`,
+      );
+    }
+  }
+  const caseLines = (title, list) => {
+    if (!list?.length) return;
+    lines.push('', `**${title}**`, '');
+    for (const { spec, name } of list) {
+      lines.push(
+        `- ${markdown(path.basename(spec))}: ${name === null ? '(name withheld)' : markdown(name)}`,
+      );
+    }
+  };
+  caseLines('Failed cases', failures?.cases);
+  caseLines('Required cases without a pass', failures?.missingRequired);
+  if (failures?.omittedCases) lines.push('', `${failures.omittedCases} more cases not listed.`);
+  return lines.length > 2 ? `${lines.join('\n')}\n` : '';
+}
+
+function main([command]) {
+  const context = ciContext(process.env, process.cwd());
+  if (command === 'prepare') {
+    if (fs.lstatSync(context.reportPath, { throwIfNoEntry: false }))
+      throw new Error('Report path already exists.');
+    privateStateRoot(context.root, process.cwd(), { create: true });
+    fs.mkdirSync(path.dirname(context.attemptDir), { mode: 0o700, recursive: true });
+    fs.mkdirSync(context.attemptDir, { mode: 0o700 });
+    return;
+  }
+  if (command === 'verify') {
+    const verdict = readCiVerdict(context.reportPath, context.identity);
+    console.log(verdict);
+    process.exitCode = verdict === 'unverified' ? 1 : 0;
+    return;
+  }
+  if (command === 'summary') {
+    const report = readCiReport(context.reportPath, context.identity);
+    if (!report) throw new Error('No verified report.');
+    process.stdout.write(formatCiSummary(report));
+    return;
+  }
+  if (command === 'check-fixture') {
+    checkFixtureProof(context.attemptDir);
+    return;
+  }
+  if (command === 'build') assertBuildPreservesSnapshots();
+  else if (command === 'preflight') validateFixtureEnv(process.env);
+  else if (command !== 'path') throw new Error('Invalid RTA CI command.');
+  if (!fs.lstatSync(context.attemptDir).isDirectory())
+    throw new Error('No private attempt directory.');
+  console.log(context.attemptDir);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main(process.argv.slice(2));
+  } catch {
+    console.error(
+      'RTA CI refused the requested step. Check the checkout, attempt, fixture and recovery configuration.',
+    );
+    process.exitCode = 1;
+  }
+}

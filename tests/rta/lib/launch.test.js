@@ -1,14 +1,100 @@
 /**
- * Hardware-free checks for the launch-reuse decision (`reuseVerdict`) and the list of test
- * hooks it compares. `startFrom` drives the device and is checked by the spec that uses it.
+ * Hardware-free checks for the launch-reuse decision, start state and test hook list.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 
-vi.mock('roku-test-automation', () => ({ odc: {}, ecp: {}, device: {}, utils: {} }));
+const mocks = vi.hoisted(() => ({
+  getValues: vi.fn(),
+  getFocusedNode: vi.fn(),
+  hardRelaunch: vi.fn(),
+  backToHome: vi.fn(),
+  selectHomeTab: vi.fn(),
+  getActiveVal: vi.fn(),
+  getActiveVals: vi.fn(),
+  assertSeedTookEffect: vi.fn(),
+}));
+
+vi.mock('roku-test-automation', () => ({
+  odc: { getValues: mocks.getValues, getFocusedNode: mocks.getFocusedNode },
+}));
+vi.mock('./driver.js', () => ({ hardRelaunch: mocks.hardRelaunch }));
+vi.mock('./seed.js', () => ({ assertSeedTookEffect: mocks.assertSeedTookEffect }));
+vi.mock('./registry.js', () => ({ readRegistryValues: async () => ({}) }));
+vi.mock('./nav.js', () => ({
+  backToHome: mocks.backToHome,
+  selectHomeTab: mocks.selectHomeTab,
+}));
+vi.mock('./steps.js', () => ({
+  walkHomeToFirstRow: vi.fn(),
+  press: vi.fn(),
+  waitFocused: vi.fn(),
+  resendUntilFocused: vi.fn(),
+  getActiveVal: mocks.getActiveVal,
+  getActiveVals: mocks.getActiveVals,
+}));
 
 const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS } = await import('./launch.js');
+
+describe('startFrom', () => {
+  let startFrom;
+  let opts;
+  let tab;
+  let position;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.resetAllMocks();
+    ({ startFrom } = await import('./launch.js'));
+    opts = { key: 'home', seed: vi.fn(), expectedServer: 'demo', label: 'launch test' };
+    tab = 'home';
+    position = [0, 0];
+    mocks.getValues.mockResolvedValue({ results: {} });
+    const activeField = (field) => ({ 'subtype()': 'Home', selectedTabId: tab })[field];
+    mocks.getActiveVal.mockImplementation(async (field) => activeField(field));
+    mocks.getActiveVals.mockImplementation(async (fields) => fields.map(activeField));
+    mocks.getFocusedNode.mockImplementation(async () => ({
+      node: { subtype: tab === 'home' ? 'HomeRows' : 'FavoritesRows', rowItemFocused: position },
+    }));
+    mocks.hardRelaunch.mockImplementation(async () => {
+      tab = 'home';
+      position = [0, 0];
+    });
+  });
+
+  it('selects Home from Favorites and reuses the launch', async () => {
+    mocks.selectHomeTab.mockImplementation(async (id) => {
+      tab = id;
+    });
+    await startFrom(opts);
+    tab = 'favorites';
+    await startFrom(opts);
+    expect(mocks.selectHomeTab).toHaveBeenCalledExactlyOnceWith('home');
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts if selecting Home leaves Favorites selected', async () => {
+    await startFrom(opts);
+    tab = 'favorites';
+    await startFrom(opts);
+    expect(mocks.selectHomeTab).toHaveBeenCalledExactlyOnceWith('home');
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails a bad cold landing without correcting it or reusing a stale start', async () => {
+    await startFrom(opts);
+    mocks.hardRelaunch.mockImplementationOnce(async () => {
+      position = [0, 1];
+    });
+    await expect(startFrom({ ...opts, key: 'other' })).rejects.toThrow('row 0 col 0');
+    expect(mocks.selectHomeTab).not.toHaveBeenCalled();
+    expect(mocks.assertSeedTookEffect).toHaveBeenCalledTimes(2);
+    await startFrom(opts);
+    expect(mocks.backToHome).not.toHaveBeenCalled();
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(3);
+  });
+});
 
 const now = '2026-12-01T10:30:00.000Z';
 const last = (over = {}) => ({

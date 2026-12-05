@@ -11,6 +11,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
+import { PAGE_SIZE } from '../lib/fixture-contract.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -19,7 +20,6 @@ import { failRequests } from '../lib/failRequests.js';
 import { getActiveVal, waitFor } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const PAGE_SIZE = 4;
 const SLOW_PAGE_MS = 5000;
 
 let session;

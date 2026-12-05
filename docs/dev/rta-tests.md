@@ -16,6 +16,9 @@ related-files:
   - tests/rta/lib/driver.js
   - tests/rta/setup/global-setup.js
   - scripts/rta-run.js
+  - scripts/rta-selection.js
+  - scripts/lib/rta-execution.js
+  - tests/rta/areas.js
   - scripts/rta-restore.js
   - scripts/device-lock.js
   - scripts/measure.js
@@ -39,29 +42,82 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | Command | What it does |
 | --- | --- |
 | `npm run test:rta` | Builds (dev), deploys the RTA build and runs every screen test. The regression command |
+| `npm run test:rta:affected` | Selects specs for recognized changes, then builds, deploys and runs them. Falls back to the full suite when it cannot narrow the run |
 | `npm run test:rta:tdd` | Watch mode: deploys once and re-runs specs on save |
 | `npm run test:rta:fast` | `RTA_NO_DEPLOY=1`: runs against the build already on the device |
 | `npm run test:rta:servers -- <filter>` | Runs the suite once per server in `JELLYFIN_VERSION_SERVERS`. See [One run across several servers](#one-run-across-several-servers) |
 | `npm run test:rta:capture` | Also saves a raw screenshot per screen to `out/rta-captures/` |
 | `RTA_BENCH=1 npm run test:rta` | Also runs the measurement specs (`task-ledger-bench`, `task-ledger-screen-cost`, `overhang-ink`), which report numbers and gate nothing. Add `-- overhang-ink` to run one |
 | `RTA_SERVER_URL=… RTA_SERVER_USER=… RTA_SERVER_PASS=… npm run test:rta` | Runs against another server. The demo server is a control, not a substitute: it has a few libraries where a real server has about ten, so anything that scales with library count reads low on it |
-| `RTA_HERO_MOVIE=… RTA_SEEK_SECONDS=… npm run test:rta` | Changes the content the suite expects. Also `RTA_TRICKPLAY_MOVIE`, `RTA_TRICKPLAY_SEEK_SECONDS`, `RTA_SEARCH_QUERY`, documented in `.env.example` and resolved by `resolveContent()` in [`tests/rta/config.js`](../../tests/rta/config.js). The defaults name films on the public demo server, so set them when you point the suite elsewhere |
+| `RTA_HERO_MOVIE=… RTA_SEEK_SECONDS=… npm run test:rta` | Changes the content the suite expects. See [`.env.example`](../../.env.example) for all fixture inputs, including `RTA_SPARSE_HINTS_QUERY` for one to five suggestions and `RTA_AUDIO_FLAC_TRACK` for a unique, readable FLAC track. `resolveContent()` in [`tests/rta/config.js`](../../tests/rta/config.js) applies the demo defaults |
 
 Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.config/jellyrock/env`, as for the Rooibos device tests. Run `npm run device:check` first; if no device answers, say the probe failed and don't claim a pass.
 
+### Check the fixture before a full run
+
+Run `npm run rta:preflight` before taking the Roku. It reads the configured Jellyfin fixture and signs in and out under a separate session identity. It does not deploy, change the library, or update run records. Add `-- --json` for a report you can save privately.
+
+The command reuses the main fixture sign-in if the account is visible and signs in with an empty `RTA_SERVER_PASS`. Otherwise set `RTA_PICKER_USER` to the exact visible username of a different fixture account that accepts an empty password. The command tries only that named account and signs out its separate session. It checks the login result because Jellyfin's `HasPassword` flag does not establish whether the account accepts an empty password.
+
+`missing` means a prerequisite was absent or the picker rejected the empty password. `error` means a check could not establish a result or could not sign out. Either makes the command exit nonzero. Normal RTA runs do not invoke preflight.
+
+On the fixture host, verify that the Jellyfin service user can read the media files. On the Roku, verify that Home has populated rows for the retry cases. Before counting coverage, inspect the completed run's named case outcomes and skips. The server checks do not verify any of these steps or that playback works.
+
+### Run tests for the areas you changed
+
+`npm run test:rta:affected -- --dry-run` prints the base and the selected specs or the reason for a full run. It needs no device and does not build. Use `--base <ref>` to override the local `origin/HEAD`. The selector compares from the merge base. It includes changes in the index and working tree, plus untracked files Git does not ignore. It never fetches.
+
+`npm run test:rta:affected -- --replay <commit-id> ...` shows what the selector would choose for each local commit's first-parent patch. Supply full commit IDs. Replay uses today's map and spec inventory, so it measures selection, not run time.
+
+The map in [`tests/rta/areas.js`](../../tests/rta/areas.js) pairs exact files and directory prefixes with specs. Mapped directories recognize `.bs` and `.xml` changes. An existing spec selects itself, with its fixture and opt-in gates intact. A deleted spec, an unknown path, a harness change or an invalid map forces the full suite. Docs and tests outside RTA add no specs. If that leaves nothing selected, the command runs the full suite.
+
+When you add a spec, list it under the areas its cases cover or in the appropriate full-suite or opt-in tier. The Node test checks that the map lists every spec Vitest discovers and that mapped production roots still exist. Run the full suite with `npm run test:rta` when you need coverage beyond the listed specs. Use that command with Vitest arguments for a case filter; the affected command takes no Vitest arguments.
+
+### When cases skip
+
+A one-shot run must report at least one passing case. If all cases skip, it returns nonzero and records `blocked` because no test ran to completion. If Vitest exits zero without a trustworthy completion record, the runner returns nonzero and records `crashed`. Both outcomes still go through registry restore and verification.
+
+An affected or filtered run lists files with no executed cases and the skip reasons safe to print. Other skips can coexist with a passing run. Check those files before relying on the run for coverage. Affected runs stay out of the historical flake baseline even when they run the full suite.
+
+### When a full run stops early
+
+An RTA run without Vitest arguments can stop after three distinct spec files fail before any case passes. Skips don't count. The runner checks whether the Roku answers ECP device-info and reports the response. The cutoff applies either way and does not identify the cause of the failures.
+
+After a case passes, a later failed case can stop the run only after two consecutive ECP device-info checks get no valid answer. An answer means ECP responded. It does not establish that JellyRock is healthy.
+
+The command still exits nonzero, keeps the original failures and device console, and verifies the registry restore. If restore verification fails, run `npm run rta:restore` before retrying. Check the first failures, then run `npm run device:check` if ECP didn't answer. Use `npm run test:rta -- <spec>` to reproduce one failure. Focused and watch runs do not use the cutoff.
+
 ## When CI runs it
 
-[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs the suite on a push to a release branch (`release-*.*.*`) and on `workflow_dispatch`. It is not a gate on each PR: there is one CI device, shared with the Rooibos device suite, and the suite runs one test at a time. A full pass took 35 to 44 minutes locally in early October 2026 (the RTA ledger). The job's time limit has not caught up with that: the pinned followup `release-rta-never-passes-in-ci` in [`progress.md`](../progress.md) tracks it.
+[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs on a push to a release branch (`release-*.*.*`) or by manual dispatch. CI has one Roku, shared with the Rooibos suite, and runs one spec at a time. Use the elapsed phase times in the attempt's `rta-verdict` artifact for current CI timings.
 
 Three guards keep it from running on a push that can't change what it tests:
 
 | Guard | Why |
 | --- | --- |
 | [`changed-paths`](../../.github/actions/changed-paths/action.yml) | A push touching only screenshots, docs or `CHANGELOG.md` skips the device. Branch creation and a dispatch always run, so it can never skip wrongly |
-| `github.actor != 'jellyrock[bot]'` | The release workflow pushes its version bump to the same branch as the bot, and that commit changes nothing the suite sees |
+| Release bot push | The release workflow pushes its version bump to the same branch as the bot. A manual dispatch on that branch still runs the suite |
 | `concurrency` with `cancel-in-progress: false` | Concurrency is decided before any job runs, so with `true` a docs push would cancel a run started by an earlier code push and then skip itself, leaving that code untested. A skipped run costs seconds |
 
-The cost: a regression shows up only on the release branch, after several merged PRs, which makes it harder to bisect. When a PR touches navigation, screens or `tests/rta/`, run `npm run test:rta` yourself.
+When a PR touches navigation, screens or `tests/rta/`, run `npm run test:rta` locally. Waiting for the release branch makes regressions harder to bisect.
+
+### Verify a release candidate
+
+Check the full commit SHA of the candidate you are about to release. Open its **RTA Functional Tests** run and check that the workflow succeeded and its verdict says `passed`. The artifact must match the candidate SHA, run ID and attempt. It must show verified restoration and a pass for every required fixture case. CI only reads the device lock and never takes it, so `lockReleased` is always `true` in CI and proves nothing there.
+
+If the candidate has no valid proof, manually dispatch **RTA Functional Tests** on a trusted branch at that SHA. Confirm the run's SHA after dispatch. A skipped push, a canceled run, a missing report or a pass on another SHA supplies no proof for this candidate. Review a red run before deciding whether to dispatch again.
+
+A red run shows what it got through in the **rta** job's summary, and its artifact carries the same data. It lists the failed spec files and cases, the required cases without a pass, how many spec files never finished, and why the run stopped early. A case name appears only when the checkout's source proves it public: it is on the required list, appears word for word in its spec file, or names a screen in [`tests/rta/screens.js`](../../tests/rta/screens.js). Any other name shows as withheld, and the raw logs stay on the runner.
+
+CI requires the `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` secrets. Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. Supply optional fixture inputs as secrets using the workflow's environment names. The preflight verifies the fixture before the build and device deployment.
+
+### Recover a CI device
+
+CI keeps raw logs and records under `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci/attempts/<run-id>-<attempt>/`. Keep those files private. The workflow uploads only the attempt's sanitized verdict.
+
+An authorized operator can run `npm run rta:restore` from the CI checkout using the same runner account, Roku credentials and state root. Set `RTA_STATE_ROOT` to the same absolute override as the failed run, or set it to `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci` if the workflow used the default.
+
+Recovery checks the private root and the current checkout's older snapshot locations. If more than one snapshot matches, stop and determine which snapshot is authoritative before restoring. A snapshot under `out/rta/` blocks the CI build because the build clears that directory. Keep snapshot contents private and wait for any active restore helper to finish before starting manual recovery.
 
 ## How it works
 
@@ -111,7 +167,7 @@ The app shell's fields answer on every screen. Each prints only when set:
 | `playerError=true` | The OS media player | The player itself faulted |
 | `dialog=<type>("<title>")` | The open overlay dialog (`#jrDialog`) | Which dialog was up when the wait gave up. Focus alone only says `#jrDialog.#buttonRow.0` |
 
-The dialog's `message` is never read: it can hold a search term or cast text, and CI uploads the run records. Its title can hold server data, such as an item name or a SyncPlay group, so keep waits behind their seed. Keyboard dialogs open through `scene.dialog` without the overlay id, so they aren't named.
+The dialog's `message` is never read: it can hold a search term or cast text. Its title can hold server data, such as an item name or a SyncPlay group, so keep waits behind their seed. Keyboard dialogs open through `scene.dialog` without the overlay id, so they aren't named.
 
 `input=BLOCKED` is the most useful. `JRScene.onKeyEvent` returns `true` while `isRemoteDisabled` is set, so every key sent was consumed: the "we pressed before it was ready" failure [`tests/rta/CLAUDE.md`](../../tests/rta/CLAUDE.md) opens with.
 
@@ -215,7 +271,7 @@ A baseline is a filter over the ledger, never a deleted file. Each line carries 
 | `commit` | Short SHA at the start of the run | Whether the runs tested the same code |
 | `dirty` | The tree was modified at that SHA, untracked files included | A bare SHA would claim more than it can |
 | `deviceKey` | Which Roku: the lock's `sha256(device-id)`, never an address | Devices are not interchangeable. `null` when the lock couldn't identify the device |
-| `outcome` | `passed`, `failed`, `interrupted`, `crashed` or `blocked` | The only key about the run itself, not the invocation |
+| `outcome` | `passed`, `failed`, `interrupted`, `crashed`, `blocked` or `stopped-early` | The only key about the run itself, not the invocation |
 
 `assertions` (`{ <screen>: <count> }`) records how much each content assertion checked. A content assertion can check forty pairings or four and pass either way, so watch the count across a series; nothing asserts a floor on it, because fixture churn would make that fail for the wrong reason. A case can also land a number it measured there, under its own name: `resumeWithGroupJoinMs` is the time from the OK press on Resume with Group to the member being in step, taken on the test machine's clock.
 
@@ -252,7 +308,7 @@ $ npm run flake-baseline -- --commit HEAD --device ac4701ca4a5d8a0b
 
 How it chooses, and why:
 
-- **Only `passed` and `failed` runs are samples.** A `crashed`, `interrupted` or `blocked` run never reached a verdict, so it says nothing about the app either way: counting it red inflates the rate and counting it green hides a failure. `SAMPLE_OUTCOMES` in [`run-record.js`](../../scripts/run-record.js) is that set, shared with the run summary's advice.
+- **Only `passed` and `failed` runs are samples.** A `crashed`, `interrupted`, `blocked` or `stopped-early` run does not give a full verdict. `SAMPLE_OUTCOMES` in [`run-record.js`](../../scripts/run-record.js) defines the set used by the baseline and the run summary.
 - **`blocked` looks like an ordinary failed run,** but a request to the test server failed underneath it, so what went red after was not a fair test. `tests/rta/lib/jellyfin.js` records the failure where it happens, and it outranks `failed`. A `blocked` run in your series means the fixture failed you: take the run again.
 - **The rate reads `outcome`, never `failures.length`.** An empty `failures` list is true of a passed run, a run that failed somewhere the capture doesn't cover (a plain `expect()`, a Vitest error), and a run that never started. A run nobody closed is labeled `crashed`, and a run that didn't pass prints a line.
 - **A scoped run is excluded.** A `-t` run is not a weak sample of the suite but a sample of something else. It excludes on any passed argument, not a list of the narrowing ones, because Vitest's set of narrowing flags changes between versions; a harmless flag costs a sample loudly, with the arguments printed. There is no flag to include scoped runs. A line with no `runnerArgs` predates the key and counts as a full suite (checked against the ledger; see `flake-baseline.js`).
@@ -273,7 +329,7 @@ Taking a series:
 | Your device | `ROKU_IP` and `ROKU_PASSWORD` in your `.env` | Yes |
 | The CI device | The org secrets `ROKU_DEVICE_IP` and `ROKU_DEVICE_PASSWORD` | No |
 
-**Take the series on your device, and cross-check on the CI device** by dispatching [`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml), which uploads the ledger. Not the other way round:
+**Take the series on your device, and cross-check on the CI device** by dispatching [`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml). The public report gives the verdict and phase times. An authorized operator reads the private ledger on the runner when a comparison needs more detail.
 
 - **You can't deploy to the CI device.** Its password is an org secret, so the deploy fails with `401 Unauthorized`, after the lock is taken.
 - **Holding its lock blocks CI.** CI's device jobs only read the lock and fail rather than wait, so a long series would fail every PR's device check meanwhile. Running the series inside CI has the same problem: the one self-hosted runner takes one job at a time.
@@ -308,7 +364,9 @@ The file holds auth tokens the app printed. It lives in the gitignored `.device-
 
 ## One run across several servers
 
-`npm run test:rta:servers -- <vitest filter>` builds once, then runs `scripts/rta-run.js` for each URL in `JELLYFIN_VERSION_SERVERS`, signed in with `JELLYFIN_VERSION_SERVERS_USER` and `_PASS` (see `.env.example`). Everything after `--` goes to Vitest. If the [device lock](#the-device-lock) refuses a run, it waits 30 seconds and tries again, up to 20 times. Any other failure is recorded and the next server runs. It ends with one table: server number, Jellyfin version, Vitest's `Tests` line and the console file, and exits 1 if any server failed. Each server's console goes to `.device-runs/rta/servers/`, which keeps the newest 12. A spec that expects demo-server content fails on a server without it; that is a finding about the spec, not the script.
+`npm run test:rta:servers -- --help` (or `npm run test:rta:servers -- -h`) prints wrapper usage without checking the server configuration, building, or deploying.
+
+`npm run test:rta:servers -- <vitest filter>` builds once, then runs `scripts/rta-run.js` for each URL in `JELLYFIN_VERSION_SERVERS`, signed in with `JELLYFIN_VERSION_SERVERS_USER` and `_PASS` (see `.env.example`). Except for a standalone help flag, everything after `--` goes to Vitest. If the [device lock](#the-device-lock) refuses a run, it waits 30 seconds and tries again, up to 20 times. Any other failure is recorded and the next server runs. It ends with one table: server number, Jellyfin version, Vitest's `Tests` line and the console file, and exits 1 if any server failed. Each server's console goes to `.device-runs/rta/servers/`, which keeps the newest 12. A spec that expects demo-server content fails on a server without it; that is a finding about the spec, not the script.
 
 ## Test hooks in RTA builds
 

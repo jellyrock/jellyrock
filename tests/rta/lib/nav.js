@@ -477,17 +477,17 @@ export async function waitSearchResults({ label, timeout = 20000 } = {}) {
 }
 
 /**
- * home -> overhang search icon -> SearchScreen -> type RTA_CONFIG.searchQuery.
+ * Open Search from Home and type the supplied query, or RTA_CONFIG.searchQuery by default.
  * The screen opens with the keyboard (#kbd) focused + active, so an
  * ECP text input both fills the visible search box AND triggers the search (the
  * keyboard's text change fans out to SearchTask). The grouped result rows render
  * into #searchSelect; its child count is the load gate. The query is tuned in config
  * to surface the richest spread of result-type rows on the demo server.
  */
-export async function navSearch() {
+export async function navSearch({ query = RTA_CONFIG.searchQuery } = {}) {
   await openSearchKeyboard();
-  await ecp.sendText(RTA_CONFIG.searchQuery); // types into the focused search box
-  await waitSearchResults({ label: `search results for "${RTA_CONFIG.searchQuery}"` });
+  await ecp.sendText(query); // types into the focused search box
+  await waitSearchResults({ label: `search results for "${query}"` });
   await submitSearchFromKeyboard();
   await sleep(1500); // let the focus settle + result posters paint before capture
 }
@@ -834,7 +834,10 @@ export async function navLibraryByType(collectionType, libraryId = null) {
     // either way. The warning above is what will settle it.
     await backToHome(`${collectionType} retry`);
   }
-  await sleep(1200); // let posters paint before capture
+  // Capture and benchmark callers also need the posters to paint.
+  if (process.env.RTA_RUNNER !== '1' || process.env.RTA_CAPTURE || process.env.RTA_BENCH === '1') {
+    await sleep(1200);
+  }
 }
 
 /**
@@ -1034,17 +1037,9 @@ const formatPressProbe = (p, i) =>
   ` selectedType=${p.selectedType ?? '?'}`;
 
 /**
- * The press-into-the-library half of navLibraryByType, WITHOUT the loaded wait.
- * Exists for specs that must interact with a view's intermediate stages (the Genres
- * skeleton window). Everything else should use navLibraryByType, which settles.
- *
- * `key` is what is pressed on the tile: OK opens the library, Play quick-plays it.
+ * Walk to the matching library tile on Home and leave it focused.
  */
-export async function openLibraryByType(
-  collectionType,
-  libraryId = null,
-  { key = ecp.Key.Ok } = {},
-) {
+export async function focusHomeLibraryTile(collectionType, libraryId = null) {
   await waitHome();
   // Focus must be INSIDE the row list before walking it. `rowItemFocused` RETAINS its
   // last value when the RowList doesn't hold focus, so a walk started while focus is
@@ -1061,16 +1056,29 @@ export async function openLibraryByType(
   // tabs). One round trip for the nav instead of one per scan pass.
   const list = await homeListId();
 
-  // Scan for the tile, walk focus to it, read what we are standing on, then press.
-  //
+  const tile = await findHomeLibraryTile(list, collectionType, libraryId);
+  const walk = await walkHomeRowsTo(list, tile, collectionType);
+  return { list, tile, walk };
+}
+
+/**
+ * Open the library without waiting for it to load. Use this to observe intermediate
+ * states such as the Genres skeleton. Use navLibraryByType when the view must settle.
+ *
+ * `key` is what is pressed on the tile: OK opens the library, Play quick-plays it.
+ */
+export async function openLibraryByType(
+  collectionType,
+  libraryId = null,
+  { key = ecp.Key.Ok } = {},
+) {
+  const { list, tile, walk } = await focusHomeLibraryTile(collectionType, libraryId);
   // The probe is the only thing between the walk's last read and the press, and it is
   // not a gate on purpose: an earlier revision of this branch did gate here, on the
   // tile's content matching at the walked-to coordinates, and that guard passed while
   // the press still opened Movies. Content-by-index cannot see this: after a row swap
   // completes, index N holds the same library it held before. So the reading is kept
   // and the judgement is made on the OUTCOME instead, by `navLibraryByType`.
-  const tile = await findHomeLibraryTile(list, collectionType, libraryId);
-  const walk = await walkHomeRowsTo(list, tile, collectionType);
   const probe = await pressProbe(list, tile);
   // Where the walk AIMED against where focus actually sits one read before the press.
   // They disagree when a key landed AFTER the wait that sent it had already returned:
@@ -1546,39 +1554,47 @@ export async function navAudioDetails(ctx) {
 }
 
 /**
- * Establish that focus is inside the loaded grid, then walk it rightward to tile
- * `target`. The walk is skipped for tile 0 (the grid focuses it on load); the focus
- * gate is not: every caller presses OK next, and "grid loaded" is not "grid focused",
- * so an OK sent before focus arrives goes to whatever does hold it. That gate used to
- * sit under the `target <= 0` return, which left exactly the tile-0 callers ungated.
- *
- * Extracted from `navMovieDetails` rather than copied for `navHomeReturn` below,
- * which walks the same grid to a different tile on every iteration: this file's own
- * rule is to put the retry in the SHARED helper so every caller inherits it, and a
- * second copy of a walk whose entire purpose is the stale-read guard is exactly the
- * drift that rule exists to prevent.
+ * Walk to the target row, then to the tile. The grid does not wrap across rows.
+ * Wait for focus even when the tile is already selected, since callers press OK next.
  */
 export async function focusGridTile(target) {
-  // Grid LOADED is not grid FOCUSED, and `itemFocused` retains its last value while
-  // the grid is unfocused, so without this the walk can read a stale 0 forever and
-  // press Right at whatever actually holds focus. Same precondition as the Home walk.
   await waitFocusInside('#itemGrid');
-  if (target <= 0) return;
-  // One Right at a time, each awaited until the index moves (`scrollFocus`'s stepped mode).
-  // A read-then-press loop on a fixed tick double-presses whenever a key shows later than
-  // the tick, and an extra Right opens the wrong tile. `getVal` stays the reader, as it was:
-  // it is scene-rooted like the `waitFocusInside` gate above, so the two resolve `#itemGrid`
-  // the same way.
-  await scrollFocus({
+  const [columns, focused] = await getVals(['#itemGrid.numColumns', '#itemGrid.itemFocused']);
+  if (!Number.isInteger(columns) || columns < 1) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new Error(`grid focus: expected a positive #itemGrid.numColumns, got ${columns}`);
+  }
+  if (focused === target) return;
+
+  // Stepped mode waits for each key to land and corrects for late retries.
+  // Keep the reads scene-rooted so they resolve the same grid as the focus gate.
+  const walk = {
     keyPath: '#itemGrid.itemFocused',
-    target,
-    forwardKey: ecp.Key.Right,
-    backKey: ecp.Key.Left,
     read: getVal,
     stepped: true,
     within: '#itemGrid',
     interval: 150,
     timeout: 15000,
+  };
+  const rowOf = (index) => (typeof index === 'number' ? Math.floor(index / columns) : undefined);
+  const targetRow = rowOf(target);
+  if (rowOf(focused) !== targetRow) {
+    await scrollFocus({
+      ...walk,
+      target: targetRow,
+      select: rowOf,
+      forwardKey: ecp.Key.Down,
+      backKey: ecp.Key.Up,
+      label: `grid focus -> row ${targetRow} for tile ${target}`,
+    });
+  }
+
+  // Entering a partial row can change the column. Start from the actual tile index.
+  await scrollFocus({
+    ...walk,
+    target,
+    forwardKey: ecp.Key.Right,
+    backKey: ecp.Key.Left,
     label: `grid focus -> tile ${target}`,
   });
 }
@@ -2004,7 +2020,7 @@ export async function navOsdGearMenu(ctx) {
   await openOsdGearMenu();
 }
 
-/** grid -> focus the hero tile (Right x heroIndex) -> OK -> ItemDetails. */
+/** Walk the grid to the hero tile, then press OK to open ItemDetails. */
 export async function navMovieDetails(ctx) {
   await navLibraryGrid(ctx);
   await pressGridTile(ctx?.heroIndex || 0);

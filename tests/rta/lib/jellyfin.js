@@ -281,12 +281,12 @@ export async function favoritesFixtureIds(session, libraries) {
  */
 export async function commandChannelAvailable(session) {
   if (new URL(session.serverUrl).protocol === 'http:') return true;
-  try {
-    await getJson(`${session.serverUrl}/JellyRock/RemoteControl/info`, tokenHeader(session.token));
-    return true;
-  } catch {
-    return false;
-  }
+  const info = await getJson(
+    `${session.serverUrl}/JellyRock/RemoteControl/info`,
+    tokenHeader(session.token),
+    { allowNotFound: true },
+  );
+  return info !== undefined;
 }
 
 /**
@@ -329,7 +329,7 @@ export function getJson(...args) {
 }
 
 /** JSON GET over node http/https. */
-function getJsonUntimed(urlStr, headers) {
+function getJsonUntimed(urlStr, headers, { allowNotFound = false } = {}) {
   const url = new URL(urlStr);
   const mod = url.protocol === 'http:' ? http : https;
   return new Promise((resolve, reject) => {
@@ -338,6 +338,7 @@ function getJsonUntimed(urlStr, headers) {
       res.on('data', (c) => (data += c));
       res.on('end', () => {
         if (res.statusCode >= 200 && res.statusCode < 300) resolve(JSON.parse(data));
+        else if (allowNotFound && res.statusCode === 404) resolve(undefined);
         else
           reject(fail(new JellyfinRequestError('GET', urlStr, res.statusCode, res.statusMessage)));
       });
@@ -644,6 +645,34 @@ export async function getLibraries(session) {
     collectionType: i.CollectionType,
     id: i.Id,
   }));
+}
+
+export async function getAudioItems(session, { limit } = {}) {
+  const query = new URLSearchParams({
+    IncludeItemTypes: 'Audio',
+    Recursive: 'true',
+    Fields: 'MediaSources',
+  });
+  if (limit !== undefined) query.set('Limit', limit);
+  const data = await getJson(
+    `${session.serverUrl}/Users/${session.userId}/Items?${query}`,
+    tokenHeader(session.token),
+  );
+  return data.Items;
+}
+
+export function selectFlacTrack(items, title = RTA_CONFIG.audioFlacTrack) {
+  const isFlac = (item) => item.MediaSources?.[0]?.Container === 'flac';
+  if (!title) return items.find(isFlac) ?? null;
+
+  const matches = items.filter((item) => item.Name === title);
+  if (matches.length !== 1 || !isFlac(matches[0])) {
+    throw new Error(
+      `Set RTA_AUDIO_FLAC_TRACK to the exact title of one FLAC track ` +
+        `(found ${matches.length} exact-title matches; a single match must be FLAC).`,
+    );
+  }
+  return matches[0];
 }
 
 /**

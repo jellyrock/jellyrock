@@ -133,6 +133,8 @@ export const DEMO_CONTENT = Object.freeze({
   // "a" returns 7 grouped rows (Movies / Episodes / People / Playlists / Artists /
   // Albums / Songs); see the probe in #621.
   searchQuery: 'a',
+  sparseHintsQuery: 'pioneer',
+  audioFlacTrack: null,
   // The recent searches the searchRecent screenshot seeds, newest first. Titles the demo
   // has (checked 2026-10-29), so a pick from the list finds them. Not overridable from the
   // environment: the list only fills a picture, and no check reads it against the server.
@@ -180,6 +182,8 @@ export function resolveContent(env = process.env, fallback = DEMO_CONTENT) {
     trickplaySeekSeconds:
       overrideNumber(env.RTA_TRICKPLAY_SEEK_SECONDS) ?? fallback.trickplaySeekSeconds,
     searchQuery: override(env.RTA_SEARCH_QUERY) ?? fallback.searchQuery,
+    sparseHintsQuery: override(env.RTA_SPARSE_HINTS_QUERY) ?? fallback.sparseHintsQuery,
+    audioFlacTrack: override(env.RTA_AUDIO_FLAC_TRACK) ?? fallback.audioFlacTrack,
     recentSearches: fallback.recentSearches,
   });
 }

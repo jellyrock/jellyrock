@@ -41,9 +41,10 @@ import fs from 'node:fs';
 import { beforeAll, it, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, favoriteItemTypes, getJson, tokenHeader } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { readFavoriteTypes } from '../lib/fixture-contract.js';
+import { authenticate, favoriteItemTypes } from '../lib/jellyfin.js';
+import { seedHome } from '../lib/seed.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { focusHomeRow, navSearchReturn, selectHomeTab } from '../lib/nav.js';
 import { getGlobalVal, homeRow, press, waitHome, waitHomeRows } from '../lib/steps.js';
@@ -70,21 +71,6 @@ function readHomeSlotCount() {
   return count;
 }
 
-function readFavoriteTypes() {
-  const source = fs.readFileSync(
-    new URL('../../../source/constants/itemTypeOrder.bs', import.meta.url),
-    'utf8',
-  );
-  const list = /const FAVORITES = \[([\s\S]*?)\]/.exec(source)?.[1] ?? '';
-  const types = list
-    .split('\n')
-    .map((line) => /^\s*"(\w+)"/.exec(line)?.[1])
-    .filter((type) => type !== undefined && type !== 'Person');
-  if (types.length === 0)
-    throw new Error('source/constants/itemTypeOrder.bs declares no `const FAVORITES = [ ... ]`');
-  return types;
-}
-
 let session;
 
 beforeAll(async () => {
@@ -92,12 +78,18 @@ beforeAll(async () => {
 });
 
 async function freshApp() {
-  const expectedServer = await seedHome(session, LOCALE);
-  // Use the app's built-in Home layout, not the server's, so the demo's layout cannot change
-  // these cases. The runner's registry snapshot and restore undo the key.
-  await odc.writeRegistry({ values: { [session.userId]: { uiHomeUseWebArrangement: 'false' } } });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'home-failure');
+  await startFrom({
+    key: 'home-built-in-layout',
+    seed: async () => {
+      await seedHome(session, LOCALE);
+      // The demo's layout can change. Use the built-in layout for these cases.
+      await odc.writeRegistry({
+        values: { [session.userId]: { uiHomeUseWebArrangement: 'false' } },
+      });
+    },
+    expectedServer: session.serverUrl,
+    label: 'home-failure',
+  });
   await waitHome();
   const layout = await readHomeLayout();
   if (
@@ -211,6 +203,7 @@ it('the libraries failing with no My Media row show one Recently Added row, and 
   await freshApp();
   // The layout is the app's built-in one (seeded in `freshApp()`), held in memory on the
   // user's settings. Blanking the library slots there reaches only this app run.
+  invalidateLaunch('the test changes the live Home layout');
   const sections = await readHomeLayout();
   for (let i = 0; i < HOME_SLOT_COUNT; i++) {
     if (LIBRARY_SECTION_TYPES.includes(sections[i])) {
@@ -246,62 +239,77 @@ it('a Recently Added row that fails on first load shows the failed tile, not a s
   expect(latestRows(snap).filter(isFailedTile)).toHaveLength(1);
 });
 
-/**
- * Waits for a retried Recently Added row to load. A row the server answers with no items is
- * dropped, so on a timeout ask the server: no recent items means the fixture is thin and the
- * case skips, any items means the app failed and the timeout is rethrown unchanged.
- */
-async function waitRetriedRowLoaded(testCtx, failedId, opts) {
-  try {
-    await waitHomeRows((s) => hasItems(homeRow(s, failedId)), opts);
-  } catch (err) {
-    const libraryId = failedId.replace(/^latest_/, '');
-    const url = `${session.serverUrl}/Users/${session.userId}/Items/Latest?ParentId=${libraryId}&Limit=1`;
-    const latest = await getJson(url, tokenHeader(session.token));
-    if (latest.length > 0) throw err;
-    testCtx.skip(`the demo server has no recent items in library ${libraryId}`);
-  }
+async function recentlyAddedFixture() {
+  const snap = await waitHomeRows((s) => s.results.library !== undefined && settled(s), {
+    label: 'Home settled after the libraries answered',
+  });
+  expect(snap.results.library.status, 'Recently Added fixture: libraries must load').toBe('ok');
+  const populated = latestRows(snap).filter(hasItems);
+  if (populated.length === 0)
+    throw new Error('Recently Added fixture: no Home row has recent items');
+  return { snap, populated };
 }
 
-it('OK on a failed Recently Added row shows the spinner at once and loads it, even when the libraries fail again', async (testCtx) => {
+const latestRequestPrefix = (sectionId) => sectionId.replace(/^latest_/i, 'latestRow-');
+
+it('OK on a failed Recently Added row shows the spinner at once and loads it, even when the libraries fail again', async () => {
   await freshApp();
-  await firstLoadWith([{ prefix: 'latestRow-', kind: 'http', status: 500, times: 1 }]);
-  const snap = await waitHomeRows((s) => settled(s) && latestRows(s).some(isFailedTile), {
-    label: 'Home settled with a Recently Added row showing its failed tile',
+  const { populated } = await recentlyAddedFixture();
+  const failedId = populated[0].sectionId;
+  const prefix = latestRequestPrefix(failedId);
+  await firstLoadWith([{ prefix, kind: 'http', status: 500, times: 1 }]);
+  await waitHomeRows((s) => settled(s) && isFailedTile(homeRow(s, failedId)), {
+    label: `Home settled with ${failedId} showing its failed tile`,
   });
-  const failedId = latestRows(snap).find(isFailedTile).sectionId;
 
   // The libraries fail again, so only a direct retry can reload the row; its answer is held
   // for 3 s so the spinner is there to see. Before, the tile never changed.
   await failRequests([
     { prefix: 'libraries', kind: 'timeout', times: 1 },
-    { prefix: 'latestRow-', kind: 'slow', ms: 3000, times: 1 },
+    { prefix, kind: 'slow', ms: 3000, times: 1 },
   ]);
   await pressOkOnFailedRow(failedId, 'homeRowRetryingLatest');
   await waitHomeRows((s) => isSpinning(homeRow(s, failedId)), {
     label: `${failedId} showed the spinner after OK`,
     timeout: 2500,
   });
-  await waitRetriedRowLoaded(testCtx, failedId, { label: `${failedId} loaded after OK` });
+  await waitHomeRows((s) => hasItems(homeRow(s, failedId)), {
+    label: `${failedId} loaded after OK`,
+  });
 });
 
-it('OK on a failed Recently Added row while the rest are still loading spins it, then loads it when the run ends', async (testCtx) => {
+it('OK on a failed Recently Added row while the rest are still loading spins it, then loads it when the run ends', async () => {
   await freshApp();
-  // The first row fails at once; the rest are held for 8 s, so the run is still going.
+  const { snap: fixture, populated } = await recentlyAddedFixture();
+  const failedId = populated[0].sectionId;
+  const otherId =
+    populated.find(
+      (r) =>
+        r.sectionId !== failedId && fixture.results[r.sectionId.toLowerCase()]?.status === 'ok',
+    )?.sectionId ??
+    Object.keys(fixture.results).find(
+      (id) =>
+        id.startsWith('latest_') &&
+        id !== failedId.toLowerCase() &&
+        fixture.results[id].status === 'ok',
+    );
+  if (!otherId) throw new Error('Recently Added fixture: no second section loaded successfully');
+  const otherRow = (s) =>
+    latestRows(s).find((r) => r.sectionId.toLowerCase() === otherId.toLowerCase());
+
+  // Hold a different row so the run is still going when the failed row retries.
   await firstLoadWith([
-    { prefix: 'latestRow-', kind: 'http', status: 500, times: 1 },
-    { prefix: 'latestRow-', kind: 'slow', ms: 8000 },
+    { prefix: latestRequestPrefix(failedId), kind: 'http', status: 500, times: 1 },
+    { prefix: latestRequestPrefix(otherId), kind: 'slow', ms: 8000 },
   ]);
   const notLatestSettled = (s) =>
     s.rows
       .filter((r) => !r.sectionId?.startsWith('latest_'))
       .every((r) => r.firstType !== 'Loading' || r.loadFailed);
   const snap = await waitHomeRows(
-    (s) =>
-      notLatestSettled(s) && latestRows(s).some(isFailedTile) && latestRows(s).some(isSpinning),
-    { label: 'a Recently Added row failed while the others are still loading' },
+    (s) => notLatestSettled(s) && isFailedTile(homeRow(s, failedId)) && isSpinning(otherRow(s)),
+    { label: `${failedId} failed while ${otherId} is still loading` },
   );
-  const failedId = latestRows(snap).find(isFailedTile).sectionId;
   const index = snap.rows.findIndex((r) => r.sectionId === failedId);
   expect(index).toBeGreaterThan(-1);
 
@@ -312,15 +320,11 @@ it('OK on a failed Recently Added row while the rest are still loading spins it,
     timeout: 2500,
   });
   // The run it waits on must still be going, or this is not the case under test.
-  expect(
-    latestRows(spinning)
-      .filter((r) => r.sectionId !== failedId)
-      .some(isSpinning),
-  ).toBe(true);
+  expect(isSpinning(otherRow(spinning))).toBe(true);
 
-  // Let the retry through at full speed; the held answers are already on their way.
+  // The held answer is already on its way; anything after it goes at full speed.
   await failRequests([]);
-  await waitRetriedRowLoaded(testCtx, failedId, {
+  await waitHomeRows((s) => hasItems(homeRow(s, failedId)), {
     label: `${failedId} loaded after the run ended`,
     timeout: 30000,
   });

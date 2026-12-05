@@ -40,9 +40,6 @@ import {
 } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-// A query whose hints all fit in the column: on the demo server it has one, "Pioneer One"
-// (checked 2026-10-18 against Jellyfin 12.2.0). The case reads the count before asserting.
-const FEW_HINTS_QUERY = 'pioneer';
 const LIST = '#suggestions.#list';
 // RTA_CAPTURE=1 also saves the overlay's states to out/rta-captures/ for review.
 const CAPTURE = process.env.RTA_CAPTURE === '1';
@@ -458,9 +455,10 @@ it('counts the suggestions, following focus, when they scroll', async () => {
 
 it('counts the suggestions when they all fit', async () => {
   await freshSearch();
-  await typeAndWaitForHints(FEW_HINTS_QUERY);
+  const query = RTA_CONFIG.sparseHintsQuery;
+  await typeAndWaitForHints(query);
   const count = await getActiveVal('#suggestions.#list.content.getChildCount()');
-  expect(count, `hints for "${FEW_HINTS_QUERY}"`).toBeGreaterThan(0);
+  expect(count, `hints for "${query}"`).toBeGreaterThan(0);
   expect(count, 'every hint fits in the five rows').toBeLessThanOrEqual(5);
   expect(await getActiveVal('#suggestions.#counter.visible'), 'counter shown').toBe(true);
   expect(await getActiveVal('#suggestions.#counter.text'), 'first row before entering').toBe(

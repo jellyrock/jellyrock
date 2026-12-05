@@ -13,6 +13,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
+import { resolveProgramsQuery } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -20,7 +21,7 @@ import { openSearchKeyboard, waitSearchResults } from '../lib/nav.js';
 import { getActiveVal } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const QUERY = process.env.RTA_PROGRAMS_QUERY || 'eddie';
+const QUERY = resolveProgramsQuery();
 const PROGRAMS_ROW = 'Programs';
 
 let session;

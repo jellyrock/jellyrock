@@ -35,6 +35,7 @@ import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import {
   focusDetailButton,
   navAudioDetails,
@@ -91,9 +92,12 @@ beforeAll(async () => {
 });
 
 async function freshApp() {
-  const expectedServer = await seedHome(ctx.session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'playback-start');
+  await startFrom({
+    key: 'home',
+    seed: () => seedHome(ctx.session, LOCALE),
+    expectedServer: ctx.session.serverUrl,
+    label: 'playback-start',
+  });
 }
 
 function waitHeld(count, label, timeout = 10000) {
@@ -162,6 +166,7 @@ it('Back mid-start from details ends the start', async () => {
   const consoleFile = process.env.RTA_CONSOLE_LOG;
   expect(consoleFile, 'the RTA runner supplies the device console capture path').toBeTruthy();
   const launchOffset = (await stat(consoleFile)).size;
+  invalidateLaunch('the console check counts a fresh launch');
   await freshApp();
   await failRequests([{ prefix: 'playbackInfo', kind: 'slow', ms: HOLD_MS, times: 1 }]);
   await startPlayback(ctx);
@@ -185,6 +190,7 @@ it('Back mid-start from details ends the start', async () => {
 // The details screen once opened the video player route directly instead of asking the queue
 // which player the item needs.
 it("Play on a song's details opens the audio player", async () => {
+  invalidateLaunch('the Albums seed launches directly');
   const expectedServer = await seedHome(ctx.session, LOCALE);
   // navAudioDetails walks Albums -> album -> song, so the music library must land on Albums.
   const landing = await seedLibraryLanding(

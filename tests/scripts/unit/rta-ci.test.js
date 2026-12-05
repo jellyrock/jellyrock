@@ -1,0 +1,652 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { EventEmitter, once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import {
+  ciContext,
+  fixtureProof,
+  formatCiReport,
+  formatCiSummary,
+  publicNames,
+  readCiReport,
+  readCiVerdict,
+  requirePreSuiteProof,
+  suiteVerdict,
+  validateFixtureEnv,
+  validateSuiteInputs,
+  waitForCiSuite,
+  writeCiReport,
+} from '../../../scripts/lib/rta-ci.js';
+import {
+  ciAttemptDir,
+  defaultCiStateRoot,
+  privateStateRoot,
+} from '../../../scripts/lib/device-state-path.cjs';
+import { git } from '../../../scripts/lib/git-safe.cjs';
+import {
+  readSnapshotFile,
+  readStrandedSnapshot,
+  restoreRegistry,
+  snapshotRegistry,
+  writeSnapshotFile,
+} from '../../rta/lib/registry.js';
+
+const deviceHost = 'roku.example.test';
+const driver = vi.hoisted(() => ({
+  read: vi.fn(),
+  write: vi.fn(),
+  delete: vi.fn(),
+  relaunch: vi.fn(),
+  reachable: vi.fn(),
+}));
+vi.mock('../../rta/lib/driver.js', () => ({
+  device: { getCurrentDeviceConfig: () => ({ host: 'roku.example.test' }) },
+  odc: {
+    readRegistry: driver.read,
+    writeRegistry: driver.write,
+    deleteRegistrySections: driver.delete,
+  },
+  hardRelaunch: driver.relaunch,
+  ensureOdcReachable: driver.reachable,
+  withTimeout: (read) => read,
+}));
+
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
+const identity = { commit: 'a'.repeat(40), runId: '999', attempt: '2' };
+const sentinel = 'synthetic-private-fixture-sentinel';
+const coverage = { specs: 3, passed: 8, skipped: 2, required: 4, requiredPassed: 4 };
+const elapsedMs = { install: 3, preflight: 4, build: 5, setup: 6, suite: 7, restore: 8 };
+const completed = {
+  execution: { exitCode: 0, coverage },
+  restored: true,
+  lockReleased: true,
+  elapsedMs,
+};
+const fixture = {
+  RTA_SERVER_URL: 'http://fixture.example.test',
+  RTA_SERVER_USER: 'synthetic',
+  RTA_SERVER_PASS: sentinel,
+  ROKU_IP: deviceHost,
+  ROKU_PASSWORD: sentinel,
+};
+
+let temp;
+let checkout;
+let state;
+let attempt;
+let file;
+beforeEach(() => {
+  temp = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-ci-test-'));
+  checkout = path.join(temp, 'checkout');
+  fs.mkdirSync(checkout);
+  state = path.join(temp, 'state');
+  attempt = ciAttemptDir(state, identity.runId, identity.attempt);
+  file = path.join(temp, 'report.json');
+});
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllEnvs();
+  fs.rmSync(temp, { recursive: true, force: true });
+});
+
+function checkoutEnvironment() {
+  git(checkout, ['init', '-q']);
+  git(checkout, [
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.test',
+    'commit',
+    '--allow-empty',
+    '-qm',
+    'test',
+  ]);
+  const head = git(checkout, ['rev-parse', 'HEAD']).trim();
+  return {
+    GITHUB_ACTIONS: 'true',
+    GITHUB_RUN_ID: identity.runId,
+    GITHUB_RUN_ATTEMPT: identity.attempt,
+    GITHUB_SHA: head,
+    RTA_STATE_ROOT: state,
+    RUNNER_TEMP: temp,
+    RTA_CI_REPORT: path.join(temp, 'rta-verdict-999-2.json'),
+  };
+}
+
+it('refuses an old or abbreviated commit before the runner can use the fixture', () => {
+  const env = checkoutEnvironment();
+  expect(ciContext(env, checkout)).toMatchObject({
+    identity: { ...identity, commit: env.GITHUB_SHA },
+    attemptDir: attempt,
+  });
+  expect(() => ciContext({ ...env, GITHUB_SHA: identity.commit }, checkout)).toThrow(
+    /does not match/,
+  );
+  expect(() => ciContext({ ...env, GITHUB_SHA: env.GITHUB_SHA.slice(0, 8) }, checkout)).toThrow(
+    /full Actions/,
+  );
+  expect(() => ciContext({ ...env, RTA_CI_REPORT: file }, checkout)).toThrow(/report path/);
+});
+
+it('requires explicit fixture inputs and accepts a blank password only by opt-in', () => {
+  expect(() => validateFixtureEnv(fixture)).not.toThrow();
+  expect(() =>
+    validateFixtureEnv({ ...fixture, RTA_SERVER_PASS: undefined, RTA_CI_PASSWORDLESS: 'true' }),
+  ).toThrow(/password/);
+  expect(() => validateFixtureEnv({ ...fixture, RTA_SERVER_PASS: '' })).toThrow(/password/);
+  expect(() =>
+    validateFixtureEnv({ ...fixture, RTA_SERVER_PASS: '', RTA_CI_PASSWORDLESS: 'true' }),
+  ).not.toThrow();
+  for (const env of [
+    { RTA_SERVER_URL: '' },
+    { RTA_SERVER_USER: '' },
+    { RTA_SERVER_URL: `http://${sentinel}:@fixture.example.test` },
+  ]) {
+    expect(() => validateFixtureEnv({ ...fixture, ...env })).toThrow(
+      'RTA CI requires an explicit fixture URL and account.',
+    );
+  }
+});
+
+it('refuses filters, watch, no-deploy, capture and bench flags', () => {
+  expect(() => validateSuiteInputs(['--ci-full'], fixture)).not.toThrow();
+  for (const arg of ['--watch', '--affected', '-t', 'screens.spec.js']) {
+    expect(() => validateSuiteInputs(['--ci-full', arg], fixture)).toThrow(/unfiltered suite/);
+  }
+  for (const flag of [
+    'RTA_NO_DEPLOY',
+    'RTA_CAPTURE',
+    'RTA_BENCH',
+    'RTA_STRESS_ROUNDS',
+    'RTA_CONSOLE_LOG',
+  ]) {
+    expect(() => validateSuiteInputs(['--ci-full'], { ...fixture, [flag]: '1' })).toThrow(
+      /unfiltered suite/,
+    );
+  }
+});
+
+it('requires a passing preflight report and fresh phase files before the suite', () => {
+  const report = {
+    checks: ['configuration', 'sign-in', 'passwordless-visible-user', 'logout'].map((check) => ({
+      check,
+      status: 'pass',
+      extra: sentinel,
+    })),
+  };
+  expect(fixtureProof({ checks: [] })).toBe(false);
+  for (const status of ['missing', 'error']) {
+    const checks = [...report.checks, { check: 'library', status }];
+    expect(fixtureProof({ checks })).toBe(false);
+  }
+  fs.mkdirSync(attempt, { recursive: true });
+  expect(() => requirePreSuiteProof(attempt)).toThrow(/missing successful/);
+  fs.writeFileSync(path.join(attempt, 'preflight.json'), JSON.stringify(report));
+  for (const phase of ['install', 'preflight', 'build']) {
+    fs.writeFileSync(path.join(attempt, `${phase}.seconds`), '3\n');
+  }
+  expect(requirePreSuiteProof(attempt)).toEqual({ install: 3000, preflight: 3000, build: 3000 });
+  fs.writeFileSync(path.join(attempt, 'preflight.json'), sentinel);
+  expect(() => requirePreSuiteProof(attempt)).toThrow(
+    'RTA CI is missing successful install, fixture preflight or build evidence.',
+  );
+});
+
+it('projects only public fields and refuses stale, noncanonical or incomplete success', () => {
+  const input = { ...completed, error: sentinel, coverage: { ...coverage, name: sentinel } };
+  const report = formatCiReport(identity, { ...input, verdict: suiteVerdict(input) });
+  expect(report).toEqual({
+    version: 2,
+    ...identity,
+    verdict: 'passed',
+    coverage,
+    restored: true,
+    lockReleased: true,
+    elapsedMs,
+    failures: null,
+  });
+  writeCiReport(file, report);
+  expect(fs.readFileSync(file, 'utf8')).not.toContain(sentinel);
+  expect(readCiVerdict(file, identity)).toBe('passed');
+  expect(readCiVerdict(file, { ...identity, attempt: '3' })).toBe('unverified');
+  expect(readCiVerdict(file, { ...identity, commit: 'b'.repeat(40) })).toBe('unverified');
+  expect(readCiVerdict(file, { ...identity, runId: '998' })).toBe('unverified');
+  writeCiReport(file, { ...report, error: sentinel });
+  expect(readCiVerdict(file, identity)).toBe('unverified');
+  expect(() => formatCiReport(identity, { ...report, restored: false })).toThrow(
+    /verified recovery/,
+  );
+  expect(() => formatCiReport(identity, { ...report, lockReleased: false })).toThrow(
+    /verified recovery/,
+  );
+  expect(() =>
+    formatCiReport(identity, { ...report, coverage: { ...coverage, requiredPassed: 3 } }),
+  ).toThrow(/complete coverage/);
+});
+
+const names = publicNames(repo);
+const specs = (name) => `tests/rta/specs/${name}.spec.js`;
+const redRun = (failures) => ({
+  ...completed,
+  verdict: 'suite-failed',
+  coverage: { ...coverage, requiredPassed: 1 },
+  failures,
+});
+
+it('publishes only case names the checkout proves public', () => {
+  const required =
+    'Favorites: People failing alone shows its failed tile while the other rows load';
+  const literal = 'item description opens the overview overlay; back restores focus to it';
+  const failures = {
+    stoppedEarly: 'device-loss',
+    notRun: 3,
+    specs: [
+      { path: specs('dialogs'), passed: 2, failed: 1, skipped: 0, pending: 0, note: sentinel },
+      { path: `tests/rta/specs/${sentinel}.spec.js`, passed: 0, failed: 1, skipped: 0, pending: 0 },
+    ],
+    cases: [
+      { spec: specs('dialogs'), name: literal },
+      { spec: specs('screens'), name: 'screen "settings" loads' },
+      { spec: specs('screens'), name: `screen "${sentinel}" loads` },
+      { spec: specs('syncplay-stress'), name: `repeats ${sentinel} and no round freezes the node` },
+      { spec: specs('dialogs'), name: `${literal}\n${sentinel}` },
+      { spec: `tests/rta/specs/${sentinel}.spec.js`, name: sentinel },
+    ],
+    missingRequired: [{ spec: specs('home-failure'), name: required }],
+    error: sentinel,
+  };
+  const report = formatCiReport(identity, redRun(failures), { names });
+  expect(report.failures).toEqual({
+    stoppedEarly: 'device-loss',
+    notRun: 3,
+    specs: [{ path: specs('dialogs'), passed: 2, failed: 1, skipped: 0, pending: 0 }],
+    cases: [
+      { spec: specs('dialogs'), name: literal },
+      { spec: specs('screens'), name: 'screen "settings" loads' },
+      { spec: specs('screens'), name: null },
+      { spec: specs('syncplay-stress'), name: null },
+      { spec: specs('dialogs'), name: null },
+    ],
+    missingRequired: [{ spec: specs('home-failure'), name: required }],
+    omittedCases: 0,
+  });
+  writeCiReport(file, report);
+  expect(fs.readFileSync(file, 'utf8')).not.toContain(sentinel);
+  expect(readCiVerdict(file, identity, { names })).toBe('suite-failed');
+
+  // A report edited to carry a name the source does not prove is not approved for upload.
+  const forged = structuredClone(report);
+  forged.failures.cases[2].name = `screen "${sentinel}" loads`;
+  writeCiReport(file, forged);
+  expect(readCiVerdict(file, identity, { names })).toBe('unverified');
+  // Nor is a pass that carries failures.
+  expect(() =>
+    formatCiReport(identity, { ...completed, verdict: 'passed', failures }, { names }),
+  ).toThrow(/complete coverage/);
+});
+
+it('caps the published case lists and counts what it left out', () => {
+  const literal = 'item description opens the overview overlay; back restores focus to it';
+  const cases = Array.from({ length: 53 }, () => ({ spec: specs('dialogs'), name: literal }));
+  const report = formatCiReport(identity, redRun({ cases, missingRequired: [] }), { names });
+  expect(report.failures.cases).toHaveLength(50);
+  expect(report.failures.omittedCases).toBe(3);
+  writeCiReport(file, report);
+  // Projecting the capped report again changes nothing, so the verifier accepts it.
+  expect(readCiReport(file, identity, { names })).toEqual(report);
+});
+
+it('writes a job summary of a red run from the verified report only', () => {
+  const report = formatCiReport(
+    identity,
+    redRun({
+      stoppedEarly: 'startup',
+      notRun: 52,
+      specs: [{ path: specs('dialogs'), passed: 0, failed: 2, skipped: 0, pending: 0 }],
+      cases: [
+        {
+          spec: specs('sign-in-waits'),
+          name: 'Back during a user pick returns to the picker, and the late answer is dropped',
+        },
+        {
+          spec: specs('syncplay-stress'),
+          name: `repeats ${sentinel} and no round freezes the node`,
+        },
+      ],
+      missingRequired: [],
+    }),
+    { names },
+  );
+  const summary = formatCiSummary(report);
+  expect(summary).toContain('Stopped early: three spec files failed before any case passed.');
+  expect(summary).toContain('Spec files that never finished: 52.');
+  expect(summary).toContain('| tests/rta/specs/dialogs.spec.js | 0 | 2 | 0 | 0 |');
+  expect(summary).toContain(
+    '- sign-in-waits.spec.js: Back during a user pick returns to the picker, and the late answer is dropped',
+  );
+  expect(summary).toContain('- syncplay-stress.spec.js: (name withheld)');
+  expect(summary).not.toContain(sentinel);
+  expect(
+    formatCiSummary(formatCiReport(identity, { ...completed, coverage, verdict: 'passed' })),
+  ).toBe('');
+});
+
+it.each([
+  [{ execution: { exitCode: 9 } }, 'suite-failed'],
+  [{ execution: { exitCode: 1, outcome: 'crashed' } }, 'coverage-failed'],
+  [{ interrupted: true }, 'interrupted'],
+  [{ timedOut: true }, 'timed-out'],
+  [{ restored: false }, 'restore-failed'],
+  [{ lockReleased: false }, 'lock-release-failed'],
+  [{}, 'passed'],
+])('makes the expected suite verdict for %o', (changes, verdict) => {
+  expect(suiteVerdict({ ...completed, ...changes })).toBe(verdict);
+});
+
+it('requests one graceful stop at the deadline and cannot publish a pass after recovery', async () => {
+  privateStateRoot(state, checkout, { create: true });
+  fs.mkdirSync(attempt, { recursive: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  vi.stubEnv('GITHUB_RUN_ID', identity.runId);
+  vi.stubEnv('GITHUB_RUN_ATTEMPT', identity.attempt);
+  vi.stubEnv('RTA_CI_RESTORE_ID', 'deadline-receipt');
+  const registry = { Test: { token: sentinel } };
+  const snapshot = writeSnapshotFile(registry);
+  driver.read.mockResolvedValue({ values: registry });
+  const child = spawn(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    process.on('SIGINT', () => process.exit(0));
+    process.stdout.write('ready\\n');
+    setInterval(() => {}, 1000);
+  `,
+    ],
+    { stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  try {
+    await once(child.stdout, 'data');
+    const stop = vi.fn(() => {
+      expect(driver.relaunch).not.toHaveBeenCalled();
+      return child.kill('SIGINT');
+    });
+    const result = await waitForCiSuite(child, stop, 20);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(result.exitCode).toBe(0);
+    await restoreRegistry(registry);
+    expect(driver.relaunch).toHaveBeenCalledTimes(1);
+    expect(fs.existsSync(snapshot)).toBe(false);
+    const restored = fs.readFileSync(path.join(attempt, 'restored'), 'utf8') === 'deadline-receipt';
+    expect(restored).toBe(true);
+    const outcome = { ...completed, execution: result, timedOut: result.timedOut, restored };
+    const verdict = suiteVerdict(outcome);
+    expect(verdict).toBe('timed-out');
+    expect(readCiVerdict(file, identity)).toBe('unverified');
+    writeCiReport(file, formatCiReport(identity, { ...outcome, verdict }));
+    expect(readCiVerdict(file, identity)).toBe('timed-out');
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+  }
+});
+
+it('clears the deadline when the suite exits normally', async () => {
+  vi.useFakeTimers();
+  try {
+    const child = new EventEmitter();
+    const stop = vi.fn();
+    const result = waitForCiSuite(child, stop, 20);
+    child.emit('exit', 0, null);
+    await expect(result).resolves.toEqual({ exitCode: 0, timedOut: false });
+    await vi.advanceTimersByTimeAsync(40);
+    expect(stop).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('uses one private XDG root from two checkouts and honors an explicit override', () => {
+  const shared = defaultCiStateRoot({ XDG_STATE_HOME: temp });
+  const other = path.join(temp, 'second-checkout');
+  fs.mkdirSync(other);
+  expect(privateStateRoot(shared, checkout, { create: true })).toBe(shared);
+  expect(privateStateRoot(shared, other)).toBe(shared);
+  expect(defaultCiStateRoot({ HOME: temp })).toBe(
+    path.join(temp, '.local', 'state', 'jellyrock', 'rta-ci'),
+  );
+  expect(privateStateRoot(state, checkout, { create: true })).toBe(state);
+  expect(fs.statSync(state).mode & 0o777).toBe(0o700);
+  expect(() => privateStateRoot(path.join(checkout, 'state'), checkout)).toThrow(/separate/);
+  expect(() => privateStateRoot('state', checkout)).toThrow(/absolute/);
+  const readable = path.join(temp, 'shared');
+  fs.mkdirSync(readable, { mode: 0o755 });
+  expect(() => privateStateRoot(readable, checkout)).toThrow(/private/);
+  const link = path.join(temp, 'link');
+  fs.symlinkSync(checkout, link);
+  expect(() => privateStateRoot(path.join(link, 'state'), checkout)).toThrow(/separate/);
+});
+
+it('discovers each legacy location and refuses ambiguity before touching either snapshot', () => {
+  const helper = new URL('../../../scripts/lib/device-state-path.cjs', import.meta.url);
+  const run = (source) =>
+    spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+    import { findSnapshot, assertBuildPreservesSnapshots } from ${JSON.stringify(helper.href)};
+    import assert from 'node:assert/strict';
+    ${source}
+  `,
+      ],
+      { cwd: checkout, env: { RTA_STATE_ROOT: state }, encoding: 'utf8' },
+    );
+  const snapshot = `registry-${deviceHost}.json`;
+  fs.mkdirSync(path.join(checkout, 'out/rta'), { recursive: true });
+  fs.writeFileSync(path.join(checkout, 'out/rta', snapshot), sentinel);
+  expect(
+    run(
+      `assert.match(findSnapshot('${deviceHost}'), /out\\/rta/); assert.throws(assertBuildPreservesSnapshots);`,
+    ).status,
+  ).toBe(0);
+  fs.mkdirSync(path.join(checkout, '.device-runs'));
+  fs.renameSync(
+    path.join(checkout, 'out/rta', snapshot),
+    path.join(checkout, '.device-runs', snapshot),
+  );
+  expect(
+    run(
+      `assert.match(findSnapshot('${deviceHost}'), /\\.device-runs/); assertBuildPreservesSnapshots();`,
+    ).status,
+  ).toBe(0);
+  privateStateRoot(state, checkout, { create: true });
+  fs.writeFileSync(path.join(state, snapshot), 'another synthetic snapshot');
+  const result = run(`findSnapshot('${deviceHost}')`);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('Multiple registry snapshots');
+  expect(result.stderr).not.toContain(sentinel);
+  expect(fs.readFileSync(path.join(checkout, '.device-runs', snapshot), 'utf8')).toBe(sentinel);
+  expect(fs.readFileSync(path.join(state, snapshot), 'utf8')).toBe('another synthetic snapshot');
+});
+
+it.each([
+  ['a scalar', 'invalid'],
+  ['a null registry', null],
+  ['an array registry', []],
+  ['an array section', { Test: [] }],
+  ['a null section', { Test: null }],
+  ['a scalar section', { Test: 'invalid' }],
+])('rejects malformed initial registry values with %s before writing', async (_label, values) => {
+  privateStateRoot(state, checkout, { create: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  driver.read.mockResolvedValue({ values });
+  await expect(snapshotRegistry()).rejects.toThrow('Invalid registry data for snapshot.');
+  expect(() => writeSnapshotFile(values)).toThrow('Invalid registry data for snapshot.');
+  expect(fs.readdirSync(state)).toEqual([]);
+  expect(driver.write).not.toHaveBeenCalled();
+  expect(driver.delete).not.toHaveBeenCalled();
+  expect(driver.relaunch).not.toHaveBeenCalled();
+});
+
+it('snapshots an empty registry under the private state root', async () => {
+  privateStateRoot(state, checkout, { create: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  driver.read.mockResolvedValue({ values: {} });
+  await expect(snapshotRegistry()).resolves.toEqual({});
+  expect(readSnapshotFile()?.values).toEqual({});
+  expect(driver.write).not.toHaveBeenCalled();
+  expect(driver.delete).not.toHaveBeenCalled();
+});
+
+it('checks recovery ownership before takeover without touching the device or snapshot', () => {
+  privateStateRoot(state, checkout, { create: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  expect(readStrandedSnapshot()).toBeNull();
+
+  const file = writeSnapshotFile({});
+  const liveSnapshot = fs.readFileSync(file, 'utf8');
+  expect(() => readStrandedSnapshot()).toThrow(/STILL RUNNING/);
+  expect(fs.readFileSync(file, 'utf8')).toBe(liveSnapshot);
+
+  const exited = spawnSync(process.execPath, ['-e', '']);
+  expect(exited.status).toBe(0);
+  const stranded = { ...JSON.parse(liveSnapshot), ownerPid: exited.pid };
+  const serialized = JSON.stringify(stranded);
+  fs.writeFileSync(file, serialized);
+  expect(readStrandedSnapshot()).toEqual({ ...stranded, file });
+  expect(fs.readFileSync(file, 'utf8')).toBe(serialized);
+
+  for (const operation of Object.values(driver)) expect(operation).not.toHaveBeenCalled();
+});
+
+it('keeps recovery evidence on failed verification and issues a receipt only after a verified read', async () => {
+  privateStateRoot(state, checkout, { create: true });
+  fs.mkdirSync(attempt, { recursive: true });
+  vi.stubEnv('RTA_STATE_ROOT', state);
+  vi.stubEnv('GITHUB_RUN_ID', identity.runId);
+  vi.stubEnv('GITHUB_RUN_ATTEMPT', identity.attempt);
+  vi.stubEnv('RTA_CI_RESTORE_ID', 'synthetic-receipt-id');
+  const saved = {};
+  const snapshot = writeSnapshotFile(saved);
+  const receipt = path.join(attempt, 'restored');
+  expect(() => writeSnapshotFile({ fixture: { token: sentinel } })).toThrow(/EEXIST/);
+  expect(fs.statSync(snapshot).mode & 0o777).toBe(0o600);
+  expect(readSnapshotFile()?.values).toEqual(saved);
+  await expect(snapshotRegistry()).rejects.toThrow(/STILL RUNNING/);
+  expect(driver.read).not.toHaveBeenCalled();
+  driver.read
+    .mockResolvedValueOnce({ values: saved })
+    .mockRejectedValueOnce(new Error('read failed'));
+  await expect(restoreRegistry(saved)).rejects.toThrow('read failed');
+  expect(fs.existsSync(snapshot)).toBe(true);
+  expect(fs.existsSync(receipt)).toBe(false);
+  driver.read.mockResolvedValue({ values: saved });
+  await restoreRegistry(saved);
+  expect(fs.existsSync(snapshot)).toBe(false);
+  expect(fs.readFileSync(receipt, 'utf8')).toBe('synthetic-receipt-id');
+});
+
+const workflow = parse(
+  fs.readFileSync(path.join(repo, '.github/workflows/rta-functional-tests.yml'), 'utf8'),
+);
+const summaryScript = workflow.jobs.verdict.steps[0].run;
+
+it('runs the workflow preflight shell against synthetic output and withholds private diagnostics', () => {
+  const preflightScript = workflow.jobs.rta.steps.find(({ id }) => id === 'preflight').run;
+  for (const dependency of [
+    'scripts/lib/rta-ci.js',
+    'scripts/lib/rta-execution.js',
+    'scripts/lib/device-state-path.cjs',
+    'scripts/lib/git-safe.cjs',
+    'scripts/rta-selection.js',
+    'tests/rta/areas.js',
+    'tests/rta/lib/fixture-contract.js',
+  ]) {
+    const destination = path.join(checkout, dependency);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    fs.copyFileSync(path.join(repo, dependency), destination);
+  }
+  fs.writeFileSync(path.join(checkout, 'package.json'), JSON.stringify({ type: 'module' }));
+  privateStateRoot(state, checkout, { create: true });
+  fs.mkdirSync(attempt, { recursive: true, mode: 0o700 });
+  const bin = path.join(temp, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, 'npm'),
+    `#!/bin/bash
+    printf '%s\\n' '{"checks":[{"check":"configuration","status":"pass"}]}'
+    printf '%s\\n' '${sentinel}' >&2
+  `,
+    { mode: 0o700 },
+  );
+  const env = { ...checkoutEnvironment(), PATH: `${bin}:${process.env.PATH}` };
+  const run = (inputs) =>
+    spawnSync('bash', ['-e', '-o', 'pipefail', '-c', preflightScript], {
+      cwd: checkout,
+      env: { ...env, ...inputs },
+      encoding: 'utf8',
+    });
+  const noFixture = run({});
+  expect(noFixture.status).toBe(1);
+  expect(fs.existsSync(path.join(attempt, 'preflight.json'))).toBe(false);
+  const invalidReport = run(fixture);
+  expect(invalidReport.status).toBe(1);
+  expect(invalidReport.stderr).toContain('RTA CI refused the requested step.');
+  expect(invalidReport.stderr).not.toContain(sentinel);
+  expect(invalidReport.stdout).not.toContain(sentinel);
+  expect(fs.existsSync(path.join(attempt, 'preflight.seconds'))).toBe(false);
+  expect(JSON.parse(fs.readFileSync(path.join(attempt, 'preflight.json'), 'utf8'))).toEqual({
+    checks: [{ check: 'configuration', status: 'pass' }],
+  });
+  expect(fs.readFileSync(path.join(attempt, 'preflight.log'), 'utf8').trim()).toBe(sentinel);
+});
+
+it.each([
+  [{ RTA_JOB: 'skipped', RELEVANT: 'false', PATH_CHECK: 'success' }, 'skipped', 0],
+  [{ RTA_JOB: 'skipped', BOT_PUSH: 'true' }, 'skipped', 0],
+  [{ RTA_JOB: 'skipped', RELEVANT: 'false', PATH_CHECK: 'failure' }, 'unverified', 1],
+  [
+    {
+      RTA_JOB: 'skipped',
+      RELEVANT: 'false',
+      PATH_CHECK: 'success',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+    },
+    'unverified',
+    1,
+  ],
+  [{ RTA_JOB: 'failure', PREFLIGHT: 'failure' }, 'preflight-failed', 1],
+  [{ RTA_JOB: 'failure', PROOF: 'suite-failed' }, 'suite-failed', 1],
+  [{ RTA_JOB: 'failure', PROOF: 'timed-out' }, 'timed-out', 1],
+  [{ RTA_JOB: 'failure', PROOF: 'interrupted' }, 'interrupted', 1],
+  [{ RTA_JOB: 'failure', PROOF: 'restore-failed' }, 'restore-failed', 1],
+  [{ RTA_JOB: 'cancelled', PROOF: 'passed' }, 'unverified', 1],
+  [{ RTA_JOB: 'success', PROOF: sentinel }, 'unverified', 1],
+  [{ RTA_JOB: 'success', PROOF: 'passed' }, 'passed', 0],
+])('summarizes the actual workflow verdict for %o', (changes, verdict, code) => {
+  const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', summaryScript], {
+    cwd: checkout,
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_STEP_SUMMARY: file,
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_SHA: identity.commit,
+      GITHUB_RUN_ID: identity.runId,
+      GITHUB_RUN_ATTEMPT: identity.attempt,
+      ...changes,
+    },
+    encoding: 'utf8',
+  });
+  expect(result.stderr).toBe('');
+  expect(result.status).toBe(code);
+  const summary = fs.readFileSync(file, 'utf8');
+  expect(summary).toContain(`RTA: ${verdict} (commit ${identity.commit}, run 999, attempt 2)`);
+  expect(summary).not.toContain(sentinel);
+  expect(result.stdout).not.toContain(sentinel);
+});

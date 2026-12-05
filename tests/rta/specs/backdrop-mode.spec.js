@@ -24,6 +24,8 @@ import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.
 import { hardRelaunch, odc, ecp } from '../lib/driver.js';
 import {
   focusGridTile,
+  focusHomeLibraryTile,
+  navLibraryByType,
   navLibraryGrid,
   navSearch,
   openSettingsFromGear,
@@ -35,6 +37,7 @@ import {
 import {
   getActiveVal,
   getVal,
+  getVals,
   press,
   waitFor,
   waitFocused,
@@ -59,29 +62,33 @@ let session;
 let moviesId;
 let backdropIndex = -1;
 let backdropMovieId;
+let heroWithBackdrop;
 
 /**
- * The first movie (by SortName, as the grid sorts) that has a backdrop: its grid index, -1 when
- * none, and its id. Runs the query `findMovie` runs; a failed request throws, so -1 only means
- * the server answered and no movie qualifies.
+ * Find the first movie with a backdrop in grid order and the configured hero with a backdrop.
  */
-async function firstBackdropMovie(sess, parentId) {
+async function findBackdropMovies(sess, parentId) {
   const url =
     `${sess.serverUrl}/Items?UserId=${sess.userId}&ParentId=${parentId}` +
     `&IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&SortOrder=Ascending`;
   const data = await getJson(url, tokenHeader(sess.token));
   const items = data?.Items || [];
-  const index = items.findIndex(
-    (i) => Array.isArray(i.BackdropImageTags) && i.BackdropImageTags.length > 0,
-  );
-  return { index, id: items[index]?.Id };
+  const hasBackdrop = (movie) =>
+    Array.isArray(movie.BackdropImageTags) && movie.BackdropImageTags.length > 0;
+  const index = items.findIndex(hasBackdrop);
+  const hero = items.find((movie) => movie.Name === RTA_CONFIG.heroMovie && hasBackdrop(movie));
+  return { index, id: items[index]?.Id, hero };
 }
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   moviesId = libraryIdFor(await getLibraries(session), 'movies');
   if (moviesId) {
-    ({ index: backdropIndex, id: backdropMovieId } = await firstBackdropMovie(session, moviesId));
+    ({
+      index: backdropIndex,
+      id: backdropMovieId,
+      hero: heroWithBackdrop,
+    } = await findBackdropMovies(session, moviesId));
   }
 });
 
@@ -135,13 +142,15 @@ it("shows the focused movie's backdrop in the poster grid when enabled", async (
 });
 
 it('clears the backdrop on Back from an item to search results in details mode', async () => {
+  expect(heroWithBackdrop?.Id, 'set RTA_HERO_MOVIE to a movie with a backdrop').toBeTruthy();
   await launchHome('details', 'backdrop details mode, search');
-  await navSearch();
+  await navSearch({ query: heroWithBackdrop.Name });
   await press(ecp.Key.Ok);
   await waitFor('#videoTitle.text', hasTitle, {
     label: 'details title from search',
     timeout: 20000,
   });
+  expect(await getActiveVal('itemId'), 'movie opened from search').toBe(heroWithBackdrop.Id);
   await waitFor('#imageFader.uri', isImage, { label: 'details backdrop shown', timeout: 20000 });
 
   await press(ecp.Key.Back);
@@ -158,12 +167,19 @@ it('clears the backdrop on Back from an item to search results in details mode',
 
 it('shows the presentation pane and the Home backdrop when enabled', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
-  const ctx = { libraries: await getLibraries(session) };
+  expect(backdropMovieId, `Home backdrop fixture: ${NO_BACKDROP_MOVIE}`).toBeTruthy();
   await launchHome('enabled', 'backdrop enabled mode');
 
+  const { list, tile } = await focusHomeLibraryTile('movies', moviesId);
+  const [focused, tileId] = await getVals([
+    `${list}.rowItemFocused`,
+    `${list}.content.${tile.row}.${tile.col}.id`,
+  ]);
+  expect(focused, 'Home focus reached the Movies tile').toEqual([tile.row, tile.col]);
+  expect(tileId, 'focused Home tile is the selected Movies library').toBe(moviesId);
   await waitFor('#imageFader.uri', isImage, { label: 'Home backdrop shown', timeout: 20000 });
 
-  await navLibraryGrid(ctx);
+  await navLibraryByType('movies', moviesId);
   expect(await getActiveVal('#presentationBackdrop.visible')).toBe(true);
 });
 

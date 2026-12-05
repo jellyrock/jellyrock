@@ -237,9 +237,11 @@ it('returning to a search that is still loading shows its spinner, counted from 
   );
   await waitHeld(3, "the deep link's item fetch is on a slot too");
   await waitHeld(2, 'the item answered; the searches still wait');
-  // Back while the deep link still resolves would cancel it rather than leave details.
   await waitActive('ItemDetails', 'details opened over the search');
-
+  // Details can become active before the router accepts Back.
+  await waitFor('__router.routerState.type', (type) => type === 'NavigationEnd', {
+    label: 'navigation to details ended',
+  });
   await press(ecp.Key.Back);
   await waitActive('SearchScreen', 'back on the search that is still loading');
   const returnedMs = Date.now() - startedAt;

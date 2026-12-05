@@ -33,6 +33,7 @@ import {
   BLOCKING_KINDS,
   isUnknownKind,
   wasBlocked,
+  rtaRunOutcome,
   foldAssertions,
   recordAssertion,
   readAssertions,
@@ -793,6 +794,35 @@ describe('the process-exit net — the fold nobody calls', () => {
     // per run is a miscount an N-run baseline has no way to see.
     const { lines } = inSubprocess('run.close();\nprocess.exit(0);');
     expect(lines).toHaveLength(1);
+  });
+
+  it('persists an RTA early stop as a distinct non-sample', () => {
+    const { lines, stdout } = inSubprocess(
+      `const { recordFailure, FAILURE_KINDS, rtaRunOutcome, readFailures } =
+        await import(${JSON.stringify(pathToFileURL(path.join(repoRoot, 'scripts/run-record.js')).href)});
+      recordFailure({ kind: FAILURE_KINDS.RTA_STOPPED_EARLY, reason: 'startup' });
+      run.close(rtaRunOutcome(1, false, readFailures()));
+      process.exit(1);`,
+      { exitCode: 1 },
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({
+      outcome: 'stopped-early',
+      unknownKinds: [],
+      failures: [{ kind: 'rta-stopped-early', reason: 'startup' }],
+    });
+    expect(SAMPLE_OUTCOMES.has(lines[0].outcome)).toBe(false);
+    expect(stdout).toContain('Rerun a focused spec');
+  });
+
+  it('prioritizes Ctrl-C and preserves the normal RTA verdicts', () => {
+    const stopped = { kind: FAILURE_KINDS.RTA_STOPPED_EARLY };
+    const blocked = { kind: FAILURE_KINDS.SERVER_REQUEST_FAILED };
+    expect(rtaRunOutcome(1, true, [stopped, blocked])).toBe('interrupted');
+    expect(rtaRunOutcome(0, false, [stopped, blocked])).toBe('passed');
+    expect(rtaRunOutcome(1, false, [stopped, blocked])).toBe('stopped-early');
+    expect(rtaRunOutcome(1, false, [blocked])).toBe('blocked');
+    expect(rtaRunOutcome(1, false, [])).toBe('failed');
   });
 
   it('labels a run nobody closed `crashed`, so it cannot pass as a clean pass', () => {

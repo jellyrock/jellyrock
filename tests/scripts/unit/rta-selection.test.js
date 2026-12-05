@@ -1,0 +1,148 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, renameSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { afterEach, expect, it } from 'vitest';
+import { git } from '../../../scripts/lib/git-safe.cjs';
+import {
+  liveChanges,
+  replayChanges,
+  selectSpecs,
+  validateMap,
+} from '../../../scripts/rta-selection.js';
+
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
+const fixtures = [];
+
+function fixture() {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'rta-select-'));
+  fixtures.push(cwd);
+  return cwd;
+}
+
+function write(cwd, name, body = '') {
+  mkdirSync(path.dirname(path.join(cwd, name)), { recursive: true });
+  writeFileSync(path.join(cwd, name), body);
+}
+
+afterEach(() => {
+  for (const cwd of fixtures.splice(0)) rmSync(cwd, { recursive: true, force: true });
+});
+
+it('keeps the area map in sync with production roots and Vitest discovery', () => {
+  expect(() => validateMap(repo)).not.toThrow();
+});
+
+it('rejects map drift and falls back instead of using a partial map', () => {
+  const cwd = fixture();
+  write(cwd, 'tests/rta/specs/nested/current.spec.js');
+  write(cwd, 'source/current.bs');
+  const map = [{ name: 'Current', roots: ['source/current.bs'], specs: ['nested/current'] }];
+  expect(() => validateMap(cwd, map)).not.toThrow();
+  expect(() => validateMap(cwd, [{ ...map[0], specs: ['nested/typo'] }])).toThrow(/typo/);
+  expect(() => validateMap(cwd, [{ ...map[0], roots: ['source/missing.bs'] }])).toThrow(/missing/);
+  expect(() => validateMap(cwd, [{ ...map[0], roots: ['source/current.bs/'] }])).toThrow(/current/);
+  write(cwd, 'tests/rta/specs/nested/new.spec.js');
+  expect(() => validateMap(cwd, map)).toThrow(/new\.spec\.js/);
+  expect(selectSpecs(cwd, ['source/current.bs'], map)).toMatchObject({ scope: 'full' });
+});
+
+it('unions area matches with direct specs and ignores documentation beside them', () => {
+  const result = selectSpecs(repo, [
+    'source/utils/headerStrip.bs',
+    'components/home/Home.xml',
+    'tests/rta/specs/screens.spec.js',
+    'tests/rta/specs/grid-size-bench.spec.js',
+    'docs/dev/rta-tests.md',
+    'tests/source/unit/Foo.spec.bs',
+  ]);
+  expect(result.scope).toBe('subset');
+  expect(result.specs).toEqual([...new Set(result.specs)].sort());
+  expect(result.specs).toEqual(
+    expect.arrayContaining([
+      'tests/rta/specs/focus.spec.js',
+      'tests/rta/specs/grid-size-bench.spec.js',
+      'tests/rta/specs/header-strip.spec.js',
+      'tests/rta/specs/screens.spec.js',
+    ]),
+  );
+  expect(result.notes.join(' ')).toMatch(/opt-in.*docs\/dev\/rta-tests\.md/i);
+});
+
+it.each([
+  ['tests/rta/setup/env-setup.js', /harness/],
+  ['tests/rta/specs/deleted.spec.js', /spec/],
+  ['components/homeExtra/file.bs', /unclassified/i],
+  ['components/home/data.json', /unclassified/i],
+])('falls back for %s even when an area matches', (changed, reason) => {
+  const result = selectSpecs(repo, ['components/home/Home.xml', changed]);
+  expect(result).toMatchObject({ scope: 'full', reason: expect.stringMatching(reason) });
+  expect(result.reason).not.toContain('\n');
+});
+
+it('falls back for an unprintable path even under a mapped prefix', () => {
+  expect(selectSpecs(repo, ['components/home/odd\nname.bs'])).toEqual({
+    scope: 'full',
+    reason: 'invalid repository path "components/home/odd\\nname.bs"',
+  });
+});
+
+it('gives a reason when documentation alone selects no specs', () => {
+  expect(selectSpecs(repo, ['README.md'])).toMatchObject({
+    scope: 'full',
+    reason: expect.stringMatching(/no.*spec/i),
+  });
+});
+
+it('unions branch, staged, unstaged and untracked paths, including both rename sides', () => {
+  const cwd = fixture();
+  git(cwd, ['init']);
+  git(cwd, ['config', 'user.name', 'Test']);
+  git(cwd, ['config', 'user.email', 'test@example.invalid']);
+  write(cwd, 'old.bs', 'rename me');
+  write(cwd, 'unstaged.bs', 'before');
+  write(cwd, '.gitignore', 'ignored.bs\n');
+  git(cwd, ['add', '.']);
+  git(cwd, ['commit', '-m', 'base']);
+  const base = git(cwd, ['rev-parse', 'HEAD']).trim();
+  write(cwd, 'branch.bs');
+  git(cwd, ['add', 'branch.bs']);
+  git(cwd, ['commit', '-m', 'branch']);
+  const head = git(cwd, ['rev-parse', 'HEAD']).trim();
+  renameSync(path.join(cwd, 'old.bs'), path.join(cwd, 'new.bs'));
+  git(cwd, ['add', '-A']);
+  write(cwd, 'unstaged.bs', 'after');
+  write(cwd, 'untracked\nfile.bs');
+  write(cwd, 'ignored.bs');
+  expect(liveChanges(cwd, base)).toMatchObject({
+    paths: ['branch.bs', 'new.bs', 'old.bs', 'unstaged.bs', 'untracked\nfile.bs'],
+  });
+  expect(liveChanges(cwd, '--missing')).toMatchObject({ reason: expect.stringMatching(/base/i) });
+  expect(replayChanges(cwd, head)).toMatchObject({ paths: ['branch.bs'] });
+  expect(replayChanges(cwd, base)).toMatchObject({ reason: expect.stringMatching(/parent/i) });
+  expect(replayChanges(cwd, '0'.repeat(40))).toMatchObject({ reason: expect.any(String) });
+});
+
+it('runs dry selection and replay without loading device configuration', () => {
+  const env = { ...process.env, JELLYROCK_USER_ENV: 'off', ROKU_IP: '', ROKU_PASSWORD: '' };
+  const invoke = (...args) =>
+    spawnSync(process.execPath, ['scripts/rta-run.js', '--affected', ...args], {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+    });
+  const dry = invoke('--dry-run', '--base', 'refs/heads/rta-test-nonexistent-base');
+  expect(dry.status, dry.stderr).toBe(0);
+  expect(dry.stdout).toMatch(/full.*base/i);
+  const replay = invoke('--replay', '0'.repeat(40));
+  expect(replay.status, replay.stderr).toBe(0);
+  expect(replay.stdout).toMatch(/total.*1/i);
+  expect(invoke('--watch').status).toBe(1);
+  for (const args of [['--dry-run', '--base', '--watch'], ['--base', '--watch'], ['--base']]) {
+    const malformed = invoke(...args);
+    expect(malformed.status, malformed.stderr).toBe(1);
+    expect(malformed.stderr).toContain('Usage:');
+    expect(malformed.stdout).toBe('');
+  }
+});

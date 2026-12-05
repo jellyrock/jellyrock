@@ -113,6 +113,7 @@ const ticksAt = (seconds) => Math.round(seconds * 10_000_000);
 let session;
 let member;
 let pushAvailable;
+let seedStarted = false;
 let heroId;
 // The mix's second item, and the item the player node is stamped with now: an item step moves it.
 let nextId;
@@ -494,8 +495,9 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
     session = await authenticateForPush(RTA_CONFIG.server, () =>
       getGlobalVal('device.serverDeviceName'),
     );
-    member = await authenticate(RTA_CONFIG.server, { role: 'member' });
     pushAvailable = await commandChannelAvailable(session);
+    if (!pushAvailable) return;
+    member = await authenticate(RTA_CONFIG.server, { role: 'member' });
     const query = new URLSearchParams({
       UserId: session.userId,
       IncludeItemTypes: 'Movie',
@@ -513,10 +515,10 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
     expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
     playingId = heroId;
     await syncPlay(member, 'Leave').catch(() => {});
+    seedStarted = true;
     const expectedServer = await seedHome(session, LOCALE);
     await hardRelaunch();
     await assertSeedTookEffect(expectedServer, 'syncplay-stress');
-    if (!pushAvailable) return;
 
     await syncPlay(member, 'New', { GroupName: GROUP_NAME });
     await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
@@ -547,16 +549,19 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
   }, 240000);
 
   afterAll(async () => {
-    await failRequests([]).catch(() => {});
-    await resetTimeOffset().catch(() => {});
-    await stopPlayback().catch(() => {});
-    // Kept to throw after the group is left, so a failed close still cleans up the rest.
-    const closeError = await closePlayerByCall().then(
-      () => null,
-      (err) => err,
-    );
-    await managerCall('leave').catch(() => {});
-    await syncPlay(member, 'Leave').catch(() => {});
+    let closeError;
+    if (seedStarted) {
+      await failRequests([]).catch(() => {});
+      await resetTimeOffset().catch(() => {});
+      await stopPlayback().catch(() => {});
+      // Kept to throw after the group is left, so a failed close still cleans up the rest.
+      closeError = await closePlayerByCall().then(
+        () => null,
+        (err) => err,
+      );
+      await managerCall('leave').catch(() => {});
+    }
+    if (member) await syncPlay(member, 'Leave').catch(() => {});
     if (closeError) {
       console.error(`[STRESS] ${closeError.message}`);
       throw closeError;

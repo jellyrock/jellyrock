@@ -101,6 +101,14 @@ function runChild(args, env) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main(argv) {
+  if (argv.length === 1 && (argv[0] === '--help' || argv[0] === '-h')) {
+    console.log('Usage: npm run test:rta:servers -- [Vitest arguments]');
+    console.log(
+      'Run RTA for each configured Jellyfin server. Pass Vitest filters and options after --.',
+    );
+    return 0;
+  }
+
   const servers = parseServerList(process.env.JELLYFIN_VERSION_SERVERS);
   const user = process.env.JELLYFIN_VERSION_SERVERS_USER;
   if (servers.length === 0 || !user) {

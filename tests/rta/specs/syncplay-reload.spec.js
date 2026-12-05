@@ -38,6 +38,7 @@ const GROUP_NAME = 'RTA reload party';
 let session;
 let member;
 let pushAvailable;
+let seedStarted = false;
 let heroId;
 
 const syncPlay = (who, action, body = {}) =>
@@ -129,15 +130,16 @@ beforeAll(async () => {
   session = await authenticateForPush(RTA_CONFIG.server, () =>
     getGlobalVal('device.serverDeviceName'),
   );
-  member = await authenticate(RTA_CONFIG.server, { role: 'member' });
   pushAvailable = await commandChannelAvailable(session);
+  if (!pushAvailable) return;
+  member = await authenticate(RTA_CONFIG.server, { role: 'member' });
   heroId = (await longMovieId(session)) ?? '';
   expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
   await syncPlay(member, 'Leave').catch(() => {});
+  seedStarted = true;
   const expectedServer = await seedHome(session, LOCALE);
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'syncplay-reload');
-  if (!pushAvailable) return;
 
   await syncPlay(member, 'New', { GroupName: GROUP_NAME });
   // The REST member never reports Ready: without this the group waits on it for good.
@@ -169,9 +171,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await stopPlayback().catch(() => {});
-  await managerCall('leave').catch(() => {});
-  await syncPlay(member, 'Leave').catch(() => {});
+  if (seedStarted) {
+    await stopPlayback().catch(() => {});
+    await managerCall('leave').catch(() => {});
+  }
+  if (member) await syncPlay(member, 'Leave').catch(() => {});
 });
 
 it('a reload while the group plays rejoins it with no correction from the server', async (testCtx) => {

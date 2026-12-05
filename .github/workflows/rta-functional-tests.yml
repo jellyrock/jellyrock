@@ -3,8 +3,8 @@ name: RTA Functional Tests
 # Drives the real Roku through every screen in tests/rta/screens.js. Unlike the
 # Rooibos device suite, this is not a per-PR gate: there is exactly one physical
 # device, it is shared with the Rooibos runs and with ad-hoc manual RTA work, and
-# vitest.rta.config.js pins single-fork by design, so a full pass holds the device
-# for over ten minutes (13.6 min, measured 2026-08-11). The trigger surface is therefore narrow on purpose.
+# vitest.rta.config.js runs one spec at a time. Use the phase times from the
+# attempt report to see how long a full pass holds the device.
 #
 # Why this exists as a gate at all: some RTA assertions cover failure modes that
 # render as a completely correct-looking screen and that Rooibos cannot reach.
@@ -35,6 +35,10 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   check-skip:
     runs-on: ubuntu-latest
@@ -60,17 +64,15 @@ jobs:
           #   this workflow file         so edits to the gate exercise the gate
           #
           # Excluded on purpose: docs/**, *.md, CHANGELOG.md,
-          # scripts/**, and every other workflow. A screenshot or docs push to the
-          # release branch must never spin the shared device. That exclusion is the
-          # whole reason this job exists.
-          pattern: '^(source/|components/|tests/rta/|locale/|settings/settings\.json$|manifest$|bsconfig[^/]*\.json$|package(-lock)?\.json$|\.github/workflows/rta-functional-tests\.yml$)'
+          # unrelated scripts and workflows.
+          pattern: '^(source/|components/|tests/rta/|locale/|settings/settings\.json$|manifest$|bsconfig[^/]*\.json$|package(-lock)?\.json$|vitest\.rta\.config\.js$|scripts/(rta-[^/]+\.js|run-record\.js|device-lock\.js|lib/(rta-[^/]+\.js|device-state-path\.cjs))$|\.github/workflows/rta-functional-tests\.yml$)'
 
   rta:
     needs: check-skip
     # The bot guard mirrors device-unit-tests.yml: release-management.yml pushes the
     # version bump to this same branch as jellyrock[bot], and that commit changes no
     # behaviour RTA can observe.
-    if: needs.check-skip.outputs.relevant == 'true' && github.actor != 'jellyrock[bot]'
+    if: github.event_name == 'workflow_dispatch' || (needs.check-skip.outputs.relevant == 'true' && github.actor != 'jellyrock[bot]')
     runs-on: [self-hosted, roku-device]
     #
     # No `environment:`, on purpose. Do not add one.
@@ -96,13 +98,26 @@ jobs:
     # single group, this workflow's group is `rta-<ref>`, and
     # device-unit-tests.yml's is `device-unit-tests-<PR number or ref>`.
     #
-    # The timeout is the real safety net: a hung RTA holding the one shared
-    # device is worse than a missing gate.
-    timeout-minutes: 25
+    # The runner stops its suite first, leaving time for registry recovery.
+    timeout-minutes: 135
+    outputs:
+      proof: ${{ steps.proof.outputs.verdict }}
+      preflight: ${{ steps.preflight.outcome }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 2
+        with:
+          clean: false # Keep stranded snapshots from the prior checkout.
+          persist-credentials: false
+
+      - name: Clean build inputs and keep recovery state
+        timeout-minutes: 1
+        run: |
+          git clean -ffdx -e /.device-runs/ -e /out/ >/dev/null 2>&1
+          git diff --quiet HEAD --
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 2
         with:
           node-version: "lts/*" # matches device-unit-tests.yml; there is no .nvmrc
           cache: "npm"
@@ -112,44 +127,133 @@ jobs:
       # must never execute fork-controlled install hooks. This workflow only fires on
       # push-to-release-branch and workflow_dispatch, so the code is already trusted,
       # and package.json's postinstall (ropm + patches:apply) needs to run.
-      - run: npm ci
-
-      # test:rta runs `npm run build` itself, then drives vitest against the device.
-      - name: Run RTA functional tests
+      - name: Install and check dependencies
+        timeout-minutes: 5
         env:
+          RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
+        run: |
+          umask 077
+          node scripts/lib/rta-ci.js prepare
+          private=$(node scripts/lib/rta-ci.js path)
+          SECONDS=0
+          {
+            npm ci && npm run check:install
+          } >"$private/install.log" 2>&1
+          printf '%s\n' "$SECONDS" >"$private/install.seconds"
+
+      - name: Check the explicit fixture
+        id: preflight
+        timeout-minutes: 4
+        env:
+          RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
+          RTA_CI_PASSWORDLESS: ${{ vars.RTA_CI_PASSWORDLESS }}
+          RTA_SERVER_URL: ${{ secrets.RTA_SERVER_URL }}
+          RTA_SERVER_USER: ${{ secrets.RTA_SERVER_USER }}
+          RTA_SERVER_PASS: ${{ secrets.RTA_SERVER_PASS }}
+          RTA_PICKER_USER: ${{ secrets.RTA_PICKER_USER }}
+          RTA_HERO_MOVIE: ${{ secrets.RTA_HERO_MOVIE }}
+          RTA_SEEK_SECONDS: ${{ secrets.RTA_SEEK_SECONDS }}
+          RTA_AUDIO_FLAC_TRACK: ${{ secrets.RTA_AUDIO_FLAC_TRACK }}
+          RTA_PROGRAMS_QUERY: ${{ secrets.RTA_PROGRAMS_QUERY }}
+          RTA_SEARCH_QUERY: ${{ secrets.RTA_SEARCH_QUERY }}
+          RTA_SPARSE_HINTS_QUERY: ${{ secrets.RTA_SPARSE_HINTS_QUERY }}
+        run: |
+          umask 077
+          private=$(node scripts/lib/rta-ci.js preflight)
+          SECONDS=0
+          npm run --silent rta:preflight -- --json >"$private/preflight.json" 2>"$private/preflight.log"
+          node scripts/lib/rta-ci.js check-fixture
+          printf '%s\n' "$SECONDS" >"$private/preflight.seconds"
+
+      - name: Build the checkout
+        timeout-minutes: 5
+        env:
+          RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
+        run: |
+          umask 077
+          private=$(node scripts/lib/rta-ci.js build)
+          SECONDS=0
+          npm run build >"$private/build.log" 2>&1
+          printf '%s\n' "$SECONDS" >"$private/build.seconds"
+
+      - name: Run RTA functional tests and restore
+        id: suite
+        env:
+          RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
+          RTA_CI_PASSWORDLESS: ${{ vars.RTA_CI_PASSWORDLESS }}
+          RTA_SERVER_URL: ${{ secrets.RTA_SERVER_URL }}
+          RTA_SERVER_USER: ${{ secrets.RTA_SERVER_USER }}
+          RTA_SERVER_PASS: ${{ secrets.RTA_SERVER_PASS }}
+          RTA_PICKER_USER: ${{ secrets.RTA_PICKER_USER }}
+          RTA_HERO_MOVIE: ${{ secrets.RTA_HERO_MOVIE }}
+          RTA_SEEK_SECONDS: ${{ secrets.RTA_SEEK_SECONDS }}
+          RTA_AUDIO_FLAC_TRACK: ${{ secrets.RTA_AUDIO_FLAC_TRACK }}
+          RTA_PROGRAMS_QUERY: ${{ secrets.RTA_PROGRAMS_QUERY }}
+          RTA_SEARCH_QUERY: ${{ secrets.RTA_SEARCH_QUERY }}
+          RTA_SPARSE_HINTS_QUERY: ${{ secrets.RTA_SPARSE_HINTS_QUERY }}
           ROKU_IP: ${{ secrets.ROKU_DEVICE_IP }}
           ROKU_PASSWORD: ${{ secrets.ROKU_DEVICE_PASSWORD }}
-        run: npm run test:rta
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          umask 077
+          private=$(node scripts/lib/rta-ci.js path)
+          exec node scripts/rta-run.js --ci-full >"$private/suite.log" 2>&1
 
-      # The run record, always: this is the only way a sample from CI's device
-      # leaves the runner. The ledger is the flake baseline's surface, and CI's
-      # device is the one the baseline is specified on; but a local run cannot drive
-      # it (its dev-server password is an org secret, not the one in `.env`) and
-      # holding its lock from a workstation makes CI's own device jobs THROW rather
-      # than queue. So its samples come from dispatching this workflow, and they are
-      # only readable if the record comes back with them.
-      #
-      # `if: always()` because a RED run is the interesting sample: `outcome` now
-      # separates `failed` from `crashed` from `passed`, and a baseline that only
-      # collected green runs would be measuring the wrong population.
-      - name: Upload the run record
-        if: always()
+      - name: Validate the terminal report
+        id: proof
+        if: always() && (steps.suite.outcome == 'success' || steps.suite.outcome == 'failure')
+        timeout-minutes: 1
+        env:
+          RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
+          SUITE_OUTCOME: ${{ steps.suite.outcome }}
+        run: |
+          verdict=$(node scripts/lib/rta-ci.js verify)
+          if [[ "$verdict" == passed && "$SUITE_OUTCOME" != success ]]; then
+            exit 1
+          fi
+          printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
+          node scripts/lib/rta-ci.js summary >> "$GITHUB_STEP_SUMMARY"
+          [[ "$verdict" == passed ]]
+
+      - name: Upload the sanitized report
+        if: always() && steps.proof.outputs.verdict != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rta-run-record-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            .device-runs/rta/runs.jsonl
+          name: rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
           retention-days: 30
-          if-no-files-found: warn
+          if-no-files-found: error
 
-      # RTA's snapshot/restore is the safety net for the shared device's real
-      # registry; if a run dies mid-suite the log is how you tell whether restore
-      # completed. Mirrors device-unit-tests.yml's artifact upload.
-      - name: Upload RTA captures on failure
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rta-captures
-          path: out/rta-captures/
-          retention-days: 7
-          if-no-files-found: ignore
+  verdict:
+    needs: [check-skip, rta]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report the attempt verdict
+        env:
+          BOT_PUSH: ${{ github.event_name == 'push' && github.actor == 'jellyrock[bot]' }}
+          PATH_CHECK: ${{ needs.check-skip.result }}
+          RELEVANT: ${{ needs.check-skip.outputs.relevant }}
+          RTA_JOB: ${{ needs.rta.result }}
+          PREFLIGHT: ${{ needs.rta.outputs.preflight }}
+          PROOF: ${{ needs.rta.outputs.proof }}
+        run: |
+          verdict=unverified
+          code=1
+          if [[ "$GITHUB_EVENT_NAME" == push && "$RTA_JOB" == skipped &&
+            ( "$BOT_PUSH" == true || ( "$PATH_CHECK" == success && "$RELEVANT" == false ) ) ]]; then
+            verdict=skipped
+            code=0
+          elif [[ "$RTA_JOB" == success && "$PROOF" == passed ]]; then
+            verdict=passed
+            code=0
+          elif [[ "$RTA_JOB" != cancelled ]]; then
+            case "$PROOF" in
+              suite-failed|coverage-failed|timed-out|interrupted|restore-failed|lock-release-failed) verdict=$PROOF ;;
+              *) if [[ "$PREFLIGHT" == failure ]]; then verdict=preflight-failed; fi ;;
+            esac
+          fi
+          printf 'RTA: %s (commit %s, run %s, attempt %s)\n' \
+            "$verdict" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"

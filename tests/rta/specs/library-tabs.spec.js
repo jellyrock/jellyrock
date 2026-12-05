@@ -23,8 +23,9 @@ import {
   setFavorite,
   tokenHeader,
 } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding, assertSeedTookEffect, heldDefaultTab } from '../lib/seed.js';
+import { seedHome, seedLibraryLanding, heldDefaultTab } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
+import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import {
   focusDetailButton,
@@ -68,13 +69,24 @@ beforeAll(async () => {
   libraries = await getLibraries(session);
 });
 
-/** A cold start, then the `collectionType` library opened, seeded to open on `view` when given. */
+async function startAtHome(label, libraryId, view) {
+  const landing = libraryId && view ? { libraryId, view } : null;
+  await startFrom({
+    key: JSON.stringify({ libraryId, view }),
+    seed: async () => {
+      await seedHome(session, LOCALE);
+      if (landing) await seedLibraryLanding(session, libraryId, view);
+    },
+    expectedServer: session.serverUrl,
+    landing,
+    label,
+  });
+}
+
+/** Open the library, seeded to open on `view` when given. */
 async function openLibrary(label, collectionType, view) {
   const libraryId = libraryIdFor(libraries, collectionType);
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = view ? await seedLibraryLanding(session, libraryId, view) : null;
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label, landing ? { landing } : {});
+  await startAtHome(label, libraryId, view);
   await waitHome();
   await navLibraryByType(collectionType, libraryId);
   return libraryId;
@@ -133,10 +145,7 @@ for (const [collectionType, contentTab, savedTab] of [
 it('a library opened after Home used its own tabs still shows its own tab selected', async (testCtx) => {
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, libraryId, 'genres');
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'library tabs after home tabs', { landing });
+  await startAtHome('library tabs after home tabs', libraryId, 'genres');
   // The bar last drew Home's selection, and "favorites" is a library tab id too.
   await selectHomeTab('favorites');
   await selectHomeTab('home');
@@ -637,6 +646,7 @@ it('each tab keeps its own sort, across a tab switch and a restart', async (test
   expect(saved.sort_movies, 'and never copied to Movies').toBeUndefined();
 
   // The sort is in the registry, so a cold start reads it back.
+  invalidateLaunch('the persistence check restarts the app');
   await hardRelaunch();
   await waitHome();
   saved = await displaySettings(libraryId);
@@ -677,6 +687,7 @@ it('a filter lasts for the session, per tab, and a restart clears it', async (te
   expect(await sessionFilters(), 'kept across leaving the library').toEqual(picked);
 
   // A restart is a new session.
+  invalidateLaunch('the session filter check restarts the app');
   await hardRelaunch();
   await waitHome();
   expect(await sessionFilters(), 'cleared by a restart').toEqual({});
@@ -752,9 +763,11 @@ it('an item unfavorited from its details leaves the Favorites tab on Back', asyn
   if (!first) testCtx.skip('the movies library holds no movie');
   const target = first.Id.replace(/-/g, '').toLowerCase();
   const wasFavorite = first.UserData?.IsFavorite === true;
+  invalidateLaunch('the test changes favorites on the server');
   try {
     if (!wasFavorite) await setFavorite(session, first.Id, true);
     await openLibrary('library tabs unfavorite on details', 'movies', 'movies');
+    invalidateLaunch('the test changes favorites on the server');
     await selectLibraryTab('favorites');
     await waitGridLoaded('the Favorites tab');
     const before = await gridIds();

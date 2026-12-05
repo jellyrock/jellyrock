@@ -1,0 +1,462 @@
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const REQUEST_TIMEOUT_MS = 10000;
+const PROGRAM_SEARCH_LIMIT = 20;
+const ROLE = 'rta-preflight';
+const PICKER_ROLE = 'rta-preflight-picker';
+const AUTH_REJECTED = Symbol('authentication rejected');
+const LIMITS =
+  'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
+const HELP = `Usage: npm run rta:preflight -- [--json | --help]\n${LIMITS}`;
+const text = (value) => typeof value === 'string' && value.trim().length > 0;
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const count = (value) => Number.isSafeInteger(value) && value >= 0;
+const positive = (value) => count(value) && value > 0;
+
+function requireValid(condition) {
+  if (!condition) throw new Error('invalid payload');
+}
+
+function itemList(data) {
+  requireValid(
+    Array.isArray(data?.Items) &&
+      data.Items.every((item) => text(item?.Id)) &&
+      count(data.TotalRecordCount) &&
+      data.TotalRecordCount >= data.Items.length,
+  );
+  return data;
+}
+
+function readSource(path) {
+  return readFileSync(new URL(`../source/${path}`, import.meta.url), 'utf8');
+}
+
+function hintsParams(query) {
+  const hints = readSource('utils/searchHints.bs');
+  const params = /function requestParams\b([\s\S]*?)end function/.exec(hints)?.[1] ?? '';
+  const types = /const LIBRARY_TYPES = \[([\s\S]*?)\]/.exec(
+    readSource('utils/searchOutcome.bs'),
+  )?.[1];
+  const extra = [...params.matchAll(/itemTypes\.push\("(\w+)"\)/g)].map((match) => match[1]);
+  const limit = Number(
+    /const HINTS_LIMIT = (\d+)/.exec(readSource('constants/searchLayout.bs'))?.[1],
+  );
+  const flags = Object.fromEntries(
+    [...params.matchAll(/^\s*(include\w+): (true|false)/gm)].map(([, key, value]) => [key, value]),
+  );
+  requireValid(types && extra.length && positive(limit) && Object.keys(flags).length === 5);
+  const libraryTypes = [...types.matchAll(/"(\w+)"/g)].map((match) => match[1]);
+  requireValid(libraryTypes.length);
+  return {
+    limit,
+    params: {
+      ...flags,
+      searchTerm: query,
+      limit,
+      includeItemTypes: [...libraryTypes, ...extra].join(','),
+    },
+  };
+}
+
+function trickplayTiles(metadata, seconds) {
+  if (metadata === undefined || metadata === null) return [];
+  requireValid(object(metadata));
+  const firstSource = Object.keys(metadata)[0];
+  if (firstSource === undefined) return [];
+  const widths = metadata[firstSource];
+  requireValid(text(firstSource) && object(widths));
+  return Object.entries(widths).map(([width, info]) => {
+    requireValid(
+      /^[1-9]\d*$/.test(width) &&
+        positive(Number(width)) &&
+        positive(info?.Height) &&
+        positive(info?.ThumbnailCount) &&
+        positive(info?.TileWidth) &&
+        positive(info?.TileHeight) &&
+        positive(info?.Interval),
+    );
+    const thumbsPerTile = info.TileWidth * info.TileHeight;
+    requireValid(positive(thumbsPerTile));
+    const thumbnail = Math.min(
+      Math.floor((seconds * 1000) / info.Interval),
+      info.ThumbnailCount - 1,
+    );
+    return { width, index: Math.floor(thumbnail / thumbsPerTile) };
+  });
+}
+
+function isJpeg(bytes) {
+  return (
+    bytes.length > 4 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes.at(-2) === 0xff &&
+    bytes.at(-1) === 0xd9
+  );
+}
+
+function requestFrom(base, timeoutMs) {
+  return async (
+    path,
+    { params, headers, method, body, format = 'json', allow404, allowAuthRejection } = {},
+  ) => {
+    const url = new URL(`${base}${path}`);
+    url.search = new URLSearchParams(params);
+    const response = await fetch(url, {
+      headers,
+      method,
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (allow404 && response.status === 404) return null;
+      if (allowAuthRejection && [401, 403].includes(response.status)) return AUTH_REJECTED;
+      throw new Error('unsuccessful request');
+    }
+    if (format === 'json') return response.json();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (format === 'logout') return response.status === 204;
+    return bytes;
+  };
+}
+
+async function inspectFixture(timeoutMs) {
+  const rows = [];
+  async function check(name, inspect) {
+    const report = (status, reason) =>
+      rows.push({ check: name, status, ...(reason && { reason }) });
+    try {
+      const result = await inspect();
+      if (typeof result === 'string') report('missing', result);
+      else report(result ? 'pass' : 'missing');
+      return Boolean(result) && typeof result !== 'string';
+    } catch {
+      report('error');
+      return false;
+    }
+  }
+
+  let config, contract, programsQuery, hints, request, jellyfin;
+  if (
+    !(await check('configuration', async () => {
+      ({ RTA_CONFIG: config } = await import('../tests/rta/config.js'));
+      contract = await import('../tests/rta/lib/fixture-contract.js');
+      jellyfin = await import('../tests/rta/lib/jellyfin.js');
+      const url = new URL(config.server.url);
+      requireValid(
+        ['http:', 'https:'].includes(url.protocol) &&
+          !url.username &&
+          !url.password &&
+          !url.search &&
+          !url.hash &&
+          text(config.server.username) &&
+          text(config.heroMovie) &&
+          text(config.sparseHintsQuery) &&
+          Number.isSafeInteger(Math.round(config.seekSeconds * 1e7)) &&
+          config.seekSeconds >= 0,
+      );
+      const seekOverride = process.env.RTA_SEEK_SECONDS?.trim();
+      requireValid(
+        !seekOverride || (Number.isFinite(Number(seekOverride)) && Number(seekOverride) >= 0),
+      );
+      programsQuery = contract.resolveProgramsQuery();
+      requireValid(text(programsQuery));
+      hints = hintsParams(config.sparseHintsQuery);
+      request = requestFrom(url.href.replace(/\/+$/, ''), timeoutMs);
+      return true;
+    }))
+  )
+    return rows;
+
+  let publicUsers;
+  await check('public-users', async () => {
+    const data = await request('/Users/Public');
+    requireValid(Array.isArray(data) && data.every((user) => text(user?.Id) && text(user.Name)));
+    publicUsers = data;
+    return data.length > 0;
+  });
+  const session = {};
+  async function signIn(target, username, password, role, allowAuthRejection = false) {
+    const data = await request('/Users/AuthenticateByName', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `MediaBrowser Client="JellyRock-${role}", Device="${role}", DeviceId="${jellyfin.sessionDeviceId(role)}", Version="1.0.0"`,
+      },
+      body: JSON.stringify({ Username: username, Pw: password }),
+      allowAuthRejection,
+    });
+    if (data === AUTH_REJECTED) return false;
+    requireValid(text(data?.AccessToken) && !/[\r\n"]/.test(data.AccessToken));
+    target.token = data.AccessToken;
+    requireValid(text(data.User?.Id));
+    target.userId = data.User.Id;
+    return true;
+  }
+  async function logout(token) {
+    requireValid(
+      await request('/Sessions/Logout', {
+        headers: jellyfin.tokenHeader(token),
+        method: 'POST',
+        format: 'logout',
+      }),
+    );
+    return true;
+  }
+  const get = (path, params, options) =>
+    request(path, { params, headers: jellyfin.tokenHeader(session.token), ...options });
+  const list = async (path, params) => itemList(await get(path, params));
+  const items = (params) =>
+    list('/Items', {
+      userId: session.userId,
+      recursive: true,
+      enableTotalRecordCount: true,
+      ...params,
+    });
+  let views, firstChannel, hero, audio;
+  const view = (type) => views.find((item) => item.CollectionType === type);
+  const movies = (params) =>
+    items({ parentId: view('movies').Id, includeItemTypes: 'Movie', ...params });
+
+  try {
+    const { username, password } = config.server;
+    const signedIn = await check('sign-in', () => signIn(session, username, password, ROLE));
+    await check('passwordless-visible-user', async () => {
+      requireValid(publicUsers);
+      const mainUser = publicUsers.find((user) => user.Name === username);
+      if (mainUser && password === '' && signedIn) {
+        requireValid(session.userId === mainUser.Id);
+        return true;
+      }
+      const picker = publicUsers.find((user) => user.Name === process.env.RTA_PICKER_USER);
+      if (!picker) return 'named-picker-not-visible';
+      if (picker.Name === username || picker.Id === mainUser?.Id || picker.Id === session.userId)
+        return 'named-picker-must-be-distinct';
+
+      const pickerSession = {};
+      try {
+        if (!(await signIn(pickerSession, picker.Name, '', PICKER_ROLE, true))) {
+          return 'blank-password-rejected';
+        }
+        requireValid(pickerSession.userId === picker.Id);
+        return true;
+      } finally {
+        if (pickerSession.token) await logout(pickerSession.token);
+      }
+    });
+    if (!signedIn) return rows;
+
+    await check('live-tv-view', async () => {
+      const data = await list(`/Users/${encodeURIComponent(session.userId)}/Views`);
+      requireValid(
+        data.Items.every((item) => item.CollectionType === undefined || text(item.CollectionType)),
+      );
+      views = data.Items;
+      return Boolean(view('livetv'));
+    });
+    await check('guide-channels', async () => {
+      const data = await list('/LiveTv/Channels', {
+        userId: session.userId,
+        sortBy: 'SortName',
+        sortOrder: 'Ascending',
+        limit: contract.MIN_CHANNELS,
+        enableTotalRecordCount: true,
+      });
+      firstChannel = data.Items[0] ?? null;
+      return data.Items.length >= contract.MIN_CHANNELS;
+    });
+    await check('guide-airing-program', async () => {
+      requireValid(firstChannel !== undefined);
+      if (!firstChannel) return false;
+      const data = await list('/LiveTv/Programs', {
+        userId: session.userId,
+        channelIds: firstChannel.Id,
+        isAiring: true,
+        limit: 1,
+        enableTotalRecordCount: true,
+      });
+      return data.Items.length > 0;
+    });
+    await check('program-search', async () => {
+      const params = { includeItemTypes: 'LiveTvProgram' };
+      const all = await items({ ...params, limit: 1 });
+      const matches = await items({
+        ...params,
+        searchTerm: programsQuery,
+        limit: PROGRAM_SEARCH_LIMIT,
+      });
+      const query = programsQuery.toLowerCase();
+      requireValid(
+        matches.TotalRecordCount <= all.TotalRecordCount &&
+          matches.Items.length <= PROGRAM_SEARCH_LIMIT &&
+          matches.Items.every((item) => text(item.Name) && item.Name.toLowerCase().includes(query)),
+      );
+      return matches.Items.length > 0 && all.TotalRecordCount > matches.TotalRecordCount;
+    });
+    await check('home-favorites', async () => {
+      const types = contract.readFavoriteTypes();
+      const data = await items({ filters: 'IsFavorite', includeItemTypes: types.join(',') });
+      requireValid(data.Items.every((item) => types.includes(item.Type)));
+      return types.some((type) => data.Items.some((item) => item.Type === type));
+    });
+    await check('movies-paging', async () => {
+      requireValid(views);
+      if (!view('movies')) return false;
+      return (await movies({ limit: 0 })).TotalRecordCount > 2 * contract.PAGE_SIZE;
+    });
+    await check('music-library', async () => {
+      requireValid(views);
+      const music = view('music');
+      if (!music) return false;
+      const audio = await items({ parentId: music.Id, includeItemTypes: 'Audio', limit: 1 });
+      const albums = await items({ parentId: music.Id, includeItemTypes: 'MusicAlbum', limit: 1 });
+      return audio.Items.length > 0 && albums.Items.length > 0;
+    });
+    await check('hero-movie', async () => {
+      requireValid(views);
+      hero = null;
+      if (!view('movies')) return false;
+      const data = await movies({
+        sortBy: 'SortName',
+        sortOrder: 'Ascending',
+        fields: 'Trickplay',
+      });
+      requireValid(data.Items.every((item) => text(item.Name)));
+      hero = data.Items.find((item) => item.Name === config.heroMovie) ?? null;
+      return Boolean(hero);
+    });
+    await check('hero-backdrop', async () => {
+      requireValid(hero !== undefined);
+      if (!hero || hero.BackdropImageTags == null) return false;
+      requireValid(Array.isArray(hero.BackdropImageTags) && hero.BackdropImageTags.every(text));
+      if (!hero.BackdropImageTags.length) return false;
+      const bytes = await get(
+        `/Items/${encodeURIComponent(hero.Id)}/Images/Backdrop/0`,
+        {},
+        {
+          format: 'bytes',
+          allow404: true,
+        },
+      );
+      if (bytes === null) return false;
+      requireValid(bytes.length > 0);
+      return true;
+    });
+    await check('hero-seek', () => {
+      requireValid(hero !== undefined);
+      if (!hero || hero.RunTimeTicks == null) return false;
+      requireValid(count(hero.RunTimeTicks));
+      return config.seekSeconds * 1e7 < hero.RunTimeTicks;
+    });
+    await check('hero-trickplay', async () => {
+      requireValid(hero !== undefined);
+      if (!hero || hero.RunTimeTicks == null) return false;
+      requireValid(count(hero.RunTimeTicks));
+      const tiles = trickplayTiles(hero.Trickplay, config.seekSeconds);
+      if (!tiles.length || config.seekSeconds * 1e7 >= hero.RunTimeTicks) return false;
+      let complete = true;
+      for (const { width, index } of tiles) {
+        const bytes = await get(
+          `/Videos/${encodeURIComponent(hero.Id)}/Trickplay/${width}/${index}.jpg`,
+          undefined,
+          { format: 'bytes', allow404: true },
+        );
+        if (bytes === null) complete = false;
+        else requireValid(isJpeg(bytes));
+      }
+      return complete;
+    });
+    const tracks = async () => {
+      if (audio) return audio;
+      const data = await items({ includeItemTypes: 'Audio', fields: 'MediaSources' });
+      requireValid(data.Items.every((item) => text(item.Name)));
+      audio = data.Items;
+      return audio;
+    };
+    const hasTrack = (item, container) => {
+      if (!item) return false;
+      requireValid(item.MediaSources == null || Array.isArray(item.MediaSources));
+      if (item.RunTimeTicks != null) requireValid(count(item.RunTimeTicks));
+      const source = item.MediaSources?.[0];
+      if (!source) return false;
+      requireValid(text(source.Id) && text(source.Container));
+      return source.Container === container && positive(item.RunTimeTicks);
+    };
+    await check('audio-seek-flac', async () =>
+      hasTrack(
+        (await tracks()).find((item) => item.Name === contract.FLAC_TRACK),
+        'flac',
+      ),
+    );
+    await check('audio-seek-mp3', async () =>
+      hasTrack(
+        (await tracks()).find((item) => item.Name === contract.MP3_TRACK),
+        'mp3',
+      ),
+    );
+    await check('held-seek-flac', async () => {
+      const candidates = (await tracks()).filter(
+        (item) => !config.audioFlacTrack || item.Name === config.audioFlacTrack,
+      );
+      for (const item of candidates) {
+        requireValid(item.MediaSources == null || Array.isArray(item.MediaSources));
+      }
+      let track;
+      try {
+        track = jellyfin.selectFlacTrack(candidates);
+      } catch {
+        return false;
+      }
+      return hasTrack(track, 'flac');
+    });
+    await check('sparse-search-hints', async () => {
+      const data = await get('/Search/Hints', { userId: session.userId, ...hints.params });
+      requireValid(
+        Array.isArray(data?.SearchHints) &&
+          data.SearchHints.every(
+            (hint) => object(hint) && (hint.Name == null || typeof hint.Name === 'string'),
+          ),
+      );
+      const usable = Math.min(
+        hints.limit,
+        data.SearchHints.filter((hint) => text(hint.Name)).length,
+      );
+      return usable >= 1 && usable <= 5;
+    });
+  } finally {
+    if (session.token) await check('logout', () => logout(session.token));
+  }
+  return rows;
+}
+
+export async function main(args = process.argv.slice(2), { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  if (args.length === 1 && args[0] === '--help') {
+    console.log(HELP);
+    return 0;
+  }
+  const json = args.length === 1 && args[0] === '--json';
+  if (args.length && !json) {
+    console.log('Invalid arguments. Use --help for usage.');
+    return 1;
+  }
+  let rows;
+  try {
+    rows = await inspectFixture(timeoutMs);
+  } catch {
+    rows = [{ check: 'preflight', status: 'error' }];
+  }
+  if (json) console.log(JSON.stringify({ checks: rows, limits: LIMITS }));
+  else {
+    for (const row of rows)
+      console.log(`${row.status} ${row.check}${row.reason ? ` (${row.reason})` : ''}`);
+    console.log(LIMITS);
+  }
+  return rows.every(({ status }) => status === 'pass') ? 0 : 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exitCode = await main();
+}
