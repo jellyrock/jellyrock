@@ -42,7 +42,7 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | Command | What it does |
 | --- | --- |
 | `npm run test:rta` | Builds (dev), deploys the RTA build and runs every screen test. The regression command |
-| `npm run test:rta:affected` | Selects specs for recognized changes, then builds, deploys and runs them. Falls back to the full suite when it cannot narrow the run |
+| `npm run test:rta:affected` | Selects specs for recognized changes, then builds, deploys and runs them. Falls back to the full suite when it cannot narrow the run. Runs nothing when every change is docs, agent or lint files |
 | `npm run test:rta:tdd` | Watch mode: deploys once and re-runs specs on save |
 | `npm run test:rta:fast` | `RTA_NO_DEPLOY=1`: runs against the build already on the device |
 | `npm run test:rta:servers -- <filter>` | Runs the suite once per server in `JELLYFIN_VERSION_SERVERS`. See [One run across several servers](#one-run-across-several-servers) |
@@ -67,9 +67,9 @@ On the fixture host, verify that the Jellyfin service user can read the media fi
 
 `npm run test:rta:affected -- --dry-run` prints the base and the selected specs or the reason for a full run. It needs no device and does not build. Use `--base <ref>` to override the local `origin/HEAD`. The selector compares from the merge base. It includes changes in the index and working tree, plus untracked files Git does not ignore. It never fetches.
 
-`npm run test:rta:affected -- --replay <commit-id> ...` shows what the selector would choose for each local commit's first-parent patch. Supply full commit IDs. Replay uses today's map and spec inventory, so it measures selection, not run time.
+`npm run test:rta:affected -- --replay <commit-id> ...` shows what the selector would choose for each local commit's first-parent patch. Supply full commit IDs. Replay uses today's map and spec inventory, so it measures selection, not run time. Its total line counts `subset`, `none` and `full` choices.
 
-The map in [`tests/rta/areas.js`](../../tests/rta/areas.js) pairs exact files and directory prefixes with specs. Mapped directories recognize `.bs` and `.xml` changes. An existing spec selects itself, with its fixture and opt-in gates intact. A deleted spec, an unknown path, a harness change or an invalid map forces the full suite. Docs and tests outside RTA add no specs. If that leaves nothing selected, the command runs the full suite.
+The map in [`tests/rta/areas.js`](../../tests/rta/areas.js) pairs exact files and directory prefixes with specs. Mapped directories recognize `.bs` and `.xml` changes. An existing spec selects itself, with its fixture and opt-in gates intact. A deleted spec, an unknown path, a harness change or an invalid map forces the full suite. Docs, agent files (`.claude/`, `AGENTS.md`, `CLAUDE.md`), lint tooling under `scripts/lint/`, the lint baselines and tests outside RTA add no specs. When every changed path is one of these, the command prints "no device test needed", exits 0 without building or taking the device, and records no run (decision `rta-affected-no-device-paths` in [`docs/decisions.md`](../decisions.md)). With no changed paths at all, it runs the full suite.
 
 When you add a spec, list it under the areas its cases cover or in the appropriate full-suite or opt-in tier. The Node test checks that the map lists every spec Vitest discovers and that mapped production roots still exist. Run the full suite with `npm run test:rta` when you need coverage beyond the listed specs. Use that command with Vitest arguments for a case filter; the affected command takes no Vitest arguments.
 

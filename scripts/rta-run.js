@@ -74,6 +74,7 @@ import { REQUIRED_FIXTURE_CASES } from '../tests/rta/lib/fixture-contract.js';
 import {
   DEFAULT_BASE,
   FULL_COMMIT_ID,
+  describeSelection,
   liveChanges,
   replayChanges,
   selectSpecs,
@@ -143,25 +144,20 @@ function selectionFor(input) {
     : selectSpecs(repoRoot, input.paths);
 }
 
-function describeSelection(selection) {
-  if (selection.scope === 'full') return `full: ${selection.reason}`;
-  return `subset: areas ${selection.areas.join(', ') || '(direct spec changes)'}; specs ${selection.specs.join(
-    ', ',
-  )}${selection.notes.length ? `; ${selection.notes.join('; ')}` : ''}`;
-}
-
 let selected;
 if (affected) {
   const options = parseAffected(args.slice(1));
   if (options.replay) {
     let subset = 0;
+    let none = 0;
     for (const id of options.replay) {
       const selection = selectionFor(replayChanges(repoRoot, id));
       if (selection.scope === 'subset') subset++;
+      if (selection.scope === 'none') none++;
       console.log(`[rta] ${id} ${describeSelection(selection)}`);
     }
     console.log(
-      `[rta] replay total: ${options.replay.length}; subset: ${subset}; full: ${options.replay.length - subset}`,
+      `[rta] replay total: ${options.replay.length}; subset: ${subset}; none: ${none}; full: ${options.replay.length - subset - none}`,
     );
     // Replay output is also consumed through a pipe, where writes are asynchronous.
     await new Promise((resolve) => process.stdout.write('', resolve));
@@ -172,6 +168,10 @@ if (affected) {
   console.log(
     `[rta] affected base ${changes.base ?? '(unresolved)'}; ${describeSelection(selection)}`,
   );
+  if (selection.scope === 'none') {
+    await new Promise((resolve) => process.stdout.write('', resolve));
+    process.exit(0);
+  }
   if (options.dryRun) {
     await new Promise((resolve) => process.stdout.write('', resolve));
     process.exit(0);

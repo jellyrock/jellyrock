@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { git } from '../../../scripts/lib/git-safe.cjs';
 import {
+  describeSelection,
   liveChanges,
   replayChanges,
   selectSpecs,
@@ -88,10 +89,47 @@ it('falls back for an unprintable path even under a mapped prefix', () => {
   });
 });
 
-it('gives a reason when documentation alone selects no specs', () => {
-  expect(selectSpecs(repo, ['README.md'])).toMatchObject({
+it('selects no device run when documentation alone changed', () => {
+  expect(selectSpecs(repo, ['README.md', 'docs/dev/rta-tests.md'])).toEqual({
+    scope: 'none',
+    reason: expect.stringMatching(/no device test needed/),
+    paths: ['README.md', 'docs/dev/rta-tests.md'],
+  });
+});
+
+it.each([
+  '.claude/skills/pr/SKILL.md',
+  '.claude/settings.json',
+  'scripts/lint/eslint-rules/rta-wait-justified.js',
+  'scripts/lint/docs-check.cjs',
+  '.voice-baseline.tsv',
+  '.doc-voice-baseline.json',
+  '.promise-ratchet-baseline',
+])('selects no device run when only %s changed', (file) => {
+  expect(selectSpecs(repo, [file])).toMatchObject({ scope: 'none' });
+});
+
+it('still runs the full suite when no paths changed', () => {
+  expect(selectSpecs(repo, [])).toMatchObject({
     scope: 'full',
-    reason: expect.stringMatching(/no.*spec/i),
+    reason: expect.stringMatching(/no changed paths/),
+  });
+});
+
+it('keeps the subset when docs-like paths sit beside a mapped app file', () => {
+  const selection = selectSpecs(repo, [
+    'components/home/Home.xml',
+    'scripts/lint/eslint-rules/rta-wait-justified.js',
+    '.voice-baseline.tsv',
+  ]);
+  expect(selection.scope).toBe('subset');
+  expect(selection.specs).toContain('tests/rta/specs/home-failure.spec.js');
+});
+
+it('falls back to the full suite when a docs-like path sits beside an unclassified one', () => {
+  expect(selectSpecs(repo, ['.claude/settings.json', 'components/JRScene.bs'])).toMatchObject({
+    scope: 'full',
+    reason: expect.stringMatching(/unclassified/),
   });
 });
 
@@ -145,4 +183,37 @@ it('runs dry selection and replay without loading device configuration', () => {
     expect(malformed.stderr).toContain('Usage:');
     expect(malformed.stdout).toBe('');
   }
+});
+
+describe('describeSelection', () => {
+  const none = (paths) => ({
+    scope: 'none',
+    reason: 'no device test needed: every changed path is docs, agent or lint files',
+    paths,
+  });
+
+  it('describes a none selection with its paths', () => {
+    expect(describeSelection(none(['README.md', 'docs/a.md']))).toBe(
+      'none: no device test needed: every changed path is docs, agent or lint files (2 paths: "README.md", "docs/a.md")',
+    );
+  });
+
+  it('shows the first three paths of a longer none selection', () => {
+    const text = describeSelection(none(['a.md', 'b.md', 'c.md', 'd.md', 'e.md']));
+    expect(text).toContain('(5 paths: "a.md", "b.md", "c.md", …)');
+    expect(text).not.toContain('d.md');
+  });
+
+  it('escapes a control character in a none path', () => {
+    const text = describeSelection(none(['bad\u0085name.md']));
+    expect(text).not.toMatch(/[\n\u0085]/);
+    expect(text).toContain('\\u0085');
+  });
+
+  it('keeps the full and subset descriptions', () => {
+    expect(describeSelection({ scope: 'full', reason: 'why' })).toBe('full: why');
+    expect(
+      describeSelection({ scope: 'subset', areas: ['home'], specs: ['a.spec.js'], notes: [] }),
+    ).toBe('subset: areas home; specs a.spec.js');
+  });
 });

@@ -9,7 +9,7 @@ export const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 const appPath = /^(?:components|source)\//;
 const appFile = /\.(?:bs|xml)$/;
 const neutralPath =
-  /^(?:docs\/|tests\/(?:scripts|source|components)\/)|(?:^|\/)(?:README|AGENTS|CLAUDE|CHANGELOG|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY)\.md$/;
+  /^(?:docs\/|\.claude\/|scripts\/lint\/|tests\/(?:scripts|source|components)\/|\.voice-baseline\.tsv$|\.doc-voice-baseline\.json$|\.promise-ratchet-baseline$)|(?:^|\/)(?:README|AGENTS|CLAUDE|CHANGELOG|CONTRIBUTING|CODE_OF_CONDUCT|SECURITY)\.md$/;
 const harnessPath =
   /^(?:tests\/rta\/|scripts\/(?:rta[^/]*|device[^/]*|run-record|build[^/]*)\.[cm]?js$|scripts\/(?:lib|bsc-plugins)\/|manifest$|package(?:-lock)?\.json$|(?:vitest|bsconfig)[^/]*\.(?:js|json)$)/;
 const sorted = (values) => [...new Set(values)].sort();
@@ -114,6 +114,7 @@ export function selectSpecs(cwd, changed, map) {
   } catch (error) {
     return full(`invalid area map: ${printable(error.message)}`);
   }
+  if (!changed.length) return full('no changed paths to select from');
   const files = [];
   const areas = [];
   const notes = [];
@@ -140,8 +141,25 @@ export function selectSpecs(cwd, changed, map) {
     areas.push(area.name);
     files.push(...area.specs);
   }
-  if (!files.length) return full('no changed paths selected any RTA specs');
+  if (!files.length) {
+    return {
+      scope: 'none',
+      reason: 'no device test needed: every changed path is docs, agent or lint files',
+      paths: sorted(changed),
+    };
+  }
   return { scope: 'subset', specs: sorted(files), areas: sorted(areas), notes };
+}
+
+export function describeSelection(selection) {
+  if (selection.scope === 'full') return `full: ${selection.reason}`;
+  if (selection.scope === 'none') {
+    const shown = selection.paths.slice(0, 3).map(printable).join(', ');
+    return `none: ${selection.reason} (${selection.paths.length} paths: ${shown}${selection.paths.length > 3 ? ', …' : ''})`;
+  }
+  return `subset: areas ${selection.areas.join(', ') || '(direct spec changes)'}; specs ${selection.specs.join(
+    ', ',
+  )}${selection.notes.length ? `; ${selection.notes.join('; ')}` : ''}`;
 }
 
 function nulPaths(output) {
