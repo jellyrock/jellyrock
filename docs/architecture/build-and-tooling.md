@@ -12,6 +12,7 @@ related-files:
   - scripts/rta-selection.js
   - scripts/lib/rta-execution.js
   - scripts/lib/rta-ci.js
+  - scripts/lib/rta-release-proof.js
   - scripts/lib/device-state-path.cjs
   - tests/rta/areas.js
   - tests/rta/lib/fixture-contract.js
@@ -621,7 +622,7 @@ Surfaces 1 to 7 form a cost ladder: the same kind of check, pushed as early as i
 - **Device unit tests:** own what no static or Node test reaches: Roku OS behavior, registry I/O, Task threading. `check-skip` short-circuits a PR with nothing test-relevant. The workflow runs on `pull_request_target`, which hands secrets to fork code, so a `fork-gate` job waits for a maintainer behind the `roku-device` environment's required reviewer. GitHub's "require approval for outside collaborators" setting does not cover `pull_request_target`.
 - **RTA:** owns whether a screen renders the right thing, which Rooibos cannot see. It is release-only because CI has one Roku, shared with surface 8, and a run holds it for a long time. A regression can therefore surface only at release; run `npm run test:rta` locally when a change touches navigation or screens ([rta-tests.md](../dev/rta-tests.md#when-ci-runs-it)).
 
-The CI full run binds its verdict to the exact checkout, Actions run and attempt. The parent checks the full spec inventory and named fixture cases against Vitest's terminal and per-case records. A pass requires a restore receipt from the recovery helper. The lock-release check matters only for a run that took the lock, which CI never does. The private state root survives across checkouts; a separate directory keeps each attempt's raw records. Only the sanitized terminal report leaves the runner. On a red run it also lists the failing spec files and the case names the checkout's source proves public. See [RTA tests, "Verify a release candidate"](../dev/rta-tests.md#verify-a-release-candidate).
+The CI full run binds its verdict to the exact checkout, Actions run and attempt. The parent checks the full spec inventory and named fixture cases against Vitest's terminal and per-case records. A pass requires a restore receipt from the recovery helper. The lock-release check matters only for a run that took the lock, which CI never does. The private state root survives across checkouts; a separate directory keeps each attempt's raw records. Only the sanitized terminal report leaves the runner. On a red run it also lists the failing spec files and the case names the checkout's source proves public. A push whose RTA run was skipped carries a verified earlier proof or fails the verdict check as `not-run`. See [RTA tests, "Verify a release candidate"](../dev/rta-tests.md#verify-a-release-candidate).
 
 CI and local work never share a Roku: CI uses its own device, named by an org-level secret. Local runs can collide with each other, so [`scripts/device-lock.js`](../../scripts/device-lock.js) takes a lock keyed on the device's identity. CI only reads it, which keeps the fork-running workflow on read-only permissions. See [rta-tests.md](../dev/rta-tests.md#the-device-lock) and decision [`device-lock-scoped-to-local`](../decisions.md#decision-id-device-lock-scoped-to-local).
 
