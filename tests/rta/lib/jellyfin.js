@@ -250,10 +250,16 @@ export async function setPlaybackPosition(session, itemId, positionTicks, { play
   );
 }
 
+// `favoritesFixtureIds()` and preflight's `home-favorites` check both read this list.
+export const FAVORITES_FIXTURE_PICKS = Object.freeze([
+  { collectionType: 'movies', type: 'Movie', count: 3 },
+  { collectionType: 'tvshows', type: 'Series', count: 1 },
+]);
+
 /**
- * The fixed favorites the Favorites screens show: the first three movies of the movies library
- * by `SortName` (type `Movie` only, for the reason `firstMovie` gives) and the first series of
- * the TV library. A library the server lacks adds nothing.
+ * The fixed favorites the Favorites screens show: the first items by `SortName` of each pick
+ * in `FAVORITES_FIXTURE_PICKS` (type `Movie` only, for the reason `firstMovie` gives). A
+ * library the server lacks adds nothing.
  *
  * @returns {Promise<string[]>}
  */
@@ -270,7 +276,11 @@ export async function favoritesFixtureIds(session, libraries) {
       .slice(0, count)
       .map((item) => item.Id);
   };
-  return [...(await firstOf('movies', 'Movie', 3)), ...(await firstOf('tvshows', 'Series', 1))];
+  const ids = [];
+  for (const pick of FAVORITES_FIXTURE_PICKS) {
+    ids.push(...(await firstOf(pick.collectionType, pick.type, pick.count)));
+  }
+  return ids;
 }
 
 /**

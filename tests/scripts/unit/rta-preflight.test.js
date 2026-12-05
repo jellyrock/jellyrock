@@ -16,6 +16,12 @@ const QUERY = 'synthetic-query';
 const FLAC_TRACK = 'synthetic-flac-track';
 const MP3_TRACK = 'synthetic-mp3-track';
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]);
+const isFavoriteProbe = (query) =>
+  query.parentId === 'movies' &&
+  query.includeItemTypes === 'Movie' &&
+  query.limit === '1' &&
+  !query.sortBy &&
+  !query.searchTerm;
 const item = (Id, fields) => ({ Id, ...fields });
 const list = (Items, TotalRecordCount = Items.length) => ({ Items, TotalRecordCount });
 const track = (Name, Container) =>
@@ -80,8 +86,9 @@ async function fixture(run, override = () => false) {
       case '/Videos/hero/Trickplay/640/1.jpg':
         return send(JPEG);
       case '/Items': {
-        if (query.filters === 'IsFavorite')
-          return send(list([item('favorite', { Type: 'Movie' })]));
+        if (isFavoriteProbe(query)) {
+          return send(list([item('a-movie', { Type: 'Movie' })]));
+        }
         if (query.includeItemTypes === 'LiveTvProgram') {
           return send(
             list(
@@ -305,6 +312,26 @@ describe('RTA preflight on a loopback fixture', () => {
       );
     },
   );
+
+  it('reports home-favorites missing when the library has nothing to favorite', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({
+          'home-favorites': 'missing',
+          'movies-paging': 'pass',
+          'music-library': 'pass',
+          logout: 'pass',
+        });
+      },
+      ({ query }, send) => {
+        if (!isFavoriteProbe(query)) return false;
+        send(list([]));
+        return true;
+      },
+    );
+  });
 
   it('does not pass when the second width is missing at the unqualified URL', async () => {
     await fixture(

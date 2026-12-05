@@ -297,10 +297,20 @@ async function inspectFixture(timeoutMs) {
       return matches.Items.length > 0 && all.TotalRecordCount > matches.TotalRecordCount;
     });
     await check('home-favorites', async () => {
+      requireValid(views);
       const types = contract.readFavoriteTypes();
-      const data = await items({ filters: 'IsFavorite', includeItemTypes: types.join(',') });
-      requireValid(data.Items.every((item) => types.includes(item.Type)));
-      return types.some((type) => data.Items.some((item) => item.Type === type));
+      for (const pick of jellyfin.FAVORITES_FIXTURE_PICKS) {
+        const library = view(pick.collectionType);
+        if (!types.includes(pick.type) || !library) continue;
+        const data = await items({
+          parentId: library.Id,
+          includeItemTypes: pick.type,
+          limit: 1,
+        });
+        requireValid(data.Items.every((item) => text(item.Type)));
+        if (data.Items.some((item) => item.Type === pick.type)) return true;
+      }
+      return false;
     });
     await check('movies-paging', async () => {
       requireValid(views);
