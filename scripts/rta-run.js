@@ -37,7 +37,7 @@
  * `globalSetup` still runs, but only to refuse a bare `vitest` invocation that
  * would bypass this file and leave a device stranded.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { constants } from 'node:os';
@@ -83,6 +83,20 @@ import {
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
+if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+  // Help must not take the device, build or deploy. Vitest's own help runs with no RTA config.
+  console.log(
+    'Usage: npm run test:rta | test:rta:fast | test:rta:capture | test:rta:tdd | test:rta:affected',
+  );
+  console.log('Arguments after -- go to Vitest. Its options follow.');
+  console.log('More: docs/dev/rta-tests.md\n');
+  const help = spawnSync(
+    process.execPath,
+    [path.join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs'), '--help'],
+    { cwd: repoRoot, stdio: 'inherit' },
+  );
+  process.exit(help.status ?? 1);
+}
 const affected = args[0] === '--affected';
 const ciRequested = args.includes('--ci-full');
 let ci;
