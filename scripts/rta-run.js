@@ -57,13 +57,19 @@ import { isProcessAlive } from './lib/process-liveness.cjs';
 import {
   ciContext,
   formatCiReport,
+  publicNames,
   requirePreSuiteProof,
   suiteVerdict,
   validateSuiteInputs,
   waitForCiSuite,
   writeCiReport,
 } from './lib/rta-ci.js';
-import { AFFECTED_VARIANT, assessExecution, executionArgs } from './lib/rta-execution.js';
+import {
+  AFFECTED_VARIANT,
+  assessExecution,
+  executionArgs,
+  summarizeFailure,
+} from './lib/rta-execution.js';
 import { REQUIRED_FIXTURE_CASES } from '../tests/rta/lib/fixture-contract.js';
 import {
   DEFAULT_BASE,
@@ -183,6 +189,7 @@ const [
   { RTA_CONFIG },
   {
     beginRun,
+    FAILURE_KINDS,
     readFailures,
     readTimings,
     recordFixtureReading,
@@ -605,6 +612,17 @@ if (restored) {
 const released = await lock.release();
 if (ci) {
   const lockReleased = released === true;
+  // A red run publishes what it got through, so the cause can be read off the run page.
+  const red = execution.exitCode !== 0 || interrupting || timedOut;
+  const summary = red
+    ? summarizeFailure(readTimings(), {
+        expectedSpecs: ci.expectedSpecs,
+        requiredCases: ci.requiredCases,
+        stoppedEarly:
+          readFailures().find((failure) => failure?.kind === FAILURE_KINDS.RTA_STOPPED_EARLY)
+            ?.reason ?? null,
+      })
+    : null;
   const verdict = suiteVerdict({
     execution,
     interrupted: interrupting || childExitCode === 130,
@@ -614,18 +632,23 @@ if (ci) {
   });
   writeCiReport(
     ci.reportPath,
-    formatCiReport(ci.identity, {
-      verdict,
-      coverage: execution.coverage,
-      restored,
-      lockReleased,
-      elapsedMs: {
-        ...ci.phaseTimes,
-        setup: Math.round(suiteStarted - setupStarted),
-        suite: Math.round(suiteEnded - suiteStarted),
-        restore: Math.round(performance.now() - suiteEnded),
+    formatCiReport(
+      ci.identity,
+      {
+        verdict,
+        coverage: execution.coverage ?? summary?.coverage,
+        restored,
+        lockReleased,
+        elapsedMs: {
+          ...ci.phaseTimes,
+          setup: Math.round(suiteStarted - setupStarted),
+          suite: Math.round(suiteEnded - suiteStarted),
+          restore: Math.round(performance.now() - suiteEnded),
+        },
+        failures: summary?.failures ?? null,
       },
-    }),
+      { names: publicNames(repoRoot) },
+    ),
   );
   if (verdict !== 'passed') process.exit(interrupting ? 130 : exitCode || 1);
 }

@@ -212,6 +212,7 @@ jobs:
             exit 1
           fi
           printf 'verdict=%s\n' "$verdict" >> "$GITHUB_OUTPUT"
+          node scripts/lib/rta-ci.js summary >> "$GITHUB_STEP_SUMMARY"
           [[ "$verdict" == passed ]]
 
       - name: Upload the sanitized report

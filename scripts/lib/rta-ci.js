@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { FULL_COMMIT_ID } from '../rta-selection.js';
+import { FULL_COMMIT_ID, validateMap } from '../rta-selection.js';
+import { REQUIRED_FIXTURE_CASES } from '../../tests/rta/lib/fixture-contract.js';
+import { CASE_STATES } from './rta-execution.js';
 import { git } from './git-safe.cjs';
 import {
   assertBuildPreservesSnapshots,
@@ -25,6 +27,9 @@ const VERDICTS = [
 const COVERAGE_FIELDS = ['specs', 'passed', 'skipped', 'required', 'requiredPassed'];
 const PRE_SUITE_PHASES = ['install', 'preflight', 'build'];
 const PHASES = [...PRE_SUITE_PHASES, 'setup', 'suite', 'restore'];
+const EARLY_STOP_REASONS = ['startup', 'device-loss'];
+const CASE_LIST_LIMIT = 50;
+const SCREENS_SPEC = 'tests/rta/specs/screens.spec.js';
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 
@@ -180,17 +185,84 @@ function selectCounts(source, fields) {
   );
 }
 
+/**
+ * Which spec paths and case names a public report may carry. A case name is public only
+ * when the checkout's own source proves it: it is on the audited required-case list, it
+ * appears word for word in its spec file, or it is a `screens.spec.js` name built from a
+ * screen the registry declares. A name built at run time from anything else (a fixture
+ * value, an environment variable) fails all three and is withheld.
+ */
+export function publicNames(root) {
+  const specs = validateMap(root).specs;
+  const sources = new Map();
+  const source = (file) => {
+    if (!sources.has(file)) sources.set(file, fs.readFileSync(path.join(root, file), 'utf8'));
+    return sources.get(file);
+  };
+  const isSpec = (file) => typeof file === 'string' && specs.has(file);
+  return {
+    isSpec,
+    isPublic(spec, name) {
+      if (
+        !isSpec(spec) ||
+        typeof name !== 'string' ||
+        !name.trim() ||
+        name.length > 300 ||
+        /[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)
+      ) {
+        return false;
+      }
+      if (REQUIRED_FIXTURE_CASES[spec]?.includes(name) || source(spec).includes(name)) return true;
+      const screen = spec === SCREENS_SPEC && /^screen "([A-Za-z]\w*)" loads$/.exec(name)?.[1];
+      return Boolean(screen) && source('tests/rta/screens.js').includes(`name: '${screen}',`);
+    },
+  };
+}
+
+function projectCases(list, names) {
+  return (Array.isArray(list) ? list : [])
+    .filter((entry) => names.isSpec(entry?.spec))
+    .map(({ spec, name }) => ({ spec, name: names.isPublic(spec, name) ? name : null }));
+}
+
+function projectFailures(failures, names) {
+  if (failures === null || typeof failures !== 'object' || Array.isArray(failures)) return null;
+  const cases = projectCases(failures.cases, names);
+  const missingRequired = projectCases(failures.missingRequired, names);
+  return {
+    stoppedEarly: EARLY_STOP_REASONS.includes(failures.stoppedEarly) ? failures.stoppedEarly : null,
+    notRun: isCount(failures.notRun) ? failures.notRun : null,
+    specs: (Array.isArray(failures.specs) ? failures.specs : [])
+      .filter((spec) => names.isSpec(spec?.path))
+      .map((spec) => ({ path: spec.path, ...selectCounts(spec, CASE_STATES) })),
+    cases: cases.slice(0, CASE_LIST_LIMIT),
+    missingRequired: missingRequired.slice(0, CASE_LIST_LIMIT),
+    omittedCases:
+      (isCount(failures.omittedCases) ? failures.omittedCases : 0) +
+      Math.max(0, cases.length - CASE_LIST_LIMIT) +
+      Math.max(0, missingRequired.length - CASE_LIST_LIMIT),
+  };
+}
+
 // The report and its verifier both project fields. Nothing from runtime error
-// strings, names, notes, paths or private fixture data can fill a public field.
-export function formatCiReport(identity, { verdict, coverage, restored, lockReleased, elapsedMs }) {
+// strings, notes, paths or private fixture data can fill a public field, and a case
+// name passes only the `publicNames()` proof against the checkout.
+export function formatCiReport(
+  identity,
+  { verdict, coverage, restored, lockReleased, elapsedMs, failures = null },
+  { names } = {},
+) {
   if (!validIdentity(identity) || !VERDICTS.includes(verdict)) {
     throw new Error('Invalid RTA CI result identity or verdict.');
   }
   const selected = selectCounts(coverage, COVERAGE_FIELDS);
   const phases = selectCounts(elapsedMs, PHASES);
+  const failed =
+    failures === null ? null : projectFailures(failures, names ?? publicNames(process.cwd()));
   if (
     verdict === 'passed' &&
-    (restored !== true ||
+    (failed !== null ||
+      restored !== true ||
       lockReleased !== true ||
       !selected.specs ||
       !selected.required ||
@@ -202,7 +274,7 @@ export function formatCiReport(identity, { verdict, coverage, restored, lockRele
     throw new Error('RTA CI success requires complete coverage and verified recovery.');
   }
   return {
-    version: 1,
+    version: 2,
     commit: identity.commit,
     runId: identity.runId,
     attempt: identity.attempt,
@@ -211,6 +283,7 @@ export function formatCiReport(identity, { verdict, coverage, restored, lockRele
     restored: restored === true,
     lockReleased: lockReleased === true,
     elapsedMs: phases,
+    failures: failed,
   };
 }
 
@@ -227,19 +300,72 @@ export function writeCiReport(file, report) {
   }
 }
 
-export function readCiVerdict(file, identity) {
+/** The verified report, or null when the file is not exactly what the projection writes. */
+export function readCiReport(file, identity, options) {
   try {
-    if (!fs.lstatSync(file).isFile()) return 'unverified';
+    if (!fs.lstatSync(file).isFile()) return null;
     const raw = fs.readFileSync(file, 'utf8');
     const report = JSON.parse(raw);
-    const projected = formatCiReport(identity, report);
+    const projected = formatCiReport(identity, report, options);
     // Check the exact bytes before approving the file for upload. Even unused
     // fields, duplicate keys and trailing whitespace could carry private data.
-    if (raw === `${JSON.stringify(projected, null, 2)}\n`) return projected.verdict;
+    if (raw === `${JSON.stringify(projected, null, 2)}\n`) return projected;
   } catch {
     // A missing, stale or unreadable report supplies no evidence.
   }
-  return 'unverified';
+  return null;
+}
+
+export function readCiVerdict(file, identity, options) {
+  return readCiReport(file, identity, options)?.verdict ?? 'unverified';
+}
+
+const markdown = (value) => String(value).replace(/[\\`*_[\]<>|&#]/g, (char) => `\\${char}`);
+const STOP_REASONS = {
+  startup: 'three spec files failed before any case passed',
+  'device-loss': 'a case failed after a pass and the Roku stopped answering ECP',
+};
+
+/** The job summary for a verified report: what a red run got through and what failed. */
+export function formatCiSummary(report) {
+  const { verdict, coverage, failures } = report;
+  if (verdict === 'passed') return '';
+  const lines = ['### What the RTA run got through', ''];
+  if (coverage.specs !== null) {
+    lines.push(
+      `- Spec files finished: ${coverage.specs}. Cases passed: ${coverage.passed}, skipped: ${coverage.skipped}.`,
+      `- Required fixture cases passed: ${coverage.requiredPassed} of ${coverage.required}.`,
+    );
+  }
+  if (failures?.stoppedEarly) {
+    lines.push(`- Stopped early: ${STOP_REASONS[failures.stoppedEarly]}.`);
+  }
+  if (failures?.notRun) lines.push(`- Spec files that never finished: ${failures.notRun}.`);
+  if (failures?.specs.length) {
+    lines.push(
+      '',
+      '| Spec file | Passed | Failed | Skipped | Pending |',
+      '| --- | --- | --- | --- | --- |',
+    );
+    for (const spec of failures.specs) {
+      lines.push(
+        `| ${markdown(spec.path)} | ${spec.passed} | ${spec.failed} | ${spec.skipped} | ${spec.pending} |`,
+      );
+    }
+  }
+  const caseLines = (title, list) => {
+    if (!list?.length) return;
+    lines.push('', `**${title}**`, '');
+    for (const { spec, name } of list) {
+      lines.push(
+        `- ${markdown(path.basename(spec))}: ${name === null ? '(name withheld)' : markdown(name)}`,
+      );
+    }
+  };
+  caseLines('Failed cases', failures?.cases);
+  caseLines('Required cases without a pass', failures?.missingRequired);
+  if (failures?.omittedCases) lines.push('', `${failures.omittedCases} more cases not listed.`);
+  return lines.length > 2 ? `${lines.join('\n')}\n` : '';
 }
 
 function main([command]) {
@@ -256,6 +382,12 @@ function main([command]) {
     const verdict = readCiVerdict(context.reportPath, context.identity);
     console.log(verdict);
     process.exitCode = verdict === 'unverified' ? 1 : 0;
+    return;
+  }
+  if (command === 'summary') {
+    const report = readCiReport(context.reportPath, context.identity);
+    if (!report) throw new Error('No verified report.');
+    process.stdout.write(formatCiSummary(report));
     return;
   }
   if (command === 'check-fixture') {

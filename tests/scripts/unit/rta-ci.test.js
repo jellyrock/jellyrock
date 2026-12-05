@@ -10,6 +10,9 @@ import {
   ciContext,
   fixtureProof,
   formatCiReport,
+  formatCiSummary,
+  publicNames,
+  readCiReport,
   readCiVerdict,
   requirePreSuiteProof,
   suiteVerdict,
@@ -197,13 +200,14 @@ it('projects only public fields and refuses stale, noncanonical or incomplete su
   const input = { ...completed, error: sentinel, coverage: { ...coverage, name: sentinel } };
   const report = formatCiReport(identity, { ...input, verdict: suiteVerdict(input) });
   expect(report).toEqual({
-    version: 1,
+    version: 2,
     ...identity,
     verdict: 'passed',
     coverage,
     restored: true,
     lockReleased: true,
     elapsedMs,
+    failures: null,
   });
   writeCiReport(file, report);
   expect(fs.readFileSync(file, 'utf8')).not.toContain(sentinel);
@@ -222,6 +226,113 @@ it('projects only public fields and refuses stale, noncanonical or incomplete su
   expect(() =>
     formatCiReport(identity, { ...report, coverage: { ...coverage, requiredPassed: 3 } }),
   ).toThrow(/complete coverage/);
+});
+
+const names = publicNames(repo);
+const specs = (name) => `tests/rta/specs/${name}.spec.js`;
+const redRun = (failures) => ({
+  ...completed,
+  verdict: 'suite-failed',
+  coverage: { ...coverage, requiredPassed: 1 },
+  failures,
+});
+
+it('publishes only case names the checkout proves public', () => {
+  const required =
+    'Favorites: People failing alone shows its failed tile while the other rows load';
+  const literal = 'item description opens the overview overlay; back restores focus to it';
+  const failures = {
+    stoppedEarly: 'device-loss',
+    notRun: 3,
+    specs: [
+      { path: specs('dialogs'), passed: 2, failed: 1, skipped: 0, pending: 0, note: sentinel },
+      { path: `tests/rta/specs/${sentinel}.spec.js`, passed: 0, failed: 1, skipped: 0, pending: 0 },
+    ],
+    cases: [
+      { spec: specs('dialogs'), name: literal },
+      { spec: specs('screens'), name: 'screen "settings" loads' },
+      { spec: specs('screens'), name: `screen "${sentinel}" loads` },
+      { spec: specs('syncplay-stress'), name: `repeats ${sentinel} and no round freezes the node` },
+      { spec: specs('dialogs'), name: `${literal}\n${sentinel}` },
+      { spec: `tests/rta/specs/${sentinel}.spec.js`, name: sentinel },
+    ],
+    missingRequired: [{ spec: specs('home-failure'), name: required }],
+    error: sentinel,
+  };
+  const report = formatCiReport(identity, redRun(failures), { names });
+  expect(report.failures).toEqual({
+    stoppedEarly: 'device-loss',
+    notRun: 3,
+    specs: [{ path: specs('dialogs'), passed: 2, failed: 1, skipped: 0, pending: 0 }],
+    cases: [
+      { spec: specs('dialogs'), name: literal },
+      { spec: specs('screens'), name: 'screen "settings" loads' },
+      { spec: specs('screens'), name: null },
+      { spec: specs('syncplay-stress'), name: null },
+      { spec: specs('dialogs'), name: null },
+    ],
+    missingRequired: [{ spec: specs('home-failure'), name: required }],
+    omittedCases: 0,
+  });
+  writeCiReport(file, report);
+  expect(fs.readFileSync(file, 'utf8')).not.toContain(sentinel);
+  expect(readCiVerdict(file, identity, { names })).toBe('suite-failed');
+
+  // A report edited to carry a name the source does not prove is not approved for upload.
+  const forged = structuredClone(report);
+  forged.failures.cases[2].name = `screen "${sentinel}" loads`;
+  writeCiReport(file, forged);
+  expect(readCiVerdict(file, identity, { names })).toBe('unverified');
+  // Nor is a pass that carries failures.
+  expect(() =>
+    formatCiReport(identity, { ...completed, verdict: 'passed', failures }, { names }),
+  ).toThrow(/complete coverage/);
+});
+
+it('caps the published case lists and counts what it left out', () => {
+  const literal = 'item description opens the overview overlay; back restores focus to it';
+  const cases = Array.from({ length: 53 }, () => ({ spec: specs('dialogs'), name: literal }));
+  const report = formatCiReport(identity, redRun({ cases, missingRequired: [] }), { names });
+  expect(report.failures.cases).toHaveLength(50);
+  expect(report.failures.omittedCases).toBe(3);
+  writeCiReport(file, report);
+  // Projecting the capped report again changes nothing, so the verifier accepts it.
+  expect(readCiReport(file, identity, { names })).toEqual(report);
+});
+
+it('writes a job summary of a red run from the verified report only', () => {
+  const report = formatCiReport(
+    identity,
+    redRun({
+      stoppedEarly: 'startup',
+      notRun: 52,
+      specs: [{ path: specs('dialogs'), passed: 0, failed: 2, skipped: 0, pending: 0 }],
+      cases: [
+        {
+          spec: specs('sign-in-waits'),
+          name: 'Back during a user pick returns to the picker, and the late answer is dropped',
+        },
+        {
+          spec: specs('syncplay-stress'),
+          name: `repeats ${sentinel} and no round freezes the node`,
+        },
+      ],
+      missingRequired: [],
+    }),
+    { names },
+  );
+  const summary = formatCiSummary(report);
+  expect(summary).toContain('Stopped early: three spec files failed before any case passed.');
+  expect(summary).toContain('Spec files that never finished: 52.');
+  expect(summary).toContain('| tests/rta/specs/dialogs.spec.js | 0 | 2 | 0 | 0 |');
+  expect(summary).toContain(
+    '- sign-in-waits.spec.js: Back during a user pick returns to the picker, and the late answer is dropped',
+  );
+  expect(summary).toContain('- syncplay-stress.spec.js: (name withheld)');
+  expect(summary).not.toContain(sentinel);
+  expect(
+    formatCiSummary(formatCiReport(identity, { ...completed, coverage, verdict: 'passed' })),
+  ).toBe('');
 });
 
 it.each([
@@ -450,10 +561,12 @@ it('runs the workflow preflight shell against synthetic output and withholds pri
   const preflightScript = workflow.jobs.rta.steps.find(({ id }) => id === 'preflight').run;
   for (const dependency of [
     'scripts/lib/rta-ci.js',
+    'scripts/lib/rta-execution.js',
     'scripts/lib/device-state-path.cjs',
     'scripts/lib/git-safe.cjs',
     'scripts/rta-selection.js',
     'tests/rta/areas.js',
+    'tests/rta/lib/fixture-contract.js',
   ]) {
     const destination = path.join(checkout, dependency);
     fs.mkdirSync(path.dirname(destination), { recursive: true });

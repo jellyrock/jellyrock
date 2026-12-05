@@ -104,6 +104,70 @@ function ciCoverage(records, specs, counts, requiredCases) {
   return { exitCode: 0, coverage };
 }
 
+// What a red CI run got through, read from the per-file and per-case records the
+// timing reporter writes as each spec file ends. Names are raw here; the CI report
+// decides which of them are public.
+export function summarizeFailure(records, { expectedSpecs, requiredCases, stoppedEarly = null }) {
+  const cases = new Map(expectedSpecs.map((file) => [file, []]));
+  const ended = new Set();
+  for (const record of records) {
+    if (!cases.has(record?.file ?? record?.name)) continue;
+    if (record.kind === 'file') ended.add(record.name);
+    else if (
+      record.kind === 'test' &&
+      CASE_STATES.includes(record.state) &&
+      typeof record.name === 'string'
+    ) {
+      ended.add(record.file);
+      cases.get(record.file).push(record);
+    }
+  }
+  const count = (tests, state) => tests.filter((test) => test.state === state).length;
+  const counts = (tests) =>
+    Object.fromEntries(CASE_STATES.map((state) => [state, count(tests, state)]));
+  const fileFailed = new Set(
+    records
+      .filter((record) => record?.kind === 'file' && record.state === 'failed')
+      .map(({ name }) => name),
+  );
+  const ran = expectedSpecs.filter((file) => ended.has(file));
+  const all = ran.flatMap((file) => cases.get(file));
+  let required = 0;
+  let requiredPassed = 0;
+  const missingRequired = [];
+  for (const [spec, names] of Object.entries(requiredCases)) {
+    for (const name of names) {
+      required++;
+      const matches = cases.get(spec)?.filter((test) => test.name === name) ?? [];
+      if (matches.length === 1 && matches[0].state === 'passed') requiredPassed++;
+      else missingRequired.push({ spec, name });
+    }
+  }
+  return {
+    coverage: {
+      specs: ran.length,
+      passed: count(all, 'passed'),
+      skipped: count(all, 'skipped'),
+      required,
+      requiredPassed,
+    },
+    failures: {
+      stoppedEarly,
+      notRun: expectedSpecs.length - ran.length,
+      specs: ran
+        .filter((file) => {
+          const tests = cases.get(file);
+          return fileFailed.has(file) || count(tests, 'failed') || count(tests, 'pending');
+        })
+        .map((file) => ({ path: file, ...counts(cases.get(file)) })),
+      cases: all
+        .filter((test) => test.state === 'failed')
+        .map(({ file, name }) => ({ spec: file, name })),
+      missingRequired,
+    },
+  };
+}
+
 export function assessExecution(records, { id, exitCode, interrupting, watch, selected, ci }) {
   if (exitCode !== 0 || interrupting || watch) return { exitCode };
   const results = records.filter(

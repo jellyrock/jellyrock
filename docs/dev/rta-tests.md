@@ -107,6 +107,8 @@ Check the full commit SHA of the candidate you are about to release. Open its **
 
 If the candidate has no valid proof, manually dispatch **RTA Functional Tests** on a trusted branch at that SHA. Confirm the run's SHA after dispatch. A skipped push, a canceled run, a missing report or a pass on another SHA supplies no proof for this candidate. Review a red run before deciding whether to dispatch again.
 
+A red run shows what it got through in the **rta** job's summary, and its artifact carries the same data. It lists the failed spec files and cases, the required cases without a pass, how many spec files never finished, and why the run stopped early. A case name appears only when the checkout's source proves it public: it is on the required list, appears word for word in its spec file, or names a screen in [`tests/rta/screens.js`](../../tests/rta/screens.js). Any other name shows as withheld, and the raw logs stay on the runner.
+
 CI requires the `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` secrets. Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. Supply optional fixture inputs as secrets using the workflow's environment names. The preflight verifies the fixture before the build and device deployment.
 
 ### Recover a CI device

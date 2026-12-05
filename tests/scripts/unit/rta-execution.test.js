@@ -9,6 +9,7 @@ import { readTimings } from '../../../scripts/run-record.js';
 import {
   assessExecution,
   executionArgs,
+  summarizeFailure,
   TIMING_REPORTER,
 } from '../../../scripts/lib/rta-execution.js';
 
@@ -215,4 +216,52 @@ it('gets case records for a module containing only declared skips', async () => 
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+it('summarizes a red run from the per-file and per-case records', () => {
+  const other = 'tests/rta/specs/other.spec.js';
+  const broken = 'tests/rta/specs/broken.spec.js';
+  const never = 'tests/rta/specs/never.spec.js';
+  const test = (name, state, spec = file) => ({ kind: 'test', file: spec, name, state });
+  const summary = summarizeFailure(
+    [
+      { kind: 'file', name: file, state: 'failed' },
+      test('required one', 'passed'),
+      test('required two', 'failed'),
+      test('a skip', 'skipped'),
+      { kind: 'file', name: other, state: 'passed' },
+      test('fine', 'passed', other),
+      test('required elsewhere', 'passed', other),
+      test('required elsewhere', 'passed', other),
+      { kind: 'file', name: broken, state: 'failed' },
+      test('ignored', 'passed', 'tests/rta/specs/unexpected.spec.js'),
+      { kind: 'execution', id: 'current' },
+    ],
+    {
+      expectedSpecs: [file, other, broken, never],
+      requiredCases: {
+        [file]: ['required one', 'required two'],
+        [other]: ['required elsewhere'],
+        [never]: ['never ran'],
+      },
+      stoppedEarly: 'startup',
+    },
+  );
+  expect(summary).toEqual({
+    coverage: { specs: 3, passed: 4, skipped: 1, required: 4, requiredPassed: 1 },
+    failures: {
+      stoppedEarly: 'startup',
+      notRun: 1,
+      specs: [
+        { path: file, passed: 1, failed: 1, skipped: 1, pending: 0 },
+        { path: broken, passed: 0, failed: 0, skipped: 0, pending: 0 },
+      ],
+      cases: [{ spec: file, name: 'required two' }],
+      missingRequired: [
+        { spec: file, name: 'required two' },
+        { spec: other, name: 'required elsewhere' },
+        { spec: never, name: 'never ran' },
+      ],
+    },
+  });
 });
