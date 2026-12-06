@@ -36,7 +36,7 @@ beforeAll(async () => {
   libraries = await getLibraries(session);
 });
 
-it('genre skeleton window: select is a no-op, scroll survives the fill, backdrop lands', async (testCtx) => {
+it('genre skeleton window: select is a no-op, scroll survives the fill, the strip and backdrop follow focus', async (testCtx) => {
   const moviesId = libraryIdFor(libraries, 'movies');
   if (!moviesId) testCtx.skip('server has no "movies" library');
 
@@ -87,6 +87,9 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, backdrop
   // (2) OK on a skeleton is ignored: still on the Genres view, still in skeleton.
   await press(ecp.Key.Ok);
   await sleep(800);
+  // The strip's title before the fill, read while the skeleton is still up (the loadState check
+  // below proves that): (5) needs it to differ from the title the fill writes.
+  const stripBeforeFill = await getVal('#headerStrip.#title.text');
   expect(await getActiveVal('currentView')).toBe('genres');
   expect(await getActiveVal('loadState')).toBe('skeleton');
 
@@ -132,6 +135,7 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, backdrop
   // (3) Scroll position survived the swap.
   const focusAfter = await getVal('#genreList.rowItemFocused');
   expect(focusAfter?.[0]).toBe(rowBeforeFill);
+  expect(Number.isInteger(focusAfter?.[1]), 'the focused item has a column').toBe(true);
 
   // (4) Same rows, same order: the 1:1 contract the position restore relies on.
   expect(await getVal('#genreList.content.getChildCount()')).toBe(skeletonRows);
@@ -144,7 +148,7 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, backdrop
   // items), which has no backdrop: the app then clears it. So the strip's title is the proof
   // for any tile, and the backdrop wait only runs for an item that has one. One batch, so the
   // four reads describe the same frame.
-  const focusedPath = `#genreList.content.${rowBeforeFill}.0`;
+  const focusedPath = `#genreList.content.${rowBeforeFill}.${focusAfter[1]}`;
   const [focusedItemId, focusedName, focusedTitle, backdropTagCount] = await getVals([
     `${focusedPath}.id`,
     `${focusedPath}.name`,
@@ -157,6 +161,11 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, backdrop
     .map((t) => (typeof t === 'string' ? t.trim() : ''))
     .find(Boolean);
   expect(expectedStripTitle, 'the focused item has a name or a title to compare').toBeTruthy();
+  // A strip already showing the title would pass the wait below without the re-dispatch
+  expect(typeof stripBeforeFill, 'the strip title was read before the fill').toBe('string');
+  expect(stripBeforeFill, 'the strip names the item only after the fill').not.toBe(
+    expectedStripTitle,
+  );
   await waitFor('#headerStrip.#title.text', (t) => t === expectedStripTitle, {
     timeout: 8000,
     interval: 500,
