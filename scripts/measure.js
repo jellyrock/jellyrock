@@ -211,11 +211,12 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setupRtaEnv, deployRtaBuild, hardRelaunch, ecp } from '../tests/rta/lib/driver.js';
-import { RTA_CONFIG } from '../tests/rta/config.js';
+import { RTA_CONFIG, serverResetsHourly } from '../tests/rta/config.js';
 import { SCREENS } from '../tests/rta/screens.js';
 import { acquireDeviceLock } from './device-lock.js';
 import {
   beginRun,
+  runServerResetsHourly,
   crossesHourBoundary,
   measurementsLedgerPath,
   runProvenance,
@@ -370,7 +371,11 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
   });
 }
 
-const run = beginRun({ lock, run: 'measure' });
+const run = beginRun({
+  lock,
+  run: 'measure',
+  serverResetsHourly: serverResetsHourly(RTA_CONFIG.server),
+});
 
 // The same net for a SIGNAL that the hooks above are for a throw, and it needs its own:
 // `run-record.js`'s backstop is a `process.on('exit')` handler, which a signal-terminated
@@ -1063,6 +1068,7 @@ const record = {
   // `launchAt`), and they are the ones that describe the sampling itself.
   endedAt,
   crossedHourBoundary: crossesHourBoundary(runProvenance().startedAt, endedAt),
+  serverResetsHourly: runServerResetsHourly(),
   tier1: { ...tier1, pinned: expectedServer ?? null },
   seriesConsistency: consistency,
   provenance,

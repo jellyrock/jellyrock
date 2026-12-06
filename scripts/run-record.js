@@ -624,6 +624,15 @@ export function runStartedAt() {
 }
 
 /**
+ * False when the run's server was stamped as one that does not reset hourly (a private
+ * server). A missing stamp reads as true, the old behavior: the Rooibos runner and every
+ * older record carry none.
+ */
+export function runServerResetsHourly() {
+  return runMeta().serverResetsHourly !== false;
+}
+
+/**
  * True when the origin above belongs to a MANY-run window rather than one run:
  * watch mode, where the record opens once at session start.
  *
@@ -983,6 +992,7 @@ export function summarizeRun({
   lockState = {},
   outcome,
   cumulative = false,
+  serverResetsHourly,
 }) {
   return {
     run,
@@ -1063,6 +1073,8 @@ export function summarizeRun({
     startedAt,
     endedAt,
     cumulative: cumulative || undefined,
+    // Only stamped when the entry point knew its server, so an ordinary line is unchanged.
+    serverResetsHourly: typeof serverResetsHourly === 'boolean' ? serverResetsHourly : undefined,
     durationMs: Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)) || 0,
     crossedHourBoundary: crossesHourBoundary(startedAt, endedAt),
     unknownKinds: [...new Set(failures.filter((f) => f?.kindUnknown).map((f) => f.kind))],
@@ -1110,13 +1122,14 @@ const clock = (iso) => (Number.isFinite(Date.parse(iso)) ? iso.slice(11, 16) : '
  */
 export function formatRunSummary(summary, file = failuresPath()) {
   const { failures = [], startedAt, endedAt, crossedHourBoundary, cumulative, outcome } = summary;
+  const resets = summary.serverResetsHourly !== false;
   const unknownKinds = summary.unknownKinds || [];
   const recoveries = summary.recoveries || [];
   const resolutions = summary.resolutions;
   const resolutionAnomalies =
     (resolutions?.ambiguous?.length ?? 0) + (resolutions?.notPresented?.length ?? 0);
   // Suppressed for a cumulative window. See `summarizeRun`.
-  const flagHour = crossedHourBoundary && !cumulative;
+  const flagHour = crossedHourBoundary && !cumulative && resets;
   // A run that died before it could run anything has no failures to report, which
   // is exactly why it printed NOTHING and slipped into the ledger unnoticed. Silence
   // is the right output for a clean run only.
@@ -1260,7 +1273,7 @@ export function formatRunSummary(summary, file = failuresPath()) {
             ? ` dialog=${dialog.subtype ?? '?'}${dialog.title ? `("${dialog.title}")` : ''}`
             : '') +
           (f.state?.shell?.isRemoteDisabled === true ? ' input=BLOCKED' : '') +
-          (f.afterHourBoundary ? ' [AFTER the hourly reset]' : ''),
+          (f.afterHourBoundary && resets ? ' [AFTER the hourly reset]' : ''),
       );
     }
   }
@@ -1349,7 +1362,14 @@ function codeState() {
  */
 let activeAttemptDir;
 
-export function beginRun({ lock, run, cumulative = false, runnerArgs = [], attemptDir }) {
+export function beginRun({
+  lock,
+  run,
+  cumulative = false,
+  serverResetsHourly,
+  runnerArgs = [],
+  attemptDir,
+}) {
   activeRunDir = runDir(run);
   activeAttemptDir = attemptDir;
   // Resolved here rather than read from the environment inside `recordDir`, for the
@@ -1382,7 +1402,15 @@ export function beginRun({ lock, run, cumulative = false, runnerArgs = [], attem
   // matching `summarizeRun`, so an ordinary run's record is unchanged.
   writeRunMeta(
     lock.meta,
-    { run, startedAt, variant, commit, dirty, ...(cumulative ? { cumulative: true } : {}) },
+    {
+      run,
+      startedAt,
+      variant,
+      commit,
+      dirty,
+      ...(cumulative ? { cumulative: true } : {}),
+      ...(typeof serverResetsHourly === 'boolean' ? { serverResetsHourly } : {}),
+    },
     activeRecordDir,
   );
   // Read it straight back, so THIS PROCESS holds the record in memory for the rest of
@@ -1426,7 +1454,17 @@ export function beginRun({ lock, run, cumulative = false, runnerArgs = [], attem
   // it does not make two concurrently-open runs safe in one process. Nothing does
   // that today, and no entry point opens more than one; if one ever needs to,
   // this state moves onto the handle.
-  const args = { lock, run, startedAt, cumulative, variant, runnerArgs, commit, dirty };
+  const args = {
+    lock,
+    run,
+    startedAt,
+    cumulative,
+    serverResetsHourly,
+    variant,
+    runnerArgs,
+    commit,
+    dirty,
+  };
   closeArgs = args;
   armCloseOnExit();
   return {
@@ -1503,6 +1541,7 @@ export function endRun({
   run,
   startedAt,
   cumulative = false,
+  serverResetsHourly,
   variant,
   runnerArgs = [],
   commit,
@@ -1546,6 +1585,7 @@ export function endRun({
     fixture: fixtureReadings,
     host: hostReadings,
     cumulative,
+    serverResetsHourly,
   });
   closedSummary = summary;
   writeRunMeta(

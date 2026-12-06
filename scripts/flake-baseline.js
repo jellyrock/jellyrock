@@ -220,17 +220,20 @@ export function describeLedger(runs) {
     // rate mode warns rather than excludes. It is here because it is the one
     // property of a run that invalidates a series without changing any of them.
     `  hour        ${tally(runs, (r) =>
-      r.crossedHourBoundary == null
-        ? null
-        : r.crossedHourBoundary
-          ? 'crossed :00'
-          : 'inside one hour',
+      r.serverResetsHourly === false
+        ? 'no reset'
+        : r.crossedHourBoundary == null
+          ? null
+          : r.crossedHourBoundary
+            ? 'crossed :00'
+            : 'inside one hour',
     )}`,
   ];
 }
 
 /**
- * How many of a selection ran across the demo server's hourly reset.
+ * How many of a selection ran across the demo server's hourly reset. A sample whose server
+ * does not reset (`serverResetsHourly: false`) counts toward neither number.
  *
  * Counted over SAMPLES, not over the whole ledger: a run excluded for a dirty tree
  * or a wrong commit cannot contaminate a rate it is not in.
@@ -244,6 +247,7 @@ export function hourCrossings(samples) {
   let crossed = 0;
   let unknown = 0;
   for (const r of samples) {
+    if (r.serverResetsHourly === false) continue;
     if (r.crossedHourBoundary === true) crossed++;
     else if (r.crossedHourBoundary == null) unknown++;
   }
