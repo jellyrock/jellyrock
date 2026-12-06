@@ -10,11 +10,10 @@
  * (RTA_SERVER_URL / RTA_SERVER_USER / RTA_SERVER_PASS; the query defaults to "eddie", set
  * RTA_PROGRAMS_QUERY for another).
  */
-import { readFileSync } from 'node:fs';
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { resolveProgramsQuery } from '../lib/fixture-contract.js';
+import { readSearchReadLimit, resolveProgramsQuery } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -26,15 +25,7 @@ const QUERY = resolveProgramsQuery();
 const PROGRAMS_ROW = 'Programs';
 
 // The programs row shows at most this many, so the ground truth asks the server for the same number.
-const APP_PROGRAM_LIMIT = (() => {
-  const source = readFileSync(
-    new URL('../../../components/search/SearchTask.bs', import.meta.url),
-    'utf8',
-  );
-  const limit = Number(/const SEARCH_READ_LIMIT = (\d+)/.exec(source)?.[1]);
-  if (!(limit > 0)) throw new Error('could not read SEARCH_READ_LIMIT from SearchTask.bs');
-  return limit;
-})();
+const APP_PROGRAM_LIMIT = readSearchReadLimit();
 
 let session;
 let guideTotal = 0;

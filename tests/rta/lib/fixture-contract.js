@@ -92,3 +92,18 @@ export function readFavoriteTypes() {
     throw new Error('source/constants/itemTypeOrder.bs declares no `const FAVORITES = [ ... ]`');
   return types;
 }
+
+// The most items one search read asks for, so the most one row shows: SearchTask's
+// SEARCH_READ_LIMIT. Specs read it here instead of keeping their own copy.
+export function readSearchReadLimit() {
+  const source = fs.readFileSync(
+    new URL('../../../components/search/SearchTask.bs', import.meta.url),
+    'utf8',
+  );
+  const limit = Number(/const SEARCH_READ_LIMIT = (\d+)/.exec(source)?.[1]);
+  if (!(limit > 0))
+    throw new Error(
+      'components/search/SearchTask.bs declares no `const SEARCH_READ_LIMIT = <n>` with a positive number',
+    );
+  return limit;
+}
