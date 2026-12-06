@@ -2176,7 +2176,7 @@ The `ensureOdcReachable` case "POLLS a refused port instead of failing on the fi
 
 Recommended fix, `stub`: drive the two polling cases through the file's existing `probe.impl` swap (refuse N times, then answer), so no released port is reused; keep "returns as soon as the component is answering" on a real `listen(0)` socket, and update the comment saying these cases use real sockets. Rejected: `retry` (re-bind on a new port when the port is in use; narrows the race, does not remove it), `fail-loud` (reject on `'error'` only; fails as often, just clearer).
 
-Not now: it needs its own branch and PR, and it costs one CI rerun about 1 in 40 runs.
+Not now: it needs its own branch and PR, and it has cost one CI rerun so far (the run above); how often it hits is not measured.
 
 Not checked: whether "gives up with the CAUSES" has ever failed this way (if another test takes and accepts on its freed port, the probe resolves and that case fails rather than hanging; inferred, not measured). Which test took port 41195.
 
@@ -2194,7 +2194,7 @@ Options:
 
 Not now: it does not block local runs once a failure's real cause is known; it matters once release CI runs against a non-demo server.
 
-Not checked: Whether `launch.js`'s hour-change restart actually fires on a non-demo run (read, not measured), and what it costs. Whether the Rooibos runner's own mention (`run-roku-tests.js`) misleads in the same way.
+Not checked: whether `launch.js`'s hour-change restart actually fires on a non-demo run (read, not measured), and what it costs. Whether the Rooibos runner's own mention (`run-roku-tests.js`) misleads in the same way.
 
 ### docs
 
