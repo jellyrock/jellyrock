@@ -398,7 +398,7 @@ const run = beginRun({
 try {
   await checkRemoteKeys();
 } catch (error) {
-  if (/refused a remote key/.test(error.message)) {
+  if (error.code === 'RTA_REMOTE_KEYS_REFUSED') {
     console.error(`[rta] ${error.message}`);
     recordFailure({
       kind: FAILURE_KINDS.RTA_STOPPED_EARLY,

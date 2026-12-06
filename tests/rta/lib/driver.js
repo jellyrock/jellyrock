@@ -149,26 +149,38 @@ export async function deployRtaBuild() {
  * @param {object} [options]
  * @param {string} [options.host] device to ask; defaults to the configured one.
  * @param {number} [options.port] ECP port; a unit test passes a fake device's.
+ * @param {number} [options.timeoutMs] how long each of the two attempts may take.
  */
 export async function checkRemoteKeys({
   host = device.getCurrentDeviceConfig().host,
   port = 8060,
+  timeoutMs = 5000,
 } = {}) {
   let status;
-  try {
-    const response = await fetch(`http://${host}:${port}/keypress/Home`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(5000),
-    });
-    status = response.status;
-  } catch (error) {
-    throw new Error(`the Roku did not answer ECP at ${host}:${port} (${error.message})`, {
-      cause: error,
+  let failure;
+  // One retry when the device does not answer; any HTTP answer is final.
+  for (let attempt = 0; attempt < 2 && status === undefined; attempt++) {
+    try {
+      const response = await fetch(`http://${host}:${port}/keypress/Home`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      status = response.status;
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (status === undefined) {
+    throw new Error(`the Roku did not answer ECP at ${host}:${port} (${failure.message})`, {
+      cause: failure,
     });
   }
   if (status === 401 || status === 403) {
-    throw new Error(
-      `the Roku refused a remote key (HTTP ${status}): set Settings > System > Advanced system settings > Control by mobile apps to Enabled, then run again`,
+    throw Object.assign(
+      new Error(
+        `the Roku refused a remote key (HTTP ${status}): set Settings > System > Advanced system settings > Control by mobile apps to Enabled, then run again`,
+      ),
+      { code: 'RTA_REMOTE_KEYS_REFUSED' },
     );
   }
   if (status < 200 || status >= 300) {
