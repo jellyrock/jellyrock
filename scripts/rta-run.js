@@ -407,6 +407,9 @@ try {
       message: error.message,
     });
     run.close(RUN_OUTCOMES.STOPPED_EARLY);
+    // Again after the run summary, whose generic stopped-early advice (rerun a focused spec)
+    // does not apply: nothing ran, and nothing will until the setting changes.
+    console.error(`[rta] ${error.message}`);
     const lockReleased = (await lock.release()) === true;
     if (ci) {
       writeCiReport(
