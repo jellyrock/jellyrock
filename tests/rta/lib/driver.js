@@ -144,7 +144,8 @@ export async function deployRtaBuild() {
 /**
  * Stop early when the Roku refuses remote keys. `roku-test-automation`'s keypress drops the
  * HTTP status, so a refused key (Control by mobile apps off) otherwise looks like a lost Home
- * press. A 401 or 403 throws the setting to change; any other failure throws what happened.
+ * press. Any 4xx throws the setting to change, since Home is always a valid key and Roku's ECP
+ * docs say the refusal's status varies by device; any other failure throws what happened.
  *
  * @param {object} [options]
  * @param {string} [options.host] device to ask; defaults to the configured one.
@@ -175,10 +176,10 @@ export async function checkRemoteKeys({
       cause: failure,
     });
   }
-  if (status === 401 || status === 403) {
+  if (status >= 400 && status < 500) {
     throw Object.assign(
       new Error(
-        `the Roku refused a remote key (HTTP ${status}): set Settings > System > Advanced system settings > Control by mobile apps to Enabled, then run again`,
+        `the Roku refused a remote key (HTTP ${status}). The usual cause is the Control by mobile apps setting: set Settings > System > Advanced system settings > Control by mobile apps to Enabled, then run again`,
       ),
       { code: 'RTA_REMOTE_KEYS_REFUSED' },
     );

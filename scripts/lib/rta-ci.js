@@ -381,7 +381,7 @@ const STOP_REASONS = {
   startup: 'three spec files failed before any case passed',
   'device-loss': 'a case failed after a pass and the Roku stopped answering ECP',
   'device-control':
-    'the Roku refused remote keys (ECP keypress answered 401 or 403); set Settings > System > Advanced system settings > Control by mobile apps to Enabled',
+    'the Roku refused remote keys (ECP keypress answered 4xx); the usual cause is Control by mobile apps, so set Settings > System > Advanced system settings > Control by mobile apps to Enabled',
 };
 
 /** The job summary for a verified report: what a red run got through and what failed. */

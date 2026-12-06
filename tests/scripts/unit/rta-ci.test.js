@@ -786,6 +786,6 @@ it('keeps the device-control stop and prints its cause in the job summary', () =
   expect(readCiVerdict(file, identity, { names })).toBe('suite-failed');
   const summary = formatCiSummary(report);
   expect(summary).toContain(
-    'Stopped early: the Roku refused remote keys (ECP keypress answered 401 or 403); set Settings > System > Advanced system settings > Control by mobile apps to Enabled.',
+    'Stopped early: the Roku refused remote keys (ECP keypress answered 4xx); the usual cause is Control by mobile apps, so set Settings > System > Advanced system settings > Control by mobile apps to Enabled.',
   );
 });

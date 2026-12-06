@@ -434,7 +434,9 @@ describe('checkRemoteKeys: does the Roku accept a remote key?', () => {
     expect(seen).toEqual(['POST /keypress/Home']);
   });
 
-  it.each([403, 401])('names the setting when the device answers %i', async (status) => {
+  // Roku's ECP docs say the refusal's status varies by device, and Home is always a valid key,
+  // so any 4xx means the device rejected the press.
+  it.each([403, 401, 400, 404])('names the setting when the device answers %i', async (status) => {
     await startFake(status);
     const failure = checkRemoteKeys({ host: '127.0.0.1', port });
     await expect(failure).rejects.toThrow(`HTTP ${status}`);
@@ -471,7 +473,7 @@ describe('checkRemoteKeys: does the Roku accept a remote key?', () => {
     expect(seen).toHaveLength(1);
   });
 
-  it('reports another non-2xx status plainly, without blaming the setting', async () => {
+  it('reports a 5xx plainly, without blaming the setting', async () => {
     await startFake(500);
     const failure = checkRemoteKeys({ host: '127.0.0.1', port });
     await expect(failure).rejects.toThrow('HTTP 500');
