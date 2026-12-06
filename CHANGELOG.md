@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (livetv) Keep the guide's window after a favorite refresh ([#1495](https://github.com/jellyrock/jellyrock/pull/1495)) by [@cewert](https://github.com/cewert)
 - (audio) Keep FLAC playing when seeking is unavailable ([#1486](https://github.com/jellyrock/jellyrock/pull/1486)) by [@cewert](https://github.com/cewert)
 
 ### Dependencies
