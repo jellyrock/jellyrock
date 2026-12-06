@@ -312,6 +312,20 @@ export const FAVORITES_FIXTURE = {
  */
 let resumeFound = null;
 
+/** Save the hero's watch state once, so a retry after a failed restore keeps the first state found. */
+async function saveHeroState(ctx) {
+  if (!ctx?.heroId || resumeFound) return;
+  resumeFound = { heroId: ctx.heroId, ...(await getUserData(ctx.session, ctx.heroId)) };
+}
+
+/** Put back the state `saveHeroState` found; a restore that fails keeps it for the next try. */
+async function restoreHeroState(ctx) {
+  if (!resumeFound) return;
+  const { heroId, PlaybackPositionTicks, Played } = resumeFound;
+  await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, { played: Played });
+  resumeFound = null;
+}
+
 /**
  * The `setup` and `teardown` of `movieDetails`: the hero movie gets a resume point at the
  * OSD seek target and is unplayed, then the state found goes back. The demo is public and
@@ -321,19 +335,22 @@ let resumeFound = null;
 export const RESUME_FIXTURE = {
   setup: async (ctx) => {
     if (!ctx?.heroId) return;
-    if (!resumeFound) {
-      resumeFound = { heroId: ctx.heroId, ...(await getUserData(ctx.session, ctx.heroId)) };
-    }
+    await saveHeroState(ctx);
     await setPlaybackPosition(ctx.session, ctx.heroId, secondsToTicks(RTA_CONFIG.seekSeconds), {
       played: false,
     });
   },
-  teardown: async (ctx) => {
-    if (!resumeFound) return;
-    const { heroId, PlaybackPositionTicks, Played } = resumeFound;
-    await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, { played: Played });
-    resumeFound = null;
-  },
+  teardown: restoreHeroState,
+};
+
+/**
+ * The `setup` and `teardown` of a screen whose nav plays the hero: Jellyfin saves the
+ * position when playback stops, which would change the home rows of every screen
+ * captured later. Saves the hero's watch state and puts it back.
+ */
+export const PLAYBACK_FIXTURE = {
+  setup: saveHeroState,
+  teardown: restoreHeroState,
 };
 
 /**
@@ -576,6 +593,7 @@ export const SCREENS = [
     name: 'osd',
     state: 'home',
     nav: navOsd,
+    ...PLAYBACK_FIXTURE,
     // Seeks by the hero's ITEM ID (`#<heroId>.seek`), so without the film the seek is
     // skipped and the OSD is asserted at whatever position playback reached.
     requires: HERO_PRESENT,
@@ -591,6 +609,7 @@ export const SCREENS = [
     name: 'trickplay',
     state: 'home',
     nav: navTrickplay,
+    ...PLAYBACK_FIXTURE,
     // Seeks to `RTA_CONFIG.seekSeconds` to reveal the filmstrip. Driven into an
     // arbitrary first-by-SortName film that position may be past the end, so this one
     // can fail outright rather than merely read hollow, and the filmstrip itself only
@@ -614,6 +633,7 @@ export const SCREENS = [
     name: 'osdGearMenu',
     state: 'home',
     nav: navOsdGearMenu,
+    ...PLAYBACK_FIXTURE,
     // Reached through `navOsd`, which seeks by the hero's item id.
     requires: HERO_PRESENT,
     capture: { eligible: true, group: 'playback', caption: 'Playback settings menu' },

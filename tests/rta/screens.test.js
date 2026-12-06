@@ -19,11 +19,13 @@ import {
   firstUnmetRequirement,
   FAVORITES_FIXTURE,
   RESUME_FIXTURE,
+  PLAYBACK_FIXTURE,
   withScreenState,
   SCREENS,
   GROUPS,
   WANTED_SCREENS,
 } from './screens.js';
+import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
 
 const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${label} unmet` });
@@ -150,6 +152,17 @@ describe('the screen registry', () => {
   });
 });
 
+describe('the screen registry and playback', () => {
+  it('gives every screen whose nav starts playback a teardown that restores the watch state', () => {
+    const restoring = [RESUME_FIXTURE.teardown, PLAYBACK_FIXTURE?.teardown];
+    const missing = SCREENS.filter(
+      (s) => PLAYBACK_NAVS.includes(s.nav) && !restoring.includes(s.teardown),
+    ).map((s) => s.name);
+    expect(PLAYBACK_NAVS.length).toBeGreaterThan(0);
+    expect(missing).toEqual([]);
+  });
+});
+
 describe('RESUME_FIXTURE', () => {
   let server;
   let session;
@@ -236,6 +249,59 @@ describe('RESUME_FIXTURE', () => {
     posts = [];
     await RESUME_FIXTURE.setup({ session, heroId: '' });
     await RESUME_FIXTURE.teardown({ session, heroId: '' });
+    expect(posts).toEqual([]);
+  });
+});
+
+describe('PLAYBACK_FIXTURE', () => {
+  let server;
+  let session;
+  let userData;
+  let posts;
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          const sent = JSON.parse(body);
+          posts.push(sent);
+          userData = { Played: sent.Played, PlaybackPositionTicks: sent.PlaybackPositionTicks };
+          res.writeHead(204).end();
+        });
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ UserData: userData }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    session = {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    };
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  it('changes nothing in setup and puts back what playback saved', async () => {
+    userData = { Played: false, PlaybackPositionTicks: 5000 };
+    posts = [];
+    const ctx = { session, heroId: 'hero' };
+
+    await PLAYBACK_FIXTURE.setup(ctx);
+    expect(posts).toEqual([]);
+    userData = { Played: false, PlaybackPositionTicks: 99999 }; // playback stopped here
+
+    await PLAYBACK_FIXTURE.teardown(ctx);
+    expect(userData).toEqual({ Played: false, PlaybackPositionTicks: 5000 });
+  });
+
+  it('touches nothing when the hero is not on the server', async () => {
+    userData = { Played: false, PlaybackPositionTicks: 0 };
+    posts = [];
+    await PLAYBACK_FIXTURE.setup({ session, heroId: '' });
+    await PLAYBACK_FIXTURE.teardown({ session, heroId: '' });
     expect(posts).toEqual([]);
   });
 });

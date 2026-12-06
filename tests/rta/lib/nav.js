@@ -2879,3 +2879,6 @@ export async function submitSignIn({ save = false } = {}) {
   }
   await press(ecp.Key.Ok);
 }
+
+/** The navs that play the hero, so Jellyfin saves a watch position when they stop. */
+export const PLAYBACK_NAVS = [navOsd, navTrickplay, navOsdGearMenu];
