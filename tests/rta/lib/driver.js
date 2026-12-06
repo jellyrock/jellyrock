@@ -142,6 +142,54 @@ export async function deployRtaBuild() {
 }
 
 /**
+ * Stop early when the Roku refuses remote keys. `roku-test-automation`'s keypress drops the
+ * HTTP status, so a refused key (Control by mobile apps off) otherwise looks like a lost Home
+ * press. Any 4xx throws the setting to change, since Home is always a valid key and Roku's ECP
+ * docs say the refusal's status varies by device; any other failure throws what happened.
+ *
+ * @param {object} [options]
+ * @param {string} [options.host] device to ask; defaults to the configured one.
+ * @param {number} [options.port] ECP port; a unit test passes a fake device's.
+ * @param {number} [options.timeoutMs] how long each of the two attempts may take.
+ */
+export async function checkRemoteKeys({
+  host = device.getCurrentDeviceConfig().host,
+  port = 8060,
+  timeoutMs = 5000,
+} = {}) {
+  let status;
+  let failure;
+  // One retry when the device does not answer; any HTTP answer is final.
+  for (let attempt = 0; attempt < 2 && status === undefined; attempt++) {
+    try {
+      const response = await fetch(`http://${host}:${port}/keypress/Home`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      status = response.status;
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (status === undefined) {
+    throw new Error(`the Roku did not answer ECP at ${host}:${port} (${failure.message})`, {
+      cause: failure,
+    });
+  }
+  if (status >= 400 && status < 500) {
+    throw Object.assign(
+      new Error(
+        `the Roku refused a remote key (HTTP ${status}). The usual cause is the Control by mobile apps setting: set Settings > System > Advanced system settings > Control by mobile apps to Enabled, then run again`,
+      ),
+      { code: 'RTA_REMOTE_KEYS_REFUSED' },
+    );
+  }
+  if (status < 200 || status >= 300) {
+    throw new Error(`the Roku answered a remote key with HTTP ${status}`);
+  }
+}
+
+/**
  * Fail a wedged deploy with its most likely cause instead of waiting forever.
  *
  * `device.deploy({injectTestingFiles: true})` sideloads and then waits for the on-device

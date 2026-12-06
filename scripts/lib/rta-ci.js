@@ -27,7 +27,7 @@ const VERDICTS = [
 const COVERAGE_FIELDS = ['specs', 'passed', 'skipped', 'required', 'requiredPassed'];
 const PRE_SUITE_PHASES = ['install', 'preflight', 'build'];
 const PHASES = [...PRE_SUITE_PHASES, 'setup', 'suite', 'restore'];
-const EARLY_STOP_REASONS = ['startup', 'device-loss'];
+const EARLY_STOP_REASONS = ['startup', 'device-loss', 'device-control'];
 const CASE_LIST_LIMIT = 50;
 const SCREENS_SPEC = 'tests/rta/specs/screens.spec.js';
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -380,6 +380,8 @@ const markdown = (value) => String(value).replace(/[\\`*_[\]<>|&#]/g, (char) => 
 const STOP_REASONS = {
   startup: 'three spec files failed before any case passed',
   'device-loss': 'a case failed after a pass and the Roku stopped answering ECP',
+  'device-control':
+    'the Roku refused remote keys (ECP keypress answered 4xx); the usual cause is Control by mobile apps, so set Settings > System > Advanced system settings > Control by mobile apps to Enabled',
 };
 
 /** The job summary for a verified report: what a red run got through and what failed. */

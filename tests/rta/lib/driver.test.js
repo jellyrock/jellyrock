@@ -6,6 +6,7 @@
  * files under `specs/`, which drive real hardware.
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -66,6 +67,7 @@ const {
   ensureOdcReachable,
   waitChannelExited,
   hardRelaunch,
+  checkRemoteKeys,
 } = await import('./driver.js');
 
 describe('shippedRtaFlagMismatch — did the ENABLE_RTA flip actually take?', () => {
@@ -402,5 +404,89 @@ describe('hardRelaunch — a confirmed cold start, then the landing', () => {
   it('refuses an unknown timing before it presses anything', async () => {
     await expect(hardRelaunch({ timing: 'fast' })).rejects.toThrow(/timing must be/);
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkRemoteKeys: does the Roku accept a remote key?', () => {
+  let server;
+  let seen;
+  let port;
+
+  const startFake = async (status) => {
+    seen = [];
+    server = http.createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.statusCode = status;
+      res.end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  };
+
+  afterEach(async () => {
+    if (server?.listening) await new Promise((resolve) => server.close(resolve));
+    server = null;
+  });
+
+  it('resolves when the device answers 200 to the Home press', async () => {
+    await startFake(200);
+    await expect(checkRemoteKeys({ host: '127.0.0.1', port })).resolves.toBeUndefined();
+    expect(seen).toEqual(['POST /keypress/Home']);
+  });
+
+  // Roku's ECP docs say the refusal's status varies by device, and Home is always a valid key,
+  // so any 4xx means the device rejected the press.
+  it.each([403, 401, 400, 404])('names the setting when the device answers %i', async (status) => {
+    await startFake(status);
+    const failure = checkRemoteKeys({ host: '127.0.0.1', port });
+    await expect(failure).rejects.toThrow(`HTTP ${status}`);
+    await expect(failure).rejects.toThrow(
+      'Settings > System > Advanced system settings > Control by mobile apps',
+    );
+    await expect(failure).rejects.toMatchObject({ code: 'RTA_REMOTE_KEYS_REFUSED' });
+  });
+
+  it('retries once when the first attempt gets no answer, and a refusal on the retry is final', async () => {
+    seen = [];
+    const hung = [];
+    server = http.createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      if (seen.length === 1) {
+        hung.push(res); // never answered
+        return;
+      }
+      res.statusCode = 403;
+      res.end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+    await expect(
+      checkRemoteKeys({ host: '127.0.0.1', port, timeoutMs: 100 }),
+    ).rejects.toMatchObject({ code: 'RTA_REMOTE_KEYS_REFUSED' });
+    expect(seen).toHaveLength(2);
+    hung.forEach((res) => res.destroy());
+  });
+
+  it('does not retry an HTTP answer from the first attempt', async () => {
+    await startFake(403);
+    await expect(checkRemoteKeys({ host: '127.0.0.1', port })).rejects.toThrow('HTTP 403');
+    expect(seen).toHaveLength(1);
+  });
+
+  it('reports a 5xx plainly, without blaming the setting', async () => {
+    await startFake(500);
+    const failure = checkRemoteKeys({ host: '127.0.0.1', port });
+    await expect(failure).rejects.toThrow('HTTP 500');
+    await expect(failure).rejects.not.toThrow(/Control by mobile apps/);
+    await expect(failure).rejects.not.toHaveProperty('code', 'RTA_REMOTE_KEYS_REFUSED');
+  });
+
+  it('says the device did not answer ECP when the connection is refused', async () => {
+    await startFake(200);
+    await new Promise((resolve) => server.close(resolve));
+    const failure = checkRemoteKeys({ host: '127.0.0.1', port });
+    await expect(failure).rejects.toThrow(/did not answer ECP/);
+    await expect(failure).rejects.not.toThrow(/Control by mobile apps/);
+    await expect(failure).rejects.not.toHaveProperty('code', 'RTA_REMOTE_KEYS_REFUSED');
   });
 });
