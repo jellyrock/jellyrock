@@ -2183,6 +2183,16 @@ Not now: it needs its own branch and PR, and it has cost one CI rerun so far (th
 
 Not checked: whether "gives up with the CAUSES" has ever failed this way (if another test takes and accepts on its freed port, the probe resolves and that case fails rather than hanging; inferred, not measured). Which test took port 41195.
 
+#### The screenshot capture warns of the demo's hourly reset on a server that does not reset `[fid: capture-hourly-reset-warning]` `[captured 2026-12-06]` `[project: rta-test-server]` `[touches: scripts/capture-screenshots.js#main]`
+
+`screenshots:capture` ends with "this run crossed the top of the hour ... the demo server resets then" even on a private server that does not reset. Found 2026-12-06 on a capture against the fixture server.
+
+Cause: `beginRun({ lock, run: 'capture-screenshots' })` in `scripts/capture-screenshots.js` does not pass `serverResetsHourly`, so the run record reads as the demo (see the landmine in `tests/rta/CLAUDE.md` and `serverResetsHourly()` in `tests/rta/config.js`).
+
+Fix: pass `serverResetsHourly: serverResetsHourly(CONFIG.server)` as `rta-run.js` and `measure.js` do, and test that a private server's capture record carries `false`.
+
+Not checked: whether the flake-baseline and measure-compare readers treat a missing stamp as the demo (they read `serverResetsHourly !== false`, so likely yes).
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
