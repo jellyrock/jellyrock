@@ -43,9 +43,6 @@ end enum
 ' are on the component's own millisecond clock, not the epoch.
 namespace guidePrograms
 
-  ' The distance between neighboring float32 values for epoch seconds from 2^30 to 2^31 (2004 to 2038).
-  const GRID_FLOAT_STEP = 128
-
   ' Channels per program request. 25 channels x 24 h is ~460 programs on the fixture server.
   const BLOCK_SIZE = 25
 
@@ -368,16 +365,13 @@ namespace guidePrograms
     return floorToHalfHour(guideLeftEdge)
   end function
 
-  ' The grid's edge as whole seconds. The grid keeps `leftEdgeTargetTime` as a float32, whose steps are
-  ' 128 seconds apart for epochs from 2004 to 2038, so an edge on a half hour reads back up to 64 seconds off.
-  ' A value that close to a half hour is that half hour; any other is truncated.
+  ' The grid's edge as whole seconds. The edge is a Double, and `Int()` would round it through a 32-bit
+  ' float (up to 64 seconds off for today's epoch seconds, as `syncPlayTime.bs` records), so it uses
+  ' integer division, which is exact.
   '
   ' @param value - the grid's `leftEdgeTargetTime`
   function gridEdgeSeconds(value as dynamic) as integer
-    whole = Int(value)
-    nearest = floorToHalfHour(whole + 900)
-    if Abs(whole - nearest) <= GRID_FLOAT_STEP then return nearest
-    return whole
+    return value \ 1
   end function
 
   ' The time floored to the half hour.

@@ -373,26 +373,25 @@ namespace tests
     @describe("gridEdgeSeconds()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-    @it("snaps a float32 edge that rounded down up to its half hour")
+    ' A bare integer literal this large becomes a float, so the expected values are parsed from strings.
+    @it("returns a Double off the half hour exactly")
     function _()
-      m.assertEqual(guidePrograms.gridEdgeSeconds(1796524200!), "1796524200".toInt())
+      m.assertEqual(guidePrograms.gridEdgeSeconds(1796523787#), "1796523787".toInt())
     end function
 
-    @it("snaps a float32 edge that rounded up down to its half hour")
+    @it("returns a Double on a half hour exactly")
     function _()
-      ' float32 of 1796529600 is 1796529664. A bare literal this large is a float32 too, so the expected values are parsed from strings.
-      m.assertEqual(guidePrograms.gridEdgeSeconds(1796529600!), "1796529600".toInt())
+      m.assertEqual(guidePrograms.gridEdgeSeconds(1796524200#), "1796524200".toInt())
     end function
 
-    @it("truncates an edge far from a half hour")
+    @it("returns an Integer unchanged")
     function _()
-      ' the literal is a float32 too: it holds 1796523776
-      m.assertEqual(guidePrograms.gridEdgeSeconds(1796523787!), "1796523776".toInt())
+      m.assertEqual(guidePrograms.gridEdgeSeconds("1796524072".toInt()), "1796524072".toInt())
     end function
 
     @it("lets a refocus keep the aligned edge")
     function _()
-      m.assertEqual(guidePrograms.refocusEdge(guidePrograms.gridEdgeSeconds(1796524200!), 1796525587, 1796525592), "1796524200".toInt())
+      m.assertEqual(guidePrograms.refocusEdge(guidePrograms.gridEdgeSeconds(1796524200#), 1796525587, 1796525592), "1796524200".toInt())
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
