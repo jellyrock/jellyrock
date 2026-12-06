@@ -11,10 +11,10 @@
  *  3. the user's scroll position survives the content swap (skeleton and real rows
  *     are 1:1 in server order; revealGenreList restores [row, item]),
  *  4. row count and row titles are identical across the swap (the 1:1 contract),
- *  5. the backdrop lands on the focused row's item after the fill: the RowList
- *     re-dispatches rowItemFocused when content is replaced (verified on hardware
- *     2026-08-07 with the child-mutation reveal; this guards the single-swap
- *     reveal against regressing that re-dispatch).
+ *  5. the strip names the focused row's item after the fill, and the backdrop lands on it
+ *     when it has one (a View All tile has none): the RowList re-dispatches rowItemFocused
+ *     when content is replaced (verified on hardware 2026-08-07 with the child-mutation
+ *     reveal; this guards the single-swap reveal against regressing that re-dispatch).
  */
 import { beforeAll, it, expect } from 'vitest';
 import { odc } from 'roku-test-automation';
@@ -23,7 +23,7 @@ import { authenticate, getLibraries, libraryIdFor, getJson, tokenHeader } from '
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch, ecp } from '../lib/driver.js';
 import { openLibraryByType } from '../lib/nav.js';
-import { getVal, getActiveVal, waitFor, press, scrollFocus, sleep } from '../lib/steps.js';
+import { getVal, getVals, getActiveVal, waitFor, press, scrollFocus, sleep } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const HOLD_MS = 5000;
@@ -139,12 +139,34 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, backdrop
     expect(await getVal(`#genreList.content.${r}.title`)).toBe(skeletonTitles[r]);
   }
 
-  // (5) The backdrop lands on the focused row's item (re-dispatch across the swap).
-  const focusedItemId = await getVal(`#genreList.content.${rowBeforeFill}.0.id`);
+  // (5) The strip and the backdrop follow the focused item (re-dispatch across the swap).
+  // The item may be a View All tile (the genre itself, first on a row with more than five
+  // items), which has no backdrop: the app then clears it. So the strip's title is the proof
+  // for any tile, and the backdrop wait only runs for an item that has one. One batch, so the
+  // four reads describe the same frame.
+  const focusedPath = `#genreList.content.${rowBeforeFill}.0`;
+  const [focusedItemId, focusedName, focusedTitle, backdropTagCount] = await getVals([
+    `${focusedPath}.id`,
+    `${focusedPath}.name`,
+    `${focusedPath}.title`,
+    `${focusedPath}.backdropImageTags.count()`,
+  ]);
   expect(focusedItemId).toBeTruthy();
-  await waitFor('#imageFader.uri', (u) => typeof u === 'string' && u.includes(focusedItemId), {
+  // What itemSummary.line shows: the name, else the title, trimmed
+  const expectedStripTitle = [focusedName, focusedTitle]
+    .map((t) => (typeof t === 'string' ? t.trim() : ''))
+    .find(Boolean);
+  expect(expectedStripTitle, 'the focused item has a name or a title to compare').toBeTruthy();
+  await waitFor('#headerStrip.#title.text', (t) => t === expectedStripTitle, {
     timeout: 8000,
     interval: 500,
-    label: 'backdrop for focused genre item',
+    label: 'strip title for focused genre item',
   });
+  if (backdropTagCount > 0) {
+    await waitFor('#imageFader.uri', (u) => typeof u === 'string' && u.includes(focusedItemId), {
+      timeout: 8000,
+      interval: 500,
+      label: 'backdrop for focused genre item',
+    });
+  }
 });
