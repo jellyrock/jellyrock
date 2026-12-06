@@ -2180,22 +2180,6 @@ Not now: it needs its own branch and PR, and it has cost one CI rerun so far (th
 
 Not checked: whether "gives up with the CAUSES" has ever failed this way (if another test takes and accepts on its freed port, the probe resolves and that case fails rather than hanging; inferred, not measured). Which test took port 41195.
 
-#### The RTA runner warns of the demo's hourly reset on servers that have none `[fid: rta-hourly-reset-note-on-private-servers]` `[captured 2026-12-06]` `[project: rta-test-server:contract-local]` `[touches: scripts/run-record.js#formatRunSummary, tests/rta/lib/diagnostics.js#diagnosedError, tests/rta/config.js#isPrivateServer]`
-
-The run summary (`formatRunSummary()` in `scripts/run-record.js`: its `flagHour` line and the `[AFTER the hourly reset]` tag) and the failure message (`diagnosedError()` in `tests/rta/lib/diagnostics.js`: its `afterHourBoundary` note) fire on `crossesHourBoundary(startedAt, endedAt)` alone. Nothing asks whether the run's server is the public demo. "This server resets hourly" is a fact about the demo, applied unconditionally there and in `launch.js`'s start-from logic, where an hour change forces a restart. The one source that tells the demo from any other server is `isPrivateServer()` in `tests/rta/config.js`. `run-record.js` is shared with the Rooibos runner and knows nothing about servers, so it has to be told.
-
-Seen 2026-12-05: a full run against a private test server tagged the `guide-favorites` and `genre-skeleton` failures `[AFTER the hourly reset]` and told the reader to re-run before debugging. Both reproduced inside an hour, and the guide one was a real app bug. The note arrived in #1139 (2026-10-08), when the demo was the only server.
-
-Options:
-
-- `gate` (recommended): `rta-run.js` records whether the server resets hourly (`!isPrivateServer(server)`) in the run meta, and the summary and `diagnosedError()` warn only when it does. `crossedHourBoundary` stays a recorded fact. Files: `config.js`, `rta-run.js`, `run-record.js`, `diagnostics.js`, cases in `run-record.test.js`. A missing field reads as "resets", the old behavior.
-- `word`: reword `HOURLY_RESET_NOTE` to "if this run used the public demo". It still fires everywhere.
-- `gate+launch`: `gate`, plus `launch.js` stops restarting on an hour change when the server does not reset. It touches the start-from logic every spec uses.
-
-Not now: it does not block local runs once a failure's real cause is known; it matters once release CI runs against a non-demo server.
-
-Not checked: whether `launch.js`'s hour-change restart actually fires on a non-demo run (read, not measured), and what it costs. Whether the Rooibos runner's own mention (`run-roku-tests.js`) misleads in the same way.
-
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
