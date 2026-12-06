@@ -2236,6 +2236,19 @@ To close: measure the deadline from the job's start (pass the start time into th
 
 The release `verdict` check in `.github/workflows/rta-functional-tests.yml` is advisory by choice (2026-12-04): it turns red with "RTA did not run" when no passing RTA proof covers the release head, but nothing blocks the release PR's merge. It stays advisory until the RTA suite has a fixture server the CI runner can reach and has passed in CI at least once, since a required check would block every release until then. Making it required is not a plain entry in `main`'s required checks: the `verdict` job runs only on a `release-*` push or a dispatch, so a required context would never report on an ordinary PR and would block it. The fix needs a rule scoped to release PRs, or a check that reports on every PR and passes when the head is not a release branch. Closes when the release PR cannot merge without a passed or carried `verdict`.
 
+#### Trusted runner jobs reuse a workspace where an approved fork PR could plant git hooks `[fid: runner-workspace-persists-fork-hooks]` `[captured 2026-12-06]` `[project: rta-test-server:home-deploy]` `[touches: .github/workflows/rta-functional-tests.yml]`
+
+The self-hosted runner is ephemeral per container, but its `/_work` folder is a named Docker volume (`runner-work`, in the runner repo's `docker-compose.yml`), so the checkout and its `.git` survive from job to job. Job logs from 2026-12-05 and 2026-12-06 show `device-unit-tests.yml` and `rta-functional-tests.yml` working in the same folder (`/_work/roku-runner-01/jellyrock/jellyrock`). A fork PR approved through `fork-gate` runs its own code there, and anything it writes to `.git/hooks/` or `.git/config` (for example `core.fsmonitor`, which names a command git runs) runs again in the next trusted job's git commands. In the release RTA job, that code would hold `ROKU_DEVICE_PASSWORD`, a GitHub token and, after Phase D, the test server's SSH key, and it could forge the job's verdict. The runner repo's README claims "no persistence between runs". RTA depends on persistence on purpose (`clean: false` keeps `.device-runs/` and `out/` for stranded-snapshot recovery, #1488). Node's install is not affected: it sits at `/opt/hostedtoolcache` in the container and downloads fresh each job.
+
+Options from the /snag screen (2026-12-06):
+
+- `fresh-git` (recommended): before checkout, each trusted self-hosted job deletes the workspace except `.device-runs/` and `out/`, so git starts from a fresh clone. One step in `rta-functional-tests.yml`, and the same in the nightly. Closes the path that runs code; recovery data still persists, but as data. Cost: a full clone per run, not measured.
+- `ephemeral`: the runner repo drops the persistent `/_work` volume, and RTA's recovery state moves somewhere fork code can't write. Cleanest end state, but it breaks #1488's recovery until that is redesigned.
+
+Ships in Phase D's JellyRock PR, which edits this workflow and adds the SSH key.
+
+Not checked: whether `actions/checkout` version 7 removes `.git/hooks` or resets `core.fsmonitor` when it reuses a repo; whether anything in `.device-runs/` or `out/` is ever run as code rather than read as data; what a fresh clone of JellyRock costs per run.
+
 ### Components
 
 #### A SyncPlay previous step right after a transcoding item's Ready can leave the old stream playing `[fid: syncplay-previous-reload-never-swaps]` `[captured 2026-11-08]` `[project: syncplay]`
