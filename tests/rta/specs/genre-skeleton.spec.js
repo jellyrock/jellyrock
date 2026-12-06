@@ -45,7 +45,7 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
   const genres = await getJson(
     `${session.serverUrl}/Genres?userId=${session.userId}&parentId=${moviesId}&includeItemTypes=Movie`,
     tokenHeader(session.token),
-  ).catch(() => null);
+  );
   const genreCount = genres?.Items?.length ?? 0;
   if (!genreCount) testCtx.skip('server has no movie genres');
   // 3+ specifically, because `targetRow` below is 2. Under that the scroll loop's
