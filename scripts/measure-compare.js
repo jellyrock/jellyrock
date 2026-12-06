@@ -489,7 +489,9 @@ export const SERIES_INTEGRITY = Object.freeze([
   },
   {
     key: 'hourBoundary',
-    test: (r) => r?.crossedHourBoundary === true,
+    // Both hour facts apply only to a server that resets hourly (`serverResetsHourly` is
+    // `false` for a private one), so a series from a private server never fires them.
+    test: (r) => r?.crossedHourBoundary === true && r?.serverResetsHourly !== false,
     says: 'crossed the top of the hour, where a resetting fixture changes the workload underneath it',
   },
   {
@@ -497,7 +499,7 @@ export const SERIES_INTEGRITY = Object.freeze([
     // Split from `hourBoundary` rather than folded into it: "it crossed" and "nobody
     // recorded whether it crossed" are different claims, and this subsystem does not
     // blur an absent field into a negative answer.
-    test: (r) => r?.crossedHourBoundary == null,
+    test: (r) => r?.crossedHourBoundary == null && r?.serverResetsHourly !== false,
     says: 'did not record whether it crossed the top of the hour',
   },
 ]);

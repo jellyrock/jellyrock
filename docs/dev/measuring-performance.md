@@ -408,7 +408,7 @@ One line while the cell is one population on every disclosed axis. A pooled axis
 | Unattributed build | Neither `--deploy` nor `--deployed-by`: nobody can say the build came from the recorded commit |
 | Server not asserted | No `--server`, so the recorded server is what the app reported |
 | Identity drift | The server identity changed, or couldn't be read again, at the end |
-| Hour boundary | The series crossed the top of the hour, when a resetting fixture changes the workload |
+| Hour boundary | The series crossed the top of the hour on a server that resets hourly, when a resetting fixture changes the workload |
 | Hour not recorded | The series predates the flag |
 
 - **`--select dirty=false`** narrows a cell to series with a clean tree. Records from before the field read `(unrecorded)`, which it excludes: nobody writing it down is not the same as clean.

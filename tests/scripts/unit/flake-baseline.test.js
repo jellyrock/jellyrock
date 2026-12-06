@@ -336,6 +336,14 @@ describe('the hourly reset, which invalidates a series without changing any run'
     expect(rate([rowWithoutHourFlag(), ...inside(3)])).toContain('did not record the flag');
   });
 
+  it('does not count a crossed sample whose server does not reset', () => {
+    const { crossed, unknown } = hourCrossings([
+      row({ crossedHourBoundary: true, serverResetsHourly: false }),
+      row({ crossedHourBoundary: true }),
+    ]);
+    expect([crossed, unknown]).toEqual([1, 0]);
+  });
+
   it('shows the split in describe mode, before a series has been named', () => {
     const text = describeLedger([...crossing(1), ...inside(2)]).join('\n');
     expect(text).toContain('crossed :00 ×1');

@@ -23,7 +23,11 @@ import {
   getActiveVals,
 } from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
-import { crossesHourBoundary, recordTiming } from '../../../scripts/run-record.js';
+import {
+  crossesHourBoundary,
+  recordTiming,
+  runServerResetsHourly,
+} from '../../../scripts/run-record.js';
 
 /** Every `m.global` test hook the specs set. `launch.test.js` fails when a spec sets one not listed here. */
 export const RTA_HOOK_FIELDS = [
@@ -89,7 +93,7 @@ export function reuseVerdict(prev, cur) {
   if (!prev) return restart('first test in the file');
   if (prev.key !== cur.key) return restart('a different start');
   if (prev.invalid) return restart(prev.invalid);
-  if (crossesHourBoundary(prev.at, cur.now)) {
+  if (cur.resetsHourly !== false && crossesHourBoundary(prev.at, cur.now)) {
     return restart('the demo server reset since the last start');
   }
   const restore = [];
@@ -191,6 +195,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
       key,
       ...(await readCurrent()),
       now: new Date().toISOString(),
+      resetsHourly: runServerResetsHourly(),
     }));
   } catch (err) {
     reason = `could not read the app state: ${err?.message ?? err}`;

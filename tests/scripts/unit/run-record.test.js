@@ -462,6 +462,22 @@ describe('the run lifecycle — where a run s records actually land', () => {
       run.close();
     });
 
+    it('stamps `serverResetsHourly: false` into the open, and a missing key reads as resetting', async () => {
+      const { beginRun, runServerResetsHourly } = await fresh();
+      const priv = beginRun({ lock: LOCK, run: 'test:rta', serverResetsHourly: false });
+      expect(runServerResetsHourly()).toBe(false);
+      const meta = JSON.parse(fs.readFileSync(path.join(priv.recordDir, 'run-meta.json'), 'utf8'));
+      expect(meta.serverResetsHourly).toBe(false);
+      priv.close();
+      const plain = beginRun({ lock: LOCK, run: 'test:rta' });
+      expect(runServerResetsHourly()).toBe(true);
+      const plainMeta = JSON.parse(
+        fs.readFileSync(path.join(plain.recordDir, 'run-meta.json'), 'utf8'),
+      );
+      expect(plainMeta).not.toHaveProperty('serverResetsHourly');
+      plain.close();
+    });
+
     it('re-reads `cumulative` for a second run rather than serving a cached one', async () => {
       // `runStartedAt` and `runIsCumulative` share one cached parse, so an
       // invalidation bug would strand the FLAG as well as the origin, and a watch
@@ -1293,6 +1309,41 @@ describe('summarizeRun', () => {
       ],
     });
     expect(summary.unknownKinds).toEqual(['made-up']);
+  });
+});
+
+describe('serverResetsHourly in the run summary', () => {
+  const base = {
+    run: 'test:rta',
+    startedAt: '2026-08-10T14:52:00Z',
+    endedAt: '2026-08-10T15:04:00Z',
+    failures: [
+      {
+        at: '2026-08-10T15:01:00Z',
+        kind: 'made-up',
+        test: 'screen "x" loads',
+        afterHourBoundary: true,
+        state: {},
+      },
+    ],
+  };
+
+  it('prints no hour line and no reset tag for a server that does not reset', () => {
+    const text = formatRunSummary(summarizeRun({ ...base, serverResetsHourly: false })).join('\n');
+    expect(text).not.toContain('crossed the top of the hour');
+    expect(text).not.toContain('[AFTER the hourly reset]');
+  });
+
+  it('still prints both when the field is absent', () => {
+    const text = formatRunSummary(summarizeRun(base)).join('\n');
+    expect(text).toContain('crossed the top of the hour');
+    expect(text).toContain('[AFTER the hourly reset]');
+  });
+
+  it('carries the field when it is a boolean and omits it when undefined', () => {
+    expect(summarizeRun({ ...base, serverResetsHourly: false }).serverResetsHourly).toBe(false);
+    expect(summarizeRun({ ...base, serverResetsHourly: true }).serverResetsHourly).toBe(true);
+    expect(summarizeRun(base).serverResetsHourly).toBeUndefined();
   });
 });
 

@@ -19,6 +19,7 @@ import {
   DEMO_CONTENT,
   PUBLIC_DEMO_SERVER,
   isPrivateServer,
+  serverResetsHourly,
   resolveContent,
   resolveServer,
 } from './config.js';
@@ -196,5 +197,12 @@ describe('isPrivateServer', () => {
 
   it('is true for a server of your own', () => {
     expect(isPrivateServer({ url: 'http://jellyfin.local:8096' })).toBe(true);
+  });
+});
+
+describe('serverResetsHourly', () => {
+  it('is true only for the public demo', () => {
+    expect(serverResetsHourly(PUBLIC_DEMO_SERVER)).toBe(true);
+    expect(serverResetsHourly({ url: 'http://jellyfin.local:8096' })).toBe(false);
   });
 });

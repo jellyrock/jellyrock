@@ -642,6 +642,14 @@ describe('comparability — what is only said out loud', () => {
     expect(warn({}, vouched)).not.toMatch(/nobody attributed/);
   });
 
+  it('fires neither hour fact for a server that does not reset', () => {
+    const keys = (over) => seriesIntegrity([series(over)]).map((f) => f.key);
+    expect(keys({ crossedHourBoundary: true, serverResetsHourly: false })).toEqual([]);
+    expect(keys({ crossedHourBoundary: undefined, serverResetsHourly: false })).toEqual([]);
+    expect(keys({ crossedHourBoundary: true })).toEqual(['hourBoundary']);
+    expect(keys({ crossedHourBoundary: undefined })).toEqual(['hourUnknown']);
+  });
+
   it('drives every integrity warning off the SHARED predicates', () => {
     // The whole point of extracting them: `measure:report` discloses the same facts, and
     // before the extraction it disclosed none of them, so one reader could warn about a

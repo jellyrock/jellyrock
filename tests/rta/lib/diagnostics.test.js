@@ -428,6 +428,14 @@ describe('diagnosedError — the message a human reads and the record a baseline
     expect(error.message).toContain('re-run it inside one hour before debugging it');
   });
 
+  it('records the crossing but stays quiet about a reset on a server that never resets', async () => {
+    const { record, error } = await diagnose('timed out', BASE, {
+      meta: { startedAt: '2026-08-10T14:52:00Z', serverResetsHourly: false },
+    });
+    expect(record.afterHourBoundary).toBe(true);
+    expect(error.message).not.toContain('crossed the top of the hour');
+  });
+
   it('does not claim a crossing for a run that started this hour', async () => {
     const { record, error } = await diagnose('timed out', BASE, {
       meta: { startedAt: new Date().toISOString() },

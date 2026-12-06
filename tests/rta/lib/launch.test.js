@@ -132,6 +132,12 @@ describe('reuseVerdict', () => {
       'the demo server reset since the last start',
     );
   });
+  it('keeps the same start across the hour boundary on a server that does not reset', () => {
+    expect(
+      reuseVerdict(last(), current({ now: '2026-12-01T11:01:00.000Z', resetsHourly: false }))
+        .reason,
+    ).toBeNull();
+  });
   it('names changed registry keys and never their values', () => {
     const v = reuseVerdict(
       last(),

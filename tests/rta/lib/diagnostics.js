@@ -91,6 +91,7 @@ import {
   isUnknownKind,
   recordFailure,
   runIsCumulative,
+  runServerResetsHourly,
   runStartedAt,
 } from '../../../scripts/run-record.js';
 
@@ -486,8 +487,9 @@ export async function diagnosedError(message, { kind, label, waitedMs, observed 
     runStartedAt: startedAt || undefined,
     afterHourBoundary,
   });
-  const reset = afterHourBoundary
-    ? `\n        ↳ this run has crossed the top of the hour: ${HOURLY_RESET_NOTE}`
-    : '';
+  const reset =
+    afterHourBoundary && runServerResetsHourly()
+      ? `\n        ↳ this run has crossed the top of the hour: ${HOURLY_RESET_NOTE}`
+      : '';
   return new Error(`${message}\n${formatState(state, observed)}${reset}`);
 }

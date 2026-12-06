@@ -200,7 +200,7 @@ const [
   { setupRtaEnv, deployRtaBuild, relaunch },
   { snapshotRegistry, readSnapshotFile, readStrandedSnapshot },
   { earlyStopForInvocation },
-  { RTA_CONFIG },
+  { RTA_CONFIG, serverResetsHourly },
   {
     beginRun,
     FAILURE_KINDS,
@@ -385,6 +385,7 @@ const run = beginRun({
   lock,
   run: runName,
   cumulative: watch,
+  serverResetsHourly: serverResetsHourly(RTA_CONFIG.server),
   runnerArgs: passthrough,
   attemptDir: ci?.attemptDir,
 });

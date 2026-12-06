@@ -202,6 +202,15 @@ export function isPrivateServer(server) {
   return new URL(server.url).hostname !== new URL(PUBLIC_DEMO_SERVER.url).hostname;
 }
 
+/**
+ * True when the server resets its content every hour: the public demo does, no other does.
+ *
+ * @param {{url: string}} server
+ */
+export function serverResetsHourly(server) {
+  return !isPrivateServer(server);
+}
+
 const server = resolveServer();
 const content = resolveContent();
 
