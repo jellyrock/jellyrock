@@ -6,6 +6,7 @@
  * files under `specs/`, which drive real hardware.
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -66,6 +67,7 @@ const {
   ensureOdcReachable,
   waitChannelExited,
   hardRelaunch,
+  checkRemoteKeys,
 } = await import('./driver.js');
 
 describe('shippedRtaFlagMismatch — did the ENABLE_RTA flip actually take?', () => {
@@ -402,5 +404,57 @@ describe('hardRelaunch — a confirmed cold start, then the landing', () => {
   it('refuses an unknown timing before it presses anything', async () => {
     await expect(hardRelaunch({ timing: 'fast' })).rejects.toThrow(/timing must be/);
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
+describe('checkRemoteKeys: does the Roku accept a remote key?', () => {
+  let server;
+  let seen;
+  let port;
+
+  const startFake = async (status) => {
+    seen = [];
+    server = http.createServer((req, res) => {
+      seen.push(`${req.method} ${req.url}`);
+      res.statusCode = status;
+      res.end();
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    port = server.address().port;
+  };
+
+  afterEach(async () => {
+    if (server?.listening) await new Promise((resolve) => server.close(resolve));
+    server = null;
+  });
+
+  it('resolves when the device answers 200 to the Home press', async () => {
+    await startFake(200);
+    await expect(checkRemoteKeys({ host: '127.0.0.1', port })).resolves.toBeUndefined();
+    expect(seen).toEqual(['POST /keypress/Home']);
+  });
+
+  it.each([403, 401])('names the setting when the device answers %i', async (status) => {
+    await startFake(status);
+    const failure = checkRemoteKeys({ host: '127.0.0.1', port });
+    await expect(failure).rejects.toThrow(`HTTP ${status}`);
+    await expect(failure).rejects.toThrow(
+      'Settings > System > Advanced system settings > Control by mobile apps',
+    );
+  });
+
+  it('reports another non-2xx status plainly, without blaming the setting', async () => {
+    await startFake(500);
+    const failure = checkRemoteKeys({ host: '127.0.0.1', port });
+    await expect(failure).rejects.toThrow('HTTP 500');
+    await expect(failure).rejects.not.toThrow(/Control by mobile apps/);
+  });
+
+  it('says the device did not answer ECP when the connection is refused', async () => {
+    await startFake(200);
+    await new Promise((resolve) => server.close(resolve));
+    const failure = checkRemoteKeys({ host: '127.0.0.1', port });
+    await expect(failure).rejects.toThrow(/did not answer ECP/);
+    await expect(failure).rejects.not.toThrow(/Control by mobile apps/);
   });
 });

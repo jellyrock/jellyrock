@@ -759,3 +759,33 @@ it('load-env writes the values to GITHUB_ENV and masks the password', () => {
   expect(result.stdout.split(sentinel)).toHaveLength(2);
   expect(result.stderr).not.toContain(sentinel);
 });
+
+it('keeps the device-control stop and prints its cause in the job summary', () => {
+  // The shape rta-run.js writes when the Roku refuses remote keys, before any spec ran.
+  const report = formatCiReport(
+    identity,
+    {
+      verdict: 'suite-failed',
+      coverage: null,
+      restored: true,
+      lockReleased: true,
+      elapsedMs: { setup: 1200, suite: 0, restore: 0 },
+      failures: {
+        stoppedEarly: 'device-control',
+        notRun: 3,
+        specs: [],
+        cases: [],
+        missingRequired: [],
+      },
+    },
+    { names },
+  );
+  expect(report.failures.stoppedEarly).toBe('device-control');
+  expect(report.failures.notRun).toBe(3);
+  writeCiReport(file, report);
+  expect(readCiVerdict(file, identity, { names })).toBe('suite-failed');
+  const summary = formatCiSummary(report);
+  expect(summary).toContain(
+    'Stopped early: the Roku refused remote keys (ECP keypress answered 401 or 403); set Settings > System > Advanced system settings > Control by mobile apps to Enabled.',
+  );
+});

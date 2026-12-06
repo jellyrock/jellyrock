@@ -197,13 +197,14 @@ const passthrough = ci ? [] : affected ? (selected ?? []) : args.filter((arg) =>
 const runName = watch ? 'test:rta:tdd' : 'test:rta';
 
 const [
-  { setupRtaEnv, deployRtaBuild, relaunch },
+  { setupRtaEnv, deployRtaBuild, relaunch, checkRemoteKeys },
   { snapshotRegistry, readSnapshotFile, readStrandedSnapshot },
   { earlyStopForInvocation },
   { RTA_CONFIG, serverResetsHourly },
   {
     beginRun,
     FAILURE_KINDS,
+    recordFailure,
     readFailures,
     readTimings,
     recordFixtureReading,
@@ -389,6 +390,57 @@ const run = beginRun({
   runnerArgs: passthrough,
   attemptDir: ci?.attemptDir,
 });
+
+// A Roku that refuses remote keys (Control by mobile apps off) still answers every query, so
+// the suite would only fail case by case on a Home press it thinks was lost. One checked press
+// here stops the run before the deploy. A device that does not answer at all is left to the
+// deploy, which reports it its own way.
+try {
+  await checkRemoteKeys();
+} catch (error) {
+  if (/refused a remote key/.test(error.message)) {
+    console.error(`[rta] ${error.message}`);
+    recordFailure({
+      kind: FAILURE_KINDS.RTA_STOPPED_EARLY,
+      at: new Date().toISOString(),
+      reason: 'device-control',
+      message: error.message,
+    });
+    run.close(RUN_OUTCOMES.STOPPED_EARLY);
+    const lockReleased = (await lock.release()) === true;
+    if (ci) {
+      writeCiReport(
+        ci.reportPath,
+        formatCiReport(
+          ci.identity,
+          {
+            verdict: 'suite-failed',
+            coverage: null,
+            // No snapshot was taken, so the registry is as found.
+            restored: true,
+            lockReleased,
+            elapsedMs: {
+              ...ci.phaseTimes,
+              setup: Math.round(performance.now() - setupStarted),
+              suite: 0,
+              restore: 0,
+            },
+            failures: {
+              stoppedEarly: 'device-control',
+              notRun: ci.expectedSpecs.length,
+              specs: [],
+              cases: [],
+              missingRequired: [],
+            },
+          },
+          { names: publicNames(repoRoot) },
+        ),
+      );
+    }
+    process.exit(1);
+  }
+  console.log(`[rta] remote-key check skipped: ${error.message}`);
+}
 
 // Take the fixture's pulse BEFORE the suite, and again after it. A red run against a
 // degraded demo server is not a verdict on the app, and until this the record could not

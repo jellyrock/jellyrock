@@ -142,6 +142,41 @@ export async function deployRtaBuild() {
 }
 
 /**
+ * Stop early when the Roku refuses remote keys. `roku-test-automation`'s keypress drops the
+ * HTTP status, so a refused key (Control by mobile apps off) otherwise looks like a lost Home
+ * press. A 401 or 403 throws the setting to change; any other failure throws what happened.
+ *
+ * @param {object} [options]
+ * @param {string} [options.host] device to ask; defaults to the configured one.
+ * @param {number} [options.port] ECP port; a unit test passes a fake device's.
+ */
+export async function checkRemoteKeys({
+  host = device.getCurrentDeviceConfig().host,
+  port = 8060,
+} = {}) {
+  let status;
+  try {
+    const response = await fetch(`http://${host}:${port}/keypress/Home`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(5000),
+    });
+    status = response.status;
+  } catch (error) {
+    throw new Error(`the Roku did not answer ECP at ${host}:${port} (${error.message})`, {
+      cause: error,
+    });
+  }
+  if (status === 401 || status === 403) {
+    throw new Error(
+      `the Roku refused a remote key (HTTP ${status}): set Settings > System > Advanced system settings > Control by mobile apps to Enabled, then run again`,
+    );
+  }
+  if (status < 200 || status >= 300) {
+    throw new Error(`the Roku answered a remote key with HTTP ${status}`);
+  }
+}
+
+/**
  * Fail a wedged deploy with its most likely cause instead of waiting forever.
  *
  * `device.deploy({injectTestingFiles: true})` sideloads and then waits for the on-device
