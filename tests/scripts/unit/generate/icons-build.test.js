@@ -323,11 +323,13 @@ describe('icons-build', () => {
   // filter matches package-lock.json, so a Renovate bump of sharp re-renders the
   // committed PNGs here: the exact case that went unnoticed for three months.
   // Mirrors gradient-assets.test.js's gate for the ramps.
+  // It renders every committed icon in a child process, so it needs more than
+  // the suite's default timeout when the CPU is shared.
   it('committed assets match the generator (repo drift gate)', () => {
     const { exitCode, stderr } = spawnScript(SCRIPT, ['--check']);
     expect(stderr).toBe('');
     expect(exitCode).toBe(0);
-  });
+  }, 60_000);
 
   describe('--force', () => {
     it('re-encodes a pixel-identical PNG that write mode would have skipped', async () => {
