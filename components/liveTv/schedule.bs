@@ -882,7 +882,7 @@ end sub
 sub onGridScrolled()
   leftEdge = m.scheduleGrid.leftEdgeTargetTime
   if not isValid(leftEdge) or leftEdge <= 0 then return
-  leftEdge = Int(leftEdge)
+  leftEdge = guidePrograms.gridEdgeSeconds(leftEdge)
   ' A left edge other than the one the refocus restored is the viewer scrolling time before the
   ' program's row has landed: the refocus drops, and the viewer is not pulled back. The refocus's
   ' own writes pass: applyRefocus writes the same edge, and applyRefocusProgram clears the entry
