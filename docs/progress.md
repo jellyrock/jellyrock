@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-05
+last-updated: 2026-12-06
 ---
 
 # Progress
@@ -2169,6 +2169,32 @@ Four spec files take over half of the Video area's affected-run subset. Per-file
 #### The RTA test server has no film with external and embedded subtitles, so the subtitle panel's two-section spec has no fixture `[fid: subtitle-panel-two-section-fixture]` `[captured 2026-12-05]` `[project: rta-test-server:fixture-build]` `[touches: tests/rta/specs/subtitle-panel.spec.js (new)]`
 
 The RTA test server's films have no subtitle track of any kind (probed 2026-12-05: no `Subtitle` stream on any movie or episode). So the deeper spec that tech-debt `subtitle-panel-rta-fixture-gated` asks for has no fixture. That spec checks that both panel sections render and take focus, and that Down crosses from External files into In the video file. Not now: it needs fixture content (one film with a committed external `.srt` beside it, and one with an embedded text track), which lands in the test server's own repo, and then a new gated spec here. Closes when the spec runs and passes against the test server.
+
+#### `driver.test.js` re-binds a released port, so a parallel test taking it hangs the polling case until the 10 s timeout `[fid: driver-test-freed-port-race]` `[captured 2026-12-06]` `[touches: tests/rta/lib/driver.test.js#freePort]`
+
+The `ensureOdcReachable` case "POLLS a refused port instead of failing on the first answer" in `tests/rta/lib/driver.test.js` can hang until the 10 s Vitest timeout. `freePort()` binds port 0, reads the number and releases it; the case re-binds that port 250 ms later through `listening()`, which has no `'error'` handler. When another test in the parallel suite takes the freed port first, the re-bind never settles and `await appearing` never returns. Seen in CI run 47584563281 (attempt 1, on #1494): `listen EADDRINUSE: address already in use 127.0.0.1:41195` beside the timeout; a rerun passed, and the case passed alone 6 of 6 locally. A script with the same `listening()` against a taken port printed `uncaught: EADDRINUSE`, then stayed pending.
+
+Recommended fix, `stub`: drive the two polling cases through the file's existing `probe.impl` swap (refuse N times, then answer), so no released port is reused; keep "returns as soon as the component is answering" on a real `listen(0)` socket, and update the comment saying these cases use real sockets. Rejected: `retry` (re-bind on a new port when the port is in use; narrows the race, does not remove it), `fail-loud` (reject on `'error'` only; fails as often, just clearer).
+
+Not now: it needs its own branch and PR, and it costs one CI rerun about 1 in 40 runs.
+
+Not checked: whether "gives up with the CAUSES" has ever failed this way (if another test takes and accepts on its freed port, the probe resolves and that case fails rather than hanging; inferred, not measured). Which test took port 41195.
+
+#### The RTA runner warns of the demo's hourly reset on servers that have none `[fid: rta-hourly-reset-note-on-private-servers]` `[captured 2026-12-06]` `[project: rta-test-server:contract-local]` `[touches: scripts/run-record.js#formatRunSummary, tests/rta/lib/diagnostics.js#diagnosedError, tests/rta/config.js#isPrivateServer]`
+
+The run summary (`formatRunSummary()` in `scripts/run-record.js`: its `flagHour` line and the `[AFTER the hourly reset]` tag) and the failure message (`diagnosedError()` in `tests/rta/lib/diagnostics.js`: its `afterHourBoundary` note) fire on `crossesHourBoundary(startedAt, endedAt)` alone. Nothing asks whether the run's server is the public demo. "This server resets hourly" is a fact about the demo, applied unconditionally there and in `launch.js`'s start-from logic, where an hour change forces a restart. The one source that tells the demo from any other server is `isPrivateServer()` in `tests/rta/config.js`. `run-record.js` is shared with the Rooibos runner and knows nothing about servers, so it has to be told.
+
+Seen 2026-12-05: a full run against a private test server tagged the `guide-favorites` and `genre-skeleton` failures `[AFTER the hourly reset]` and told the reader to re-run before debugging. Both reproduced inside an hour, and the guide one was a real app bug. The note arrived in #1139 (2026-10-08), when the demo was the only server.
+
+Options:
+
+- `gate` (recommended): `rta-run.js` records whether the server resets hourly (`!isPrivateServer(server)`) in the run meta, and the summary and `diagnosedError()` warn only when it does. `crossedHourBoundary` stays a recorded fact. Files: `config.js`, `rta-run.js`, `run-record.js`, `diagnostics.js`, cases in `run-record.test.js`. A missing field reads as "resets", the old behavior.
+- `word`: reword `HOURLY_RESET_NOTE` to "if this run used the public demo". It still fires everywhere.
+- `gate+launch`: `gate`, plus `launch.js` stops restarting on an hour change when the server does not reset. It touches the start-from logic every spec uses.
+
+Not now: it does not block local runs once a failure's real cause is known; it matters once release CI runs against a non-demo server.
+
+Not checked: Whether `launch.js`'s hour-change restart actually fires on a non-demo run (read, not measured), and what it costs. Whether the Rooibos runner's own mention (`run-roku-tests.js`) misleads in the same way.
 
 ### docs
 
