@@ -62,10 +62,11 @@ jobs:
           #   manifest, bsconfig*.json,
           #   package(-lock).json        the build RTA runs against
           #   this workflow file         so edits to the gate exercise the gate
+          #   the test-server action     it starts the fixture server this run reads
           #
           # Excluded on purpose: docs/**, *.md, CHANGELOG.md,
           # unrelated scripts and workflows.
-          pattern: '^(source/|components/|tests/rta/|locale/|settings/settings\.json$|manifest$|bsconfig[^/]*\.json$|package(-lock)?\.json$|vitest\.rta\.config\.js$|scripts/(rta-[^/]+\.js|run-record\.js|device-lock\.js|lib/(rta-[^/]+\.js|device-state-path\.cjs))$|\.github/workflows/rta-functional-tests\.yml$)'
+          pattern: '^(source/|components/|tests/rta/|locale/|settings/settings\.json$|manifest$|bsconfig[^/]*\.json$|package(-lock)?\.json$|vitest\.rta\.config\.js$|scripts/(rta-[^/]+\.js|run-record\.js|device-lock\.js|lib/(rta-[^/]+\.js|device-state-path\.cjs))$|\.github/workflows/rta-functional-tests\.yml$|\.github/actions/rta-test-server/)'
 
   rta:
     needs: check-skip
@@ -104,11 +105,36 @@ jobs:
       proof: ${{ steps.proof.outputs.verdict }}
       preflight: ${{ steps.preflight.outcome }}
     steps:
+      # The runner's /_work folder persists between jobs, so an approved fork PR
+      # job can plant hooks or config in .git that run in this job's git commands,
+      # checkout's included. A new .git whose origin matches the URL checkout
+      # builds lets checkout (with clean: false) reuse the folder and keep the
+      # recovery data: actions/checkout prepareExistingDirectory() deletes the
+      # workspace only when there is no .git or remote.origin.url differs.
+      - name: Start git fresh
+        timeout-minutes: 1
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE" && cd "$GITHUB_WORKSPACE"
+          : >"$RUNNER_TEMP/fresh-git-kept"
+          for keep in .device-runs out; do [[ -e $keep ]] && printf '%s\n' "$keep" >>"$RUNNER_TEMP/fresh-git-kept"; done
+          rm -rf .git
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 2
         with:
           clean: false # Keep stranded snapshots from the prior checkout.
           persist-credentials: false
+
+      # A checkout upgrade that changes the reuse rule turns this red instead of
+      # silently dropping recovery data.
+      - name: Check the recovery data survived
+        timeout-minutes: 1
+        run: |
+          while IFS= read -r keep; do
+            [[ -e $keep ]] || { echo "::error::Recovery folder $keep did not survive the checkout."; exit 1; }
+          done <"$RUNNER_TEMP/fresh-git-kept"
 
       - name: Clean build inputs and keep recovery state
         timeout-minutes: 1
@@ -141,23 +167,22 @@ jobs:
           } >"$private/install.log" 2>&1
           printf '%s\n' "$SECONDS" >"$private/install.seconds"
 
+      - name: Start the test server
+        id: server
+        timeout-minutes: 20
+        uses: ./.github/actions/rta-test-server
+        with:
+          command: up
+          ssh-key: ${{ secrets.RTA_TEST_SERVER_SSH_KEY }}
+          known-hosts: ${{ secrets.RTA_TEST_SERVER_KNOWN_HOSTS }}
+          target: ${{ secrets.RTA_TEST_SERVER_SSH_TARGET }}
+
       - name: Check the explicit fixture
         id: preflight
         timeout-minutes: 4
         env:
           RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
           RTA_CI_PASSWORDLESS: ${{ vars.RTA_CI_PASSWORDLESS }}
-          RTA_SERVER_URL: ${{ secrets.RTA_SERVER_URL }}
-          RTA_SERVER_USER: ${{ secrets.RTA_SERVER_USER }}
-          RTA_SERVER_PASS: ${{ secrets.RTA_SERVER_PASS }}
-          RTA_PICKER_USER: ${{ secrets.RTA_PICKER_USER }}
-          RTA_HERO_MOVIE: ${{ secrets.RTA_HERO_MOVIE }}
-          RTA_SEEK_SECONDS: ${{ secrets.RTA_SEEK_SECONDS }}
-          RTA_AUDIO_FLAC_TRACK: ${{ secrets.RTA_AUDIO_FLAC_TRACK }}
-          RTA_AUDIO_MP3_TRACK: ${{ secrets.RTA_AUDIO_MP3_TRACK }}
-          RTA_PROGRAMS_QUERY: ${{ secrets.RTA_PROGRAMS_QUERY }}
-          RTA_SEARCH_QUERY: ${{ secrets.RTA_SEARCH_QUERY }}
-          RTA_SPARSE_HINTS_QUERY: ${{ secrets.RTA_SPARSE_HINTS_QUERY }}
         run: |
           umask 077
           private=$(node scripts/lib/rta-ci.js preflight)
@@ -182,17 +207,6 @@ jobs:
         env:
           RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
           RTA_CI_PASSWORDLESS: ${{ vars.RTA_CI_PASSWORDLESS }}
-          RTA_SERVER_URL: ${{ secrets.RTA_SERVER_URL }}
-          RTA_SERVER_USER: ${{ secrets.RTA_SERVER_USER }}
-          RTA_SERVER_PASS: ${{ secrets.RTA_SERVER_PASS }}
-          RTA_PICKER_USER: ${{ secrets.RTA_PICKER_USER }}
-          RTA_HERO_MOVIE: ${{ secrets.RTA_HERO_MOVIE }}
-          RTA_SEEK_SECONDS: ${{ secrets.RTA_SEEK_SECONDS }}
-          RTA_AUDIO_FLAC_TRACK: ${{ secrets.RTA_AUDIO_FLAC_TRACK }}
-          RTA_AUDIO_MP3_TRACK: ${{ secrets.RTA_AUDIO_MP3_TRACK }}
-          RTA_PROGRAMS_QUERY: ${{ secrets.RTA_PROGRAMS_QUERY }}
-          RTA_SEARCH_QUERY: ${{ secrets.RTA_SEARCH_QUERY }}
-          RTA_SPARSE_HINTS_QUERY: ${{ secrets.RTA_SPARSE_HINTS_QUERY }}
           ROKU_IP: ${{ secrets.ROKU_DEVICE_IP }}
           ROKU_PASSWORD: ${{ secrets.ROKU_DEVICE_PASSWORD }}
           GH_TOKEN: ${{ github.token }}
@@ -225,6 +239,16 @@ jobs:
           path: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
           retention-days: 30
           if-no-files-found: error
+
+      - name: Stop the test server
+        if: always()
+        timeout-minutes: 3
+        uses: ./.github/actions/rta-test-server
+        with:
+          command: down
+          ssh-key: ${{ secrets.RTA_TEST_SERVER_SSH_KEY }}
+          known-hosts: ${{ secrets.RTA_TEST_SERVER_KNOWN_HOSTS }}
+          target: ${{ secrets.RTA_TEST_SERVER_SSH_TARGET }}
 
   verdict:
     needs: [check-skip, rta]

@@ -210,6 +210,16 @@ jobs:
     runs-on: [self-hosted, roku-device]
     timeout-minutes: 15
     steps:
+      # The runner's /_work folder persists between jobs, so a fork PR job can
+      # leave hooks or config in .git that run in the next job's git commands.
+      # This job keeps nothing between runs (checkout's default clean: true
+      # already deletes untracked files), so it starts empty and checkout clones fresh.
+      - name: Start from an empty workspace
+        timeout-minutes: 1
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE"
+          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
       # Explicitly checkout PR code - pull_request_target defaults to base branch.
       # persist-credentials: false prevents actions/checkout from writing the
       # GITHUB_TOKEN into .git/config; combined with the workflow-level
