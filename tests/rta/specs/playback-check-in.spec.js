@@ -16,7 +16,14 @@
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, firstMovie, getJson, tokenHeader } from '../lib/jellyfin.js';
+import {
+  authenticate,
+  firstMovie,
+  getAudioItems,
+  getJson,
+  selectSeekTrack,
+  tokenHeader,
+} from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import {
@@ -29,8 +36,6 @@ import {
 } from '../lib/steps.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-// An MP3 on the demo server, long enough to sit paused in (audio-seek.spec.js checks it is there).
-const SONG = 'Thunderdays';
 // The report interval (playbackCheckIn.REPORT_SECONDS, 10 s, paused or playing) plus room for the
 // report to land, and well under the server's 60-second transcode kill timer, so a player that
 // reports more slowly while paused fails it.
@@ -39,6 +44,8 @@ const CHECK_IN_WAIT_MS = 25000;
 let session;
 let deviceId;
 let movie;
+// The MP3 the audio-seek cases play (selectSeekTrack()), long enough to sit paused in.
+let song;
 let songId;
 
 /** This Roku's session on the server, read the way the app reads it back. */
@@ -84,12 +91,9 @@ beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   movie = await firstMovie(session);
   expect(movie.id, 'a movie to play').toBeTruthy();
-  const songs = await getJson(
-    `${session.serverUrl}/Users/${session.userId}/Items?IncludeItemTypes=Audio&Recursive=true`,
-    tokenHeader(session.token),
-  );
-  songId = (songs?.Items ?? []).find((t) => t.Name === SONG)?.Id;
-  expect(songId, `the demo song "${SONG}"`).toBeTruthy();
+  song = selectSeekTrack(await getAudioItems(session), 'mp3', RTA_CONFIG.audioMp3Track);
+  expect(song, 'an MP3 the audio-seek cases can play').toBeTruthy();
+  songId = song.Id;
   const expectedServer = await seedHome(session, LOCALE);
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'playback-check-in');
@@ -133,7 +137,7 @@ it('a song checks in on the video pace while playing, keeps checking in while pa
       read: getGlobalVal,
       timeout: 30000,
       interval: 250,
-      label: `${SONG} playing`,
+      label: `${song.Name} playing`,
     });
     // A playing song checks in on the video player's pace, which is what keeps its resume point.
     // Counted from a check-in of the song's own: the video case before left one on this session.
@@ -141,7 +145,7 @@ it('a song checks in on the video pace while playing, keeps checking in while pa
       read: readSession,
       timeout: 15000,
       interval: 1000,
-      label: `the server shows ${SONG} playing`,
+      label: `the server shows ${song.Name} playing`,
     });
     const playingSince = Date.parse(await readSession('session.LastPlaybackCheckIn'));
     await waitFor('session.LastPlaybackCheckIn', (v) => Date.parse(v) > playingSince, {
@@ -150,12 +154,12 @@ it('a song checks in on the video pace while playing, keeps checking in while pa
       interval: 1000,
       label: `a newer check-in from the playing song`,
     });
-    expect(await readState(), `${SONG} kept playing`).toBe('playing');
+    expect(await readState(), `${song.Name} kept playing`).toBe('playing');
     await press(ecp.Key.Play);
     await waitFor('audioPlayer.state', (v) => v === 'paused', {
       read: getGlobalVal,
       timeout: 10000,
-      label: `${SONG} paused by the Play key`,
+      label: `${song.Name} paused by the Play key`,
     });
     await expectPausedCheckIns('song', readState);
   } finally {

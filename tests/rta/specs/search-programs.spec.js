@@ -10,6 +10,7 @@
  * (RTA_SERVER_URL / RTA_SERVER_USER / RTA_SERVER_PASS; the query defaults to "eddie", set
  * RTA_PROGRAMS_QUERY for another).
  */
+import { readFileSync } from 'node:fs';
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
@@ -24,6 +25,17 @@ const LOCALE = RTA_CONFIG.languages[0];
 const QUERY = resolveProgramsQuery();
 const PROGRAMS_ROW = 'Programs';
 
+// The programs row shows at most this many, so the ground truth asks the server for the same number.
+const APP_PROGRAM_LIMIT = (() => {
+  const source = readFileSync(
+    new URL('../../../components/search/SearchTask.bs', import.meta.url),
+    'utf8',
+  );
+  const limit = Number(/const SEARCH_READ_LIMIT = (\d+)/.exec(source)?.[1]);
+  if (!(limit > 0)) throw new Error('could not read SEARCH_READ_LIMIT from SearchTask.bs');
+  return limit;
+})();
+
 let session;
 let guideTotal = 0;
 let expected = [];
@@ -36,7 +48,7 @@ beforeAll(async () => {
   const all = await getJson(`${base}&limit=1&enableTotalRecordCount=true`, headers);
   guideTotal = all.TotalRecordCount ?? 0;
   const matches = await getJson(
-    `${base}&searchTerm=${encodeURIComponent(QUERY)}&limit=20`,
+    `${base}&searchTerm=${encodeURIComponent(QUERY)}&limit=${APP_PROGRAM_LIMIT}`,
     headers,
   );
   expected = (matches.Items ?? []).map((i) => i.Name);
