@@ -18,6 +18,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
+import { readSearchReadLimit } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -43,7 +44,7 @@ const ROWS = {
 };
 
 // The most items one read asks for, so the most one row shows: SearchTask's SEARCH_READ_LIMIT.
-const READ_LIMIT = 50;
+const READ_LIMIT = readSearchReadLimit();
 
 let session;
 // How many items of each row's type match the query, asked of the server before the app is

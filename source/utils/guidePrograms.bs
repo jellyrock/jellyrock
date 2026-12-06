@@ -365,6 +365,15 @@ namespace guidePrograms
     return floorToHalfHour(guideLeftEdge)
   end function
 
+  ' The grid's edge as whole seconds. The edge is a Double, and `Int()` would round it through a 32-bit
+  ' float (up to 64 seconds off for today's epoch seconds, as `syncPlayTime.bs` records), so it uses
+  ' integer division, which is exact.
+  '
+  ' @param value - the grid's `leftEdgeTargetTime`
+  function gridEdgeSeconds(value as dynamic) as integer
+    return value \ 1
+  end function
+
   ' The time floored to the half hour.
   function floorToHalfHour(seconds as integer) as integer
     return seconds - (seconds mod 1800)

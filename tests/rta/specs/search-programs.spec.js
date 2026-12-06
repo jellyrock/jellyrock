@@ -13,7 +13,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { resolveProgramsQuery } from '../lib/fixture-contract.js';
+import { readSearchReadLimit, resolveProgramsQuery } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -23,6 +23,9 @@ import { getActiveVal } from '../lib/steps.js';
 const LOCALE = RTA_CONFIG.languages[0];
 const QUERY = resolveProgramsQuery();
 const PROGRAMS_ROW = 'Programs';
+
+// The programs row shows at most this many, so the ground truth asks the server for the same number.
+const APP_PROGRAM_LIMIT = readSearchReadLimit();
 
 let session;
 let guideTotal = 0;
@@ -36,7 +39,7 @@ beforeAll(async () => {
   const all = await getJson(`${base}&limit=1&enableTotalRecordCount=true`, headers);
   guideTotal = all.TotalRecordCount ?? 0;
   const matches = await getJson(
-    `${base}&searchTerm=${encodeURIComponent(QUERY)}&limit=20`,
+    `${base}&searchTerm=${encodeURIComponent(QUERY)}&limit=${APP_PROGRAM_LIMIT}`,
     headers,
   );
   expected = (matches.Items ?? []).map((i) => i.Name);

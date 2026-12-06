@@ -370,6 +370,31 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("gridEdgeSeconds()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' A bare integer literal this large becomes a float, so the expected values are parsed from strings.
+    @it("returns a Double off the half hour exactly")
+    function _()
+      m.assertEqual(guidePrograms.gridEdgeSeconds(1796523787#), "1796523787".toInt())
+    end function
+
+    @it("returns a Double on a half hour exactly")
+    function _()
+      m.assertEqual(guidePrograms.gridEdgeSeconds(1796524200#), "1796524200".toInt())
+    end function
+
+    @it("returns an Integer unchanged")
+    function _()
+      m.assertEqual(guidePrograms.gridEdgeSeconds("1796524072".toInt()), "1796524072".toInt())
+    end function
+
+    @it("lets a refocus keep the aligned edge")
+    function _()
+      m.assertEqual(guidePrograms.refocusEdge(guidePrograms.gridEdgeSeconds(1796524200#), 1796525587, 1796525592), "1796524200".toInt())
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("programIndexAt()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
