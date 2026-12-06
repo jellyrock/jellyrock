@@ -1,0 +1,71 @@
+name: RTA test server
+description: Start or stop the fresh RTA test server on the runner's host, over a restricted SSH account.
+
+# The host's account takes two words. `up` restarts the test server and prints
+# its fixture values on stdout as single-quoted shell lines; they go straight
+# into scripts/lib/rta-ci.js load-env, which masks the password and writes only
+# the allowlisted keys to GITHUB_ENV. `down` stops the server. The server's
+# address and logins reach the job only at run time, and host details stay out
+# of this repo.
+
+inputs:
+  command:
+    description: "up or down"
+    required: true
+  ssh-key:
+    description: Private key of the host's restricted account.
+    required: true
+  known-hosts:
+    description: The host's known_hosts line.
+    required: true
+  target:
+    description: user@address of the host's restricted account.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run the test server command
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        SSH_KEY: ${{ inputs.ssh-key }}
+        KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        for name in COMMAND SSH_KEY KNOWN_HOSTS TARGET; do
+          if [[ -z "${!name}" ]]; then
+            echo "::error::The test server input for $name is empty."
+            exit 1
+          fi
+        done
+        if [[ "$COMMAND" != up && "$COMMAND" != down ]]; then
+          echo "::error::The test server command must be up or down."
+          exit 1
+        fi
+        if [[ ! "$TARGET" =~ ^[a-z_][a-z0-9_-]*@[A-Za-z0-9.:-]+$ ]]; then
+          echo "::error::The test server target is not user@address."
+          exit 1
+        fi
+        # /tmp, not $RUNNER_TEMP: /tmp is a per-container tmpfs on this runner,
+        # while /_work (and so $RUNNER_TEMP) persists and fork jobs write there.
+        tmp=$(mktemp -d /tmp/rta-test-server.XXXXXX)
+        cleanup() {
+          [[ -n "${SSH_AGENT_PID:-}" ]] && kill "$SSH_AGENT_PID" 2>/dev/null || true
+          rm -rf "$tmp"
+        }
+        trap cleanup EXIT
+        eval "$(ssh-agent -s -a "$tmp/agent.sock")" >/dev/null
+        printf '%s\n' "$SSH_KEY" | ssh-add - >/dev/null 2>&1
+        printf '%s\n' "$KNOWN_HOSTS" >"$tmp/known_hosts"
+        run_ssh() {
+          ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$tmp/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 "$TARGET" "$COMMAND"
+        }
+        if [[ "$COMMAND" == up ]]; then
+          run_ssh | node "$GITHUB_ACTION_PATH/../../../scripts/lib/rta-ci.js" load-env
+        else
+          run_ssh
+        fi

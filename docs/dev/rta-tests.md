@@ -113,7 +113,9 @@ If the candidate has no valid proof, manually dispatch **RTA Functional Tests** 
 
 A red run shows what it got through in the **rta** job's summary, and its artifact carries the same data. It lists the failed spec files and cases, the required cases without a pass, how many spec files never finished, and why the run stopped early. A case name appears only when the checkout's source proves it public: it is on the required list, appears word for word in its spec file, or names a screen in [`tests/rta/screens.js`](../../tests/rta/screens.js). Any other name shows as withheld, and the raw logs stay on the runner.
 
-CI requires the `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` secrets. Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. Supply optional fixture inputs as secrets using the workflow's environment names. The preflight verifies the fixture before the build and device deployment.
+CI starts a fresh test server on the runner's host for each run and reads the server's URL, logins and fixture values from the host when the server starts, so no fixture value is kept in GitHub. It needs three repository secrets: `RTA_TEST_SERVER_SSH_KEY` (the private key of the host's restricted account), `RTA_TEST_SERVER_KNOWN_HOSTS` (the host's `known_hosts` line) and `RTA_TEST_SERVER_SSH_TARGET` (`user@address`). Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. The preflight verifies the fixture before the build and device deployment.
+
+Each self-hosted job starts with a fresh `.git` (the RTA job) or an empty workspace (the device job), because the runner's work folder persists between jobs.
 
 ### Recover a CI device
 

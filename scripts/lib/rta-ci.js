@@ -100,6 +100,62 @@ export function validateFixtureEnv(env) {
   }
 }
 
+// An allowlist, because the host must never set run controls such as
+// RTA_CI_REPORT, RTA_STATE_ROOT, RTA_NO_DEPLOY or RTA_SKIP_LOCK.
+export const FIXTURE_ENV_KEYS = Object.freeze([
+  'RTA_SERVER_URL',
+  'RTA_SERVER_USER',
+  'RTA_SERVER_PASS',
+  'RTA_PICKER_USER',
+  'RTA_HERO_MOVIE',
+  'RTA_SEEK_SECONDS',
+  'RTA_TRICKPLAY_MOVIE',
+  'RTA_TRICKPLAY_SEEK_SECONDS',
+  'RTA_AUDIO_FLAC_TRACK',
+  'RTA_AUDIO_MP3_TRACK',
+  'RTA_PROGRAMS_QUERY',
+  'RTA_SEARCH_QUERY',
+  'RTA_SPARSE_HINTS_QUERY',
+]);
+
+export function parseFixtureEnv(input) {
+  const values = {};
+  const ignored = [];
+  const seen = new Set();
+  input.split('\n').forEach((line, index) => {
+    if (line.trim() === '' || line.startsWith('#')) return;
+    const match = /^(RTA_[A-Z0-9_]+)='([^'\r\n]*)'$/.exec(line);
+    if (!match) throw new Error(`Fixture env line ${index + 1} is not KEY='value'.`);
+    const [, key, value] = match;
+    if (seen.has(key)) throw new Error(`Fixture env key ${key} appears twice.`);
+    seen.add(key);
+    if (FIXTURE_ENV_KEYS.includes(key)) values[key] = value;
+    else ignored.push(key);
+  });
+  validateFixtureEnv(values);
+  return { values, ignored };
+}
+
+function loadEnv() {
+  try {
+    const { values, ignored } = parseFixtureEnv(fs.readFileSync(0, 'utf8'));
+    if (!process.env.GITHUB_ENV) throw new Error('GITHUB_ENV is not set.');
+    if (values.RTA_SERVER_PASS) console.log(`::add-mask::${values.RTA_SERVER_PASS}`);
+    fs.appendFileSync(
+      process.env.GITHUB_ENV,
+      Object.entries(values)
+        .map(([key, value]) => `${key}=${value}\n`)
+        .join(''),
+    );
+    for (const key of ignored) console.error(`RTA CI ignored ${key} from the test server.`);
+    console.log(`Loaded ${Object.keys(values).length} fixture values from the test server.`);
+  } catch (error) {
+    // The parser's messages hold a line number or a key name, never a value.
+    console.error(error.message);
+    throw error;
+  }
+}
+
 export function validateSuiteInputs(args, env) {
   validateFixtureEnv(env);
   if (
@@ -369,6 +425,7 @@ export function formatCiSummary(report) {
 }
 
 function main([command]) {
+  if (command === 'load-env') return loadEnv();
   const context = ciContext(process.env, process.cwd());
   if (command === 'prepare') {
     if (fs.lstatSync(context.reportPath, { throwIfNoEntry: false }))

@@ -11,6 +11,8 @@ import {
   fixtureProof,
   formatCiReport,
   formatCiSummary,
+  FIXTURE_ENV_KEYS,
+  parseFixtureEnv,
   publicNames,
   readCiReport,
   readCiVerdict,
@@ -670,4 +672,90 @@ it.each([
   expect(summary).toContain(`RTA: ${verdict} (commit ${identity.commit}, run 999, attempt 2)`);
   expect(summary).not.toContain(sentinel);
   expect(result.stdout).not.toContain(sentinel);
+});
+
+const seedText = () =>
+  [
+    '# Fixture values for the run',
+    '# Written by the test server',
+    ...FIXTURE_ENV_KEYS.map(
+      (key) => `${key}='${key === 'RTA_SERVER_PASS' ? sentinel : 'v-' + key}'`,
+    ),
+    '',
+  ].join('\n');
+const seedValues = () =>
+  Object.fromEntries(
+    FIXTURE_ENV_KEYS.map((key) => [
+      key,
+      key === 'RTA_SERVER_PASS'
+        ? sentinel
+        : key === 'RTA_SERVER_URL'
+          ? 'http://x.example.test'
+          : `v-${key}`,
+    ]),
+  );
+const seedWithUrl = () =>
+  seedText().replace("RTA_SERVER_URL='v-RTA_SERVER_URL'", "RTA_SERVER_URL='http://x.example.test'");
+
+it('parses a seed-shaped fixture env into its 13 values', () => {
+  const { values, ignored } = parseFixtureEnv(seedWithUrl());
+  expect(values).toEqual(seedValues());
+  expect(Object.keys(values)).toHaveLength(13);
+  expect(ignored).toEqual([]);
+});
+
+it('refuses malformed fixture env lines without echoing a value', () => {
+  const base = seedWithUrl();
+  const bad = [
+    `${base}RTA_EXTRA=${sentinel}\n`,
+    `${base}RTA_EXTRA='${sentinel}\n${sentinel}'\n`,
+    `${base}RTA_EXTRA='x'$(echo ${sentinel})\n`,
+    `${base}RTA_SERVER_PASS='${sentinel}'\n`,
+    `${base}RTA_EXTRA='a\r${sentinel}'\n`,
+    `${base}RTA_EXTRA='a'${sentinel}'\n`,
+  ];
+  for (const input of bad) {
+    let message = '';
+    try {
+      parseFixtureEnv(input);
+    } catch (error) {
+      message = error.message;
+    }
+    expect(message).not.toBe('');
+    expect(message).not.toContain(sentinel);
+  }
+});
+
+it('sends fixture keys outside the allowlist to ignored', () => {
+  const { values, ignored } = parseFixtureEnv(
+    `${seedWithUrl()}RTA_NO_DEPLOY='1'\nRTA_CI_REPORT='/x'\n`,
+  );
+  expect(ignored).toEqual(['RTA_NO_DEPLOY', 'RTA_CI_REPORT']);
+  expect(values).not.toHaveProperty('RTA_NO_DEPLOY');
+  expect(values).not.toHaveProperty('RTA_CI_REPORT');
+});
+
+it('refuses a fixture env with no password', () => {
+  const text = seedWithUrl()
+    .split('\n')
+    .filter((line) => !line.startsWith('RTA_SERVER_PASS'))
+    .join('\n');
+  expect(() => parseFixtureEnv(text)).toThrow();
+});
+
+it('load-env writes the values to GITHUB_ENV and masks the password', () => {
+  const file = path.join(temp, 'github-env');
+  const result = spawnSync(process.execPath, ['scripts/lib/rta-ci.js', 'load-env'], {
+    cwd: repo,
+    env: { PATH: process.env.PATH, GITHUB_ENV: file },
+    input: seedWithUrl(),
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(0);
+  const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+  expect(lines).toHaveLength(13);
+  expect(lines).toContain('RTA_SERVER_URL=http://x.example.test');
+  expect(result.stdout.startsWith(`::add-mask::${sentinel}\n`)).toBe(true);
+  expect(result.stdout.split(sentinel)).toHaveLength(2);
+  expect(result.stderr).not.toContain(sentinel);
 });
