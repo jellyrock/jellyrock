@@ -496,6 +496,7 @@ The images live in their own repository, [`jellyrock/screenshots`](https://githu
 
 1. Run `npm run screenshots:setup` once per machine. It clones that repository and records the folder in the `jellyrock.screenshotsDir` git setting.
 2. Run `npm run screenshots:capture`. It writes into the clone, and pulls it first when it has no changes.
+   Against a private server it signs in as `RTA_SCREENSHOT_USER`, not the tests' account, and refuses to run without that user and `RTA_CREDITS_FILE`. The credits and the server's name and version reach the screenshots repository with the images: the capture copies the credits to `CREDITS.md` and records the server in `screenshots.json`.
 3. Run `npm run screenshots:publish`. It opens a pull request on the screenshots repository. GitHub's own diff does not show WebP, so the body shows each change as a before and after image. Add `-- --dry-run` to print the body without changing anything.
 
 ### Image format and size

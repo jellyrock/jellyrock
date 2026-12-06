@@ -39,6 +39,7 @@ import {
   libraryHasNetworks,
   getUserData,
   playOnSession,
+  recentSearchTerms,
   secondsToTicks,
   selectBitrateCapMovie,
   selectSeekTrack,
@@ -46,6 +47,7 @@ import {
   sessionDeviceId,
   subtitleSearchOffered,
 } from './jellyfin.js';
+import { RTA_CONFIG } from '../config.js';
 import { FAILURE_KINDS, readFailures } from '../../../scripts/run-record.js';
 
 /**
@@ -709,5 +711,34 @@ describe('subtitleSearchOffered', () => {
         subtitleFetchers: undefined,
       }),
     ).toBe(false);
+  });
+});
+
+describe('recentSearchTerms', () => {
+  const libraries = [{ collectionType: 'movies', id: 'lib-movies' }];
+  const movies = (n) => ({
+    Items: Array.from({ length: n }, (_, i) => ({ Type: 'Movie', Name: `Film ${i}` })),
+  });
+
+  it('returns the configured list on the public demo, with no request', async () => {
+    const ctx = { session: session({ serverUrl: 'https://demo.jellyfin.org/stable' }), libraries };
+    await expect(recentSearchTerms(ctx)).resolves.toEqual([...RTA_CONFIG.recentSearches]);
+  });
+
+  it('returns the first 4 movies of the Movies library on a private server', async () => {
+    let seen;
+    routes['/Items'] = (req) => {
+      seen = req.url;
+      return [200, movies(6)];
+    };
+    const terms = await recentSearchTerms({ session: session(), libraries });
+    expect(terms).toEqual(['Film 0', 'Film 1', 'Film 2', 'Film 3']);
+    expect(seen).toContain('ParentId=lib-movies');
+    expect(seen).toContain('SortBy=SortName');
+  });
+
+  it('throws when fewer than 4 movies come back', async () => {
+    routes['/Items'] = [200, movies(3)];
+    await expect(recentSearchTerms({ session: session(), libraries })).rejects.toThrow(/needs? 4/);
   });
 });

@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { libraryIdFor } from './jellyfin.js';
+import { libraryIdFor, recentSearchTerms } from './jellyfin.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { focusIsInHomeContent } from './home-list.js';
@@ -529,7 +529,7 @@ export async function navSearchTyping() {
  * the column. Seeded rather than searched for, so the list is the same every run.
  */
 export async function navSearchRecent(ctx) {
-  const terms = RTA_CONFIG.recentSearches;
+  const terms = await recentSearchTerms(ctx);
   await seedSearchHistory(ctx.session, terms);
   await openSearchKeyboard();
   await waitFor('#suggestions.#list.content.0.description', (v) => v === terms[0], {

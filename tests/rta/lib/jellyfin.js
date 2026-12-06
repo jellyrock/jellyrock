@@ -30,7 +30,7 @@ import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
 import { FAILURE_KINDS, recordFailure } from '../../../scripts/run-record.js';
-import { RTA_CONFIG } from '../config.js';
+import { RTA_CONFIG, isPrivateServer } from '../config.js';
 import { timed } from './step-timing.js';
 import {
   MAX_SEEK_TRACK_SECONDS,
@@ -791,6 +791,38 @@ export async function genreItemNames(session, libraryId, includeItemTypes) {
 export function libraryIdFor(libraries, collectionType) {
   const lib = (libraries || []).find((l) => l.collectionType === collectionType);
   return lib ? lib.id : null;
+}
+
+/** How many recent searches the searchRecent screenshot shows. */
+const RECENT_SEARCH_COUNT = 4;
+
+/**
+ * The recent searches the searchRecent screenshot seeds. The public demo gets the
+ * configured list. A private server gets the names of the first 4 movies, by SortName, in
+ * its Movies library, so every term finds something on that server. Throws when the library
+ * has fewer, since a half-empty list would photograph as a different screen.
+ *
+ * @returns {Promise<string[]>}
+ */
+export async function recentSearchTerms(ctx) {
+  if (!isPrivateServer({ url: ctx.session.serverUrl })) return [...RTA_CONFIG.recentSearches];
+  const parentId = libraryIdFor(ctx.libraries, 'movies');
+  const url =
+    `${ctx.session.serverUrl}/Items?UserId=${ctx.session.userId}` +
+    (parentId ? `&ParentId=${parentId}` : '') +
+    `&IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&SortOrder=Ascending`;
+  const data = await getJson(url, tokenHeader(ctx.session.token));
+  const names = (data?.Items ?? [])
+    .filter((item) => item.Type === 'Movie')
+    .slice(0, RECENT_SEARCH_COUNT)
+    .map((item) => item.Name);
+  if (names.length < RECENT_SEARCH_COUNT) {
+    throw new Error(
+      `recentSearchTerms: the Movies library has ${names.length} movies, and the recent ` +
+        `searches need ${RECENT_SEARCH_COUNT}.`,
+    );
+  }
+  return names;
 }
 
 /**

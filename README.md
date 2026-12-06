@@ -73,6 +73,7 @@ It needs Jellyfin server 10.11 or later. To install it, and to see the other plu
   </a>
 
 View [all screenshots](https://github.com/jellyrock/screenshots).
+The media in them is openly licensed or public domain: [credits](https://github.com/jellyrock/screenshots/blob/main/CREDITS.md).
 
 ## Docs
 

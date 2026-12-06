@@ -213,8 +213,8 @@ export async function seedHomeWithSavedServers(primary, sessions, locale) {
 
 /**
  * Seed registry to land on the SERVER-select screen with exactly one saved server:
- * the demo server, saved under the bare scheme-less URL "demo.jellyfin.org/stable"
- * so the picker entry demonstrates the URL parser / http->https redirect we follow
+ * the session's server, saved under its bare scheme-less URL (the demo's is
+ * "demo.jellyfin.org/stable") so the picker entry demonstrates the URL parser / http->https redirect we follow
  * on submit. The login router shows server-select interactively whenever `server` is
  * unset (`loginRouter.bs`), so we delete `server` (and `active_user`) and populate
  * `saved_servers`. The remote demo server isn't SSDP-discoverable, so it surfaces
@@ -228,7 +228,7 @@ export async function seedServerSelect(session, locale) {
         name: session.serverName,
         id: session.serverId,
         baseUrl: session.serverUrl, // canonical (https) URL the app connects to
-        originalUrl: 'demo.jellyfin.org/stable', // bare URL shown in the picker
+        originalUrl: session.serverUrl.replace(/^https?:\/\//, ''), // bare URL shown in the picker
         // Match SaveServerList()'s persisted shape (`config.bs`) so the picker
         // renders the Jellyfin branding icon next to the entry, not a blank slot.
         iconUrl: 'pkg:/images/branding/logo-icon120.jpg',
