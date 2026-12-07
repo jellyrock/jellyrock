@@ -3174,6 +3174,14 @@ When every changed path is one that never reaches the device, `npm run test:rta:
 
 Ruled out: keeping the full fallback for these paths, since the commit that added it gave no reason, and a separate non-zero exit code, which would break `&&` chains and hooks on a correct outcome. Revisit if the build or the RTA harness ever imports a file under `scripts/lint/` or `.claude/`: that path then leaves the list.
 
+## decision-id: rooibos-sweep-tag-tier
+
+**date**: 2026-12-06
+**status**: accepted
+**related-files**: bsconfig-tests.json, bsconfig-tests-unit.json, bsconfig-tests-sweep.json, .github/workflows/device-unit-tests.yml, .github/workflows/rta-functional-tests.yml
+
+A heavy seeded sweep (first, the SyncPlay fault sweep in `syncPlayConvergeSweep.spec.bs`) is its own suite tagged `sweep`, left out of `test:unit` and `test:all`, and run by `npm run test:unit:sweep`, the nightly device run, and a PR whose changes reach its code. It has to be a whole suite in its own file: Rooibos 6 checks an exclude tag per test, but an include-only build drops every suite without the tag, and a file holds one suite. Rejected: keeping the sweep in every run (it grows with SyncPlay, and measured 2026-12-01 on a Stick 4K the seeded runs took 65 s of a 333 s `test:unit`), and selecting Rooibos files by changed paths as RTA does (a second area map to keep true, when the cost sits in a few heavy sweeps). A SyncPlay change from outside the sweep's paths waits for the night.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
