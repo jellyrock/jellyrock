@@ -15,12 +15,18 @@
 #        issue-link.sh --scan <text
 #        issue-link.sh --search <owner/name> <<'WORDS'
 #        issue-link.sh --auth
+#        issue-link.sh --repo [<owner/name>]
 # --search takes one search on each line of standard input and runs it on the open and closed issues,
 # by title and then broadly, under a `SEARCH <n>: <words>` line. It prints `SEARCH FAILED` when gh
 # fails, so that a failure never reads as no duplicates.
 # --auth checks gh before anything else. It prints AUTH ready <login>, or exits 4 with only the words to
 # show the user, in Markdown with no fenced block, so nothing internal can leak and a copy wrapped in a
 # code block still reads intact. gh's own advice is wrong inside a sandbox. It never asks gh for the token.
+# --repo finds the repository a contribution goes to: the one this checkout names, or the one given,
+# and its parent when that is a fork. When gh cannot tell which one this checkout names, it tries each
+# remote whose URL is on github.com, upstream first, then origin, then the rest. It prints REPO
+# <owner/name>, a FORK <owner/name> line when the checkout's repository is a fork (REPO is then its
+# parent), then DEFAULT, PERMISSION, ISSUES and DISCUSSIONS lines.
 # Prints a `HIT <key>: <line>` line for each draft line that looks private (a home folder path, an
 # email address, a token or key), then `LENGTH <n>` and `URL <link>`. When the link passes the length
 # limit it prints `TOO LONG` and a `FIELD <key> <encoded length>` line per field, longest first, in
@@ -29,7 +35,8 @@
 # each Markdown heading with nothing under it before the next heading or the end. --compare prints the
 # same EMPTY lines for the body, numbered from its first line, and still prints the link.
 # Exit: 0 the link printed (with --scan, the text read; with --search, each search ran), 1 a search
-# failed, 3 the link is too long, 2 a usage or draft error; with --auth, 0 ready and 4 a stop.
+# failed, 3 the link is too long, 2 a usage or draft error; with --auth, 0 ready and 4 a stop; with
+# --repo, 0 found, 5 no remote names a GitHub repository and 1 gh could not read it.
 set -uo pipefail
 export LC_ALL=C
 
@@ -37,7 +44,7 @@ export LC_ALL=C
 LIMIT=8000
 
 die() { printf 'issue-link: %s\n' "$1" >&2; exit 2; }
-usage="usage: issue-link.sh <owner/name> [<form file>] | --compare <owner/name> <base> <[owner:]head> | --scan | --search <owner/name> | --auth"
+usage="usage: issue-link.sh <owner/name> [<form file>] | --compare <owner/name> <base> <[owner:]head> | --scan | --search <owner/name> | --auth | --repo [<owner/name>]"
 mode=issue repo='' form='' base='' head=''
 
 # search <owner/name>: each line of standard input searched by title, then broadly
@@ -120,7 +127,68 @@ auth() {
   return 4
 }
 
+# github_remotes: owner/name of each remote on github.com, upstream first, then origin, then the rest
+github_remotes() {
+  local name url path rank
+  git remote 2>/dev/null | while IFS= read -r name; do
+    url="$(git remote get-url -- "$name" 2>/dev/null)" || continue
+    [[ "$url" =~ ^((https?|ssh|git)://([^@/]+@)?|[^@/:]+@)?github\.com[:/](.*)$ ]] || continue
+    path="${BASH_REMATCH[4]}"; path="${path%/}"; path="${path%.git}"
+    [[ "$path" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || continue
+    case "$name" in upstream) rank=0 ;; origin) rank=1 ;; *) rank=2 ;; esac
+    printf '%s %s\n' "$rank" "$path"
+  done | sort -s -k1,1n | awk '{ print $2 }'
+}
+
+# view [<owner/name>]: the fields --repo prints, joined by \037, for the named repository or this checkout's
+view() {
+  gh repo view ${1:+"$1"} --json nameWithOwner,isFork,parent,defaultBranchRef,viewerPermission,hasIssuesEnabled,hasDiscussionsEnabled \
+    --jq '[.nameWithOwner, (.isFork | tostring), (if .parent then .parent.owner.login + "/" + .parent.name else "" end), (.defaultBranchRef.name // ""), (.viewerPermission // ""), (if .hasIssuesEnabled then "on" else "off" end), (if .hasDiscussionsEnabled then "on" else "off" end)] | join("\u001f")' </dev/null 2>"$err"
+}
+
+# repo [<owner/name>]: the repository a contribution goes to, as REPO and the lines after it
+repo() {
+  local given="${1:-}" line='' r tried='' name fork parent default perm issues discussions
+  [ -z "$given" ] || [[ "$given" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "the repository is owner/name, not '$given'"
+  err="$(mktemp)" || die "cannot create a temporary file"
+  trap 'rm -f "$err"' EXIT
+  if [ -n "$given" ]; then
+    line="$(view "$given")" || line=''
+    tried=1
+  elif ! line="$(view)"; then
+    line=''
+    while IFS= read -r r; do
+      tried=1
+      line="$(view "$r")" && break
+      line=''
+    done < <(github_remotes)
+  fi
+  if [ -z "$line" ]; then
+    if [ -z "$tried" ]; then
+      echo "REPO unknown"
+      echo "NOTE: no remote names a GitHub repository: ask in chat for the owner/name the contribution goes to, then run this again with it."
+      return 5
+    fi
+    echo "REPO FAILED: $(grep -m1 . "$err" || echo 'gh gave no reason')"
+    return 1
+  fi
+  IFS=$'\037' read -r name fork parent default perm issues discussions <<<"$line"
+  if [ "$fork" = true ] && [ -n "$parent" ]; then
+    line="$(view "$parent")" || { echo "REPO FAILED: the parent of the fork $name: $(grep -m1 . "$err" || echo 'gh gave no reason')"; return 1; }
+    IFS=$'\037' read -r parent _ _ default perm issues discussions <<<"$line"
+    echo "REPO $parent"
+    echo "FORK $name"
+  else
+    echo "REPO $name"
+  fi
+  echo "DEFAULT $default"
+  echo "PERMISSION ${perm:-NONE}"
+  echo "ISSUES $issues"
+  echo "DISCUSSIONS $discussions"
+}
+
 case "${1:-}" in
+  --repo) [ "$#" -le 2 ] || die "$usage"; repo "${2:-}"; exit ;;
   --auth) [ "$#" -eq 1 ] || die "$usage"; auth; exit ;;
   --scan) [ "$#" -eq 1 ] || die "$usage"; mode=scan ;;
   --search)
