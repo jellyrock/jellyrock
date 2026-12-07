@@ -10,7 +10,7 @@ import net from 'node:net';
 import { randomBytes } from 'node:crypto';
 import './lib/load-env.cjs';
 import * as rokuDeploy from 'roku-deploy';
-import { acquireDeviceLock } from './device-lock.js';
+import { acquireDeviceLock, refusalLine } from './device-lock.js';
 import { beginRun, recordTiming, RUN_OUTCOMES } from './run-record.js';
 import {
   createSummaryCollector,
@@ -243,7 +243,15 @@ async function main() {
   // Claim the shared device before the sideload. The Rooibos suite has no
   // registry snapshot to protect it, so an overlapping run is pure corruption:
   // the deploy alone restarts whatever the other party was driving.
-  const lock = await acquireDeviceLock({ what: 'roku device tests' });
+  let lock;
+  try {
+    lock = await acquireDeviceLock({ what: 'roku device tests' });
+  } catch (e) {
+    // Nothing is deployed yet, so there is no run record to write.
+    console.log(refusalLine(e));
+    console.error(e.message);
+    process.exit(1);
+  }
   // Records to `.device-runs/device/`, not `.device-runs/rta/`: this is the Rooibos runner, and it
   // used to overwrite the RTA suite's run record on a path named for the other
   // harness. The window it stamps is not decoration: #800 went red on

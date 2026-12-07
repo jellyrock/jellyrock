@@ -1,0 +1,41 @@
+import "pkg:/source/syncplay/syncPlayConverge.bs"
+import "pkg:/source/syncplay/syncPlayGroup.bs"
+import "pkg:/source/syncplay/syncPlayLearned.bs"
+import "pkg:/source/syncplay/syncPlayOffset.bs"
+import "pkg:/source/syncplay/syncPlayPlayer.bs"
+import "pkg:/source/syncplay/syncPlayTime.bs"
+
+namespace tests
+
+  ' The fault half of the seeded runs against the simulated node and server (tests.syncPlaySim):
+  ' far landings, slow seeks, stalls and lost requests, over seeds 101 to 180. It runs in the
+  ' nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The
+  ' default builds leave it out for time.
+  @tags("sweep")
+  @suite("syncPlayConverge: the seeded fault sweep against a simulated node and server")
+  class SyncPlayConvergeSweepTests extends tests.BaseTestSuite
+
+    ' A seed whose every event and action is printed to the console, to read a failing run; 0
+    ' for none.
+    private tracedSeed = 0
+
+    ' What the runs of one case went through, summed (tests.syncPlaySim's counts).
+    private totals = {}
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("seeded runs")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("with far landings, slow seeks, stalls and lost requests, every run still ends in step")
+    function _()
+      failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed)
+      m.assertEqual(failed.count(), 0, failed.join(" | "))
+      ' A run that met no fault proves nothing about faults.
+      for each name in ["farLandings", "slowSeeks", "longSeeks", "slowResumes", "scrubs", "barCloses", "lostRequests", "stalls", "wedgedPauses", "silentCatchUps", "recoverSeeks", "catchUps", "holds", "whereAsks"]
+        m.assertTrue(m.totals[name] > 0, "no run went through any " + name)
+      end for
+    end function
+
+  end class
+
+end namespace

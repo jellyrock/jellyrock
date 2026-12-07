@@ -330,12 +330,6 @@ A BrightScript runtime error during an RTA spec suspends the app in the micro de
 
 **Update 2026-11-06:** since #1305 the runner does save the console (`console-capture.js`), but it still never reads it. On PR #1329's dev build the app stopped at launch with `runtime error &hf3` before ODC answered, and the run printed `registry.js`'s `readTimedOut()` message (blaming the `setupClientSocket` defect of the RTA library, followup `rta-odc-connect-hang`). The `uncaughtException` handler exits without printing the console path, and the run closes as `crashed`, which the ledger drops from the pass/fail record, so a build that crashes at launch is never counted as failing. Recommended fix (`scan`): on the read timeout or any `uncaughtException`, read the lines captured since the deploy; if they hold `runtime error` or `Backtrace:`, report the app crash with its error line, print the console path, and close the run `failed`. Rejected: printing the path only (keeps the wrong verdict and the dropped record). Not checked: whether a Vitest worker's own mid-suite ODC calls mislabel a crash the same way.
 
-#### The Rooibos runner prints a stack trace when the device lock refuses `[fid: test-runner-lock-refusal-trace]` `[captured 2026-11-01]` `[touches: scripts/run-roku-tests.js]` `[ride-along]`
-
-`main()` in `scripts/run-roku-tests.js` calls `acquireDeviceLock()` outside its `try`, so a busy device ends the run in an unhandled stack trace, with no run record. Seen 2026-11-01 while other sessions' RTA runs held the lock. The lock itself worked: nothing deployed.
-
-**Fix shape:** catch the refusal and print its message with a non-zero exit, using `refusalLine()` from `scripts/device-lock.js`.
-
 #### A change to the Rooibos runner skips the device tests `[fid: device-tests-skip-runner-changes]` `[captured 2026-11-01]` `[touches: .github/workflows/device-unit-tests.yml]` `[ride-along]`
 
 The `Detect test-relevant changes` pattern in `device-unit-tests.yml` leaves out `scripts/`, so a change to the runner skips the device suite. #1301 changed `scripts/run-roku-tests.js` and its device job reported success in 13 s without running a test.

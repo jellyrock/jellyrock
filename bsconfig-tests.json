@@ -34,7 +34,7 @@
   "rooibos": {
     "codeCoverage": false,
     "testsFilePattern": null,
-    "tags": ["!migration", "!registry", "!measurement"],
+    "tags": ["!migration", "!registry", "!measurement", "!sweep"],
     "showOnlyFailures": true,
     "catchCrashes": true,
     "lineWidth": 70,

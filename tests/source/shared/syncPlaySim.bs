@@ -643,6 +643,52 @@ namespace tests.syncPlaySim
     end for
   end sub
 
+  ' One run. Returns what went wrong, or "" for a run that ended in step.
+  function runSeed(seed as integer, faults as boolean, totals as object, tracedSeed = 0 as integer) as string
+    sim = newSim(seed, faults)
+    sim.tracing = seed = tracedSeed
+    ' The load, its first frame and its Ready.
+    runUntil(sim, sim.now + 6000)
+    scheduleRandom(sim, sim.now, 40000, 14)
+    runUntil(sim, sim.now + 45000)
+    ' A quiet stretch with no faults, then one clean pause and play from the other member.
+    sim.faults = false
+    runUntil(sim, sim.now + 12000)
+    ' Left alone with no faults, the member is in step with whatever the group does, before
+    ' any new command helps it.
+    midway = outOfStep(sim)
+    push(sim, sim.now, { kind: "other", what: "pause", posMs: 0& })
+    runUntil(sim, sim.now + 3000)
+    push(sim, sim.now, { kind: "other", what: "unpause", posMs: 0& })
+    runUntil(sim, sim.now + 12000)
+
+    for each name in sim.counts
+      if not totals.doesExist(name) then totals[name] = 0
+      totals[name] = totals[name] + sim.counts[name]
+    end for
+    if sim.violations.count() > 0 then return sim.violations[0]
+    ' A member the rules halted follows no more, so nothing is left to be in step with.
+    if sim.haltedByDesign = true then return ""
+    if midway <> "" then return "before the clean pause: " + midway
+    if sim.server.state <> "Playing" then return "the group ended " + sim.server.state
+    atEnd = outOfStep(sim)
+    if atEnd <> "" then return "at the end: " + atEnd
+    ctx = { following: sim.following, estimator: sim.estimator, loadOwed: false, isLastItem: false, durationSeconds: 0, isTranscoded: false }
+    last = syncPlayConverge.decide(sim.player, sim.group, ctx, sim.policy, sim.now)
+    if isValid(last.action) then return "the comparison still asks for " + last.action.kind
+    return ""
+  end function
+
+  function failures(firstSeed as integer, lastSeed as integer, faults as boolean, totals as object, tracedSeed = 0 as integer) as object
+    failed = []
+    totals.clear()
+    for seed = firstSeed to lastSeed
+      problem = runSeed(seed, faults, totals, tracedSeed)
+      if problem <> "" then failed.push("seed " + seed.toStr() + ": " + problem)
+    end for
+    return failed
+  end function
+
   ' How far the node is from the group, in ms (positive: behind). Meaningful while both play.
   function driftMs(sim as object) as longinteger
     return groupPosMs(sim) - nodePosMs(sim)
