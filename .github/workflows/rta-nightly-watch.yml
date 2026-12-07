@@ -1,0 +1,89 @@
+name: RTA nightly watch
+
+# Reads last night's scheduled run of rta-functional-tests.yml each morning and keeps
+# one issue labeled `rta:nightly` current: it comments each night that failed, ran late
+# or did not run (with the map-gap report for a failed spec), and closes the issue on the
+# first green night.
+#
+# Why a separate job: a run cannot report its own absence, and GitHub can delay or drop
+# a scheduled run. This one reads the history instead.
+#
+# It never fails on a red night (the issue is the signal). It fails only when it cannot
+# read the runs. Run `node scripts/rta-nightly-watch.js --json` for the same read locally.
+
+on:
+  schedule:
+    # After the nightly run's 02:55 end, off the top of the hour.
+    - cron: "20 7 * * *"
+      timezone: "America/New_York"
+  workflow_dispatch:
+
+# Unused when authenticating as the JellyRock GitHub App (its installation
+# permissions apply); kept for clarity and as a fallback. `actions: read` lets the
+# default token read runs and artifacts.
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Generate JellyRock app token
+        id: app-token
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the map-gap check replays every commit since the last green night
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "lts/*" # rta-selection.js needs Node 22 or later; it imports only Node built-ins, so no install
+
+      - name: Ensure rta:nightly label exists
+        run: gh label create rta:nightly --color 5319E7 --description "The nightly RTA run did not pass" --force
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      - name: Read last night's run
+        id: night
+        run: node scripts/rta-nightly-watch.js
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Find the open issue
+        id: existing
+        run: |
+          set -euo pipefail
+          number=$(gh issue list --label rta:nightly --state open --limit 1 --json number --jq '.[0].number // ""')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+
+      - name: Close the issue on a green night
+        if: steps.night.outputs.state == 'green' && steps.existing.outputs.number != ''
+        run: |
+          set -euo pipefail
+          gh issue close "$NUMBER" --comment "$(head -n 1 night-report.md)"
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          NUMBER: ${{ steps.existing.outputs.number }}
+
+      - name: Report a night that did not pass
+        if: steps.night.outputs.state != 'green'
+        run: |
+          set -euo pipefail
+          if [ -n "$NUMBER" ]; then
+            gh issue comment "$NUMBER" --body-file night-report.md
+          else
+            gh issue create --title "Nightly RTA run" --body-file night-report.md --label rta:nightly
+          fi
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          NUMBER: ${{ steps.existing.outputs.number }}
