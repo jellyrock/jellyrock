@@ -2144,10 +2144,6 @@ Not checked: which assertion failed (the output was cut by a tail pipe; `test:rt
 
 `walkFocusUntil()` in `tests/rta/lib/steps.js` sends no key while focus is outside the active routed view, and the overhang is outside it. A walk that can start on the overhang therefore never presses, and its wait times out with `actionErrors=0`. Found on 2026-12-01: `startFrom()` used it to leave the overhang and timed out 14 times in one run; fixed there with a direct Down and `resendUntilFocused`. Close by reading each other `walkFocusUntil` caller for a start on the overhang, and switching any that can to a direct press. Not done now: each caller needs its own read and a device check.
 
-#### Tier moves for phase C: `screens.spec.js` and the `syncPlayConverge` fault seeds to the nightly run `[fid: rta-tier-moves-screens-syncplay]` `[captured 2026-12-02]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/screens.spec.js, tests/source/unit/syncplay/syncPlayConvergeSim.spec.bs]`
-
-Measured on 2026-12-01 for phase C's tiers: `screens.spec.js` is the slowest RTA file (8 to 10 minutes on the test devices), and the `syncPlayConverge` seeded runs take 65 s of a 333 s `test:unit` on the Stick 4K test device, 80 of their 120 seeds being the fault sweep. Phase C puts `screens.spec.js` in the nightly tier and runs only the 40 clean seeds before a PR, with the 80 fault seeds nightly. It is phase C work: done when the tiers are built.
-
 #### Slow Search can miss the three held answers on the Library grid `[fid: slow-search-grid-held-request-timeout]` `[captured 2026-12-03]` `[project: faster-device-tests:affected]` `[touches: tests/rta/specs/slow-search.spec.js#waitHeld]`
 
 On 2026-12-03, `npm run test:rta -- tests/rta/specs/slow-search.spec.js` timed out on the late Search answer case while the Library grid was loading. It expected three held answers and last observed one. The device log showed both Search slowdown rules and the grid rule matched. The count reports answers currently held, so the log does not show whether all three overlapped. Reruns of the parent and `2c1282c6` each passed all five cases with verified registry restoration. An older run recorded the same timeout.
@@ -2232,25 +2228,6 @@ Close when the next release-management run's log shows the `ancestor` call print
 #### Make the release RTA verdict a required check once CI RTA can pass `[fid: release-rta-verdict-required]` `[captured 2026-12-05]` `[waits-on: fid:release-rta-never-passes-in-ci]` `[project: faster-device-tests:nightly-release]` `[touches: .github/workflows/rta-functional-tests.yml]`
 
 The release `verdict` check in `.github/workflows/rta-functional-tests.yml` is advisory by choice (2026-12-04): it turns red with "RTA did not run" when no passing RTA proof covers the release head, but nothing blocks the release PR's merge. It stays advisory until the RTA suite has a fixture server the CI runner can reach and has passed in CI at least once, since a required check would block every release until then. Making it required is not a plain entry in `main`'s required checks: the `verdict` job runs only on a `release-*` push or a dispatch, so a required context would never report on an ordinary PR and would block it. The fix needs a rule scoped to release PRs, or a check that reports on every PR and passes when the head is not a release branch. Closes when the release PR cannot merge without a passed or carried `verdict`.
-
-#### CI RTA runs keep no private logs or registry snapshots: the state root is inside the ephemeral runner container `[fid: ci-rta-state-lost-with-runner]` `[captured 2026-12-06]` `[project: faster-device-tests:nightly-release]` `[touches: scripts/lib/device-state-path.cjs#defaultCiStateRoot, tests/rta/lib/registry.js#readStrandedSnapshot, docs/dev/rta-tests.md]`
-
-In CI, `rta-run.js --ci-full` sets `RTA_STATE_ROOT` to `defaultCiStateRoot()` (`${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci`). Inside the runner container that path is on no volume. The runner is ephemeral, so each job gets a fresh container and only `/_work` persists. Since #1488, every CI attempt's raw logs, device console and registry snapshot are deleted when the job ends. A red CI run cannot be diagnosed from the runner, and `readStrandedSnapshot()` can never find a stranded snapshot. Shown on run 47697087466 (2026-12-06): no attempt folder existed after the job, and the diagnosis needed reproducing it locally. `docs/dev/rta-tests.md` "Recover a CI device" says the opposite.
-
-Security constraint: every job in the runner container runs as root, including approved fork PR jobs (`device-unit-tests.yml` under `pull_request_target`). Anything mounted into the container is readable by them.
-
-Options for the logs:
-
-- `seal` (recommended): encrypt the attempt folder with `openssl cms` (the runner image has it) to a public key committed in the repo, upload it as the run's artifact, and add one script that downloads it and reverses the encryption with the operator's private key. No host change and no shared mount; fork jobs cannot read it; rotation is a one-file commit.
-- `ship`: send the folder to the host over the restricted SSH key through a new `save` command word, stored and pruned on the host. Keeps even the encrypted copy off GitHub, but adds a fourth command word to secure plus host storage.
-- `mount` (rejected): a host folder mounted into the runner is readable by fork jobs running as root.
-- `doc`: only correct the docs; red runs still cannot be diagnosed.
-
-Snapshots: first decide whether CI needs registry recovery across jobs at all on a dedicated CI device. If not, the simpler fix removes the stranded-snapshot path for CI rather than persisting it.
-
-Not checked: whether the private logs hold anything besides per-run test-server tokens (the Roku dev password, `GH_TOKEN`); whether Rooibos runs depend on the CI device's registry being restored after a crashed RTA job; the runner's full volume list.
-
-Not done now: it needs the security choice above and a change on the runner's host side, which this session's rules do not cover.
 
 ### Components
 
