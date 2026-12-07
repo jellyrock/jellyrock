@@ -258,16 +258,28 @@ describe('PLAYBACK_FIXTURE', () => {
   let session;
   let userData;
   let posts;
+  let methods;
 
   beforeAll(async () => {
+    methods = [];
     server = http.createServer((req, res) => {
+      methods.push(req.method);
+      if (req.method === 'DELETE') {
+        userData = { ...userData, Played: false, PlayCount: 0 };
+        delete userData.LastPlayedDate;
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+        return;
+      }
       if (req.method === 'POST') {
         let body = '';
         req.on('data', (c) => (body += c));
         req.on('end', () => {
           const sent = JSON.parse(body);
           posts.push(sent);
-          userData = { Played: sent.Played, PlaybackPositionTicks: sent.PlaybackPositionTicks };
+          // The real server ignores a null LastPlayedDate.
+          const { LastPlayedDate, ...rest } = sent;
+          userData = { ...userData, ...rest };
+          if (LastPlayedDate) userData.LastPlayedDate = LastPlayedDate;
           res.writeHead(204).end();
         });
         return;
@@ -294,7 +306,52 @@ describe('PLAYBACK_FIXTURE', () => {
     userData = { Played: false, PlaybackPositionTicks: 99999 }; // playback stopped here
 
     await PLAYBACK_FIXTURE.teardown(ctx);
-    expect(userData).toEqual({ Played: false, PlaybackPositionTicks: 5000 });
+    expect(userData).toMatchObject({ Played: false, PlaybackPositionTicks: 5000 });
+  });
+
+  it('puts back the play count and last played date that playback changed', async () => {
+    methods = [];
+    userData = {
+      Played: true,
+      PlaybackPositionTicks: 0,
+      PlayCount: 10,
+      LastPlayedDate: '2026-01-02T03:04:05.0000000Z',
+    };
+    posts = [];
+    const ctx = { session, heroId: 'hero' };
+
+    await PLAYBACK_FIXTURE.setup(ctx);
+    userData = {
+      Played: true,
+      PlaybackPositionTicks: 99999,
+      PlayCount: 13,
+      LastPlayedDate: '2026-12-06T10:00:00.0000000Z',
+    };
+
+    await PLAYBACK_FIXTURE.teardown(ctx);
+    expect(userData.PlayCount).toBe(10);
+    expect(userData.LastPlayedDate).toBe('2026-01-02T03:04:05.0000000Z');
+    expect(methods).not.toContain('DELETE');
+  });
+
+  it('clears a last played date that playback set when none was saved', async () => {
+    userData = { Played: false, PlaybackPositionTicks: 5000, PlayCount: 4 };
+    posts = [];
+    methods = [];
+    const ctx = { session, heroId: 'hero' };
+
+    await PLAYBACK_FIXTURE.setup(ctx);
+    userData = {
+      Played: true,
+      PlaybackPositionTicks: 99999,
+      PlayCount: 7,
+      LastPlayedDate: '2026-12-06T10:00:00.0000000Z',
+    };
+
+    await PLAYBACK_FIXTURE.teardown(ctx);
+    expect(userData.LastPlayedDate).toBeUndefined();
+    expect(userData).toMatchObject({ Played: false, PlaybackPositionTicks: 5000, PlayCount: 4 });
+    expect(methods).toContain('DELETE');
   });
 
   it('touches nothing when the hero is not on the server', async () => {

@@ -35,6 +35,7 @@ import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
   favoriteIds,
   getUserData,
+  markUnplayed,
   favoritesFixtureIds,
   genreItemNames,
   libraryIdFor,
@@ -321,8 +322,14 @@ async function saveHeroState(ctx) {
 /** Put back the state `saveHeroState` found; a restore that fails keeps it for the next try. */
 async function restoreHeroState(ctx) {
   if (!resumeFound) return;
-  const { heroId, PlaybackPositionTicks, Played } = resumeFound;
-  await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, { played: Played });
+  const { heroId, PlaybackPositionTicks, Played, PlayCount, LastPlayedDate } = resumeFound;
+  // The server ignores a null date on a post, so only a mark-unplayed clears one playback set.
+  if (LastPlayedDate === null) await markUnplayed(ctx.session, heroId);
+  await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, {
+    played: Played,
+    playCount: PlayCount,
+    lastPlayedDate: LastPlayedDate,
+  });
   resumeFound = null;
 }
 
@@ -346,7 +353,8 @@ export const RESUME_FIXTURE = {
 /**
  * The `setup` and `teardown` of a screen whose nav plays the hero: Jellyfin saves the
  * position when playback stops, which would change the home rows of every screen
- * captured later. Saves the hero's watch state and puts it back.
+ * captured later, and raises the play count and sets the last played date. Saves the hero's
+ * watch state (position, played flag, play count, last played date) and puts it back.
  */
 export const PLAYBACK_FIXTURE = {
   setup: saveHeroState,
