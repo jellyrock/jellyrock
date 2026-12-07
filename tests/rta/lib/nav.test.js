@@ -93,7 +93,8 @@ vi.mock('./diagnostics.js', async () => {
   };
 });
 
-const { navLibraryByType, reportSweep, backToHome, menuImagesPainted } = await import('./nav.js');
+const { navLibraryByType, reportSweep, backToHome, menuImagesPainted, firstTileWithImage } =
+  await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
 const MOVIES = 'f137a2dd';
@@ -730,5 +731,27 @@ describe('menuImagesPainted', () => {
 
   it('passes at once for a menu with no images (Filter)', () => {
     expect(menuImagesPainted([row(), row()])).toMatchObject({ ready: true, expected: false });
+  });
+});
+
+describe('firstTileWithImage', () => {
+  it('returns 0 when the first tile has a tag', () => {
+    expect(firstTileWithImage(['abc', 'def'])).toBe(0);
+  });
+
+  it('returns the index of the first tagged tile', () => {
+    expect(firstTileWithImage(['', '', 'tag', 'other'])).toBe(2);
+  });
+
+  it('returns 0 when no tile has a tag', () => {
+    expect(firstTileWithImage(['', '', ''])).toBe(0);
+  });
+
+  it('returns 0 for an empty list', () => {
+    expect(firstTileWithImage([])).toBe(0);
+  });
+
+  it('skips values that are not non-empty strings', () => {
+    expect(firstTileWithImage([undefined, null, 0, false, '', 'tag'])).toBe(5);
   });
 });

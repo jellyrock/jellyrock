@@ -1315,7 +1315,22 @@ const FIRST_TILE_DETAIL_TYPES = Object.freeze({
   playlist: ['Playlist'],
 });
 
-async function openFirstGridTileDetail(label) {
+/**
+ * The index of the first grid tile whose item has a Primary image, given the image tags of
+ * the loaded items in grid order. Returns 0 when none has one, so a server with no images
+ * keeps opening the first tile.
+ */
+export function firstTileWithImage(tags) {
+  const index = tags.findIndex((tag) => typeof tag === 'string' && tag.length > 0);
+  return index < 0 ? 0 : index;
+}
+
+// How many of the grid's first tiles `withImage` reads. Only the first page of a library has
+// loaded when the grid settles, and an image is expected within the first few tiles, so a cap
+// keeps the read to one short batch. When none of them has an image the nav opens tile 0.
+const IMAGE_TILE_SCAN_LIMIT = 24;
+
+async function openFirstGridTileDetail(label, { withImage = false } = {}) {
   // GATE FOCUS BEFORE PRESSING, via the same helper the indexed callers use.
   //
   // This function pressed OK bare. `focusGridTile`'s own comment already spells out
@@ -1331,7 +1346,18 @@ async function openFirstGridTileDetail(label) {
   // and failed three navs later as "Season row not found". The Home-tile guard in
   // `openLibraryByType` had already confirmed the correct library tile was pressed, so
   // the stray OK is downstream of it: the grid had loaded but focus had not landed.
-  await focusGridTile(0);
+  let tileIndex = 0;
+  if (withImage) {
+    const [count] = await getActiveVals(['#itemGrid.content.getChildCount()']);
+    const scan = Math.min(typeof count === 'number' ? count : 0, IMAGE_TILE_SCAN_LIMIT);
+    if (scan > 0) {
+      const tags = await getActiveVals(
+        Array.from({ length: scan }, (_, i) => `#itemGrid.content.${i}.primaryImageTag`),
+      );
+      tileIndex = firstTileWithImage(tags);
+    }
+  }
+  await focusGridTile(tileIndex);
   await press(ecp.Key.Ok);
   await waitFor('#videoTitle.text', (t) => typeof t === 'string' && t.length > 0, {
     label: `${label} detail title`,
@@ -1389,14 +1415,15 @@ export async function navSeriesDetails(ctx) {
 }
 
 /**
- * Music library -> first tile -> its detail. WHICH detail (MusicAlbum vs
- * MusicArtist) is decided by the seeded landing view: an Albums-view first tile
- * opens a MusicAlbum; an Artists/AlbumArtists-view first tile opens a MusicArtist.
- * Both share this nav; the screen entry's `view` selects the type.
+ * Music library -> the first tile with an image -> its detail, so the screen shows art on
+ * any server that has some (tile 0 when none does). WHICH detail (MusicAlbum vs
+ * MusicArtist) is decided by the seeded landing view: an Albums-view tile opens a
+ * MusicAlbum; an Artists/AlbumArtists-view tile a MusicArtist. Both share this nav; the
+ * screen entry's `view` selects the type.
  */
 export async function navMusicDetail(ctx) {
   await navMusicLibrary(ctx);
-  await openFirstGridTileDetail('music');
+  await openFirstGridTileDetail('music', { withImage: true });
 }
 
 /** Playlists library -> first tile -> Playlist detail. */
