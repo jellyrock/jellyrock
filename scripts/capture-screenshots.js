@@ -91,6 +91,7 @@ import {
   frameExt,
   manifestScreens,
   resolveScreenshotsDir,
+  captureServerPlan,
   runGit,
 } from './lib/screenshot-gallery.js';
 import { generateIndex } from './screenshots-index.js';
@@ -456,30 +457,24 @@ async function main() {
 
   checkScreenshotsClone(CONFIG.outDir);
 
-  // On a private server the tests' account sees media that is not cleared for screenshots,
-  // and the screenshots must ship with the credits for what they show.
-  if (isPrivateServer(CONFIG.server)) {
-    if (!CONFIG.screenshotUser) {
-      console.error(
-        'RTA_SCREENSHOT_USER is not set. On a private server the capture signs in as that ' +
-          "user, because the tests' account sees media that is not cleared for screenshots.",
-      );
-      process.exit(1);
-    }
-    let readable;
-    try {
-      readable = !!CONFIG.creditsFile && fs.statSync(CONFIG.creditsFile).isFile();
-      if (readable) fs.accessSync(CONFIG.creditsFile, fs.constants.R_OK);
-    } catch {
-      readable = false;
-    }
-    if (!readable) {
-      console.error(
-        'RTA_CREDITS_FILE does not name a readable file. The screenshots must ship with the ' +
-          'credits for the media they show.',
-      );
-      process.exit(1);
-    }
+  // Who signs in, and whether the credits ship, depends on the server (see captureServerPlan).
+  let creditsReadable;
+  try {
+    creditsReadable = !!CONFIG.creditsFile && fs.statSync(CONFIG.creditsFile).isFile();
+    if (creditsReadable) fs.accessSync(CONFIG.creditsFile, fs.constants.R_OK);
+  } catch {
+    creditsReadable = false;
+  }
+  const plan = captureServerPlan({
+    isPrivate: isPrivateServer(CONFIG.server),
+    server: CONFIG.server,
+    screenshotUser: CONFIG.screenshotUser,
+    creditsReadable,
+    cloneHasCredits: fs.existsSync(path.join(CONFIG.outDir, 'CREDITS.md')),
+  });
+  if (plan.error) {
+    console.error(plan.error);
+    process.exit(1);
   }
 
   setupRtaEnv(); // reads ROKU_IP / ROKU_PASSWORD from .env (throws if missing)
@@ -538,7 +533,7 @@ async function main() {
   armRestoreOnInterrupt(savedRegistry);
   restoreArmed = true; // from here the restore handler owns the exit (see above)
 
-  const captureServer = { ...CONFIG.server, ...(CONFIG.screenshotUser ?? {}) };
+  const captureServer = plan.signIn;
   console.log(`Authenticating ${captureServer.username}@${captureServer.url} ...`);
   // Its OWN role, so a capture and an RTA run on two different devices cannot
   // authenticate as the same client and evict each other (see `sessionDeviceId`).
@@ -547,7 +542,7 @@ async function main() {
     deviceKey: lock.meta?.deviceKey,
   });
   console.log(`  userId=${session.userId} token=${session.token.length}c`);
-  if (CONFIG.creditsFile) {
+  if (plan.copyCredits) {
     fs.mkdirSync(CONFIG.outDir, { recursive: true });
     fs.copyFileSync(CONFIG.creditsFile, path.join(CONFIG.outDir, 'CREDITS.md'));
     console.log('  copied CREDITS.md into the screenshots clone');

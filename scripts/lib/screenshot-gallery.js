@@ -153,6 +153,50 @@ export function nonGalleryNames(screens, names) {
   return names.filter((n) => !gallery.has(n));
 }
 
+/**
+ * Who the capture signs in as, and whether it copies the credits, for the server it runs
+ * against; `{ error }` when it must refuse. On a private server it signs in as the screenshot
+ * user, because the tests' account sees media that is not cleared for screenshots, and the
+ * credits for that media ship with the images. On the public demo it uses the server's own
+ * account and copies nothing. It refuses there while the clone holds credits, which belong to
+ * a private server's images, so demo images would ship beside credits that do not describe them.
+ *
+ * @param {{ isPrivate: boolean, server: {url: string, username: string, password: string},
+ *   screenshotUser: {username: string, password: string} | null, creditsReadable: boolean,
+ *   cloneHasCredits: boolean }} input
+ * @returns {{ error: string } | { signIn: object, copyCredits: boolean }}
+ */
+export function captureServerPlan({
+  isPrivate,
+  server,
+  screenshotUser,
+  creditsReadable,
+  cloneHasCredits,
+}) {
+  if (!isPrivate) {
+    if (cloneHasCredits) {
+      return {
+        error:
+          "The screenshots clone holds CREDITS.md, so its images come from a private server. A capture against the public demo would put demo images beside credits that do not describe them. Export the fixture seed's rta.env to capture against that server, or delete CREDITS.md to move the whole set to the demo.",
+      };
+    }
+    return { signIn: server, copyCredits: false };
+  }
+  if (!screenshotUser) {
+    return {
+      error:
+        "RTA_SCREENSHOT_USER is not set. On a private server the capture signs in as that user, because the tests' account sees media that is not cleared for screenshots. Export the fixture seed's rta.env, which sets it.",
+    };
+  }
+  if (!creditsReadable) {
+    return {
+      error:
+        "RTA_CREDITS_FILE does not name a readable file. The screenshots must ship with the credits for the media they show. Export the fixture seed's rta.env, which sets it.",
+    };
+  }
+  return { signIn: { ...server, ...screenshotUser }, copyCredits: true };
+}
+
 /** The repository the screenshots live in, and the per-user git setting that finds its clone. */
 export const SCREENSHOTS_REPO = 'jellyrock/screenshots';
 export const SCREENSHOTS_CONFIG_KEY = 'jellyrock.screenshotsDir';
