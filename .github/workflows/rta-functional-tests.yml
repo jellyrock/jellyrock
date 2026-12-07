@@ -266,8 +266,10 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+      # A late night fails the window step before the server starts, so its step is
+      # skipped and there is nothing to stop; a failed or partial start still gets its down.
       - name: Stop the test server
-        if: always()
+        if: always() && steps.server.outcome != 'skipped'
         timeout-minutes: 3
         uses: ./.github/actions/rta-test-server
         with:

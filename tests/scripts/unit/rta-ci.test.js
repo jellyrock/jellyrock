@@ -925,3 +925,8 @@ it('reports a late night as the verdict', () => {
   expect(summary).toContain('RTA: late (commit');
   expect(summary).toContain('Sweep: skipped');
 });
+
+it('stops the test server only when its start was not skipped', () => {
+  const stop = workflow.jobs.rta.steps.find(({ name }) => name === 'Stop the test server');
+  expect(stop.if).toContain('steps.server.outcome');
+});
