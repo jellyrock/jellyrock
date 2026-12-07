@@ -32,9 +32,10 @@ const rangePath = `${grid}.content.loadedRowRange`;
 const outDir = '/mock/captures';
 let fields;
 
-function setCell(index, poster, placeholder, itemType, glyph) {
+function setCell(index, poster, placeholder, itemType, glyph, uri = 'http://server/poster.jpg') {
   const cell = `${grid}.${index}`;
   fields[`${cell}.#itemPoster.loadStatus`] = poster;
+  fields[`${cell}.#itemPoster.uri`] = uri;
   fields[`${cell}.#placeholder.visible`] = placeholder;
   fields[`${cell}.#placeholder.itemType`] = itemType;
   fields[`${cell}.#placeholder.#glyph.loadStatus`] = glyph;
@@ -83,7 +84,7 @@ it('captures ready posters and loaded typed fallbacks in the inclusive visible r
   await captureRawUI('grid', outDir);
   expect(getValues).toHaveBeenCalledTimes(3);
   const cellBatch = getValues.mock.calls[2][0].requests;
-  expect(Object.keys(cellBatch)).toHaveLength(12);
+  expect(Object.keys(cellBatch)).toHaveLength(15);
   expect(Object.values(cellBatch).map(({ keyPath }) => keyPath)).toContain(
     'activeRoutedView.#itemGrid.4.#itemPoster.loadStatus',
   );
@@ -136,6 +137,20 @@ it.each([
   await captureRawUI('hidden', outDir);
   expect(getValues).toHaveBeenCalledOnce();
   expect(getScreenshot).toHaveBeenCalledOnce();
+});
+
+it('counts a ready poster with a uri as painted while its placeholder is still visible', async () => {
+  setCell(4, 'ready', true, '', 'ready');
+  await captureRawUI('grid', outDir);
+  expect(getScreenshot).toHaveBeenCalledOnce();
+});
+
+it('does not count a ready poster with an empty uri as painted', async () => {
+  setCell(4, 'ready', false, '', 'ready', '');
+  const result = expect(captureRawUI('grid', outDir)).rejects.toThrow(/"pending":\[4\]/);
+  await vi.advanceTimersByTimeAsync(8000);
+  await result;
+  expect(getScreenshot).not.toHaveBeenCalled();
 });
 
 it('waitGridArtwork returns at once when no grid is showing', async () => {

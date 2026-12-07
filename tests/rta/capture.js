@@ -15,6 +15,9 @@ import { getActiveVals, waitFor } from './lib/steps.js';
 
 export const RAW_CAPTURE_DIR = path.join(process.cwd(), 'out', 'rta-captures');
 
+// A cell is painted when its poster is ready with a uri, or when it shows a typed fallback.
+// The placeholder's visibility is not part of the poster case: GridItem.xml declares the
+// placeholder before the poster, so a loaded poster draws over a placeholder still marked visible.
 async function readGridArtwork() {
   const [columns, range, count] = await getActiveVals([
     '#itemGrid.numColumns',
@@ -44,6 +47,7 @@ async function readGridArtwork() {
       const cell = `#itemGrid.${index}`;
       return [
         `${cell}.#itemPoster.loadStatus`,
+        `${cell}.#itemPoster.uri`,
         `${cell}.#placeholder.visible`,
         `${cell}.#placeholder.itemType`,
         `${cell}.#placeholder.#glyph.loadStatus`,
@@ -51,8 +55,8 @@ async function readGridArtwork() {
     }),
   );
   const pending = indices.filter((_, i) => {
-    const [poster, placeholder, itemType, glyph] = values.slice(i * 4, i * 4 + 4);
-    const posterReady = poster === 'ready' && placeholder === false;
+    const [poster, uri, placeholder, itemType, glyph] = values.slice(i * 5, i * 5 + 5);
+    const posterReady = poster === 'ready' && typeof uri === 'string' && uri.length > 0;
     const fallbackReady =
       placeholder === true &&
       typeof itemType === 'string' &&
