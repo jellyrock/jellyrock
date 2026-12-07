@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-07: ci(rta): Seal each attempt's private logs into an encrypted artifact
 - 2026-12-07: ci(rta): Run the full suite nightly and report each night
 - 2026-12-07: test(rta): Capture fully painted screenshots and reuse the refresh PR
 - 2026-12-07: test(icons): Give the icon drift gate its own timeout
