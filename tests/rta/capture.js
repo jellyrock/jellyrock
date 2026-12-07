@@ -69,8 +69,13 @@ async function readGridArtwork() {
  * state. Every capture calls it, so no caller has to remember a toggle.
  */
 export async function waitGridArtwork(name) {
-  const [columns] = await getActiveVals(['#itemGrid.numColumns']);
-  if (!Number.isSafeInteger(columns)) return;
+  // BaseGridView hides the grid by opacity (genre rows) or visible (TV guide), so both count.
+  const [columns, visible, opacity] = await getActiveVals([
+    '#itemGrid.numColumns',
+    '#itemGrid.visible',
+    '#itemGrid.opacity',
+  ]);
+  if (!Number.isSafeInteger(columns) || visible !== true || !(opacity > 0)) return;
   await waitFor('gridArtwork()', ({ expected, pending }) => expected > 0 && pending.length === 0, {
     read: readGridArtwork,
     timeout: 8000,

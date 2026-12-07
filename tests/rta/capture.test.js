@@ -46,6 +46,8 @@ beforeEach(() => {
   getScreenshot.mockResolvedValue({ path: '/mock/roku.png' });
   fields = {
     [`${grid}.numColumns`]: 2,
+    [`${grid}.visible`]: true,
+    [`${grid}.opacity`]: 1,
     [rangePath]: [0, 1, 2, 2],
     [`${grid}.content.getChildCount()`]: 5,
   };
@@ -124,6 +126,16 @@ it('captures a screen with no grid without reading its artwork', async () => {
   expect(stillFocusedTitles).toHaveBeenCalledOnce();
   expect(getScreenshot).toHaveBeenCalledOnce();
   expect(fs.mkdirSync).toHaveBeenCalledWith(outDir, { recursive: true });
+});
+
+it.each([
+  { how: 'opacity 0', field: 'opacity', value: 0 },
+  { how: 'visible false', field: 'visible', value: false },
+])('captures without reading artwork when the grid is hidden by $how', async ({ field, value }) => {
+  fields[`${grid}.${field}`] = value;
+  await captureRawUI('hidden', outDir);
+  expect(getValues).toHaveBeenCalledOnce();
+  expect(getScreenshot).toHaveBeenCalledOnce();
 });
 
 it('waitGridArtwork returns at once when no grid is showing', async () => {
