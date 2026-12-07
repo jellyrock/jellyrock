@@ -24,4 +24,19 @@ describe('run-roku-tests (smoke)', () => {
     expect(exitCode).toBe(1);
     expect(stderr).toMatch(/Missing required environment variables/);
   });
+
+  it('prints the lock refusal and exits 1, with no stack trace, when the device lock is required but unavailable', () => {
+    const { exitCode, stdout, stderr } = spawnScript('scripts/run-roku-tests.js', [], {
+      env: {
+        ROKU_IP: '192.0.2.1',
+        ROKU_PASSWORD: 'secret',
+        RTA_SKIP_LOCK: '1',
+        RTA_REQUIRE_LOCK: '1',
+        PATH: process.env.PATH,
+      },
+    });
+    expect(exitCode).toBe(1);
+    expect(stdout).toMatch(/\.vscode\/launch\.json: error: Device lock required but unavailable/);
+    expect(stderr).not.toMatch(/^\s+at /m);
+  });
 });

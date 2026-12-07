@@ -1,0 +1,44 @@
+{
+  "extends": "./bsconfig-tests-base.json",
+  "files": [
+    "manifest",
+    {
+      "src": "source/**/*",
+      "dest": "source"
+    },
+    "!source/Main.bs",
+    {
+      "src": "components/**/*",
+      "dest": "components"
+    },
+    {
+      "src": "locale/**/*",
+      "dest": "locale"
+    },
+    {
+      "src": "settings/**/*",
+      "dest": "settings"
+    },
+    {
+      "src": "tests/source/**/*",
+      "dest": "source/tests"
+    },
+    {
+      "src": "tests/components/**/*",
+      "dest": "components/tests"
+    },
+    "!tests/source/integration/**/*",
+    "!tests/source/e2e/**/*",
+    "!tests/source/**/*.md",
+    "!**/*.map"
+  ],
+  "rooibos": {
+    "tags": ["sweep"],
+    "codeCoverage": false,
+    "showOnlyFailures": true,
+    "catchCrashes": true,
+    "lineWidth": 70,
+    "failFast": false,
+    "sendHomeOnFinish": false
+  }
+}

@@ -61,6 +61,7 @@ import {
   requirePreSuiteProof,
   suiteVerdict,
   validateSuiteInputs,
+  CI_RESERVE_MS,
   waitForCiSuite,
   writeCiReport,
 } from './lib/rta-ci.js';
@@ -110,6 +111,14 @@ if (ciRequested) {
     if (fs.lstatSync(path.join(repoRoot, '.env'), { throwIfNoEntry: false })) {
       throw new Error('RTA CI does not use a checkout environment file.');
     }
+    const endBy = Number(process.env.RTA_CI_END_BY);
+    if (
+      !/^\d+$/.test(process.env.RTA_CI_END_BY ?? '') ||
+      !Number.isSafeInteger(endBy) ||
+      endBy - CI_RESERVE_MS - Date.now() <= 0
+    ) {
+      throw new Error('RTA CI has no time left for the suite.');
+    }
     const context = ciContext(process.env, repoRoot);
     const phaseTimes = requirePreSuiteProof(context.attemptDir);
     const { specs } = validateMap(repoRoot);
@@ -120,6 +129,7 @@ if (ciRequested) {
       phaseTimes,
       expectedSpecs: [...specs.keys()],
       requiredCases: REQUIRED_FIXTURE_CASES,
+      suiteStopBy: endBy - CI_RESERVE_MS,
     };
   } catch {
     console.error(
@@ -580,11 +590,15 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 }
 
 const { exitCode: childExitCode, timedOut } = ci
-  ? await waitForCiSuite(child, () => {
-      if (interrupting) return false;
-      void requestStop('SIGINT');
-      return true;
-    })
+  ? await waitForCiSuite(
+      child,
+      () => {
+        if (interrupting) return false;
+        void requestStop('SIGINT');
+        return true;
+      },
+      Math.max(0, ci.suiteStopBy - Date.now()),
+    )
   : {
       exitCode: await new Promise((resolve) => {
         child.on('exit', (code, signal) => resolve(signal ? 130 : (code ?? 0)));

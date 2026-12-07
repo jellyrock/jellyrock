@@ -480,8 +480,8 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 #### `bsconfig-files-duplicated`
 
-- **area**: the repository root: `bsconfig-base.json` and the `bsconfig*.json` that inherit from it; the five test-runner configs carry what remains
-- **issue**: BSC's `extends` merges shallowly. A child that sets `files`, `plugins`, `diagnosticFilters` or `rooibos` replaces the parent's value, so it cannot inherit an array and change one entry. Only `compilerOptions` merges key by key. `bsconfig-base.json` holds `compilerOptions`, every `diagnosticFilters` entry and `outDir`, and [`bsconfig-inheritance.test.js`](../../tests/scripts/unit/lint/bsconfig-inheritance.test.js) stops children from redefining them. What remains duplicated is the shallow-merge case: the `files` arrays and `rooibos` blocks of the five test-runner configs. The test `plugins` list lives once in `bsconfig-tests-base.json`, which the four runnable test configs extend; one that set its own `plugins` would replace the list, and `bsconfig-inheritance.test.js` fails on that. `bsconfig-tdd-sample.json` extends `bsconfig-tests.json`. [`build-and-tooling.md`](build-and-tooling.md) explains the merge rule.
+- **area**: the repository root: `bsconfig-base.json` and the `bsconfig*.json` that inherit from it; the test-runner configs carry what remains
+- **issue**: BSC's `extends` merges shallowly. A child that sets `files`, `plugins`, `diagnosticFilters` or `rooibos` replaces the parent's value, so it cannot inherit an array and change one entry. Only `compilerOptions` merges key by key. `bsconfig-base.json` holds `compilerOptions`, every `diagnosticFilters` entry and `outDir`, and [`bsconfig-inheritance.test.js`](../../tests/scripts/unit/lint/bsconfig-inheritance.test.js) stops children from redefining them. What remains duplicated is the shallow-merge case: the `files` arrays and `rooibos` blocks of the test-runner configs. The test `plugins` list lives once in `bsconfig-tests-base.json`, which the runnable test configs extend; one that set its own `plugins` would replace the list, and `bsconfig-inheritance.test.js` fails on that. `bsconfig-tdd-sample.json` extends `bsconfig-tests.json`. [`build-and-tooling.md`](build-and-tooling.md) explains the merge rule.
 - **direction**: The plugin list is shared. The `files` arrays and `rooibos` blocks can be shared only if BSC merges arrays or supports `files` additions upstream. Revisit when that lands, or if the `files` arrays start to drift.
 
 #### `mixed-esm-cjs-scripts`
@@ -489,7 +489,7 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 - **area**: `scripts/` (top level), `scripts/lib/`, `scripts/lint/`
 - **issue**: `package.json` sets `"type": "module"`, so new code defaults to ESM, but the tree mixes both:
   - **Top level:** the `.js` scripts are ESM; two are `.cjs` (`create-package.cjs`, `create-signed-package.cjs`).
-  - **`scripts/lib/`:** `.cjs`, except four ESM files nothing `require()`s (`fixture-probe.js`, `odc-probe.js`, `png-compare.js`, `pr-title.js`).
+  - **`scripts/lib/`:** `.cjs`, except ESM files nothing `require()`s (`ls scripts/lib/*.js` lists them).
   - **`scripts/lint/`:** mostly `.cjs`, the rest ESM (`ls scripts/lint/*.js` lists them). `floor-coverage-check.js` must be ESM, because it imports named exports from the ESM `findings-candidates.js`.
 
   The forward rule for new scripts is ESM `.js` unless something `require()`s it.

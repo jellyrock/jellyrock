@@ -14,7 +14,10 @@ import {
   safeDeviceHost,
 } from './device-state-path.cjs';
 
-export const CI_SUITE_MS = 105 * 60 * 1000;
+// The `rta` job's `timeout-minutes` in the workflow (a test pins the two together).
+export const CI_JOB_MS = 135 * 60 * 1000;
+// What the suite leaves for registry restore, the report and stopping the test server.
+export const CI_RESERVE_MS = 15 * 60 * 1000;
 const VERDICTS = [
   'passed',
   'suite-failed',
@@ -209,7 +212,99 @@ export function requirePreSuiteProof(attemptDir) {
   }
 }
 
-export function waitForCiSuite(child, stop, deadlineMs = CI_SUITE_MS) {
+function zoneOffsetMs(instantMs, timeZone) {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+    .formatToParts(instantMs)
+    .find(({ type }) => type === 'timeZoneName').value;
+  const match = /^GMT(?:([+-])(\d{2}):(\d{2}))?$/.exec(name);
+  if (!match) throw new Error(`Unreadable zone offset: ${name}`);
+  if (!match[1]) return 0;
+  return (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) * 60 * 1000;
+}
+
+/**
+ * The epoch ms of `endTime` ("HH:MM") on `now`'s local date in `timeZone`. The offset
+ * at `now` can differ from the one at the end time, so it is applied twice. When the
+ * second result's own offset still disagrees (spring forward, where the end time does
+ * not exist and the host's jobs come an hour early in absolute time) the earlier
+ * instant is the stop. On the fall-back night the second result is the real 02:55.
+ */
+export function nightlyStop(now, endTime, timeZone) {
+  const [hour, minute] = endTime.split(':').map(Number);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    })
+      .formatToParts(now)
+      .map(({ type, value }) => [type, Number(value)]),
+  );
+  const local = Date.UTC(parts.year, parts.month - 1, parts.day, hour, minute);
+  const firstOffset = zoneOffsetMs(now, timeZone);
+  const first = local - firstOffset;
+  const secondOffset = zoneOffsetMs(first, timeZone);
+  const second = local - secondOffset;
+  if (zoneOffsetMs(second, timeZone) === secondOffset) return second;
+  return Math.min(first, second);
+}
+
+/** When the job must be done by, and whether a scheduled night starts too late for `needMs`. */
+export function jobWindow({ event, jobStartedMs, nowMs, endTime, timeZone, needMs }) {
+  let endBy = jobStartedMs + CI_JOB_MS;
+  if (event !== 'schedule') return { endBy, late: false };
+  endBy = Math.min(endBy, nightlyStop(nowMs, endTime, timeZone));
+  return { endBy, late: endBy - nowMs < needMs };
+}
+
+function windowCommand(argv, env) {
+  const fail = () => {
+    console.error('RTA CI refused the window check. Check the job start, end time and zone.');
+    process.exitCode = 2;
+  };
+  const need = argv[argv.indexOf('--need') + 1];
+  const started = env.RTA_CI_JOB_STARTED;
+  if (
+    argv.indexOf('--need') < 0 ||
+    !/^\d+$/.test(need ?? '') ||
+    !/^\d+$/.test(started ?? '') ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(env.RTA_NIGHTLY_END ?? '') ||
+    !env.GITHUB_EVENT_NAME ||
+    !env.RTA_NIGHTLY_TZ
+  ) {
+    return fail();
+  }
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: env.RTA_NIGHTLY_TZ });
+  } catch {
+    return fail();
+  }
+  // RTA_CI_NOW (epoch seconds) is for tests; the job never sets it.
+  const nowMs = env.RTA_CI_NOW ? Number(env.RTA_CI_NOW) * 1000 : Date.now();
+  if (!Number.isSafeInteger(nowMs)) return fail();
+  const needMs = Number(need) * 60 * 1000;
+  const { endBy, late } = jobWindow({
+    event: env.GITHUB_EVENT_NAME,
+    jobStartedMs: Number(started) * 1000,
+    nowMs,
+    endTime: env.RTA_NIGHTLY_END,
+    timeZone: env.RTA_NIGHTLY_TZ,
+    needMs,
+  });
+  if (late) {
+    console.log(
+      `::warning::RTA night is late: ${Math.floor((endBy - nowMs) / 60000)} minutes left, ${need} needed.`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  if (!env.GITHUB_ENV) return fail();
+  fs.appendFileSync(env.GITHUB_ENV, `RTA_CI_END_BY=${endBy}\n`);
+  console.log(`The job must end by ${new Date(endBy).toISOString()}.`);
+}
+
+export function waitForCiSuite(child, stop, deadlineMs = CI_JOB_MS - CI_RESERVE_MS) {
   return new Promise((resolve, reject) => {
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -426,8 +521,9 @@ export function formatCiSummary(report) {
   return lines.length > 2 ? `${lines.join('\n')}\n` : '';
 }
 
-function main([command]) {
+function main([command, ...rest]) {
   if (command === 'load-env') return loadEnv();
+  if (command === 'window') return windowCommand(rest, process.env);
   const context = ciContext(process.env, process.cwd());
   if (command === 'prepare') {
     if (fs.lstatSync(context.reportPath, { throwIfNoEntry: false }))

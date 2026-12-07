@@ -64,9 +64,10 @@ Agents can and should run tests to verify fixes: don't commit a change on reason
 | Command | What it runs |
 |---|---|
 | `npm run test:tdd` | Your TDD config, for iterating on one suite (copy `bsconfig-tdd-sample.json` to `bsconfig-tdd.json` and edit `files`) |
-| `npm run test:unit` | Every unit test except the `measurement` tag |
+| `npm run test:unit` | Every unit test except the `measurement` and `sweep` tags |
 | `npm run test:integration` | The integration tests except the `migration` and `registry` tags |
-| `npm run test:all` | Every suite except the `migration`, `registry` and `measurement` tags, without code coverage; CI's gating run |
+| `npm run test:all` | Every suite except the `migration`, `registry`, `measurement` and `sweep` tags, without code coverage; CI's gating run |
+| `npm run test:unit:sweep` | Only the `sweep` suites (the SyncPlay fault sweep). Run it after a change to `source/syncplay/`; CI runs it on such a PR |
 | `npm run test:complete` | Everything except `measurement` (the `migration` and `registry` suites are included), **with code coverage recorded**. Much slower: the only build that instruments the code |
 | `npm run test:rta` | **RTA functional tests** (Vitest, driving a real device): build, install and check each screen loads. See [`docs/dev/rta-tests.md`](../docs/dev/rta-tests.md). |
 

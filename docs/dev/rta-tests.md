@@ -89,7 +89,9 @@ The command still exits nonzero, keeps the original failures and device console,
 
 ## When CI runs it
 
-[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs on a push to a release branch (`release-*.*.*`) or by manual dispatch. CI has one Roku, shared with the Rooibos suite, and runs one spec at a time. Use the elapsed phase times in the attempt's `rta-verdict` artifact for current CI timings.
+[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs every night at 40 minutes past midnight Eastern on `main`, whether or not `main` changed, on a push to a release branch (`release-*.*.*`) and by manual dispatch. The nightly run must finish by 02:55 Eastern. A night that starts with under 100 minutes left is reported `late` and does not take the device. When the suite is done, the SyncPlay fault sweep (`npm run test:unit:sweep`) runs on the same device. CI has one Roku, shared with the Rooibos suite, and runs one spec at a time. The suite stops 15 minutes before the job's limit or the night's end, whichever comes first, to leave time to restore the device. Use the elapsed phase times in the attempt's `rta-verdict` artifact for current CI timings.
+
+A morning check ([`rta-nightly-watch.yml`](../../.github/workflows/rta-nightly-watch.yml), 07:20 Eastern) keeps one issue labeled `rta:nightly` open while nights fail, run late or do not run. It comments each such night, with a possible map gap for any failed spec that no commit since the suite last passed would have picked, and closes the issue on the first green night. To read the same result locally, run `node scripts/rta-nightly-watch.js --json`.
 
 Three guards keep it from running on a push that can't change what it tests:
 

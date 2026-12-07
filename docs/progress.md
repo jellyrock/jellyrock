@@ -330,12 +330,6 @@ A BrightScript runtime error during an RTA spec suspends the app in the micro de
 
 **Update 2026-11-06:** since #1305 the runner does save the console (`console-capture.js`), but it still never reads it. On PR #1329's dev build the app stopped at launch with `runtime error &hf3` before ODC answered, and the run printed `registry.js`'s `readTimedOut()` message (blaming the `setupClientSocket` defect of the RTA library, followup `rta-odc-connect-hang`). The `uncaughtException` handler exits without printing the console path, and the run closes as `crashed`, which the ledger drops from the pass/fail record, so a build that crashes at launch is never counted as failing. Recommended fix (`scan`): on the read timeout or any `uncaughtException`, read the lines captured since the deploy; if they hold `runtime error` or `Backtrace:`, report the app crash with its error line, print the console path, and close the run `failed`. Rejected: printing the path only (keeps the wrong verdict and the dropped record). Not checked: whether a Vitest worker's own mid-suite ODC calls mislabel a crash the same way.
 
-#### The Rooibos runner prints a stack trace when the device lock refuses `[fid: test-runner-lock-refusal-trace]` `[captured 2026-11-01]` `[touches: scripts/run-roku-tests.js]` `[ride-along]`
-
-`main()` in `scripts/run-roku-tests.js` calls `acquireDeviceLock()` outside its `try`, so a busy device ends the run in an unhandled stack trace, with no run record. Seen 2026-11-01 while other sessions' RTA runs held the lock. The lock itself worked: nothing deployed.
-
-**Fix shape:** catch the refusal and print its message with a non-zero exit, using `refusalLine()` from `scripts/device-lock.js`.
-
 #### A change to the Rooibos runner skips the device tests `[fid: device-tests-skip-runner-changes]` `[captured 2026-11-01]` `[touches: .github/workflows/device-unit-tests.yml]` `[ride-along]`
 
 The `Detect test-relevant changes` pattern in `device-unit-tests.yml` leaves out `scripts/`, so a change to the runner skips the device suite. #1301 changed `scripts/run-roku-tests.js` and its device job reported success in 13 s without running a test.
@@ -1877,17 +1871,6 @@ Home opens on the Favorites tab, so the spec's Home-tab gate times out (`tab "ho
 
 Closes when the same press-to-index delay has been measured on `.176` and `.178` (a scratch ODC script that presses one key and polls the index until it changes, for both Home rows and a library grid). Then either confirm the wait still has headroom, or set it from the slowest device and record that measurement next to the constant. Came from the row-walk and grid-walk fixes on `fix/rta-row-walk-step`.
 
-#### The release RTA job has not passed in CI yet: get a first green run, then audit the suite and decide how a release shows a missing verdict `[fid: release-rta-never-passes-in-ci]` `[captured 2026-10-08]` `[prompt: /start-project]` `[touches: .github/workflows/rta-functional-tests.yml]` `[pinned]`
-
-PR #1488 rebuilt the `rta` job in `.github/workflows/rta-functional-tests.yml`: a 135-minute limit with a 105-minute suite deadline, an explicit fixture server checked by `rta:preflight` before the device is taken, a `verdict` job that prints the attempt's verdict, and a sanitized report that names what a red run got through. The stale "10-15 min" figures in ADR 0031 and the workflow header are gone. What the original entry asked for and is still open:
-
-- **A first green run.** Both dispatches on the PR's head failed (2026-12-05): run 47454919714 at the fixture preflight, and run 47458302076 after 125 s of suite time with no counts, before the red-run report existed. The cause was not recoverable from GitHub. The next red run's job summary names the failed spec files and cases: start from there.
-- **Suite audit:** decide whether every test earns its device time. The audit sets the run time, which should then confirm the 135-minute limit has headroom (the attempt report's `elapsedMs` gives the phase times).
-- **Loud failure on the release:** the `verdict` job fails on `unverified` and passes on `skipped`. Read the release flow and decide whether a release should show "RTA did not run" instead of relying on someone opening the run.
-- **Optional trim:** move measurement-style specs (leaks, task-thread peak) to an on-demand job.
-
-Not checked: whether anything in the release flow reads this workflow's result.
-
 #### `MockDataLoader` has two loaders for a mock folder that does not exist `[fid: mockdataloader-roku-loaders-no-mocks]` `[captured 2026-10-10]` `[touches: tests/source/shared/MockDataLoader.bs#LoadRokuDeviceInfo, tests/source/shared/MockDataLoader.bs#LoadRokuCapabilities]` `[ride-along]`
 
 `MockDataLoader.LoadRokuDeviceInfo()` and `MockDataLoader.LoadRokuCapabilities()` in `tests/source/shared/MockDataLoader.bs` read from `tests/source/mocks/roku/`, which does not exist, and no spec calls either (`git grep -n -E 'LoadRokuDeviceInfo|LoadRokuCapabilities'` finds only their definitions). The old `docs/dev/registry-migrations.md` listed them with mock names that were never created; the rewrite (`f2c8bc2b`) dropped them. Close it by deleting both loaders, or by adding the mocks when a spec needs them.
@@ -2244,12 +2227,6 @@ Five commits on #1299's branch had `noreply@anthropic.com` as author and committ
 Commit 72176577 (branch `fix/weblate-cherry-pick-ancestor`) makes the release workflow's "Cherry-pick translator commits from Weblate" step skip Weblate branch history up to the last shipped release's sync commit, through the new `translations:merge ancestor` mode. It was checked in Vitest and against real refs locally, but the step has not run in CI, and only a release run exercises it. Not doable now: it needs the next release.
 
 Close when the next release-management run's log shows the `ancestor` call printing a commit, and the step picking only translator commits made after that release's previous sync (`8fe906f86` from 2026-11-11 must not appear again).
-
-#### The CI RTA suite deadline counts from Vitest's start, not the job's, so recovery time depends on a fast setup `[fid: rta-ci-deadline-from-job-start]` `[captured 2026-12-05]` `[project: faster-device-tests:nightly-release]` `[touches: scripts/lib/rta-ci.js#waitForCiSuite, .github/workflows/rta-functional-tests.yml]`
-
-`waitForCiSuite()` in `scripts/lib/rta-ci.js` starts its `CI_SUITE_MS` deadline (105 minutes) when Vitest starts, and the `rta` job in `.github/workflows/rta-functional-tests.yml` has a 135-minute limit. The steps before the suite carry their own caps (19 minutes in total), and the lock, deploy and snapshot before Vitest have none. So "time left for registry recovery" holds only while setup is fast. It was fast in run 47458302076 (2026-12-05): install 7 s, build 24 s, setup 18 s, restore 15 s. A slow deploy or a hung step before the suite would eat into the restore's time, and a job canceled at its limit leaves a verdict of `unverified`, with the restore helper still running outside the job.
-
-To close: measure the deadline from the job's start (pass the start time into the suite step, for example from the install step's phase files) so the time before the job limit always covers a restore with headroom, and add a script test for a slow setup. Not now: it works at today's setup times, and the fix touches the CI timing contract.
 
 #### Make the release RTA verdict a required check once CI RTA can pass `[fid: release-rta-verdict-required]` `[captured 2026-12-05]` `[waits-on: fid:release-rta-never-passes-in-ci]` `[project: faster-device-tests:nightly-release]` `[touches: .github/workflows/rta-functional-tests.yml]`
 
