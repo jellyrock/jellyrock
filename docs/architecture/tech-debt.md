@@ -268,6 +268,12 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 ### Low
 
+#### `rta-jellyfin-raw-request-copies`
+
+- **area**: [`tests/rta/lib/jellyfin.js`](../../tests/rta/lib/jellyfin.js) (`setFavorite`, `markUnplayed`, `postJsonUntimed`, `getJsonUntimed`, `getBufferUntimed`)
+- **issue**: The module has no shared request helper, so each call repeats the `http`/`https` choice, `mod.request`, the success-status check and the `JellyfinRequestError` mapping. `markUnplayed()` copies the DELETE branch of `setFavorite()` almost word for word. A fix to error mapping or timeouts has to be made in all five places, and the copies can drift.
+- **direction**: Add one private `sendRequest(method, urlStr, headers, body)` that returns the response body, and have the five callers use it, keeping `getJson` and `postJson` as thin wrappers. Do it the next time one of these functions needs a change.
+
 #### `audio-player-overhang-title-stopgap`
 
 - **area**: [`components/JRGroup.xml`](../../components/JRGroup.xml) (`isOverhangTitleUnderlined`), [`components/JRScene.bs`](../../components/JRScene.bs) (`registerOverhangData`, `updateOverhangTitleUnderline`), [`components/JROverhang.bs`](../../components/JROverhang.bs) (`layoutTitleUnderline`), [`components/music/AudioPlayerView.bs`](../../components/music/AudioPlayerView.bs) (`init`, `setScreenTitle`)
