@@ -28,6 +28,14 @@ afterEach(() => {
   fs.rmSync(temp, { recursive: true, force: true });
 });
 
+it('skips an extra file that is gone', () => {
+  const { dir } = attemptFolder();
+  const out = path.join(temp, 'out');
+  unbundle(bundle(dir, [path.join(temp, 'registry-gone.json')]), out);
+  expect(fs.existsSync(path.join(out, 'suite.log'))).toBe(true);
+  expect(fs.existsSync(path.join(out, 'state'))).toBe(false);
+});
+
 function attemptFolder() {
   const dir = path.join(temp, 'attempt');
   fs.mkdirSync(path.join(dir, 'run'), { recursive: true });

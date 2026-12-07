@@ -23,12 +23,24 @@ const MAGIC = 'JRSEAL1\n';
 const ALG = 'RSA-OAEP-256+A256GCM';
 export const PUBLIC_KEY_FILE = fileURLToPath(new URL('./rta-ci-seal.pub.pem', import.meta.url));
 
+/** The result of `fn()`, or `null` when the file is gone; any other error is thrown. */
+function orGone(fn) {
+  try {
+    return fn();
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 function walk(dir, prefix, files) {
-  for (const name of fs.readdirSync(dir).sort()) {
+  // The detached restore helper can remove the snapshot while the seal reads, so a vanished entry is skipped.
+  for (const name of (orGone(() => fs.readdirSync(dir)) ?? []).sort()) {
     const full = path.join(dir, name);
     const rel = prefix ? `${prefix}/${name}` : name;
     // lstat, so a symlink planted in the folder is skipped, never followed.
-    const stat = fs.lstatSync(full);
+    const stat = orGone(() => fs.lstatSync(full));
+    if (!stat) continue;
     if (stat.isDirectory()) walk(full, rel, files);
     else if (stat.isFile()) files.push({ path: rel, mode: stat.mode & 0o777, full });
   }
@@ -39,16 +51,16 @@ export function bundle(dir, extraFiles = []) {
   const found = [];
   walk(dir, '', found);
   for (const file of extraFiles) {
-    const stat = fs.lstatSync(file);
-    if (stat.isFile()) {
+    const stat = orGone(() => fs.lstatSync(file));
+    if (stat?.isFile()) {
       found.push({ path: `state/${path.basename(file)}`, mode: stat.mode & 0o777, full: file });
     }
   }
-  const files = found.map(({ path: rel, mode, full }) => ({
-    path: rel,
-    mode,
-    data: fs.readFileSync(full).toString('base64'),
-  }));
+  const files = [];
+  for (const { path: rel, mode, full } of found) {
+    const data = orGone(() => fs.readFileSync(full));
+    if (data) files.push({ path: rel, mode, data: data.toString('base64') });
+  }
   return zlib.gzipSync(Buffer.from(JSON.stringify({ v: 1, files })));
 }
 

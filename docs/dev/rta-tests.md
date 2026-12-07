@@ -131,16 +131,17 @@ Open the latest attempt of a run (add `--attempt <n>` for another, or use `--fil
 npm run rta:unseal -- <run-id>
 ```
 
-It prints the folder it wrote, `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci/unsealed/<run-id>-<attempt>/`. It reads the private key from `${XDG_CONFIG_HOME:-$HOME/.config}/jellyrock/rta-ci-unseal.pem`, or from the path in `RTA_UNSEAL_KEY`. Keep the key backed up: a lost key makes every sealed artifact unreadable. Keep the unsealed files private too, since the console log holds auth tokens.
+It prints the folder it wrote, `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci/unsealed/<run-id>-<attempt>/`. It reads the private key from `${XDG_CONFIG_HOME:-$HOME/.config}/jellyrock/rta-ci-unseal.pem`, or from the path in `RTA_UNSEAL_KEY`. Keep the key backed up: a lost key makes every sealed artifact unreadable. Keep the unsealed files private too, since the console log holds auth tokens. A run with no sealed logs says so and names the step to check.
 
 **A job that dies mid-suite leaves the CI Roku's registry dirty.** The registry snapshot it took then rides in the artifact as `state/registry-<host>.json`, where `<host>` is the CI Roku's address. Nothing restores it automatically. To restore it by hand from your own machine:
 
 1. Check that the CI Roku still runs the RTA build CI installed: the restore needs its on-device component.
 2. Check that your checkout has no snapshot for the same address in `.device-runs/` or `out/rta/`. With two, the restore stops and asks you to choose.
-3. Point the restore at the unsealed `state` folder and the CI Roku. Variables set in the shell win over `.env`:
+3. Point the restore at the unsealed `state` folder and the CI Roku. Variables set in the shell win over `.env`. Type the CI Roku dev password at the prompt, so it stays out of your shell history:
 
    ```bash
-   RTA_STATE_ROOT=<unsealed folder>/state ROKU_IP=<host> ROKU_PASSWORD=<CI Roku dev password> npm run rta:restore
+   read -rs ROKU_PASSWORD && export ROKU_PASSWORD
+   RTA_STATE_ROOT=<unsealed folder>/state ROKU_IP=<host> npm run rta:restore
    ```
 
 The restore refuses a snapshot taken from another address, and it removes the snapshot file once the device verifies clean.
