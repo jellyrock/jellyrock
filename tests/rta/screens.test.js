@@ -154,7 +154,7 @@ describe('the screen registry', () => {
 
 describe('the screen registry and playback', () => {
   it('gives every screen whose nav starts playback a teardown that restores the watch state', () => {
-    const restoring = [RESUME_FIXTURE.teardown, PLAYBACK_FIXTURE?.teardown];
+    const restoring = [RESUME_FIXTURE.teardown, PLAYBACK_FIXTURE.teardown];
     const missing = SCREENS.filter(
       (s) => PLAYBACK_NAVS.includes(s.nav) && !restoring.includes(s.teardown),
     ).map((s) => s.name);

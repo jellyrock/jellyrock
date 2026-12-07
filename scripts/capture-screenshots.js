@@ -547,8 +547,10 @@ async function main() {
     fs.copyFileSync(CONFIG.creditsFile, path.join(CONFIG.outDir, 'CREDITS.md'));
     console.log('  copied CREDITS.md into the screenshots clone');
   }
-  const publicInfo = await getJson(`${captureServer.url}/System/Info/Public`, {});
-  const serverInfo = { name: publicInfo?.ServerName ?? '', version: publicInfo?.Version ?? '' };
+  const serverInfo = { name: session.serverName, version: session.serverVersion };
+  if (!serverInfo.version) {
+    console.warn("  ⚠ the server's version could not be read; the manifest records it as empty");
+  }
 
   // Runtime library map (collectionType -> current id) for deterministic view seeding.
   const libraries = await getLibraries(session);

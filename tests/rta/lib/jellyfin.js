@@ -514,6 +514,7 @@ async function signIn(server, { client, device, deviceId }) {
     token: d.AccessToken,
     serverId: d.ServerId,
     serverName: info?.ServerName || '',
+    serverVersion: info?.Version || '',
     primaryImageTag: d.User?.PrimaryImageTag || '',
     // Carried so a failure can name the identity it was minted under. `serverId` and
     // `userId` cannot do that job: the stable and unstable demo backends are cloned
@@ -798,9 +799,10 @@ const RECENT_SEARCH_COUNT = 4;
 
 /**
  * The recent searches the searchRecent screenshot seeds. The public demo gets the
- * configured list. A private server gets the names of the first 4 movies, by SortName, in
- * its Movies library, so every term finds something on that server. Throws when the library
- * has fewer, since a half-empty list would photograph as a different screen.
+ * configured list. A private server gets the names of its first 4 movies by SortName, from
+ * its Movies library or, when it has none, from the whole server, so every term finds
+ * something there. Throws when there are fewer, since a half-empty list would photograph as
+ * a different screen.
  *
  * @returns {Promise<string[]>}
  */
@@ -810,15 +812,13 @@ export async function recentSearchTerms(ctx) {
   const url =
     `${ctx.session.serverUrl}/Items?UserId=${ctx.session.userId}` +
     (parentId ? `&ParentId=${parentId}` : '') +
-    `&IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&SortOrder=Ascending`;
+    `&IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&SortOrder=Ascending` +
+    `&Limit=${RECENT_SEARCH_COUNT}`;
   const data = await getJson(url, tokenHeader(ctx.session.token));
-  const names = (data?.Items ?? [])
-    .filter((item) => item.Type === 'Movie')
-    .slice(0, RECENT_SEARCH_COUNT)
-    .map((item) => item.Name);
+  const names = (data?.Items ?? []).slice(0, RECENT_SEARCH_COUNT).map((item) => item.Name);
   if (names.length < RECENT_SEARCH_COUNT) {
     throw new Error(
-      `recentSearchTerms: the Movies library has ${names.length} movies, and the recent ` +
+      `recentSearchTerms: the server has ${names.length} movies, and the recent ` +
         `searches need ${RECENT_SEARCH_COUNT}.`,
     );
   }

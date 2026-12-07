@@ -735,6 +735,7 @@ describe('recentSearchTerms', () => {
     expect(terms).toEqual(['Film 0', 'Film 1', 'Film 2', 'Film 3']);
     expect(seen).toContain('ParentId=lib-movies');
     expect(seen).toContain('SortBy=SortName');
+    expect(seen).toContain('Limit=4');
   });
 
   it('throws when fewer than 4 movies come back', async () => {
