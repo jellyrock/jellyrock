@@ -44,7 +44,7 @@ import sharp from 'sharp';
 import { acquireDeviceLock } from './device-lock.js';
 import { beginRun, RUN_OUTCOMES } from './run-record.js';
 import { setFailureContext } from '../tests/rta/lib/diagnostics.js';
-import { RTA_CONFIG, isPrivateServer } from '../tests/rta/config.js';
+import { RTA_CONFIG, isPrivateServer, serverResetsHourly } from '../tests/rta/config.js';
 import {
   ecp,
   odc,
@@ -490,7 +490,11 @@ async function main() {
   // Records to `out/screenshots/`. This path drives the same navs as the RTA
   // suite, so it produces the same failure records, and used to write them into
   // the suite's own directory, where the next `test:rta` silently cleared them.
-  const run = beginRun({ lock, run: 'capture-screenshots' });
+  const run = beginRun({
+    lock,
+    run: 'capture-screenshots',
+    serverResetsHourly: serverResetsHourly(CONFIG.server),
+  });
   // Registered BEFORE armRestoreOnInterrupt() below, which installs its own signal
   // handlers ending in process.exit(). Node runs listeners in registration order,
   // so this gets to start the release first.
