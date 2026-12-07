@@ -18,9 +18,9 @@ on:
       timezone: "America/New_York"
   workflow_dispatch:
 
-# Unused when authenticating as the JellyRock GitHub App (its installation
-# permissions apply); kept for clarity and as a fallback. `actions: read` lets the
-# default token read runs and artifacts.
+# The default token reads the runs and artifacts, so it needs `actions: read`. The
+# issue steps use the JellyRock GitHub App's token, whose installation permissions
+# apply; `issues: write` is kept for clarity and as a fallback.
 permissions:
   contents: read
   actions: read
@@ -40,7 +40,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # the map-gap check replays every commit since the last green night
+          fetch-depth: 0 # the map-gap check replays every commit since the suite last passed
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

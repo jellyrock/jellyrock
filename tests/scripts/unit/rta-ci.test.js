@@ -900,8 +900,12 @@ it('pins the job limits and the zone to the workflow', () => {
     .find(({ id }) => id === 'window')
     .run.match(/--need (\d+)/)[1];
   expect(Number(need) * MIN).toBe(jobMinutes('sweep') * MIN);
-  expect(workflow.on.schedule[0].timezone).toBe(workflow.jobs.rta.env.RTA_NIGHTLY_TZ);
-  expect(workflow.on.schedule[0].timezone).toBe(workflow.jobs.sweep.env.RTA_NIGHTLY_TZ);
+  expect(workflow.on.schedule[0].timezone).toBe(workflow.env.RTA_NIGHTLY_TZ);
+  // One copy of the night for every job: a job-level copy could drift from it.
+  for (const [name, job] of Object.entries(workflow.jobs)) {
+    expect(job.env?.RTA_NIGHTLY_END, name).toBeUndefined();
+    expect(job.env?.RTA_NIGHTLY_TZ, name).toBeUndefined();
+  }
 });
 
 it('reports a late night as the verdict', () => {
@@ -924,6 +928,36 @@ it('reports a late night as the verdict', () => {
   const summary = fs.readFileSync(file, 'utf8');
   expect(summary).toContain('RTA: late (commit');
   expect(summary).toContain('Sweep: skipped');
+});
+
+it('reports a sweep that found too little time as late', () => {
+  const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', summaryScript], {
+    cwd: repo,
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_STEP_SUMMARY: file,
+      GITHUB_EVENT_NAME: 'schedule',
+      GITHUB_SHA: identity.commit,
+      GITHUB_RUN_ID: identity.runId,
+      GITHUB_RUN_ATTEMPT: identity.attempt,
+      RTA_JOB: 'success',
+      PROOF: 'passed',
+      WINDOW: 'success',
+      SWEEP: 'failure',
+      SWEEP_WINDOW: 'failure',
+    },
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(0);
+  const summary = fs.readFileSync(file, 'utf8');
+  expect(summary).toContain('RTA: passed (commit');
+  expect(summary).toContain('Sweep: late');
+});
+
+it('keeps a canceled night off the device', () => {
+  const { if: condition } = workflow.jobs.sweep;
+  expect(condition).toContain('!cancelled()');
+  expect(condition).not.toContain('always()');
 });
 
 it('stops the test server only when its start was not skipped', () => {

@@ -46,6 +46,12 @@ concurrency:
 permissions:
   contents: read
 
+# The nightly window, read by every job's window check. The end leaves the host's
+# 03:00 jobs alone; the zone matches the schedule's.
+env:
+  RTA_NIGHTLY_END: "02:55"
+  RTA_NIGHTLY_TZ: America/New_York
+
 defaults:
   run:
     shell: bash
@@ -95,8 +101,9 @@ jobs:
     # failure mode, only relocated. `device-unit-tests.yml` names the
     # `roku-device` environment because it runs FORK code under
     # pull_request_target and needs that gate; this workflow only triggers on
-    # push-to-release-branch and workflow_dispatch, both of which already
-    # require write access, so there is no untrusted code to gate.
+    # push-to-release-branch, workflow_dispatch and the nightly schedule. The first
+    # two require write access and the schedule runs main, so there is no untrusted
+    # code to gate.
     #
     # It is also not needed for secrets: ROKU_DEVICE_IP / ROKU_DEVICE_PASSWORD
     # are ORGANISATION-level secrets, available to any job in the repo, not
@@ -112,10 +119,6 @@ jobs:
     #
     # The runner stops its suite first, leaving time for registry recovery.
     timeout-minutes: 135
-    env:
-      # The end leaves the host's 03:00 jobs alone; the zone matches the schedule's.
-      RTA_NIGHTLY_END: "02:55"
-      RTA_NIGHTLY_TZ: America/New_York
     outputs:
       proof: ${{ steps.proof.outputs.verdict }}
       preflight: ${{ steps.preflight.outcome }}
@@ -171,8 +174,9 @@ jobs:
       # Plain `npm ci` here, unlike device-unit-tests.yml's --ignore-scripts dance:
       # that hardening exists because that workflow runs on pull_request_target and
       # must never execute fork-controlled install hooks. This workflow only fires on
-      # push-to-release-branch and workflow_dispatch, so the code is already trusted,
-      # and package.json's postinstall (ropm + patches:apply) needs to run.
+      # push-to-release-branch, workflow_dispatch and the nightly schedule on main, so
+      # the code is already trusted, and package.json's postinstall (ropm +
+      # patches:apply) needs to run.
       - name: Install and check dependencies
         timeout-minutes: 5
         env:
@@ -282,12 +286,10 @@ jobs:
   # Its result never changes the RTA verdict; the verdict job prints it beside it.
   sweep:
     needs: rta
-    if: always() && github.event_name == 'schedule' && needs.rta.outputs.window == 'success'
+    # `!cancelled()`, not `always()`: a canceled night must not take the device again.
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.rta.outputs.window == 'success' }}
     runs-on: [self-hosted, roku-device]
     timeout-minutes: 15
-    env:
-      RTA_NIGHTLY_END: "02:55"
-      RTA_NIGHTLY_TZ: America/New_York
     outputs:
       window: ${{ steps.window.outcome }}
     steps:
@@ -362,6 +364,7 @@ jobs:
           PROOF: ${{ needs.rta.outputs.proof }}
           WINDOW: ${{ needs.rta.outputs.window }}
           SWEEP: ${{ needs.sweep.result }}
+          SWEEP_WINDOW: ${{ needs.sweep.outputs.window }}
           GH_TOKEN: ${{ github.token }}
         run: |
           verdict=unverified
@@ -389,6 +392,8 @@ jobs:
           printf 'RTA: %s (commit %s, run %s, attempt %s)\n' \
             "$verdict" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            # A sweep that found too little time left did not run, so it is late, not failed.
+            if [[ "$SWEEP_WINDOW" == failure ]]; then SWEEP=late; fi
             printf 'Sweep: %s\n' "$SWEEP" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           exit "$code"

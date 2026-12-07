@@ -29,7 +29,10 @@ export async function assessNight({ night, runs, jobsFor, readReport, timeZone =
   const report = await readReport(run);
   const rta = jobs.find((job) => job.name === 'rta');
   const lateStep = rta?.steps?.find((step) => step.name === WINDOW_STEP);
-  const sweep = jobs.find((job) => job.name === 'sweep')?.conclusion ?? 'skipped';
+  const sweepJob = jobs.find((job) => job.name === 'sweep');
+  // A sweep that found too little time left did not run, so it is late, not failed.
+  const sweepLate = sweepJob?.steps?.find((step) => step.name === WINDOW_STEP);
+  const sweep = sweepLate?.conclusion === 'failure' ? 'late' : (sweepJob?.conclusion ?? 'skipped');
   let verdict = 'unverified';
   if (report) verdict = report.verdict;
   else if (lateStep?.conclusion === 'failure') verdict = 'late';
@@ -39,14 +42,18 @@ export async function assessNight({ night, runs, jobsFor, readReport, timeZone =
   return { state, run, verdict, sweep, report };
 }
 
-/** The newest completed, successful run created before `before` (ms), or null. */
-export function lastGreen(runs, before) {
-  return (
-    runs.find(
-      (r) =>
-        r.status === 'completed' && r.conclusion === 'success' && Date.parse(r.createdAt) < before,
-    ) ?? null
-  );
+/**
+ * The newest completed run created before `before` (ms) whose RTA suite passed, or null.
+ * The sweep does not count: a night whose suite passed proves the commits before it did
+ * not break a spec, even when its sweep failed. `rtaPassed(run)` says whether the run's
+ * `rta` job succeeded; it is asked only about runs that did not succeed as a whole.
+ */
+export async function lastGreen(runs, before, rtaPassed) {
+  for (const run of runs) {
+    if (run.status !== 'completed' || Date.parse(run.createdAt) >= before) continue;
+    if (run.conclusion === 'success' || (await rtaPassed(run))) return run;
+  }
+  return null;
 }
 
 const prOf = (subject) => {
@@ -55,7 +62,7 @@ const prOf = (subject) => {
 };
 
 /**
- * For each failed spec, the commits since the last green night whose selection picked
+ * For each failed spec, the commits since the suite last passed whose selection picked
  * it. A spec with an empty `pickedBy` is a map gap. With no commits there is nothing to
  * pick it and nothing to blame, so no spec is reported. `commits` are `{ sha, subject }`; `select(sha)` returns a selection.
  */
@@ -102,7 +109,7 @@ export function issueText(
     lines.push("The night's run had not finished when this check ran.");
   } else if (state === 'late') {
     lines.push(
-      'The run started too late to finish in the 00:40 to 02:55 Eastern window, so it did not take the device.',
+      "The run had too little time left before the night's end to run the suite, so it did not take the device.",
     );
     lines.push('', `SyncPlay sweep: ${sweep}.`);
   } else {
@@ -115,14 +122,14 @@ export function issueText(
       lines.push('', '### Map gaps (with the current area map)', '');
       if (commitCount === 0) {
         lines.push(
-          `No commits landed on main since the last green night${lastGreenRun ? ` (${link(lastGreenRun)})` : ''}, so the cause is outside the code: the device, the server or a flaky case. This is not a map gap.`,
+          `No commits landed on main since the suite last passed${lastGreenRun ? ` (${link(lastGreenRun)})` : ''}, so the cause is outside the code: the device, the server or a flaky case. This is not a map gap.`,
         );
       } else {
-        const since = `since the last green night${lastGreenRun ? ` (${link(lastGreenRun)})` : ''}`;
+        const since = `since the suite last passed${lastGreenRun ? ` (${link(lastGreenRun)})` : ''}`;
         for (const { spec, pickedBy } of gaps) {
           if (pickedBy.length === 0) {
             lines.push(
-              `- \`${spec}\`: map gap, none of the ${commitCount} commits ${since} would have picked it.`,
+              `- \`${spec}\`: possible map gap (or a flaky case), none of the ${commitCount} commits ${since} would have picked it.`,
             );
           } else {
             const who = pickedBy.map(({ sha, pr }) => (pr ? `#${pr}` : sha.slice(0, 7))).join(', ');

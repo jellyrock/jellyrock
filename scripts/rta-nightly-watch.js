@@ -39,19 +39,20 @@ function main(env = process.env) {
     htmlUrl: r.html_url,
   }));
   const night = nightOf(Date.now(), DEFAULT_ZONE);
+  const jobsFor = (run) =>
+    api(`repos/${repo}/actions/runs/${run.id}/jobs`).jobs.map((job) => ({
+      name: job.name,
+      conclusion: job.conclusion,
+      steps: (job.steps ?? []).map((step) => ({
+        name: step.name,
+        conclusion: step.conclusion,
+      })),
+    }));
   const assessment = assessNight({
     night,
     runs,
     timeZone: DEFAULT_ZONE,
-    jobsFor: (run) =>
-      api(`repos/${repo}/actions/runs/${run.id}/jobs`).jobs.map((job) => ({
-        name: job.name,
-        conclusion: job.conclusion,
-        steps: (job.steps ?? []).map((step) => ({
-          name: step.name,
-          conclusion: step.conclusion,
-        })),
-      })),
+    jobsFor,
     readReport: (run) => {
       const name = `rta-verdict-${run.id}-${run.attempt}`;
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-night-'));
@@ -69,17 +70,22 @@ function main(env = process.env) {
       }
     },
   });
-  return assessment.then((result) => {
+  return assessment.then(async (result) => {
     const context = { night };
     const failedSpecs = failedSpecsOf(result.report);
-    const green = result.run ? lastGreen(runs, Date.parse(result.run.createdAt)) : null;
+    const rtaPassed = (run) =>
+      jobsFor(run).some((job) => job.name === 'rta' && job.conclusion === 'success');
+    const green =
+      result.state === 'red' && result.run
+        ? await lastGreen(runs, Date.parse(result.run.createdAt), rtaPassed)
+        : null;
     context.lastGreenRun = green;
     if (result.state !== 'red') {
       // Nothing to check for a night that is not red.
     } else if (!failedSpecs.length) {
       context.gapNote = 'the report lists no failed spec files';
     } else if (!green) {
-      context.gapNote = 'no earlier green night to compare with';
+      context.gapNote = 'no earlier night where the suite passed to compare with';
     } else {
       let commits;
       try {
