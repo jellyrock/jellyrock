@@ -28,6 +28,9 @@ related-files:
   - scripts/flake-baseline.js
   - tests/rta/demos/run.mjs
   - .github/workflows/rta-functional-tests.yml
+  - scripts/ci/rta-nightly-dispatch.sh
+  - scripts/ci/systemd/rta-nightly.service
+  - scripts/ci/systemd/rta-nightly.timer
 last-reviewed: 2026-12-07
 ---
 
