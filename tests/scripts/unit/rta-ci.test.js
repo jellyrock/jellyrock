@@ -7,11 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
+  CI_JOB_MS,
+  CI_RESERVE_MS,
   ciContext,
   fixtureProof,
   formatCiReport,
   formatCiSummary,
   FIXTURE_ENV_KEYS,
+  jobWindow,
+  nightlyStop,
   parseFixtureEnv,
   publicNames,
   readCiReport,
@@ -788,4 +792,136 @@ it('keeps the device-control stop and prints its cause in the job summary', () =
   expect(summary).toContain(
     'Stopped early: the Roku refused remote keys (ECP keypress answered 4xx); the usual cause is Control by mobile apps, so set Settings > System > Advanced system settings > Control by mobile apps to Enabled.',
   );
+});
+
+const MIN = 60 * 1000;
+const NIGHT_TZ = 'America/New_York';
+
+it.each([
+  ['a winter date', '2027-01-15T05:40:00Z', '2027-01-15T07:55:00Z'],
+  ['a summer date', '2027-07-15T04:40:00Z', '2027-07-15T06:55:00Z'],
+  ['the spring-forward night', '2027-03-14T05:40:00Z', '2027-03-14T06:55:00Z'],
+  ['the fall-back night', '2027-11-07T04:40:00Z', '2027-11-07T07:55:00Z'],
+])('nightlyStop() finds 02:55 Eastern on %s', (_name, start, stop) => {
+  expect(new Date(nightlyStop(Date.parse(start), '02:55', NIGHT_TZ)).toISOString()).toBe(
+    new Date(stop).toISOString(),
+  );
+});
+
+const nightStart = Date.parse('2027-01-15T05:40:00Z'); // 00:40 EST
+const nightly = (nowMs, needMs = 100 * MIN, event = 'schedule', jobStartedMs = nightStart) =>
+  jobWindow({
+    event,
+    jobStartedMs,
+    nowMs,
+    endTime: '02:55',
+    timeZone: NIGHT_TZ,
+    needMs,
+  });
+
+it('jobWindow() ignores the night for a dispatch', () => {
+  const now = nightStart + 5 * MIN;
+  expect(nightly(now, 100 * MIN, 'workflow_dispatch')).toEqual({
+    endBy: nightStart + CI_JOB_MS,
+    late: false,
+  });
+  expect(nightly(Date.parse('2027-01-15T07:50:00Z'), 100 * MIN, 'push').late).toBe(false);
+});
+
+it('jobWindow() ends an on-time night at the nightly stop', () => {
+  expect(nightly(nightStart + MIN)).toEqual({
+    endBy: Date.parse('2027-01-15T07:55:00Z'),
+    late: false,
+  });
+});
+
+it('jobWindow() is late from 01:16 and on time at 01:15', () => {
+  expect(nightly(Date.parse('2027-01-15T06:16:00Z')).late).toBe(true);
+  expect(nightly(Date.parse('2027-01-15T06:15:00Z')).late).toBe(false);
+});
+
+it('jobWindow() is late after a long queue', () => {
+  expect(nightly(Date.parse('2027-01-15T07:00:00Z')).late).toBe(true);
+});
+
+it('keeps the reserve inside the job limit', () => {
+  expect(CI_RESERVE_MS).toBeLessThan(CI_JOB_MS);
+});
+
+const windowCli = (env) => {
+  const githubEnv = path.join(temp, 'window-github-env');
+  const result = spawnSync(process.execPath, ['scripts/lib/rta-ci.js', 'window', '--need', '100'], {
+    cwd: repo,
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_ENV: githubEnv,
+      GITHUB_EVENT_NAME: 'schedule',
+      RTA_NIGHTLY_END: '02:55',
+      RTA_NIGHTLY_TZ: NIGHT_TZ,
+      ...env,
+    },
+    encoding: 'utf8',
+  });
+  return { result, githubEnv };
+};
+
+it('the window command refuses a late night and writes nothing', () => {
+  const { result, githubEnv } = windowCli({
+    RTA_CI_JOB_STARTED: String(Date.parse('2027-01-15T07:00:00Z') / 1000),
+    RTA_CI_NOW: String(Date.parse('2027-01-15T07:00:00Z') / 1000),
+  });
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('::warning::');
+  expect(fs.existsSync(githubEnv)).toBe(false);
+});
+
+it('the window command writes one end time for an on-time night', () => {
+  const started = Date.parse('2027-01-15T05:40:00Z') / 1000;
+  const { result, githubEnv } = windowCli({
+    RTA_CI_JOB_STARTED: String(started),
+    RTA_CI_NOW: String(started + 60),
+  });
+  expect(result.status).toBe(0);
+  expect(fs.readFileSync(githubEnv, 'utf8')).toBe(
+    `RTA_CI_END_BY=${Date.parse('2027-01-15T07:55:00Z')}\n`,
+  );
+});
+
+it('the window command exits 2 without a job start', () => {
+  const { result } = windowCli({});
+  expect(result.status).toBe(2);
+});
+
+const jobMinutes = (job) => workflow.jobs[job]['timeout-minutes'];
+
+it('pins the job limits and the zone to the workflow', () => {
+  expect(CI_JOB_MS).toBe(jobMinutes('rta') * MIN);
+  const need = workflow.jobs.sweep.steps
+    .find(({ id }) => id === 'window')
+    .run.match(/--need (\d+)/)[1];
+  expect(Number(need) * MIN).toBe(jobMinutes('sweep') * MIN);
+  expect(workflow.on.schedule[0].timezone).toBe(workflow.jobs.rta.env.RTA_NIGHTLY_TZ);
+  expect(workflow.on.schedule[0].timezone).toBe(workflow.jobs.sweep.env.RTA_NIGHTLY_TZ);
+});
+
+it('reports a late night as the verdict', () => {
+  const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', summaryScript], {
+    cwd: repo,
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_STEP_SUMMARY: file,
+      GITHUB_EVENT_NAME: 'schedule',
+      GITHUB_SHA: identity.commit,
+      GITHUB_RUN_ID: identity.runId,
+      GITHUB_RUN_ATTEMPT: identity.attempt,
+      RTA_JOB: 'failure',
+      WINDOW: 'failure',
+      SWEEP: 'skipped',
+    },
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(1);
+  const summary = fs.readFileSync(file, 'utf8');
+  expect(summary).toContain('RTA: late (commit');
+  expect(summary).toContain('Sweep: skipped');
 });

@@ -113,7 +113,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-04
+last-reviewed: 2026-12-06
 ---
 
 # Build and tooling
@@ -608,7 +608,7 @@ Surfaces 1 to 7 form a cost ladder: the same kind of check, pushed as early as i
 | 6 | Post-merge journal sync ([`journal-sync.yml`](../../.github/workflows/journal-sync.yml)) | A PR merged to `main` | The mechanical close-loop on `progress.md` | Seconds |
 | 7 | CI (`.github/workflows/lint-*.yml` and others) | A PR opened or updated | The project-wide checks, with no way to bypass them | Minutes |
 | 8 | Device unit tests ([`device-unit-tests.yml`](../../.github/workflows/device-unit-tests.yml)) | A PR opened or updated; a push to `main` | The Rooibos suites on a Roku, the only surface that runs BrightScript inside the app | Minutes |
-| 9 | RTA functional tests ([`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml)) | A push to `release-*.*.*`; manual dispatch | Screen-level navigation and rendered content, driving the app from outside | Minutes |
+| 9 | RTA functional tests ([`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml)) | Every night at 00:40 Eastern; a push to `release-*.*.*`; manual dispatch | Screen-level navigation and rendered content, driving the app from outside | Minutes |
 
 ### Why each surface exists
 
@@ -620,7 +620,7 @@ Surfaces 1 to 7 form a cost ladder: the same kind of check, pushed as early as i
 - **Post-merge journal sync:** runs [`scripts/journal-sync.js`](../../scripts/journal-sync.js) on the merged PR. It adds the PR to `## Recently shipped`, clears `## Currently running` when it matches, and bumps `last-updated:`. It skips the `dependencies`, `documentation`, `ci` and `automated` labels and bot authors. Each PR gets its own concurrency group, and the push retries on a moved base.
 - **CI:** cannot be bypassed. It runs the same checks as pre-push but is wired separately, so a check must be added to both (below).
 - **Device unit tests:** own what no static or Node test reaches: Roku OS behavior, registry I/O, Task threading. `check-skip` short-circuits a PR with nothing test-relevant. The workflow runs on `pull_request_target`, which hands secrets to fork code, so a `fork-gate` job waits for a maintainer behind the `roku-device` environment's required reviewer. GitHub's "require approval for outside collaborators" setting does not cover `pull_request_target`.
-- **RTA:** owns whether a screen renders the right thing, which Rooibos cannot see. It is release-only because CI has one Roku, shared with surface 8, and a run holds it for a long time. A regression can therefore surface only at release; run `npm run test:rta` locally when a change touches navigation or screens ([rta-tests.md](../dev/rta-tests.md#when-ci-runs-it)).
+- **RTA:** owns whether a screen renders the right thing, which Rooibos cannot see. It runs nightly and at release rather than per PR because CI has one Roku, shared with surface 8, and a run holds it for a long time. A regression can therefore surface up to a night late; run `npm run test:rta` locally when a change touches navigation or screens ([rta-tests.md](../dev/rta-tests.md#when-ci-runs-it)).
 
 The CI full run binds its verdict to the exact checkout, Actions run and attempt. The parent checks the full spec inventory and named fixture cases against Vitest's terminal and per-case records. A pass requires a restore receipt from the recovery helper. The lock-release check matters only for a run that took the lock, which CI never does. The private state root survives across checkouts; a separate directory keeps each attempt's raw records. Only the sanitized terminal report leaves the runner. On a red run it also lists the failing spec files and the case names the checkout's source proves public. A push whose RTA run was skipped carries a verified earlier proof or fails the verdict check as `not-run`. See [RTA tests, "Verify a release candidate"](../dev/rta-tests.md#verify-a-release-candidate).
 
