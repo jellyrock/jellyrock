@@ -30,7 +30,7 @@ import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
 import { FAILURE_KINDS, recordFailure } from '../../../scripts/run-record.js';
-import { RTA_CONFIG } from '../config.js';
+import { RTA_CONFIG, isPrivateServer } from '../config.js';
 import { timed } from './step-timing.js';
 import {
   MAX_SEEK_TRACK_SECONDS,
@@ -222,9 +222,10 @@ export const secondsToTicks = (seconds) => Math.round(seconds * TICKS_PER_SECOND
 
 /**
  * The watch state the user holds on an item, as the server stores it. Throws on a failed
- * request (`JellyfinRequestError`). A missing field reads as unwatched (`false`, `0`).
+ * request (`JellyfinRequestError`). A missing field reads as unwatched (`false`, `0`, no
+ * play count, no last played date).
  *
- * @returns {Promise<{Played: boolean, PlaybackPositionTicks: number}>}
+ * @returns {Promise<{Played: boolean, PlaybackPositionTicks: number, PlayCount: number, LastPlayedDate: string | null}>}
  */
 export async function getUserData(session, itemId) {
   const url = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}`;
@@ -232,11 +233,15 @@ export async function getUserData(session, itemId) {
   return {
     Played: Boolean(data?.UserData?.Played),
     PlaybackPositionTicks: data?.UserData?.PlaybackPositionTicks ?? 0,
+    PlayCount: data?.UserData?.PlayCount ?? 0,
+    LastPlayedDate: data?.UserData?.LastPlayedDate ?? null,
   };
 }
 
 /**
- * Sets an item's resume position (and, when given, its played flag) on the server. The route
+ * Sets an item's resume position (and, when given, its played flag, play count and last
+ * played date) on the server. The play count and date are sent only when given, so a call
+ * without them leaves both as the server has them. The route
  * is 10.9 and later. Throws on a failed request (`JellyfinRequestError`), so a restore that
  * did not land fails the run rather than quietly changing the demo. To put state back, read
  * `getUserData` first and pass what it returned.
@@ -244,14 +249,59 @@ export async function getUserData(session, itemId) {
  * @param {{serverUrl: string, userId: string, token: string}} session
  * @param {string} itemId
  * @param {number} positionTicks
- * @param {{played?: boolean}} [opts]
+ * @param {{played?: boolean, playCount?: number, lastPlayedDate?: string | null}} [opts]
  */
-export async function setPlaybackPosition(session, itemId, positionTicks, { played = false } = {}) {
+export async function setPlaybackPosition(
+  session,
+  itemId,
+  positionTicks,
+  { played = false, playCount, lastPlayedDate } = {},
+) {
+  const body = { PlaybackPositionTicks: positionTicks, Played: played };
+  if (playCount !== undefined) body.PlayCount = playCount;
+  if (lastPlayedDate !== undefined) body.LastPlayedDate = lastPlayedDate;
   await postJson(
     `${session.serverUrl}/UserItems/${itemId}/UserData?userId=${session.userId}`,
     { ...tokenHeader(session.token), 'Content-Type': 'application/json' },
-    { PlaybackPositionTicks: positionTicks, Played: played },
+    body,
   );
+}
+
+/**
+ * Marks an item unplayed for the session's user: clears the played flag, the play count and
+ * the last played date. It is the only way to clear the date, because the server ignores
+ * `LastPlayedDate: null` on the UserData post. Throws on a failed request
+ * (`JellyfinRequestError`).
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string} itemId
+ */
+export function markUnplayed(session, itemId) {
+  return timed('server', () => {
+    const urlStr = `${session.serverUrl}/UserPlayedItems/${itemId}?userId=${session.userId}`;
+    const url = new URL(urlStr);
+    const mod = url.protocol === 'http:' ? http : https;
+    return new Promise((resolve, reject) => {
+      const req = mod.request(
+        url,
+        { method: 'DELETE', headers: tokenHeader(session.token) },
+        (res) => {
+          res.resume();
+          res.on('end', () => {
+            if (res.statusCode >= 200 && res.statusCode < 300) resolve();
+            else
+              reject(
+                fail(new JellyfinRequestError('DELETE', urlStr, res.statusCode, res.statusMessage)),
+              );
+          });
+        },
+      );
+      req.on('error', (e) =>
+        reject(fail(new JellyfinRequestError('DELETE', urlStr, null, null, e))),
+      );
+      req.end();
+    });
+  });
 }
 
 // `favoritesFixtureIds()` and preflight's `home-favorites` check both read this list.
@@ -514,6 +564,7 @@ async function signIn(server, { client, device, deviceId }) {
     token: d.AccessToken,
     serverId: d.ServerId,
     serverName: info?.ServerName || '',
+    serverVersion: info?.Version || '',
     primaryImageTag: d.User?.PrimaryImageTag || '',
     // Carried so a failure can name the identity it was minted under. `serverId` and
     // `userId` cannot do that job: the stable and unstable demo backends are cloned
@@ -791,6 +842,37 @@ export async function genreItemNames(session, libraryId, includeItemTypes) {
 export function libraryIdFor(libraries, collectionType) {
   const lib = (libraries || []).find((l) => l.collectionType === collectionType);
   return lib ? lib.id : null;
+}
+
+/** How many recent searches the searchRecent screenshot shows. */
+const RECENT_SEARCH_COUNT = 4;
+
+/**
+ * The recent searches the searchRecent screenshot seeds. The public demo gets the
+ * configured list. A private server gets the names of its first 4 movies by SortName, from
+ * its Movies library or, when it has none, from the whole server, so every term finds
+ * something there. Throws when there are fewer, since a half-empty list would photograph as
+ * a different screen.
+ *
+ * @returns {Promise<string[]>}
+ */
+export async function recentSearchTerms(ctx) {
+  if (!isPrivateServer({ url: ctx.session.serverUrl })) return [...RTA_CONFIG.recentSearches];
+  const parentId = libraryIdFor(ctx.libraries, 'movies');
+  const url =
+    `${ctx.session.serverUrl}/Items?UserId=${ctx.session.userId}` +
+    (parentId ? `&ParentId=${parentId}` : '') +
+    `&IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&SortOrder=Ascending` +
+    `&Limit=${RECENT_SEARCH_COUNT}`;
+  const data = await getJson(url, tokenHeader(ctx.session.token));
+  const names = (data?.Items ?? []).slice(0, RECENT_SEARCH_COUNT).map((item) => item.Name);
+  if (names.length < RECENT_SEARCH_COUNT) {
+    throw new Error(
+      `recentSearchTerms: the server has ${names.length} movies, and the recent ` +
+        `searches need ${RECENT_SEARCH_COUNT}.`,
+    );
+  }
+  return names;
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   defaultScreenshotsDir,
   isScreenshotsRemote,
   resolveScreenshotsDir,
+  captureServerPlan,
   parsePorcelain,
   publishBody,
   galleryLocaleFrom,
@@ -430,5 +431,40 @@ describe('publishRecovery', () => {
     const out = publishRecovery({ ...args, pushed: true });
     expect(out).toContain('and pushed');
     expect(out).not.toContain('push -u');
+  });
+});
+
+describe('captureServerPlan', () => {
+  const server = { url: 'http://fixture:8096', username: 'tests', password: 't' };
+  const screenshotUser = { username: 'shots', password: 's' };
+  const base = { server, screenshotUser, creditsReadable: true, cloneHasCredits: false };
+
+  it('signs in as the screenshot user and copies the credits on a private server', () => {
+    expect(captureServerPlan({ ...base, isPrivate: true })).toEqual({
+      signIn: { url: 'http://fixture:8096', username: 'shots', password: 's' },
+      copyCredits: true,
+    });
+  });
+
+  it('refuses a private server with no screenshot user', () => {
+    const plan = captureServerPlan({ ...base, isPrivate: true, screenshotUser: null });
+    expect(plan.error).toMatch(/RTA_SCREENSHOT_USER is not set/);
+  });
+
+  it('refuses a private server whose credits file cannot be read', () => {
+    const plan = captureServerPlan({ ...base, isPrivate: true, creditsReadable: false });
+    expect(plan.error).toMatch(/RTA_CREDITS_FILE/);
+  });
+
+  it('ignores the screenshot user and credits on the public demo', () => {
+    expect(captureServerPlan({ ...base, isPrivate: false })).toEqual({
+      signIn: server,
+      copyCredits: false,
+    });
+  });
+
+  it('refuses the public demo while the clone holds credits', () => {
+    const plan = captureServerPlan({ ...base, isPrivate: false, cloneHasCredits: true });
+    expect(plan.error).toMatch(/holds CREDITS\.md/);
   });
 });

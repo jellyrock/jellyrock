@@ -39,13 +39,16 @@ import {
   libraryHasNetworks,
   getUserData,
   playOnSession,
+  recentSearchTerms,
   secondsToTicks,
   selectBitrateCapMovie,
   selectSeekTrack,
+  markUnplayed,
   setPlaybackPosition,
   sessionDeviceId,
   subtitleSearchOffered,
 } from './jellyfin.js';
+import { RTA_CONFIG } from '../config.js';
 import { FAILURE_KINDS, readFailures } from '../../../scripts/run-record.js';
 
 /**
@@ -633,8 +636,15 @@ describe('watch state helpers', () => {
     expect(await getUserData(session(), 'm1')).toEqual({
       Played: true,
       PlaybackPositionTicks: 17140000000,
+      PlayCount: 0,
+      LastPlayedDate: null,
     });
-    expect(await getUserData(session(), 'm2')).toEqual({ Played: false, PlaybackPositionTicks: 0 });
+    expect(await getUserData(session(), 'm2')).toEqual({
+      Played: false,
+      PlaybackPositionTicks: 0,
+      PlayCount: 0,
+      LastPlayedDate: null,
+    });
   });
 
   it('posts the position and played flag, and throws when the server refuses', async () => {
@@ -651,8 +661,35 @@ describe('watch state helpers', () => {
     expect(sent.url.searchParams.get('userId')).toBe('u1');
     expect(sent.read()).toEqual({ PlaybackPositionTicks: 5, Played: true });
 
+    await setPlaybackPosition(session(), 'm1', 5, {
+      played: true,
+      playCount: 10,
+      lastPlayedDate: null,
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent.read()).toEqual({
+      PlaybackPositionTicks: 5,
+      Played: true,
+      PlayCount: 10,
+      LastPlayedDate: null,
+    });
+
     routes['/UserItems/m1/UserData'] = [500, {}];
     await expect(setPlaybackPosition(session(), 'm1', 0)).rejects.toThrow(JellyfinRequestError);
+  });
+
+  it('marks an item unplayed with a DELETE, and throws when the server refuses', async () => {
+    let sent;
+    routes['/UserPlayedItems/m1'] = (req) => {
+      sent = { method: req.method, url: new URL(req.url, base) };
+      return [200, {}];
+    };
+    await markUnplayed(session(), 'm1');
+    expect(sent.method).toBe('DELETE');
+    expect(sent.url.searchParams.get('userId')).toBe('u1');
+
+    routes['/UserPlayedItems/m1'] = [500, {}];
+    await expect(markUnplayed(session(), 'm1')).rejects.toThrow(JellyfinRequestError);
   });
 });
 
@@ -709,5 +746,35 @@ describe('subtitleSearchOffered', () => {
         subtitleFetchers: undefined,
       }),
     ).toBe(false);
+  });
+});
+
+describe('recentSearchTerms', () => {
+  const libraries = [{ collectionType: 'movies', id: 'lib-movies' }];
+  const movies = (n) => ({
+    Items: Array.from({ length: n }, (_, i) => ({ Type: 'Movie', Name: `Film ${i}` })),
+  });
+
+  it('returns the configured list on the public demo, with no request', async () => {
+    const ctx = { session: session({ serverUrl: 'https://demo.jellyfin.org/stable' }), libraries };
+    await expect(recentSearchTerms(ctx)).resolves.toEqual([...RTA_CONFIG.recentSearches]);
+  });
+
+  it('returns the first 4 movies of the Movies library on a private server', async () => {
+    let seen;
+    routes['/Items'] = (req) => {
+      seen = req.url;
+      return [200, movies(6)];
+    };
+    const terms = await recentSearchTerms({ session: session(), libraries });
+    expect(terms).toEqual(['Film 0', 'Film 1', 'Film 2', 'Film 3']);
+    expect(seen).toContain('ParentId=lib-movies');
+    expect(seen).toContain('SortBy=SortName');
+    expect(seen).toContain('Limit=4');
+  });
+
+  it('throws when fewer than 4 movies come back', async () => {
+    routes['/Items'] = [200, movies(3)];
+    await expect(recentSearchTerms({ session: session(), libraries })).rejects.toThrow(/needs? 4/);
   });
 });

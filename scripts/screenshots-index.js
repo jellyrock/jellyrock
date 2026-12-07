@@ -93,6 +93,19 @@ export function generateIndex(shotsDir) {
   }
   md += '\n\n';
 
+  let serverVersion;
+  try {
+    serverVersion = JSON.parse(fs.readFileSync(path.join(shotsDir, 'screenshots.json'), 'utf8'))
+      .server?.version;
+  } catch {
+    serverVersion = undefined;
+  }
+  if (serverVersion) md += `Captured against Jellyfin ${serverVersion}.\n\n`;
+  if (fs.existsSync(path.join(shotsDir, 'CREDITS.md'))) {
+    md +=
+      'The films, music and photos in these images are openly licensed or public domain: see [CREDITS.md](CREDITS.md).\n\n';
+  }
+
   // Language switcher: every captured language, equal weight. Collapse once large.
   const langs = captured.map(langLink).join(' · ');
   if (captured.length > COLLAPSE_LANGUAGES_OVER) {

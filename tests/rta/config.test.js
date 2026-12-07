@@ -21,6 +21,7 @@ import {
   isPrivateServer,
   serverResetsHourly,
   resolveContent,
+  resolveScreenshotUser,
   resolveServer,
 } from './config.js';
 
@@ -204,5 +205,35 @@ describe('serverResetsHourly', () => {
   it('is true only for the public demo', () => {
     expect(serverResetsHourly(PUBLIC_DEMO_SERVER)).toBe(true);
     expect(serverResetsHourly({ url: 'http://jellyfin.local:8096' })).toBe(false);
+  });
+});
+
+describe('resolveScreenshotUser', () => {
+  it('is null when no user is set', () => {
+    expect(resolveScreenshotUser({})).toBeNull();
+  });
+
+  it('is null for a blank user', () => {
+    expect(
+      resolveScreenshotUser({ RTA_SCREENSHOT_USER: '   ', RTA_SCREENSHOT_PASS: 'x' }),
+    ).toBeNull();
+  });
+
+  it('returns the user and password when set', () => {
+    expect(
+      resolveScreenshotUser({ RTA_SCREENSHOT_USER: 'shots', RTA_SCREENSHOT_PASS: 'pw' }),
+    ).toEqual({ username: 'shots', password: 'pw' });
+  });
+
+  it('takes the password verbatim, spaces included', () => {
+    const user = resolveScreenshotUser({
+      RTA_SCREENSHOT_USER: 'shots',
+      RTA_SCREENSHOT_PASS: '  two words  ',
+    });
+    expect(user.password).toBe('  two words  ');
+  });
+
+  it('defaults a missing password to empty', () => {
+    expect(resolveScreenshotUser({ RTA_SCREENSHOT_USER: 'shots' }).password).toBe('');
   });
 });

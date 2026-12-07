@@ -115,6 +115,19 @@ export function resolveServer(env = process.env, fallback = PUBLIC_DEMO_SERVER) 
 }
 
 /**
+ * The user the store-screenshot capture signs in as on a private server: a hidden account
+ * that sees only media cleared for screenshots. `null` when `RTA_SCREENSHOT_USER` is unset.
+ * The password is taken verbatim, as `resolveServer` takes the server's.
+ *
+ * @param {Record<string, string | undefined>} env
+ */
+export function resolveScreenshotUser(env = process.env) {
+  const username = override(env.RTA_SCREENSHOT_USER);
+  if (username === undefined) return null;
+  return Object.freeze({ username, password: env.RTA_SCREENSHOT_PASS ?? '' });
+}
+
+/**
  * The public demo's content, and the fallback for every knob above. Frozen and
  * exported so a test can assert the fallback without restating the literals.
  */
@@ -136,9 +149,10 @@ export const DEMO_CONTENT = Object.freeze({
   sparseHintsQuery: 'pioneer',
   audioFlacTrack: null,
   audioMp3Track: null,
-  // The recent searches the searchRecent screenshot seeds, newest first. Titles the demo
-  // has (checked 2026-10-29), so a pick from the list finds them. Not overridable from the
-  // environment: the list only fills a picture, and no check reads it against the server.
+  // The recent searches the searchRecent screenshot seeds on the public demo, newest first.
+  // Titles the demo has (checked 2026-10-29), so a pick from the list finds them. Not
+  // overridable from the environment. A private server gets titles from its own library
+  // (`recentSearchTerms`).
   recentSearches: Object.freeze([
     'Night of the Living Dead',
     'Caminandes',
@@ -228,6 +242,10 @@ export const RTA_CONFIG = {
   // repointed with `RTA_SERVER_*` can name films that server actually has. See
   // `resolveContent` for why a missing film used to pass rather than fail.
   ...content,
+  // The account the store-screenshot capture signs in as on a private server, and the
+  // credits file for the media it shows. Both come from the fixture seed's `rta.env`.
+  screenshotUser: resolveScreenshotUser(),
+  creditsFile: override(process.env.RTA_CREDITS_FILE) ?? null,
   // Time to let the app boot + the RTA on-device component come up after a
   // `relaunch()`, a fresh deploy, or `hardRelaunch({ timing: 'fixed' })`. The default
   // `hardRelaunch()` waits on signals instead (see its docblock).
