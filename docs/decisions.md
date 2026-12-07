@@ -3190,6 +3190,16 @@ A heavy seeded sweep (first, the SyncPlay fault sweep in `syncPlayConvergeSweep.
 
 A CI RTA attempt's private logs leave the runner only sealed. The attempt folder is encrypted to the public key committed in `scripts/lib/rta-ci-seal.pub.pem`, with an `AES-256-GCM` key wrapped by `RSA-OAEP` with `SHA-256` using Node's `crypto`. It is uploaded as `rta-private-<run>-<attempt>`, and `npm run rta:unseal` opens it with the operator's private key. The logs hold auth tokens, and approved fork PR jobs run as root in the same runner container. Rejected: a host folder mounted into the runner (fork jobs could read it), shipping the folder to the test-server host over the restricted SSH key (a fourth command word to secure, plus storage on the host), and correcting the docs only (a red run still cannot be diagnosed). A stranded registry snapshot is not restored automatically, because persisting it would put sign-in tokens where fork jobs read them. It rides inside the sealed artifact for a hand restore. Revisit if the runner stops being shared with fork jobs, or if the key is lost, since a lost key makes every sealed artifact unreadable.
 
+## decision-id: rta-nightly-host-dispatch
+
+**date**: 2026-12-07
+**status**: accepted
+**related-files**: .github/workflows/rta-functional-tests.yml, .github/workflows/rta-nightly-watch.yml, scripts/ci/rta-nightly-dispatch.sh, scripts/lib/rta-nightly-watch.js
+
+The nightly RTA run starts from a `systemd` timer on the maintainer's server, not from GitHub's `schedule` event. Measured 2026-12-07 with `gh api repos/jellyrock/jellyrock/actions/runs?event=schedule --paginate`: none of 483 runs of this repo's two daily scheduled workflows (2026-02-16 to 2026-12-07) started within 20 minutes of its time; the monthly median delay grew from 149 minutes in February to 511 in December, worst 1,347. GitHub documents that it can delay the event with no bound, and the nightly must start by 01:15 Eastern. The timer dispatches the workflow at 00:40 Eastern with a `nightly` input, honored on `main` only and decided once as `check-skip`'s `night` output; those runs are named `RTA nightly`. Its token is fine-grained, for this repository only, with only Actions: write, and reaches a hardened `DynamicUser=` service through `LoadCredential=`.
+
+The morning check stays on GitHub's scheduler, so a dead host is still reported. It reports the night of "now minus 7 hours", so a check GitHub delays past midnight still names the right night, and it warns from 14 days before the token expires (the `RTA_DISPATCH_TOKEN_EXPIRES` Actions variable). Ruled out: widening the window (runs drift into the day), keeping `schedule` (the night is never on time), a GitHub App key or an outside scheduling service on the host (broader or third-party credentials), and a dedicated host account (more upkeep than `systemd` credentials).
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

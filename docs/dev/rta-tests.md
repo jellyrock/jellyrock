@@ -28,7 +28,10 @@ related-files:
   - scripts/flake-baseline.js
   - tests/rta/demos/run.mjs
   - .github/workflows/rta-functional-tests.yml
-last-reviewed: 2026-12-01
+  - scripts/ci/rta-nightly-dispatch.sh
+  - scripts/ci/systemd/rta-nightly.service
+  - scripts/ci/systemd/rta-nightly.timer
+last-reviewed: 2026-12-07
 ---
 
 # RTA functional tests (`tests/rta/`)
@@ -89,9 +92,9 @@ The command still exits nonzero, keeps the original failures and device console,
 
 ## When CI runs it
 
-[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs every night at 40 minutes past midnight Eastern on `main`, whether or not `main` changed, on a push to a release branch (`release-*.*.*`) and by manual dispatch. The nightly run must finish by 02:55 Eastern. A night that starts with under 100 minutes left is reported `late` and does not take the device. When the suite is done, the SyncPlay fault sweep (`npm run test:unit:sweep`) runs on the same device. CI has one Roku, shared with the Rooibos suite, and runs one spec at a time. The suite stops 15 minutes before the job's limit or the night's end, whichever comes first, to leave time to restore the device. Use the elapsed phase times in the attempt's `rta-verdict` artifact for current CI timings.
+[`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml) runs every night on `main`, whether or not `main` changed, on a push to a release branch (`release-*.*.*`) and by manual dispatch. A timer on the maintainer's server starts the nightly run: it dispatches the workflow at 00:40 Eastern with `nightly` on `main` (see [Run the nightly trigger](#run-the-nightly-trigger)). A manual dispatch on `main` with **nightly** checked is the same run; in the daytime it reads `late` and does not take the device. The nightly run must finish by 02:55 Eastern. A night that starts with under 100 minutes left is reported `late` and does not take the device. When the suite is done, the SyncPlay fault sweep (`npm run test:unit:sweep`) runs on the same device. CI has one Roku, shared with the Rooibos suite, and runs one spec at a time. The suite stops 15 minutes before the job's limit or the night's end, whichever comes first, to leave time to restore the device. Use the elapsed phase times in the attempt's `rta-verdict` artifact for current CI timings.
 
-A morning check ([`rta-nightly-watch.yml`](../../.github/workflows/rta-nightly-watch.yml), 07:20 Eastern) keeps one issue labeled `rta:nightly` open while nights fail, run late or do not run. It comments each such night, with a possible map gap for any failed spec that no commit since the suite last passed would have picked, and closes the issue on the first green night. To read the same result locally, run `node scripts/rta-nightly-watch.js --json`.
+A morning check ([`rta-nightly-watch.yml`](../../.github/workflows/rta-nightly-watch.yml), 07:20 Eastern) reads the night's run named `RTA nightly`. It keeps one issue labeled `rta:nightly` open while nights fail, run late or do not run. It comments each such night, with a possible map gap for any failed spec that no commit since the suite last passed would have picked, and closes the issue on the first green night. From 14 days before the trigger's token expires, it warns on that issue too. To read the same result locally, run `node scripts/rta-nightly-watch.js --json`.
 
 Three guards keep it from running on a push that can't change what it tests:
 
@@ -145,6 +148,41 @@ It prints the folder it wrote, `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/
    ```
 
 The restore refuses a snapshot taken from another address, and it removes the snapshot file once the device verifies clean.
+
+### Run the nightly trigger
+
+GitHub's own scheduler starts this repo's runs hours late, so a `systemd` timer on the maintainer's server starts the nightly instead. [`scripts/ci/rta-nightly-dispatch.sh`](../../scripts/ci/rta-nightly-dispatch.sh) dispatches the workflow on `main` with `nightly` set, and [`rta-nightly.service`](../../scripts/ci/systemd/rta-nightly.service) and [`rta-nightly.timer`](../../scripts/ci/systemd/rta-nightly.timer) run it at 00:40 Eastern. The service runs as a throwaway user and reads the token as a `systemd` credential.
+
+To install it on the server:
+
+1. Create a fine-grained token in GitHub's settings. Set the resource owner to the `jellyrock` organization and the repository to `jellyrock/jellyrock` only. Give it **Actions: Read and write** under Repository permissions, and nothing else. Pick the longest expiry allowed, up to one year.
+2. Write the token to `/etc/jellyrock/rta-dispatch.curl` as root, mode 600, as one line: `header = "Authorization: Bearer <token>"`.
+3. Record its expiry date for the morning check: `gh variable set RTA_DISPATCH_TOKEN_EXPIRES --body <YYYY-MM-DD>`.
+4. Install the script and the units from a checkout of `main`:
+
+   ```bash
+   sudo install -D -m 755 scripts/ci/rta-nightly-dispatch.sh /usr/local/lib/jellyrock/rta-nightly-dispatch.sh
+   sudo install -m 644 scripts/ci/systemd/rta-nightly.{service,timer} /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+
+5. Check the real token without starting a run. It prints `active`; a 401 means the token or its file is wrong.
+
+   ```bash
+   sudo env RTA_DISPATCH_CURL_CONFIG=/etc/jellyrock/rta-dispatch.curl /usr/local/lib/jellyrock/rta-nightly-dispatch.sh --check
+   ```
+
+6. Start the timer: `sudo systemctl enable --now rta-nightly.timer`.
+
+Check it:
+
+- `systemd-analyze security rta-nightly.service` rates the sandbox.
+- `systemctl list-timers rta-nightly.timer` shows the next start.
+- `sudo systemctl start rta-nightly.service` dispatches a run now. In the daytime it reads `late` and leaves the device alone.
+- `journalctl -u rta-nightly.service` shows the dispatch and the run's link.
+- `node scripts/rta-nightly-watch.js --json` then reads the run back as the morning check does.
+
+To rotate the token, write the new one into the same file and update `RTA_DISPATCH_TOKEN_EXPIRES`, then delete the old token in GitHub's settings. The server runs its installed copy, so install the script and units again after either changes.
 
 ## How it works
 

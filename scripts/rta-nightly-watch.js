@@ -11,7 +11,9 @@ import {
   issueText,
   lastGreen,
   mapGaps,
+  NIGHT_RUN_NAME,
   nightOf,
+  tokenNotice,
 } from './lib/rta-nightly-watch.js';
 import { replayChanges, selectSpecs } from './rta-selection.js';
 import { RTA_AREAS } from '../tests/rta/areas.js';
@@ -27,18 +29,22 @@ function main(env = process.env) {
     execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const api = (endpoint) => JSON.parse(exec('gh', ['api', endpoint]));
   const { workflow_runs: raw } = api(
-    `repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=schedule&per_page=30`,
+    `repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=main&per_page=100`,
   );
-  const runs = raw.map((r) => ({
-    id: r.id,
-    attempt: r.run_attempt,
-    headSha: r.head_sha,
-    createdAt: r.created_at,
-    status: r.status,
-    conclusion: r.conclusion,
-    htmlUrl: r.html_url,
-  }));
+  const runs = raw
+    .map((r) => ({
+      id: r.id,
+      displayTitle: r.display_title,
+      attempt: r.run_attempt,
+      headSha: r.head_sha,
+      createdAt: r.created_at,
+      status: r.status,
+      conclusion: r.conclusion,
+      htmlUrl: r.html_url,
+    }))
+    .filter((run) => run.displayTitle === NIGHT_RUN_NAME);
   const night = nightOf(Date.now(), DEFAULT_ZONE);
+  const notice = tokenNotice(env.RTA_DISPATCH_TOKEN_EXPIRES, Date.now(), DEFAULT_ZONE);
   const jobsFor = (run) =>
     api(`repos/${repo}/actions/runs/${run.id}/jobs`).jobs.map((job) => ({
       name: job.name,
@@ -116,20 +122,24 @@ function main(env = process.env) {
         context.gaps = mapGaps({ failedSpecs, commits, select });
       }
     }
-    const text = issueText(result, context);
-    return { result, text };
+    let text = issueText(result, context);
+    if (notice) text = `${text}\n${notice}\n`;
+    return { result, text, tokenNotice: notice };
   });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { result, text } = await main();
+    const { result, text, tokenNotice: notice } = await main();
     if (process.argv.includes('--json')) {
-      console.log(JSON.stringify({ ...result, text }, null, 2));
+      console.log(JSON.stringify({ ...result, text, tokenNotice: notice }, null, 2));
     } else {
       fs.writeFileSync('night-report.md', text);
       if (process.env.GITHUB_OUTPUT) {
-        fs.appendFileSync(process.env.GITHUB_OUTPUT, `state=${result.state}\n`);
+        fs.appendFileSync(
+          process.env.GITHUB_OUTPUT,
+          `state=${result.state}\ntoken=${notice ? 'notice' : 'ok'}\n`,
+        );
       }
       console.log(`state=${result.state}`);
     }

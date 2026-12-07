@@ -1,0 +1,34 @@
+# Dispatches the night's RTA run (rta-functional-tests.yml with `nightly` on main).
+# The script is scripts/ci/rta-nightly-dispatch.sh in the jellyrock repo, installed
+# to /usr/local/lib/jellyrock/. Install, check and rotate the token: "Run the nightly
+# trigger" in docs/dev/rta-tests.md. rta-nightly.timer starts it.
+[Unit]
+Description=Dispatch the nightly JellyRock RTA run
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+# The curl config holding the token, readable only by this service.
+LoadCredential=github:/etc/jellyrock/rta-dispatch.curl
+ExecStart=/usr/local/lib/jellyrock/rta-nightly-dispatch.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0077

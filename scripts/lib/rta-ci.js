@@ -250,10 +250,10 @@ export function nightlyStop(now, endTime, timeZone) {
   return Math.min(first, second);
 }
 
-/** When the job must be done by, and whether a scheduled night starts too late for `needMs`. */
-export function jobWindow({ event, jobStartedMs, nowMs, endTime, timeZone, needMs }) {
+/** When the job must be done by, and whether a nightly run starts too late for `needMs`. */
+export function jobWindow({ night, jobStartedMs, nowMs, endTime, timeZone, needMs }) {
   let endBy = jobStartedMs + CI_JOB_MS;
-  if (event !== 'schedule') return { endBy, late: false };
+  if (!night) return { endBy, late: false };
   endBy = Math.min(endBy, nightlyStop(nowMs, endTime, timeZone));
   return { endBy, late: endBy - nowMs < needMs };
 }
@@ -270,7 +270,7 @@ function windowCommand(argv, env) {
     !/^\d+$/.test(need ?? '') ||
     !/^\d+$/.test(started ?? '') ||
     !/^([01]\d|2[0-3]):[0-5]\d$/.test(env.RTA_NIGHTLY_END ?? '') ||
-    !env.GITHUB_EVENT_NAME ||
+    !['true', 'false'].includes(env.RTA_NIGHT) ||
     !env.RTA_NIGHTLY_TZ
   ) {
     return fail();
@@ -285,7 +285,7 @@ function windowCommand(argv, env) {
   if (!Number.isSafeInteger(nowMs)) return fail();
   const needMs = Number(need) * 60 * 1000;
   const { endBy, late } = jobWindow({
-    event: env.GITHUB_EVENT_NAME,
+    night: env.RTA_NIGHT === 'true',
     jobStartedMs: Number(started) * 1000,
     nowMs,
     endTime: env.RTA_NIGHTLY_END,

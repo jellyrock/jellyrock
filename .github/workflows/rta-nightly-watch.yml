@@ -1,12 +1,15 @@
 name: RTA nightly watch
 
-# Reads last night's scheduled run of rta-functional-tests.yml each morning and keeps
-# one issue labeled `rta:nightly` current: it comments each night that failed, ran late
-# or did not run (with the map-gap report for a failed spec), and closes the issue on the
-# first green night.
+# Reads last night's run of rta-functional-tests.yml each morning (the home-server
+# timer's dispatch on main, named `RTA nightly`) and keeps one issue labeled
+# `rta:nightly` current: it comments each night that failed, ran late or did not run
+# (with the map-gap report for a failed spec), and closes the issue on the first green
+# night. It also warns there from 14 days before the trigger's token expires, read from
+# the `RTA_DISPATCH_TOKEN_EXPIRES` Actions variable.
 #
-# Why a separate job: a run cannot report its own absence, and GitHub can delay or drop
-# a scheduled run. This one reads the history instead.
+# Why a separate job: a run cannot report its own absence, and the timer's host can be
+# down or its token expired. This one reads the history instead, and stays on GitHub's
+# scheduler so a dead host still gets reported.
 #
 # It never fails on a red night (the issue is the signal). It fails only when it cannot
 # read the runs. Run `node scripts/rta-nightly-watch.js --json` for the same read locally.
@@ -56,6 +59,7 @@ jobs:
         run: node scripts/rta-nightly-watch.js
         env:
           GH_TOKEN: ${{ github.token }}
+          RTA_DISPATCH_TOKEN_EXPIRES: ${{ vars.RTA_DISPATCH_TOKEN_EXPIRES }}
 
       - name: Find the open issue
         id: existing
@@ -67,7 +71,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
 
       - name: Close the issue on a green night
-        if: steps.night.outputs.state == 'green' && steps.existing.outputs.number != ''
+        if: steps.night.outputs.state == 'green' && steps.night.outputs.token != 'notice' && steps.existing.outputs.number != ''
         run: |
           set -euo pipefail
           gh issue close "$NUMBER" --comment "$(head -n 1 night-report.md)"
@@ -76,7 +80,7 @@ jobs:
           NUMBER: ${{ steps.existing.outputs.number }}
 
       - name: Report a night that did not pass
-        if: steps.night.outputs.state != 'green'
+        if: steps.night.outputs.state != 'green' || steps.night.outputs.token == 'notice'
         run: |
           set -euo pipefail
           if [ -n "$NUMBER" ]; then

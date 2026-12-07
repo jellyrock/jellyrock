@@ -809,9 +809,9 @@ it.each([
 });
 
 const nightStart = Date.parse('2027-01-15T05:40:00Z'); // 00:40 EST
-const nightly = (nowMs, needMs = 100 * MIN, event = 'schedule', jobStartedMs = nightStart) =>
+const nightly = (nowMs, needMs = 100 * MIN, night = true, jobStartedMs = nightStart) =>
   jobWindow({
-    event,
+    night,
     jobStartedMs,
     nowMs,
     endTime: '02:55',
@@ -819,13 +819,13 @@ const nightly = (nowMs, needMs = 100 * MIN, event = 'schedule', jobStartedMs = n
     needMs,
   });
 
-it('jobWindow() ignores the night for a dispatch', () => {
+it('jobWindow() ignores the night when not nightly', () => {
   const now = nightStart + 5 * MIN;
-  expect(nightly(now, 100 * MIN, 'workflow_dispatch')).toEqual({
+  expect(nightly(now, 100 * MIN, false)).toEqual({
     endBy: nightStart + CI_JOB_MS,
     late: false,
   });
-  expect(nightly(Date.parse('2027-01-15T07:50:00Z'), 100 * MIN, 'push').late).toBe(false);
+  expect(nightly(Date.parse('2027-01-15T07:50:00Z'), 100 * MIN, false).late).toBe(false);
 });
 
 it('jobWindow() ends an on-time night at the nightly stop', () => {
@@ -855,7 +855,7 @@ const windowCli = (env) => {
     env: {
       PATH: process.env.PATH,
       GITHUB_ENV: githubEnv,
-      GITHUB_EVENT_NAME: 'schedule',
+      RTA_NIGHT: 'true',
       RTA_NIGHTLY_END: '02:55',
       RTA_NIGHTLY_TZ: NIGHT_TZ,
       ...env,
@@ -892,7 +892,67 @@ it('the window command exits 2 without a job start', () => {
   expect(result.status).toBe(2);
 });
 
+it.each([[undefined], [''], ['TRUE'], ['1'], ['schedule']])(
+  'the window command exits 2 when RTA_NIGHT is %o',
+  (night) => {
+    const started = String(Date.parse('2027-01-15T05:40:00Z') / 1000);
+    const { result, githubEnv } = windowCli({
+      RTA_CI_JOB_STARTED: started,
+      RTA_CI_NOW: started,
+      RTA_NIGHT: night,
+    });
+    expect(result.status).toBe(2);
+    expect(fs.existsSync(githubEnv)).toBe(false);
+  },
+);
+
+it('the window command does not hold a run that is not nightly to the night', () => {
+  const started = String(Date.parse('2027-01-15T07:00:00Z') / 1000);
+  const { result } = windowCli({
+    RTA_CI_JOB_STARTED: started,
+    RTA_CI_NOW: started,
+    RTA_NIGHT: 'false',
+  });
+  expect(result.status).toBe(0);
+});
+
 const jobMinutes = (job) => workflow.jobs[job]['timeout-minutes'];
+
+/** The home-server timer's `OnCalendar=` start, which dispatches the nightly. */
+const timerCalendar = () => {
+  const text = fs.readFileSync(path.join(repo, 'scripts/ci/systemd/rta-nightly.timer'), 'utf8');
+  const [, time, zone] = /^OnCalendar=\*-\*-\* (\d\d:\d\d) (\S+)$/m.exec(text);
+  return { time, zone };
+};
+
+const workflowText = fs.readFileSync(
+  path.join(repo, '.github/workflows/rta-functional-tests.yml'),
+  'utf8',
+);
+const NIGHT_FLAG = 'needs.check-skip.outputs.night';
+
+it('decides the nightly once, and run-name repeats the same condition', () => {
+  const output = workflow.jobs['check-skip'].outputs.night;
+  const condition = /^\$\{\{ (.+) \}\}$/.exec(output)[1];
+  expect(condition).toContain('inputs.nightly');
+  expect(condition).toContain("github.ref == 'refs/heads/main'");
+  expect(workflow['run-name']).toContain(`(${condition}) && 'RTA nightly'`);
+});
+
+it('reads the nightly flag everywhere the night matters', () => {
+  expect(workflow.jobs.sweep.needs).toContain('check-skip');
+  expect(workflow.jobs.sweep.if).toContain(`${NIGHT_FLAG} == 'true'`);
+  for (const job of ['rta', 'sweep']) {
+    const step = workflow.jobs[job].steps.find(({ id }) => id === 'window');
+    expect(step.env?.RTA_NIGHT, job).toBe(`\${{ ${NIGHT_FLAG} }}`);
+  }
+  const verdictStep = workflow.jobs.verdict.steps.find(
+    (step) => step.name === 'Report the attempt verdict',
+  );
+  expect(verdictStep.env.NIGHT).toBe(`\${{ ${NIGHT_FLAG} }}`);
+  expect(workflowText).not.toContain("github.event_name == 'schedule'");
+  expect(summaryScript).not.toContain('GITHUB_EVENT_NAME" == schedule');
+});
 
 it('pins the job limits and the zone to the workflow', () => {
   expect(CI_JOB_MS).toBe(jobMinutes('rta') * MIN);
@@ -900,7 +960,8 @@ it('pins the job limits and the zone to the workflow', () => {
     .find(({ id }) => id === 'window')
     .run.match(/--need (\d+)/)[1];
   expect(Number(need) * MIN).toBe(jobMinutes('sweep') * MIN);
-  expect(workflow.on.schedule[0].timezone).toBe(workflow.env.RTA_NIGHTLY_TZ);
+  expect(timerCalendar().zone).toBe(workflow.env.RTA_NIGHTLY_TZ);
+  expect(workflow.on.schedule).toBeUndefined();
   // One copy of the night for every job: a job-level copy could drift from it.
   for (const [name, job] of Object.entries(workflow.jobs)) {
     expect(job.env?.RTA_NIGHTLY_END, name).toBeUndefined();
@@ -914,7 +975,8 @@ it('reports a late night as the verdict', () => {
     env: {
       PATH: process.env.PATH,
       GITHUB_STEP_SUMMARY: file,
-      GITHUB_EVENT_NAME: 'schedule',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      NIGHT: 'true',
       GITHUB_SHA: identity.commit,
       GITHUB_RUN_ID: identity.runId,
       GITHUB_RUN_ATTEMPT: identity.attempt,
@@ -936,7 +998,8 @@ it('reports a sweep that found too little time as late', () => {
     env: {
       PATH: process.env.PATH,
       GITHUB_STEP_SUMMARY: file,
-      GITHUB_EVENT_NAME: 'schedule',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      NIGHT: 'true',
       GITHUB_SHA: identity.commit,
       GITHUB_RUN_ID: identity.runId,
       GITHUB_RUN_ATTEMPT: identity.attempt,
@@ -952,6 +1015,30 @@ it('reports a sweep that found too little time as late', () => {
   const summary = fs.readFileSync(file, 'utf8');
   expect(summary).toContain('RTA: passed (commit');
   expect(summary).toContain('Sweep: late');
+});
+
+it('prints no sweep line for a run that is not nightly', () => {
+  const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', summaryScript], {
+    cwd: repo,
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_STEP_SUMMARY: file,
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      NIGHT: 'false',
+      GITHUB_SHA: identity.commit,
+      GITHUB_RUN_ID: identity.runId,
+      GITHUB_RUN_ATTEMPT: identity.attempt,
+      RTA_JOB: 'success',
+      PROOF: 'passed',
+      WINDOW: 'success',
+      SWEEP: 'skipped',
+    },
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(0);
+  const summary = fs.readFileSync(file, 'utf8');
+  expect(summary).toContain('RTA: passed (commit');
+  expect(summary).not.toContain('Sweep:');
 });
 
 it('keeps a canceled night off the device', () => {

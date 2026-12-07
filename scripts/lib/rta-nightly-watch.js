@@ -1,6 +1,13 @@
 import { formatCiSummary } from './rta-ci.js';
 
 export const DEFAULT_ZONE = 'America/New_York';
+/** The run name rta-functional-tests.yml gives the nightly dispatch on main. */
+export const NIGHT_RUN_NAME = 'RTA nightly';
+/** Warn this many days or fewer before the nightly trigger's token expires. */
+export const TOKEN_WARN_DAYS = 14;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// A check delayed past midnight still names the night before, up to about 07:00 the next day.
+const NIGHT_LAG_MS = 7 * 60 * 60 * 1000;
 const WINDOW_STEP = 'Check the time left';
 
 /** The local date (`YYYY-MM-DD`) of an instant in a time zone. */
@@ -13,11 +20,38 @@ export function localDate(ms, timeZone = DEFAULT_ZONE) {
   }).format(new Date(ms));
 }
 
-/** The night the morning check reports on: today's date in the zone. */
-export const nightOf = (nowMs, timeZone = DEFAULT_ZONE) => localDate(nowMs, timeZone);
+/** The night the morning check reports on: the zone's date seven hours ago. */
+export const nightOf = (nowMs, timeZone = DEFAULT_ZONE) =>
+  localDate(nowMs - NIGHT_LAG_MS, timeZone);
 
 /**
- * Classify the scheduled run of one night. `runs` are the workflow's scheduled runs,
+ * A line for the report when the nightly trigger's token needs attention, or null.
+ * `expires` is the `RTA_DISPATCH_TOKEN_EXPIRES` Actions variable (`YYYY-MM-DD`); days
+ * count in the zone's dates.
+ */
+export function tokenNotice(expires, nowMs, timeZone = DEFAULT_ZONE) {
+  const how = '(see "Run the nightly trigger")';
+  if (!expires) {
+    return "The nightly trigger's token expiry is not recorded: set the `RTA_DISPATCH_TOKEN_EXPIRES` Actions variable (YYYY-MM-DD).";
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expires);
+  const expiresMs = match
+    ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : NaN;
+  if (Number.isNaN(expiresMs) || new Date(expiresMs).toISOString().slice(0, 10) !== expires) {
+    return `The nightly trigger's token expiry \`${expires}\` is unreadable: set the \`RTA_DISPATCH_TOKEN_EXPIRES\` Actions variable as YYYY-MM-DD.`;
+  }
+  const [year, month, day] = localDate(nowMs, timeZone).split('-').map(Number);
+  const days = Math.round((expiresMs - Date.UTC(year, month - 1, day)) / DAY_MS);
+  if (days < 0) return `The nightly trigger's token expired on ${expires}: replace it ${how}.`;
+  if (days <= TOKEN_WARN_DAYS) {
+    return `The nightly trigger's token expires on ${expires} (${days} days): replace it ${how}.`;
+  }
+  return null;
+}
+
+/**
+ * Classify the nightly run of one night. `runs` are the workflow's nightly runs,
  * newest first; `jobsFor(run)` returns each job's name, conclusion and steps;
  * `readReport(run)` returns the verified report or null.
  */
@@ -103,7 +137,7 @@ export function issueText(
     lines.push(`The suite passed (${verdict}) and the SyncPlay sweep succeeded (${sweep}).`);
   } else if (state === 'missing') {
     lines.push(
-      'No scheduled run started that night. GitHub can delay or drop a scheduled run, or the schedule may be disabled (`gh workflow view rta-functional-tests.yml` shows its state).',
+      'No nightly run started that night. The home-server timer starts it: check the timer\'s log and that its token has not expired (see "Run the nightly trigger" in `docs/dev/rta-tests.md`).',
     );
   } else if (state === 'running') {
     lines.push("The night's run had not finished when this check ran.");
