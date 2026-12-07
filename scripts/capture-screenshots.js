@@ -67,6 +67,7 @@ import {
 import {
   seedHome,
   seedUserSelect,
+  forgetUnlistedUsers,
   seedServerSelect,
   seedLibraryLanding,
   assertSeedTookEffect,
@@ -616,8 +617,11 @@ async function main() {
     const ctx = targetFor(screen);
     let expectedServer;
     if (screen.state === 'home') expectedServer = await seedHome(session, locale);
-    else if (screen.state === 'userSelect') expectedServer = await seedUserSelect(session, locale);
-    else if (screen.state === 'serverSelect')
+    else if (screen.state === 'userSelect') {
+      expectedServer = await seedUserSelect(session, locale);
+      // An earlier language's sign-in as the hidden screenshot user left his section behind.
+      await forgetUnlistedUsers(session);
+    } else if (screen.state === 'serverSelect')
       expectedServer = await seedServerSelect(session, locale);
     // Deterministic landing view for library-dependent screens (resolve id at runtime).
     let landing = null;

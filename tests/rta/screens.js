@@ -46,6 +46,7 @@ import {
   manageSubtitlesOffered,
   trickplayAvailable,
 } from './lib/jellyfin.js';
+import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
 import {
   navLibraryGrid,
@@ -84,11 +85,16 @@ import {
   navCellSweepFavorites,
 } from './lib/nav.js';
 
-/** User-select screen is ready once the user row has rendered its users. */
+/**
+ * User-select screen is ready once the row has users, both buttons are drawn and the
+ * splashscreen backdrop, when the app set one, has loaded (`lib/user-select.js`).
+ */
 async function assertUserSelect() {
-  await waitFor('#userRow.content.getChildCount()', hasChildren, {
-    label: 'user-select user row',
+  await waitFor('userSelect()', (s) => s?.ready === true, {
+    read: readUserSelect,
+    label: 'user-select screen painted',
     timeout: 20000,
+    interval: 500, // each read walks the whole scene for the tiles
   });
 }
 
