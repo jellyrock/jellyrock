@@ -147,6 +147,7 @@
     "test:rta:capture": "npm run -s check:install && npm run build && RTA_CAPTURE=1 node scripts/rta-run.js",
     "demo": "node tests/rta/demos/run.mjs",
     "rta:restore": "node scripts/rta-restore.js",
+    "rta:unseal": "node scripts/rta-unseal.js",
     "rta:preflight": "node scripts/rta-preflight.js",
     "device:check": "node scripts/device-check.js",
     "syncplay:probe": "node scripts/syncplay-probe.js",

@@ -261,6 +261,18 @@ jobs:
           node scripts/lib/rta-ci.js summary >> "$GITHUB_STEP_SUMMARY"
           [[ "$verdict" == passed ]]
 
+      # The raw logs die with the runner container, and they hold tokens that fork
+      # jobs on this runner must not read, so they leave only encrypted to the key
+      # in scripts/lib/rta-ci-seal.pub.pem. Open one with `npm run rta:unseal`.
+      - name: Seal the private logs
+        id: seal
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          RTA_CI_REPORT: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
+        run: node scripts/lib/rta-seal.js seal --out "$RUNNER_TEMP/rta-private-${{ github.run_id }}-${{ github.run_attempt }}.seal"
+
       - name: Upload the sanitized report
         if: always() && steps.proof.outputs.verdict != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -269,6 +281,16 @@ jobs:
           path: ${{ runner.temp }}/rta-verdict-${{ github.run_id }}-${{ github.run_attempt }}.json
           retention-days: 30
           if-no-files-found: error
+
+      - name: Upload the sealed logs
+        if: always() && steps.seal.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rta-private-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rta-private-${{ github.run_id }}-${{ github.run_attempt }}.seal
+          retention-days: 30
+          if-no-files-found: ignore
 
       # A late night fails the window step before the server starts, so its step is
       # skipped and there is nothing to stop; a failed or partial start still gets its down.

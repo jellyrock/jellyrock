@@ -123,11 +123,27 @@ Each self-hosted job starts with a fresh `.git` (the RTA job) or an empty worksp
 
 ### Recover a CI device
 
-CI keeps raw logs and records under `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci/attempts/<run-id>-<attempt>/`. Keep those files private. The workflow uploads only the attempt's sanitized verdict.
+CI's raw logs do not survive the job: the runner's container, and the state folder in it, go when the job ends. Each attempt instead uploads its private folder encrypted, as the artifact `rta-private-<run-id>-<attempt>`, kept for 30 days. It holds the install, build, preflight and suite logs, and the run record with the device console.
 
-An authorized operator can run `npm run rta:restore` from the CI checkout using the same runner account, Roku credentials and state root. Set `RTA_STATE_ROOT` to the same absolute override as the failed run, or set it to `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci` if the workflow used the default.
+Open the latest attempt of a run (add `--attempt <n>` for another, or use `--file <path>` for a downloaded `.seal` file):
 
-Recovery checks the private root and the current checkout's older snapshot locations. If more than one snapshot matches, stop and determine which snapshot is authoritative before restoring. A snapshot under `out/rta/` blocks the CI build because the build clears that directory. Keep snapshot contents private and wait for any active restore helper to finish before starting manual recovery.
+```bash
+npm run rta:unseal -- <run-id>
+```
+
+It prints the folder it wrote, `${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/rta-ci/unsealed/<run-id>-<attempt>/`. It reads the private key from `${XDG_CONFIG_HOME:-$HOME/.config}/jellyrock/rta-ci-unseal.pem`, or from the path in `RTA_UNSEAL_KEY`. Keep the key backed up: a lost key makes every sealed artifact unreadable. Keep the unsealed files private too, since the console log holds auth tokens.
+
+**A job that dies mid-suite leaves the CI Roku's registry dirty.** The registry snapshot it took then rides in the artifact as `state/registry-<host>.json`, where `<host>` is the CI Roku's address. Nothing restores it automatically. To restore it by hand from your own machine:
+
+1. Check that the CI Roku still runs the RTA build CI installed: the restore needs its on-device component.
+2. Check that your checkout has no snapshot for the same address in `.device-runs/` or `out/rta/`. With two, the restore stops and asks you to choose.
+3. Point the restore at the unsealed `state` folder and the CI Roku. Variables set in the shell win over `.env`:
+
+   ```bash
+   RTA_STATE_ROOT=<unsealed folder>/state ROKU_IP=<host> ROKU_PASSWORD=<CI Roku dev password> npm run rta:restore
+   ```
+
+The restore refuses a snapshot taken from another address, and it removes the snapshot file once the device verifies clean.
 
 ## How it works
 

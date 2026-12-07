@@ -964,3 +964,17 @@ it('stops the test server only when its start was not skipped', () => {
   const stop = workflow.jobs.rta.steps.find(({ name }) => name === 'Stop the test server');
   expect(stop.if).toContain('steps.server.outcome');
 });
+
+it('seals the private logs after the proof without letting either step fail the job', () => {
+  const { steps } = workflow.jobs.rta;
+  const proof = steps.findIndex(({ id }) => id === 'proof');
+  const seal = steps.findIndex(({ id }) => id === 'seal');
+  const upload = steps.findIndex(({ name }) => name === 'Upload the sealed logs');
+  expect(proof).toBeGreaterThan(-1);
+  expect(seal).toBeGreaterThan(-1);
+  expect(upload).toBeGreaterThan(-1);
+  expect(seal).toBeGreaterThan(proof);
+  expect(upload).toBeGreaterThan(seal);
+  for (const index of [seal, upload]) expect(steps[index]['continue-on-error']).toBe(true);
+  expect(steps[upload].if).toContain("steps.seal.outcome == 'success'");
+});
