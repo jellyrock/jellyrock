@@ -10,6 +10,8 @@ import {
   lastGreen,
   mapGaps,
   nightOf,
+  TOKEN_WARN_DAYS,
+  tokenNotice,
 } from '../../../scripts/lib/rta-nightly-watch.js';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -37,6 +39,13 @@ const assess = (runs, { jobs = [], report = null } = {}) =>
 it('names the local date a morning check reports on, in winter and in summer', () => {
   expect(nightOf(Date.parse('2026-12-04T12:20:00Z'))).toBe('2026-12-04');
   expect(nightOf(Date.parse('2026-07-04T11:20:00Z'))).toBe('2026-07-04');
+});
+
+it('names the night before for a check GitHub delays past midnight, until 07:00', () => {
+  // 05:47 EST the next day still reports the night of 2026-12-04.
+  expect(nightOf(Date.parse('2026-12-05T10:47:00Z'))).toBe('2026-12-04');
+  // 07:01 EST reports the new date.
+  expect(nightOf(Date.parse('2026-12-05T12:01:00Z'))).toBe('2026-12-05');
 });
 
 it('finds the night by the zone, not by the UTC date', async () => {
@@ -218,8 +227,12 @@ it('writes the run link and the gap line, and withholds private case names', () 
   expect(text).not.toContain(sentinel);
 });
 
-it('says a missing night may be a disabled schedule, and a late one had too little time', () => {
-  expect(issueText({ state: 'missing' }, { night })).toContain('gh workflow view');
+it('sends a missing night to the timer and its token, and a late one had too little time', () => {
+  const missing = issueText({ state: 'missing' }, { night });
+  expect(missing).toContain('home-server timer');
+  expect(missing).toContain('token');
+  expect(missing).toContain('Run the nightly trigger');
+  expect(missing).not.toContain('gh workflow view');
   const late = issueText(
     { state: 'late', run: winterRun(), verdict: 'late', sweep: 'skipped', report: null },
     { night },
@@ -231,11 +244,51 @@ it('says a missing night may be a disabled schedule, and a late one had too litt
 it('keeps the watchdog in the nightly run zone and after its end', () => {
   const nightly = parse(read('.github/workflows/rta-functional-tests.yml'));
   const watch = parse(read('.github/workflows/rta-nightly-watch.yml'));
-  const [nightlyCron] = nightly.on.schedule;
+  const [, start, zone] = /^OnCalendar=\*-\*-\* (\d\d:\d\d) (\S+)$/m.exec(
+    read('scripts/ci/systemd/rta-nightly.timer'),
+  );
   const [watchCron] = watch.on.schedule;
-  expect(watchCron.timezone).toBe(nightlyCron.timezone);
+  expect(watchCron.timezone).toBe(zone);
   const [m, h] = watchCron.cron.split(' ').map(Number);
   const [endH, endM] = nightly.env.RTA_NIGHTLY_END.split(':').map(Number);
+  const [startH, startM] = start.split(':').map(Number);
   expect(h * 60 + m).toBeGreaterThan(endH * 60 + endM);
+  expect(startH * 60 + startM).toBeLessThan(endH * 60 + endM);
   expect(DEFAULT_ZONE).toBe(nightly.env.RTA_NIGHTLY_TZ);
+});
+
+// Noon EST on 2026-12-07.
+const noon = Date.parse('2026-12-07T17:00:00Z');
+
+it('asks for the token expiry when it is not recorded', () => {
+  expect(tokenNotice(undefined, noon)).toContain('not recorded');
+  expect(tokenNotice('', noon)).toContain('RTA_DISPATCH_TOKEN_EXPIRES');
+});
+
+it.each([['2026-13-01'], ['2026-02-30'], ['12/21/2026'], ['2026-12-21T00:00']])(
+  'calls the token expiry %o unreadable',
+  (value) => {
+    expect(tokenNotice(value, noon)).toContain('is unreadable');
+  },
+);
+
+it('warns from 14 days before the token expires, and after it expired', () => {
+  expect(TOKEN_WARN_DAYS).toBe(14);
+  expect(tokenNotice('2026-12-22', noon)).toBeNull();
+  expect(tokenNotice('2026-12-21', noon)).toContain('expires on 2026-12-21 (14 days)');
+  expect(tokenNotice('2026-12-07', noon)).toContain('expires on 2026-12-07 (0 days)');
+  expect(tokenNotice('2026-12-06', noon)).toContain('expired on 2026-12-06');
+  // 21:00 EST is already the next UTC date; the days still count in the zone.
+  expect(tokenNotice('2026-12-07', Date.parse('2026-12-08T02:00:00Z'))).toContain('(0 days)');
+});
+
+it('reports a token notice even on a green night, and closes only without one', () => {
+  const watch = parse(read('.github/workflows/rta-nightly-watch.yml'));
+  const steps = watch.jobs.watch.steps;
+  const close = steps.find(({ name }) => name === 'Close the issue on a green night');
+  const report = steps.find(({ name }) => name === 'Report a night that did not pass');
+  const readStep = steps.find(({ id }) => id === 'night');
+  expect(readStep.env.RTA_DISPATCH_TOKEN_EXPIRES).toBe('${{ vars.RTA_DISPATCH_TOKEN_EXPIRES }}');
+  expect(close.if).toContain("steps.night.outputs.token != 'notice'");
+  expect(report.if).toContain("|| steps.night.outputs.token == 'notice'");
 });

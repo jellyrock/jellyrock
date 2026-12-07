@@ -19,17 +19,24 @@ name: RTA Functional Tests
 #
 # Nightly: every night on main, whether or not main changed, the full suite runs
 # and must be finished by 02:55 Eastern, then the SyncPlay fault sweep runs on the
-# same device. A scheduled run can start late or be dropped, so the start time is
+# same device. A timer on the maintainer's home server dispatches it at 00:40
+# Eastern with `nightly` on main (scripts/ci/rta-nightly-dispatch.sh), because
+# GitHub's own scheduler starts this repo's runs hours late. A dispatched run can
+# still queue behind a PR job on the one device runner, so the start time is
 # never trusted: a window step measures what is left and reports the night as
 # `late`, without taking the device, when under 100 minutes remain.
 
+# The nightly's name. A run name of only whitespace falls back to GitHub's
+# event-specific name, which is what every other run keeps.
+run-name: ${{ (github.event_name == 'workflow_dispatch' && inputs.nightly && github.ref == 'refs/heads/main') && 'RTA nightly' || ' ' }}
+
 on:
   workflow_dispatch:
-  # Every night, off the top of the hour because GitHub delays schedules there.
-  # The window check below decides whether the night still fits.
-  schedule:
-    - cron: "40 0 * * *"
-      timezone: "America/New_York"
+    inputs:
+      nightly:
+        type: boolean
+        default: false
+        description: "Run as the night's run: the window check, the sweep and the morning check's name. Honored on main only."
   push:
     branches:
       - "release-*.*.*" # the release-prep branch, same trigger release-management.yml uses
@@ -47,7 +54,7 @@ permissions:
   contents: read
 
 # The nightly window, read by every job's window check. The end leaves the host's
-# 03:00 jobs alone; the zone matches the schedule's.
+# 03:00 jobs alone; the zone matches the home-server timer's.
 env:
   RTA_NIGHTLY_END: "02:55"
   RTA_NIGHTLY_TZ: America/New_York
@@ -62,6 +69,10 @@ jobs:
     timeout-minutes: 15
     outputs:
       relevant: ${{ steps.paths.outputs.relevant }}
+      # The one place the nightly is decided; every job reads this. `run-name`
+      # repeats the condition because it cannot read `needs`, and a test keeps
+      # the two the same.
+      night: ${{ github.event_name == 'workflow_dispatch' && inputs.nightly && github.ref == 'refs/heads/main' }}
     steps:
       # Needed so the ./.github/actions/changed-paths composite action can load.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +101,7 @@ jobs:
     # The bot guard mirrors device-unit-tests.yml: release-management.yml pushes the
     # version bump to this same branch as jellyrock[bot], and that commit changes no
     # behaviour RTA can observe.
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (needs.check-skip.outputs.relevant == 'true' && github.actor != 'jellyrock[bot]')
+    if: github.event_name == 'workflow_dispatch' || (needs.check-skip.outputs.relevant == 'true' && github.actor != 'jellyrock[bot]')
     runs-on: [self-hosted, roku-device]
     #
     # No `environment:`, on purpose. Do not add one.
@@ -101,9 +112,8 @@ jobs:
     # failure mode, only relocated. `device-unit-tests.yml` names the
     # `roku-device` environment because it runs FORK code under
     # pull_request_target and needs that gate; this workflow only triggers on
-    # push-to-release-branch, workflow_dispatch and the nightly schedule. The first
-    # two require write access and the schedule runs main, so there is no untrusted
-    # code to gate.
+    # push-to-release-branch and workflow_dispatch (the home-server timer's nightly
+    # included). Both require write access, so there is no untrusted code to gate.
     #
     # It is also not needed for secrets: ROKU_DEVICE_IP / ROKU_DEVICE_PASSWORD
     # are ORGANISATION-level secrets, available to any job in the repo, not
@@ -174,8 +184,8 @@ jobs:
       # Plain `npm ci` here, unlike device-unit-tests.yml's --ignore-scripts dance:
       # that hardening exists because that workflow runs on pull_request_target and
       # must never execute fork-controlled install hooks. This workflow only fires on
-      # push-to-release-branch, workflow_dispatch and the nightly schedule on main, so
-      # the code is already trusted, and package.json's postinstall (ropm +
+      # push-to-release-branch and workflow_dispatch (the nightly is a dispatch on
+      # main), so the code is already trusted, and package.json's postinstall (ropm +
       # patches:apply) needs to run.
       - name: Install and check dependencies
         timeout-minutes: 5
@@ -195,6 +205,8 @@ jobs:
       - name: Check the time left
         id: window
         timeout-minutes: 1
+        env:
+          RTA_NIGHT: ${{ needs.check-skip.outputs.night }}
         run: node scripts/lib/rta-ci.js window --need 100
 
       - name: Start the test server
@@ -304,12 +316,13 @@ jobs:
           known-hosts: ${{ secrets.RTA_TEST_SERVER_KNOWN_HOSTS }}
           target: ${{ secrets.RTA_TEST_SERVER_SSH_TARGET }}
 
-  # The SyncPlay fault sweep, after RTA on the same device, on scheduled nights only.
-  # Its result never changes the RTA verdict; the verdict job prints it beside it.
+  # The SyncPlay fault sweep, after RTA on the same device, on the nightly only (the
+  # home-server timer's dispatch with `nightly` on main). Its result never changes
+  # the RTA verdict; the verdict job prints it beside it.
   sweep:
-    needs: rta
+    needs: [check-skip, rta]
     # `!cancelled()`, not `always()`: a canceled night must not take the device again.
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.rta.outputs.window == 'success' }}
+    if: ${{ !cancelled() && needs.check-skip.outputs.night == 'true' && needs.rta.outputs.window == 'success' }}
     runs-on: [self-hosted, roku-device]
     timeout-minutes: 15
     outputs:
@@ -342,7 +355,7 @@ jobs:
           node-version: "lts/*"
           cache: "npm"
 
-      # Plain `npm ci`: this runs trusted main code on a schedule, as in the rta job.
+      # Plain `npm ci`: this runs trusted main code from the nightly dispatch, as in the rta job.
       - name: Install dependencies
         timeout-minutes: 5
         run: npm ci
@@ -350,6 +363,8 @@ jobs:
       - name: Check the time left
         id: window
         timeout-minutes: 1
+        env:
+          RTA_NIGHT: ${{ needs.check-skip.outputs.night }}
         run: node scripts/lib/rta-ci.js window --need 15
 
       - name: Run the SyncPlay fault sweep on Roku
@@ -387,6 +402,7 @@ jobs:
           WINDOW: ${{ needs.rta.outputs.window }}
           SWEEP: ${{ needs.sweep.result }}
           SWEEP_WINDOW: ${{ needs.sweep.outputs.window }}
+          NIGHT: ${{ needs.check-skip.outputs.night }}
           GH_TOKEN: ${{ github.token }}
         run: |
           verdict=unverified
@@ -413,7 +429,7 @@ jobs:
           fi
           printf 'RTA: %s (commit %s, run %s, attempt %s)\n' \
             "$verdict" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          if [[ "$NIGHT" == true ]]; then
             # A sweep that found too little time left did not run, so it is late, not failed.
             if [[ "$SWEEP_WINDOW" == failure ]]; then SWEEP=late; fi
             printf 'Sweep: %s\n' "$SWEEP" | tee -a "$GITHUB_STEP_SUMMARY"

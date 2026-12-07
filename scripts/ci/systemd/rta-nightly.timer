@@ -1,0 +1,15 @@
+# Starts rta-nightly.service at 00:40 Eastern, the nightly RTA run's start.
+# Install: "Run the nightly trigger" in docs/dev/rta-tests.md.
+[Unit]
+Description=Dispatch the nightly JellyRock RTA run at 00:40 Eastern
+
+[Timer]
+OnCalendar=*-*-* 00:40 America/New_York
+AccuracySec=1min
+# A night missed while the host was down must not start at boot; the window
+# check would refuse it anyway.
+Persistent=false
+Unit=rta-nightly.service
+
+[Install]
+WantedBy=timers.target
