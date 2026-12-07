@@ -63,25 +63,29 @@ async function readGridArtwork() {
   return { expected: indices.length, pending };
 }
 
+/**
+ * Wait until the visible cells of the `#itemGrid` on screen have painted. Returns at once when no
+ * grid is showing. Readiness combines the visible row window with each cell's poster and fallback
+ * state. Every capture calls it, so no caller has to remember a toggle.
+ */
+export async function waitGridArtwork(name) {
+  const [columns] = await getActiveVals(['#itemGrid.numColumns']);
+  if (!Number.isSafeInteger(columns)) return;
+  await waitFor('gridArtwork()', ({ expected, pending }) => expected > 0 && pending.length === 0, {
+    read: readGridArtwork,
+    timeout: 8000,
+    interval: 250,
+    label: `${name}: grid artwork painted`,
+  });
+}
+
 /** Capture the current screen to out/rta-captures/<name>.png. Warns (does not throw) on a black frame. */
-export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR, { gridArtwork = false } = {}) {
+export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR) {
   fs.mkdirSync(outDir, { recursive: true });
   const tmp = path.join('/tmp/rta-shots', `raw-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
   await stillFocusedTitles();
-  if (gridArtwork) {
-    // Readiness combines the visible row window with each cell's poster and fallback state.
-    await waitFor(
-      'gridArtwork()',
-      ({ expected, pending }) => expected > 0 && pending.length === 0,
-      {
-        read: readGridArtwork,
-        timeout: 8000,
-        interval: 250,
-        label: `${name}: grid artwork painted`,
-      },
-    );
-  }
+  await waitGridArtwork(name);
   const shot = await device.getScreenshot(tmp);
   const stats = await sharp(shot.path).stats();
   const maxChannel = Math.max(...stats.channels.map((ch) => ch.max));
