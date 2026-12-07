@@ -3182,6 +3182,14 @@ Ruled out: keeping the full fallback for these paths, since the commit that adde
 
 A heavy seeded sweep (first, the SyncPlay fault sweep in `syncPlayConvergeSweep.spec.bs`) is its own suite tagged `sweep`, left out of `test:unit` and `test:all`, and run by `npm run test:unit:sweep`, the nightly device run, and a PR whose changes reach its code. It has to be a whole suite in its own file: Rooibos 6 checks an exclude tag per test, but an include-only build drops every suite without the tag, and a file holds one suite. Rejected: keeping the sweep in every run (it grows with SyncPlay, and measured 2026-12-01 on a Stick 4K the seeded runs took 65 s of a 333 s `test:unit`), and selecting Rooibos files by changed paths as RTA does (a second area map to keep true, when the cost sits in a few heavy sweeps). A SyncPlay change from outside the sweep's paths waits for the night.
 
+## decision-id: ci-rta-logs-sealed
+
+**date**: 2026-12-07
+**status**: accepted
+**related-files**: scripts/lib/rta-seal.js, scripts/rta-unseal.js, scripts/lib/rta-ci-seal.pub.pem, .github/workflows/rta-functional-tests.yml
+
+A CI RTA attempt's private logs leave the runner only sealed. The attempt folder is encrypted to the public key committed in `scripts/lib/rta-ci-seal.pub.pem`, with an `AES-256-GCM` key wrapped by `RSA-OAEP` with `SHA-256` using Node's `crypto`. It is uploaded as `rta-private-<run>-<attempt>`, and `npm run rta:unseal` opens it with the operator's private key. The logs hold auth tokens, and approved fork PR jobs run as root in the same runner container. Rejected: a host folder mounted into the runner (fork jobs could read it), shipping the folder to the test-server host over the restricted SSH key (a fourth command word to secure, plus storage on the host), and correcting the docs only (a red run still cannot be diagnosed). A stranded registry snapshot is not restored automatically, because persisting it would put sign-in tokens where fork jobs read them. It rides inside the sealed artifact for a hand restore. Revisit if the runner stops being shared with fork jobs, or if the key is lost, since a lost key makes every sealed artifact unreadable.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
