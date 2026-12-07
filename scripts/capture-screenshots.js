@@ -55,6 +55,7 @@ import {
 } from '../tests/rta/lib/driver.js';
 import { getVal, sleep, waitFor } from '../tests/rta/lib/steps.js';
 import { stillFocusedTitles } from '../tests/rta/lib/still-titles.js';
+import { waitGridArtwork } from '../tests/rta/capture.js';
 import {
   authenticate,
   findMovie,
@@ -66,6 +67,7 @@ import {
 import {
   seedHome,
   seedUserSelect,
+  forgetUnlistedUsers,
   seedServerSelect,
   seedLibraryLanding,
   assertSeedTookEffect,
@@ -309,6 +311,9 @@ async function capture(name, folder, { keepFrame = false } = {}) {
   }
   const tmp = path.join('/tmp/rta-shots', `${folder}-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
+  // Guard: a grid whose posters have not painted would capture blank tiles. A timeout throws,
+  // so captureScreen retries the nav.
+  await waitGridArtwork(`${folder}/${name}`);
   await stillFocusedTitles();
   const shot = await device.getScreenshot(tmp);
   // Guard: a pure-black capture is always a failure (for example, the trickplay bar
@@ -612,8 +617,11 @@ async function main() {
     const ctx = targetFor(screen);
     let expectedServer;
     if (screen.state === 'home') expectedServer = await seedHome(session, locale);
-    else if (screen.state === 'userSelect') expectedServer = await seedUserSelect(session, locale);
-    else if (screen.state === 'serverSelect')
+    else if (screen.state === 'userSelect') {
+      expectedServer = await seedUserSelect(session, locale);
+      // An earlier language's sign-in as the hidden screenshot user left his section behind.
+      await forgetUnlistedUsers(session);
+    } else if (screen.state === 'serverSelect')
       expectedServer = await seedServerSelect(session, locale);
     // Deterministic landing view for library-dependent screens (resolve id at runtime).
     let landing = null;

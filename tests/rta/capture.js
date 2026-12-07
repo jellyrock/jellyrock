@@ -15,6 +15,9 @@ import { getActiveVals, waitFor } from './lib/steps.js';
 
 export const RAW_CAPTURE_DIR = path.join(process.cwd(), 'out', 'rta-captures');
 
+// A cell is painted when its poster is ready with a uri, or when it shows a typed fallback.
+// The placeholder's visibility is not part of the poster case: GridItem.xml declares the
+// placeholder before the poster, so a loaded poster draws over a placeholder still marked visible.
 async function readGridArtwork() {
   const [columns, range, count] = await getActiveVals([
     '#itemGrid.numColumns',
@@ -44,6 +47,7 @@ async function readGridArtwork() {
       const cell = `#itemGrid.${index}`;
       return [
         `${cell}.#itemPoster.loadStatus`,
+        `${cell}.#itemPoster.uri`,
         `${cell}.#placeholder.visible`,
         `${cell}.#placeholder.itemType`,
         `${cell}.#placeholder.#glyph.loadStatus`,
@@ -51,8 +55,8 @@ async function readGridArtwork() {
     }),
   );
   const pending = indices.filter((_, i) => {
-    const [poster, placeholder, itemType, glyph] = values.slice(i * 4, i * 4 + 4);
-    const posterReady = poster === 'ready' && placeholder === false;
+    const [poster, uri, placeholder, itemType, glyph] = values.slice(i * 5, i * 5 + 5);
+    const posterReady = poster === 'ready' && typeof uri === 'string' && uri.length > 0;
     const fallbackReady =
       placeholder === true &&
       typeof itemType === 'string' &&
@@ -63,25 +67,34 @@ async function readGridArtwork() {
   return { expected: indices.length, pending };
 }
 
+/**
+ * Wait until the visible cells of the `#itemGrid` on screen have painted. Returns at once when no
+ * grid is showing. Readiness combines the visible row window with each cell's poster and fallback
+ * state. Every capture calls it, so no caller has to remember a toggle.
+ */
+export async function waitGridArtwork(name) {
+  // BaseGridView hides the grid by opacity (genre rows) or visible (TV guide), so both count.
+  const [columns, visible, opacity] = await getActiveVals([
+    '#itemGrid.numColumns',
+    '#itemGrid.visible',
+    '#itemGrid.opacity',
+  ]);
+  if (!Number.isSafeInteger(columns) || visible !== true || !(opacity > 0)) return;
+  await waitFor('gridArtwork()', ({ expected, pending }) => expected > 0 && pending.length === 0, {
+    read: readGridArtwork,
+    timeout: 8000,
+    interval: 250,
+    label: `${name}: grid artwork painted`,
+  });
+}
+
 /** Capture the current screen to out/rta-captures/<name>.png. Warns (does not throw) on a black frame. */
-export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR, { gridArtwork = false } = {}) {
+export async function captureRawUI(name, outDir = RAW_CAPTURE_DIR) {
   fs.mkdirSync(outDir, { recursive: true });
   const tmp = path.join('/tmp/rta-shots', `raw-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
   await stillFocusedTitles();
-  if (gridArtwork) {
-    // Readiness combines the visible row window with each cell's poster and fallback state.
-    await waitFor(
-      'gridArtwork()',
-      ({ expected, pending }) => expected > 0 && pending.length === 0,
-      {
-        read: readGridArtwork,
-        timeout: 8000,
-        interval: 250,
-        label: `${name}: grid artwork painted`,
-      },
-    );
-  }
+  await waitGridArtwork(name);
   const shot = await device.getScreenshot(tmp);
   const stats = await sharp(shot.path).stats();
   const maxChannel = Math.max(...stats.channels.map((ch) => ch.max));

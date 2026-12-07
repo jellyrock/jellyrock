@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { settingKeys, UNSAVED_FIELDS } from './seed.js';
+import { settingKeys, UNSAVED_FIELDS, unlistedUserSections } from './seed.js';
 
 const XML = fs.readFileSync(
   new URL('../../../components/data/jellyfin/JellyfinUserSettings.xml', import.meta.url),
@@ -44,5 +44,21 @@ describe('settingKeys', () => {
     expect(
       settingKeys('<field id="a" type="string" />\n<field  id="globalB" alwaysNotify="true"/>'),
     ).toEqual({ user: ['a'], global: ['globalB'] });
+  });
+});
+
+describe('unlistedUserSections', () => {
+  const ids = ['jellyrock', 'JellyRock', 'AAAA-1', 'bbbb2', 'cccc3'];
+
+  it('returns the saved users the server does not list, never the app section', () => {
+    expect(unlistedUserSections(ids, ['aaaa1'])).toEqual(['bbbb2', 'cccc3']);
+  });
+
+  it('matches ids whatever their case and dashes', () => {
+    expect(unlistedUserSections(['AB-CD'], ['abcd'])).toEqual([]);
+  });
+
+  it('keeps everything when every saved user is listed', () => {
+    expect(unlistedUserSections(['x1', 'JellyRock'], ['X1'])).toEqual([]);
   });
 });

@@ -10,6 +10,7 @@
  */
 import fs from 'node:fs';
 import { odc } from 'roku-test-automation';
+import { getJson } from './jellyfin.js';
 
 export const GLOBAL = 'JellyRock';
 
@@ -323,4 +324,43 @@ export async function seedLibraryLanding(
   if (titles !== undefined) keys.itemGridShowTitles = titles ? 'true' : 'false';
   await odc.writeRegistry({ values: { [session.userId]: keys } });
   return { libraryId, view };
+}
+
+const normalizeId = (id) => String(id).toLowerCase().replace(/-/g, '');
+
+/**
+ * The registry sections of saved users the server does not list publicly: every section but
+ * the app's own (`getSavedUsers()` in config.bs skips `jellyrock` the same way), whose id is not
+ * in `publicIds`. Ids compare without case or dashes.
+ *
+ * @param {string[]} sections - every registry section name
+ * @param {string[]} publicIds - ids from `GET /Users/Public`
+ */
+export function unlistedUserSections(sections, publicIds) {
+  const listed = new Set(publicIds.map(normalizeId));
+  return sections.filter(
+    (name) => name.toLowerCase() !== GLOBAL.toLowerCase() && !listed.has(normalizeId(name)),
+  );
+}
+
+/**
+ * Forget the saved users the server does not list, so the user-select screen shows only what
+ * the server shows. `loginRouter.buildPublicUserList` adds every saved user of this server, and
+ * an earlier screen's sign-in as the hidden screenshot user leaves his section behind. Only the
+ * store capture calls this: the functional specs keep `seedUserSelect` non-destructive.
+ *
+ * @returns {Promise<string[]>} the sections deleted
+ */
+export async function forgetUnlistedUsers(session) {
+  const publicUsers = await getJson(new URL('/Users/Public', session.serverUrl).href, {});
+  if (!Array.isArray(publicUsers) || publicUsers.length === 0) {
+    throw new Error('GET /Users/Public listed no users, so no saved user can be told apart');
+  }
+  const sections = Object.keys((await odc.readRegistry({}))?.values || {});
+  const doomed = unlistedUserSections(
+    sections,
+    publicUsers.map((u) => u.Id),
+  );
+  if (doomed.length) await odc.deleteRegistrySections({ sections: doomed });
+  return doomed;
 }

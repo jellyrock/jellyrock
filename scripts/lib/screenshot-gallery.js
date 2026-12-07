@@ -350,15 +350,27 @@ export function galleryLocaleFrom(manifestText) {
   }
 }
 
+/**
+ * The open refresh PR a publish should update, from the parsed `gh pr list --json
+ * number,headRefName,url` output: the newest one whose head branch starts with `refresh/`
+ * (older ones are already stale), or null when none is open.
+ */
+export function openRefreshPr(prs) {
+  const refresh = (prs || []).filter((p) => String(p.headRefName).startsWith('refresh/'));
+  return refresh.reduce((best, p) => (!best || p.number > best.number ? p : best), null);
+}
+
 /** What a failed publish left behind, and the commands that finish it by hand. */
-export function publishRecovery({ dir, branch, pushed, bodyFile, title }) {
+export function publishRecovery({ dir, branch, pushed, bodyFile, title, prNumber = null }) {
   const lines = [
     `The changes are committed on branch ${branch} in ${dir}, ${pushed ? 'and pushed' : 'not pushed yet'}.`,
     'To finish by hand:',
   ];
   if (!pushed) lines.push(`  git -C ${dir} push -u origin ${branch}`);
   lines.push(
-    `  gh pr create -R ${SCREENSHOTS_REPO} --base main --head ${branch} --title "${title}" --body-file ${bodyFile}`,
+    prNumber
+      ? `  gh pr edit ${prNumber} -R ${SCREENSHOTS_REPO} --body-file ${bodyFile}`
+      : `  gh pr create -R ${SCREENSHOTS_REPO} --base main --head ${branch} --title "${title}" --body-file ${bodyFile}`,
     `  git -C ${dir} switch main`,
   );
   return lines.join('\n');

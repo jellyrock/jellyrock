@@ -20,6 +20,7 @@ import {
   publishBody,
   galleryLocaleFrom,
   publishRecovery,
+  openRefreshPr,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -427,10 +428,38 @@ describe('publishRecovery', () => {
     expect(out).toContain('git -C /c switch main');
   });
 
+  it('finishes an update with gh pr edit, not pr create', () => {
+    const out = publishRecovery({ ...args, pushed: true, prNumber: 4 });
+    expect(out).toContain('gh pr edit 4 -R jellyrock/screenshots --body-file /t/body.md');
+    expect(out).not.toContain('pr create');
+  });
+
   it('leaves the push out once it happened', () => {
     const out = publishRecovery({ ...args, pushed: true });
     expect(out).toContain('and pushed');
     expect(out).not.toContain('push -u');
+  });
+});
+
+describe('openRefreshPr', () => {
+  const pr = (number, headRefName) => ({ number, headRefName, url: `https://x/pull/${number}` });
+
+  it('returns null when nothing is open', () => {
+    expect(openRefreshPr([])).toBeNull();
+  });
+
+  it('returns the one open refresh PR', () => {
+    expect(openRefreshPr([pr(3, 'refresh/2026-12-07-0258')]).number).toBe(3);
+  });
+
+  it('picks the newest of several', () => {
+    const prs = [pr(3, 'refresh/a'), pr(4, 'refresh/b'), pr(2, 'refresh/c')];
+    expect(openRefreshPr(prs).number).toBe(4);
+  });
+
+  it('ignores a PR that is not a refresh', () => {
+    expect(openRefreshPr([pr(9, 'feat/x'), pr(3, 'refresh/a')]).number).toBe(3);
+    expect(openRefreshPr([pr(9, 'feat/x')])).toBeNull();
   });
 });
 
