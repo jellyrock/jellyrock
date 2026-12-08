@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- (rta) Wait for a screen to settle instead of a fixed sleep ([#1514](https://github.com/jellyrock/jellyrock/pull/1514)) by [@cewert](https://github.com/cewert)
+
 ### Fixed
 
 - (livetv) Keep the guide's window after a favorite refresh ([#1495](https://github.com/jellyrock/jellyrock/pull/1495)) by [@cewert](https://github.com/cewert)
