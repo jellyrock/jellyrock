@@ -6,10 +6,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { KNOWN_FAILURES_FILE, entryProblems, openFollowups } from '../lib/known-failures.js';
+import {
+  KNOWN_FAILURES_FILE,
+  REPO_ROOT,
+  entryProblems,
+  openFollowups,
+} from '../lib/known-failures.js';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const root = REPO_ROOT;
 const problems = [];
 
 let entries = [];
@@ -35,8 +39,11 @@ entries.forEach((entry, index) => {
   if (entry.ref.startsWith('fid:') && !open.has(entry.ref.slice('fid:'.length))) {
     problems.push(`${label}: ${entry.ref} is not an open followup in docs/progress.md`);
   }
-  if (entry.match.file !== undefined && !fs.existsSync(path.join(root, entry.match.file))) {
-    problems.push(`${label}: match.file ${entry.match.file} does not exist`);
+  if (
+    entry.match.file !== undefined &&
+    !fs.statSync(path.join(root, entry.match.file), { throwIfNoEntry: false })?.isFile()
+  ) {
+    problems.push(`${label}: match.file ${entry.match.file} is not a file`);
   }
 });
 

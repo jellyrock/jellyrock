@@ -443,10 +443,11 @@ An entry names where the failure is tracked and which failure it is:
 ```
 
 - **`ref`** is `fid:<slug>` for an open followup in `docs/progress.md`, or `#<number>` for a GitHub issue. The reason and history live there, never in the file.
-- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record (the run summary line, or its entry in `runs.jsonl`), not from the spec source: Vitest records a test inside a `describe` block as `<group> > <test>`.
+- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record in the failures file the run summary names after the arrow (every run's records also stay in `.device-runs/rta/runs.jsonl`), not from the spec source: the summary line never shows `file`, and Vitest records a test inside a `describe` block as `<group> > <test>`.
 - **At least one of `file`, `test` or `label`** is required. `kind` alone would mark every timeout of that kind as known.
+- **An entry matches only a captured failure:** one the run summary lists under "failure(s) captured with device state". Today that is a wait timeout reported through `diagnosedError()`. A plain `expect` failure and a failed server request are never captured, so no entry can match them.
 
-Whoever investigates a recurring failure and files or finds its followup or issue adds the entry. The change that closes the followup removes it: `npm run lint:known-failures` fails when a `fid:` is not an open followup or a `file` does not exist. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
+Whoever investigates a recurring failure and files or finds its followup or issue adds the entry. The change that closes the followup removes it: `npm run lint:known-failures` fails when a `fid:` is not an open followup or a `file` is not a spec path that exists. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
 
 ## The device console of a run
 

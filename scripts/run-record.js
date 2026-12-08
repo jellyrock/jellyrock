@@ -1289,8 +1289,10 @@ export function formatRunSummary(summary, file = failuresPath()) {
     }
     const knownCount = failures.filter((f) => f.known).length;
     if (knownCount) {
+      const unlisted = failures.length - knownCount;
       lines.push(
-        `${tag}   ${knownCount} of ${failures.length} failure(s) match tests/rta/known-failures.json; the rest are new.`,
+        `${tag}   ${knownCount} of ${failures.length} captured failure(s) are listed in tests/rta/known-failures.json` +
+          (unlisted > 0 ? `; ${unlisted} ${unlisted === 1 ? 'is' : 'are'} not.` : '.'),
       );
     }
   }

@@ -1813,7 +1813,28 @@ describe('known failures in the run summary', () => {
     const summary = summarizeRun({ ...at, outcome: RUN_OUTCOMES.FAILED, failures, knownFailures });
     const text = formatRunSummary({ ...summary, run: 'test:rta' }, 'x.jsonl').join('\n');
     expect(text).toContain('known: #945 (https://example.test/945)');
-    expect(text).toContain('1 of 2 failure(s) match tests/rta/known-failures.json');
+    expect(text).toContain(
+      '1 of 2 captured failure(s) are listed in tests/rta/known-failures.json; 1 is not.',
+    );
+  });
+
+  it('ends the count line without a "not" clause when every failure is listed', () => {
+    const all = [{ ...knownFailures[0], match: { kind: 'wait-for-timeout', test: undefined } }];
+    const listed = [
+      { at: '2026-08-12T01:07:48Z', kind: 'wait-for-timeout', test: 'known one' },
+      { at: '2026-08-12T01:07:48Z', kind: 'wait-for-timeout', test: 'known two' },
+    ];
+    const summary = summarizeRun({
+      ...at,
+      outcome: RUN_OUTCOMES.FAILED,
+      failures: listed,
+      knownFailures: all,
+    });
+    const text = formatRunSummary({ ...summary, run: 'test:rta' }, 'x.jsonl').join('\n');
+    expect(text).toContain(
+      '2 of 2 captured failure(s) are listed in tests/rta/known-failures.json.',
+    );
+    expect(text).not.toContain('is not');
   });
 
   it('prints nothing extra when no failure matches', () => {

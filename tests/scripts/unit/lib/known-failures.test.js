@@ -50,6 +50,22 @@ describe('entryProblems', () => {
   });
 });
 
+describe('entryProblems match.file form', () => {
+  it.each([
+    './tests/rta/specs/a.spec.js',
+    'tests/rta//specs/a.spec.js',
+    'tests/rta/specs',
+    'tests/rta/specs/../specs/a.spec.js',
+    'tests/a.spec.js',
+  ])('rejects %s', (file) => {
+    expect(entryProblems(entry({ file })).join()).toContain('match.file must be a spec path');
+  });
+
+  it('accepts a spec path in the record form', () => {
+    expect(entryProblems(entry({ file: 'tests/rta/specs/a.spec.js' }))).toEqual([]);
+  });
+});
+
 describe('openFollowups', () => {
   it('reads the title and fid from a heading with a backticked phrase in its title', () => {
     const text = '#### Fix `waitFor` flake `[fid: waitfor-flake]` `[captured 2026-12-01]`\nbody\n';
@@ -68,6 +84,10 @@ describe('loadKnownFailures', () => {
     write('docs/progress.md', '#### Open one `[fid: open-one]` `[captured 2026-12-01]`\n');
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it("reads the repo's own file when given no root", () => {
+    expect(loadKnownFailures().warnings).toEqual([]);
+  });
 
   it('returns nothing for a missing file', () => {
     expect(loadKnownFailures(root)).toEqual({ entries: [], warnings: [] });

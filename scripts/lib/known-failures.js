@@ -9,7 +9,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { RTA_SPEC_DIR } from '../../tests/rta/areas.js';
 
+export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const KNOWN_FAILURES_FILE = 'tests/rta/known-failures.json';
 const ISSUE_URL = 'https://github.com/jellyrock/jellyrock/issues/';
 const MATCH_FIELDS = ['file', 'test', 'kind', 'label'];
@@ -38,6 +41,15 @@ export function entryProblems(entry) {
     if (!MATCH_FIELDS.includes(key)) problems.push(`unknown match key "${key}"`);
     else if (typeof value !== 'string' || value === '') {
       problems.push(`match.${key} must be a non-empty string`);
+    } else if (
+      key === 'file' &&
+      (!value.startsWith(RTA_SPEC_DIR) ||
+        !value.endsWith('.spec.js') ||
+        path.posix.normalize(value) !== value)
+    ) {
+      problems.push(
+        `match.file must be a spec path as the run record writes it: ${RTA_SPEC_DIR}<name>.spec.js, with no ./, // or ..`,
+      );
     }
   }
   if (!NARROWING_FIELDS.some((field) => entry.match[field] !== undefined)) {
@@ -67,7 +79,7 @@ export function openFollowups(progressText) {
 
 // { entries, warnings }: the file's well-formed entries, each with `title`
 // (the followup's title, or the issue's URL) resolved. Never throws.
-export function loadKnownFailures(root = process.cwd()) {
+export function loadKnownFailures(root = REPO_ROOT) {
   const entries = [];
   const warnings = [];
   let raw;

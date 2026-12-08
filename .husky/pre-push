@@ -41,6 +41,7 @@
 #     tests)
 #   - npm run lint:docs: validates related-files: paths and markdown links
 #     across every doc + CLAUDE.md. Cross-doc check; not file-scopable.
+#   - npm run lint:known-failures: always. A followup closed with /done changes only Markdown, so an entry still pointing at it would otherwise reach CI.
 #   - npm run lint:image-locations: always. Fails when a tracked image sits
 #     outside the folders meant for images (screenshots live in
 #     jellyrock/screenshots).
@@ -248,6 +249,9 @@ fi
 
 echo "📚 Validating doc references..."
 npm run lint:docs
+
+echo "🧭 Checking RTA known failures..."
+npm run lint:known-failures
 
 echo "🖼️  Checking where images live..."
 npm run lint:image-locations
