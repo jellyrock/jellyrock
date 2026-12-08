@@ -30,13 +30,11 @@ export const PUBLIC_DEMO_SERVER = Object.freeze({
 /**
  * The Jellyfin server the FUNCTIONAL tests drive against.
  *
- * Defaults to the public demo, and can be repointed with
- * `RTA_SERVER_URL` / `RTA_SERVER_USER` / `RTA_SERVER_PASS` in `.env`
- * (see `.env.example`). The public demo is shared infrastructure that resets
- * hourly and will not be here forever; when JellyRock stands up its own demo
- * server, that is a one-line `.env` change rather than a code edit, and in the
- * meantime a contributor can point the suite at a local server without dirtying
- * a tracked file.
+ * There is no default. Set `RTA_SERVER_URL` / `RTA_SERVER_USER` / `RTA_SERVER_PASS`
+ * (see `.env.example`), or set `RTA_DEMO=1` to drive the public demo on purpose.
+ * With neither, reading `RTA_CONFIG.server` throws `NoServerError`. A quiet fallback
+ * to the demo once let full runs drive the wrong server unnoticed, so choosing the
+ * demo is now an explicit act.
  *
  * Content-dependent expectations (`heroMovie`, `trickplayMovie`, `searchQuery`)
  * are not derived from this and still describe the public demo's library, so a
@@ -73,7 +71,10 @@ const overrideNumber = (value) => {
 };
 
 /**
- * Resolve the functional-test server from an environment.
+ * Resolve the functional-test server from an environment: the server the
+ * `RTA_SERVER_*` variables name, `PUBLIC_DEMO_SERVER` when none is named and
+ * `RTA_DEMO` is exactly `1`, otherwise `null`. A named server wins over `RTA_DEMO`,
+ * and the demo is returned whole, never mixed with a user or password override.
  *
  * `RTA_SERVER_*` rather than a second scheme of this repo's own: those names
  * arrived on `main` independently while this work was in flight, and two competing
@@ -93,8 +94,13 @@ const overrideNumber = (value) => {
  * value but preserves it inside a quoted one, so `RTA_SERVER_URL="  http://x  "`
  * would otherwise reach the driver with its padding still attached.
  *
- * `password` keeps `??` on purpose: empty is the public demo's real password,
- * so it has to survive as an override rather than falling back.
+ * `password` is taken verbatim: empty is the public demo's real password and a
+ * valid one on a server of your own, so it has to survive as a value.
+ *
+ * A url with no user throws rather than borrowing the demo's user: a private server
+ * signed in to as `demo` fails in a way that names neither variable. A url that is not
+ * an http or https address throws too, so the pre-build check stops it before a build.
+ * Both throw `ServerSettingError`.
  *
  * Exported and parameterised so the resolution is unit-testable as a pure
  * function. Testing it through the module's own evaluation is not an option:
@@ -102,16 +108,68 @@ const overrideNumber = (value) => {
  * is in the developer's own env files and pass or fail per machine.
  *
  * @param {Record<string, string | undefined>} env
- * @param {{url: string, username: string, password: string}} fallback
+ * @returns {{url: string, username: string, password: string} | null}
  */
-export function resolveServer(env = process.env, fallback = PUBLIC_DEMO_SERVER) {
+export function resolveServer(env = process.env) {
+  const url = override(env.RTA_SERVER_URL);
+  if (url === undefined) return env.RTA_DEMO === '1' ? PUBLIC_DEMO_SERVER : null;
+  if (!isHttpUrl(url)) throw new ServerSettingError('server-url-scheme');
+  const username = override(env.RTA_SERVER_USER);
+  if (username === undefined) throw new ServerSettingError('no-server-user');
   return Object.freeze({
-    url: override(env.RTA_SERVER_URL) ?? fallback.url,
-    username: override(env.RTA_SERVER_USER) ?? fallback.username,
-    // Not `override`: empty is the public demo's real password, and surrounding
-    // spaces can be part of a real one. This field takes the value verbatim.
-    password: env.RTA_SERVER_PASS ?? fallback.password,
+    url,
+    username,
+    // Not `override`: empty is a real password, and surrounding spaces can be part of
+    // one. This field takes the value verbatim.
+    password: env.RTA_SERVER_PASS ?? '',
   });
+}
+
+/** True for an absolute http or https address: a scheme-less one parses with no host, or not at all. */
+function isHttpUrl(value) {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** What a run with no server set prints, naming both ways to set one. */
+export const NO_SERVER_MESSAGE =
+  'No Jellyfin server is set for the device tests. Set RTA_SERVER_URL, RTA_SERVER_USER and ' +
+  'RTA_SERVER_PASS (in .env, ~/.config/jellyrock/env, or a file named by JELLYROCK_RTA_ENV), ' +
+  'or set RTA_DEMO=1 to run against the public demo on purpose. ' +
+  'See docs/dev/rta-tests.md#choose-the-server.';
+
+/**
+ * What each bad server setting prints, by reason. Each names the variable and never its
+ * value, so `rta:preflight` can print one in CI and the reason can stand in a report.
+ */
+export const SERVER_SETTING_MESSAGES = Object.freeze({
+  'no-server': NO_SERVER_MESSAGE,
+  'no-server-user': 'RTA_SERVER_URL is set but RTA_SERVER_USER is not. Set RTA_SERVER_USER too.',
+  'server-url-scheme':
+    'RTA_SERVER_URL must be a full http:// or https:// address, such as http://192.0.2.20:8096.',
+});
+
+/**
+ * A server setting a run cannot use. Entry points catch it and print the message alone;
+ * `reason` is a key of `SERVER_SETTING_MESSAGES`.
+ */
+export class ServerSettingError extends Error {
+  constructor(reason) {
+    super(SERVER_SETTING_MESSAGES[reason]);
+    this.name = 'ServerSettingError';
+    this.reason = reason;
+  }
+}
+
+/** Thrown on reading `RTA_CONFIG.server` with no server set. */
+export class NoServerError extends ServerSettingError {
+  constructor() {
+    super('no-server');
+    this.name = 'NoServerError';
+  }
 }
 
 /**
@@ -225,17 +283,32 @@ export function serverResetsHourly(server) {
   return !isPrivateServer(server);
 }
 
-const server = resolveServer();
+// Resolved once. A bad setting is held and thrown on read, like no server at all, so it
+// too stops only the modules that read the server.
+let server = null;
+let serverError = null;
+try {
+  server = resolveServer();
+} catch (error) {
+  serverError = error;
+}
 const content = resolveContent();
 
 export const RTA_CONFIG = {
   // Jellyfin server the screens are driven against. License-clear content only
-  // (the screenshots ship in a public store listing). Repoint via `.env`; see
-  // `server` above, which reads the same `RTA_SERVER_*` variables main introduced.
+  // (the screenshots ship in a public store listing). Set via `.env`; see
+  // `resolveServer` above. A getter, so a module that never reads the server (the video
+  // demos, `rta:restore`) still loads with none set, and every reader that does gets
+  // `NoServerError` instead of a server nobody chose. Copy this object with
+  // `Object.getOwnPropertyDescriptors`, not a spread, which would read it.
   //
   // The demo server is a CONTROL, not a substitute: ~3 libraries against a real
   // server's ~10, so anything that scales with library count reads LOW on it.
-  server,
+  get server() {
+    if (serverError) throw serverError;
+    if (server === null) throw new NoServerError();
+    return server;
+  },
   // Content-dependent expectations. These describe the PUBLIC DEMO's library by
   // default and are overridable per-environment (`RTA_HERO_MOVIE`, `RTA_SEEK_SECONDS`,
   // `RTA_TRICKPLAY_MOVIE`, `RTA_TRICKPLAY_SEEK_SECONDS`, `RTA_SEARCH_QUERY`) so a run

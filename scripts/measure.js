@@ -240,6 +240,7 @@ import {
   fatalIdentityFields,
   checkServerIdentity,
   enclosedServerIdentity,
+  measuredServerResetsHourly,
   odcIsResident,
   ODC_PORT,
   checkSeriesConsistency,
@@ -374,7 +375,10 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 const run = beginRun({
   lock,
   run: 'measure',
-  serverResetsHourly: serverResetsHourly(RTA_CONFIG.server),
+  serverResetsHourly: measuredServerResetsHourly(args, {
+    rtaServer: () => RTA_CONFIG.server,
+    resetsHourly: serverResetsHourly,
+  }),
 });
 
 // The same net for a SIGNAL that the hooks above are for a throw, and it needs its own:

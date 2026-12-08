@@ -44,7 +44,12 @@ import sharp from 'sharp';
 import { acquireDeviceLock } from './device-lock.js';
 import { beginRun, RUN_OUTCOMES } from './run-record.js';
 import { setFailureContext } from '../tests/rta/lib/diagnostics.js';
-import { RTA_CONFIG, isPrivateServer, serverResetsHourly } from '../tests/rta/config.js';
+import {
+  RTA_CONFIG,
+  ServerSettingError,
+  isPrivateServer,
+  serverResetsHourly,
+} from '../tests/rta/config.js';
 import {
   ecp,
   odc,
@@ -103,11 +108,13 @@ const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
 
-// Store-specific config = the shared RTA config + the output location.
-const CONFIG = {
-  ...RTA_CONFIG,
-  outDir: null, // the screenshots clone, set at the top of main()
-};
+// Store-specific config = the shared RTA config + the output location. The descriptors are
+// copied rather than spread: a spread reads `server`, which throws with no server set, and
+// `--regen` needs none.
+const CONFIG = Object.defineProperties(
+  { outDir: null }, // the screenshots clone, set at the top of main()
+  Object.getOwnPropertyDescriptors(RTA_CONFIG),
+);
 
 // Committed screenshots are lossy WebP at 95, from the device's JPEG. screenshots-store.js
 // does not decode them: it builds the store PNGs from the device frames kept in
@@ -462,6 +469,16 @@ async function main() {
 
   checkScreenshotsClone(CONFIG.outDir);
 
+  // Read the server after --regen, which needs none, and before the device lock.
+  let server;
+  try {
+    server = CONFIG.server;
+  } catch (error) {
+    if (!(error instanceof ServerSettingError)) throw error;
+    console.error(error.message);
+    process.exit(1);
+  }
+
   // Who signs in, and whether the credits ship, depends on the server (see captureServerPlan).
   let creditsReadable;
   try {
@@ -471,8 +488,8 @@ async function main() {
     creditsReadable = false;
   }
   const plan = captureServerPlan({
-    isPrivate: isPrivateServer(CONFIG.server),
-    server: CONFIG.server,
+    isPrivate: isPrivateServer(server),
+    server,
     screenshotUser: CONFIG.screenshotUser,
     creditsReadable,
     cloneHasCredits: fs.existsSync(path.join(CONFIG.outDir, 'CREDITS.md')),
@@ -493,7 +510,7 @@ async function main() {
   const run = beginRun({
     lock,
     run: 'capture-screenshots',
-    serverResetsHourly: serverResetsHourly(CONFIG.server),
+    serverResetsHourly: serverResetsHourly(server),
   });
   // Registered BEFORE armRestoreOnInterrupt() below, which installs its own signal
   // handlers ending in process.exit(). Node runs listeners in registration order,

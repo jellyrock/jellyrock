@@ -139,20 +139,28 @@ async function inspectFixture(timeoutMs) {
     }
   }
 
-  let config, contract, programsQuery, hints, request, jellyfin;
+  let config, server, contract, programsQuery, hints, request, jellyfin;
   if (
     !(await check('configuration', async () => {
-      ({ RTA_CONFIG: config } = await import('../tests/rta/config.js'));
+      let ServerSettingError;
+      ({ RTA_CONFIG: config, ServerSettingError } = await import('../tests/rta/config.js'));
+      try {
+        server = config.server;
+      } catch (error) {
+        // The reason alone, a fixed word: main() prints its message, which names no value.
+        if (error instanceof ServerSettingError) return error.reason;
+        throw error;
+      }
       contract = await import('../tests/rta/lib/fixture-contract.js');
       jellyfin = await import('../tests/rta/lib/jellyfin.js');
-      const url = new URL(config.server.url);
+      const url = new URL(server.url);
       requireValid(
         ['http:', 'https:'].includes(url.protocol) &&
           !url.username &&
           !url.password &&
           !url.search &&
           !url.hash &&
-          text(config.server.username) &&
+          text(server.username) &&
           text(config.heroMovie) &&
           text(config.sparseHintsQuery) &&
           Number.isSafeInteger(Math.round(config.seekSeconds * 1e7)) &&
@@ -222,7 +230,7 @@ async function inspectFixture(timeoutMs) {
     items({ parentId: view('movies').Id, includeItemTypes: 'Movie', ...params });
 
   try {
-    const { username, password } = config.server;
+    const { username, password } = server;
     const signedIn = await check('sign-in', () => signIn(session, username, password, ROLE));
     await check('passwordless-visible-user', async () => {
       requireValid(publicUsers);
@@ -467,6 +475,13 @@ export async function main(args = process.argv.slice(2), { timeoutMs = REQUEST_T
   else {
     for (const row of rows)
       console.log(`${row.status} ${row.check}${row.reason ? ` (${row.reason})` : ''}`);
+    const setting = rows.find(({ check }) => check === 'configuration')?.reason;
+    if (setting) {
+      const { SERVER_SETTING_MESSAGES } = await import('../tests/rta/config.js');
+      if (Object.hasOwn(SERVER_SETTING_MESSAGES, setting)) {
+        console.log(SERVER_SETTING_MESSAGES[setting]);
+      }
+    }
     console.log(LIMITS);
   }
   return rows.every(({ status }) => status === 'pass') ? 0 : 1;

@@ -14,10 +14,14 @@
  * that re-imported the module would read whatever is in the running developer's env
  * files and pass or fail per machine. Passing `env` in keeps this deterministic.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEMO_CONTENT,
+  NO_SERVER_MESSAGE,
+  NoServerError,
   PUBLIC_DEMO_SERVER,
+  SERVER_SETTING_MESSAGES,
+  ServerSettingError,
   isPrivateServer,
   serverResetsHourly,
   resolveContent,
@@ -26,22 +30,68 @@ import {
 } from './config.js';
 
 describe('resolveServer', () => {
-  it('falls back to the public demo when nothing is set', () => {
-    expect(resolveServer({})).toEqual(PUBLIC_DEMO_SERVER);
+  const URL_ONLY = { RTA_SERVER_URL: 'http://jellyfin.test:8096', RTA_SERVER_USER: 'charlie' };
+
+  // No silent demo: a run with nothing set once drove the public demo for a month unnoticed.
+  it('is null when nothing is set', () => {
+    expect(resolveServer({})).toBeNull();
   });
 
   // THE REGRESSION. A verbatim copy of `.env.example` produces exactly this.
-  it('treats an empty url and username as unset, not as an override', () => {
-    const resolved = resolveServer({ RTA_SERVER_URL: '', RTA_SERVER_USER: '' });
-    expect(resolved.url).toBe(PUBLIC_DEMO_SERVER.url);
-    expect(resolved.username).toBe(PUBLIC_DEMO_SERVER.username);
+  it('treats an empty url as unset, not as an override', () => {
+    expect(resolveServer({ RTA_SERVER_URL: '', RTA_SERVER_USER: '' })).toBeNull();
   });
 
   // Trailing whitespace in a `.env` line is invisible in a diff, so it must not
   // be the difference between a working suite and one pointed at nothing.
   it('treats a whitespace-only url as unset', () => {
-    expect(resolveServer({ RTA_SERVER_URL: '   ' }).url).toBe(PUBLIC_DEMO_SERVER.url);
+    expect(resolveServer({ RTA_SERVER_URL: '   ' })).toBeNull();
   });
+
+  it('gives exactly the public demo for RTA_DEMO=1, with no override mixed in', () => {
+    expect(
+      resolveServer({ RTA_DEMO: '1', RTA_SERVER_USER: 'charlie', RTA_SERVER_PASS: 'hunter2' }),
+    ).toBe(PUBLIC_DEMO_SERVER);
+  });
+
+  it('takes only the exact value 1 as asking for the demo', () => {
+    expect(resolveServer({ RTA_DEMO: 'true' })).toBeNull();
+    expect(resolveServer({ RTA_DEMO: '0' })).toBeNull();
+  });
+
+  it('lets a set url win over RTA_DEMO=1', () => {
+    expect(resolveServer({ ...URL_ONLY, RTA_DEMO: '1' }).url).toBe('http://jellyfin.test:8096');
+  });
+
+  // A private server signed in to as the demo's user fails in a way that names neither key.
+  it('refuses a url with no user, naming RTA_SERVER_USER', () => {
+    expect(() => resolveServer({ RTA_SERVER_URL: 'http://jellyfin.test:8096' })).toThrow(
+      'RTA_SERVER_USER',
+    );
+    expect(() =>
+      resolveServer({ RTA_SERVER_URL: 'http://jellyfin.test:8096', RTA_SERVER_USER: ' ' }),
+    ).toThrow('RTA_SERVER_USER');
+  });
+
+  // The entry points catch ServerSettingError and print its message alone, so the reason
+  // has to ride on the error rather than in a stack trace.
+  it('throws a ServerSettingError with its reason for a url with no user', () => {
+    const attempt = () => resolveServer({ RTA_SERVER_URL: 'http://jellyfin.test:8096' });
+    expect(attempt).toThrow(ServerSettingError);
+    expect(attempt).toThrow(expect.objectContaining({ reason: 'no-server-user' }));
+  });
+
+  // `192.0.2.10:8096` used to crash inside `new URL()` after the check passed it to a
+  // build, and `jellyfin.lan:8096` parsed with an empty host and ran a full build.
+  it.each(['192.0.2.10:8096', 'jellyfin.lan:8096', 'ftp://jellyfin.test', 'not a url'])(
+    'refuses %s, naming RTA_SERVER_URL and never echoing the value',
+    (url) => {
+      const attempt = () => resolveServer({ RTA_SERVER_URL: url, RTA_SERVER_USER: 'charlie' });
+      expect(attempt).toThrow(expect.objectContaining({ reason: 'server-url-scheme' }));
+      expect(attempt).toThrow('RTA_SERVER_URL');
+      expect(SERVER_SETTING_MESSAGES['server-url-scheme']).not.toContain(url);
+    },
+  );
 
   it('honours a real repoint', () => {
     const resolved = resolveServer({
@@ -57,18 +107,13 @@ describe('resolveServer', () => {
   });
 
   // The asymmetry that makes this more than a `||` sweep: an empty PASSWORD is a
-  // real value (it is the public demo's actual password), so it has to survive
-  // as an override while an empty url does not.
-  it('keeps an explicitly empty password instead of falling back', () => {
-    const resolved = resolveServer(
-      { RTA_SERVER_URL: 'http://jellyfin.test:8096', RTA_SERVER_PASS: '' },
-      { url: 'unused', username: 'unused', password: 'should-not-win' },
-    );
-    expect(resolved.password).toBe('');
+  // real value, so it has to survive while an empty url does not.
+  it('keeps an explicitly empty password', () => {
+    expect(resolveServer({ ...URL_ONLY, RTA_SERVER_PASS: '' }).password).toBe('');
   });
 
-  it('falls back to the demo password when the key is absent entirely', () => {
-    expect(resolveServer({}).password).toBe(PUBLIC_DEMO_SERVER.password);
+  it('reads an absent password as empty', () => {
+    expect(resolveServer(URL_ONLY).password).toBe('');
   });
 
   // dotenv strips whitespace around an UNQUOTED value but preserves it inside a
@@ -88,13 +133,60 @@ describe('resolveServer', () => {
   // password, so this field takes its value verbatim. Pinned so a later tidy-up
   // that "consistently" trims all three cannot quietly corrupt a credential.
   it('does NOT trim the password', () => {
-    expect(resolveServer({ RTA_SERVER_PASS: '  s p a c e d  ' }).password).toBe('  s p a c e d  ');
+    expect(resolveServer({ ...URL_ONLY, RTA_SERVER_PASS: '  s p a c e d  ' }).password).toBe(
+      '  s p a c e d  ',
+    );
   });
 
   // Callers hold this for a whole run (and `demos/run.mjs` compares against
   // PUBLIC_DEMO_SERVER for its privacy guard), so it must not be mutable.
   it('returns a frozen object', () => {
-    expect(Object.isFrozen(resolveServer({}))).toBe(true);
+    expect(Object.isFrozen(resolveServer(URL_ONLY))).toBe(true);
+    expect(Object.isFrozen(resolveServer({ RTA_DEMO: '1' }))).toBe(true);
+  });
+});
+
+describe('NO_SERVER_MESSAGE', () => {
+  it('names both ways to set a server', () => {
+    expect(NO_SERVER_MESSAGE).toContain('RTA_SERVER_URL');
+    expect(NO_SERVER_MESSAGE).toContain('RTA_DEMO=1');
+  });
+
+  it('is the no-server entry, and NoServerError is a ServerSettingError carrying it', () => {
+    expect(SERVER_SETTING_MESSAGES['no-server']).toBe(NO_SERVER_MESSAGE);
+    const error = new NoServerError();
+    expect(error).toBeInstanceOf(ServerSettingError);
+    expect(error.reason).toBe('no-server');
+    expect(error.message).toBe(NO_SERVER_MESSAGE);
+  });
+});
+
+// Through the module's own evaluation, the one case that has to be: the getter is what
+// makes a module that never reads the server load with none set. The env is stubbed
+// empty, and an already-set variable is never overwritten by the env files, so the
+// developer's `.env` cannot change the result (`JELLYROCK_USER_ENV=off` keeps the user
+// file out, from vitest.config.js).
+describe('RTA_CONFIG.server', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('loads with no server set, and throws NoServerError only when the server is read', async () => {
+    vi.stubEnv('RTA_SERVER_URL', '');
+    vi.stubEnv('RTA_DEMO', '');
+    vi.resetModules();
+    const fresh = await import('./config.js');
+    expect(fresh.RTA_CONFIG.bootMs).toBeGreaterThan(0);
+    expect(() => fresh.RTA_CONFIG.server).toThrow(fresh.NoServerError);
+  });
+
+  it('reads the demo with RTA_DEMO=1', async () => {
+    vi.stubEnv('RTA_SERVER_URL', '');
+    vi.stubEnv('RTA_DEMO', '1');
+    vi.resetModules();
+    const fresh = await import('./config.js');
+    expect(fresh.RTA_CONFIG.server).toBe(fresh.PUBLIC_DEMO_SERVER);
   });
 });
 

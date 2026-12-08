@@ -431,7 +431,7 @@ export async function runSoak(options) {
     return 3;
   }
   const server = resolveServer();
-  if (!isThisMachine(server.url)) {
+  if (!server || !isThisMachine(server.url)) {
     console.error(
       '[syncplay:soak] Refusing to start: the server is not on this machine, so its host cannot be read. Set RTA_SERVER_URL to a server running here.',
     );
