@@ -79,3 +79,4 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0065](0065-library-tab-in-a-link.md) | A library's tab is screen state that a link or a reload can name (extends 0018 and 0056) | Accepted | 2026-11-27 |
 | [0066](0066-screenshots-in-their-own-repo.md) | Screenshots live in their own repository | Accepted | 2026-12-02 |
 | [0067](0067-flac-seek-refused-without-transcoding.md) | Without audio transcoding, a FLAC seek is refused (partially supersedes 0052) | Accepted | 2026-12-03 |
+| [0068](0068-readiness-flag-and-per-screen-signal.md) | Screen readiness has its own build flag, and each screen publishes it (partially supersedes 0027) | Accepted | 2026-12-07 |
