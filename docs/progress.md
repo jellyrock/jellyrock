@@ -2164,10 +2164,6 @@ In the full CI run 47786439999 (2026-12-07, commit `9dd101d`, the fixture server
 
 Not now: it happened once, and the nightly reports each failing night on the `rta:nightly` issue. If it repeats, read that night's sealed logs (`npm run rta:unseal -- <run-id>`) for the grid's load request and its answer, and reproduce it with a cold start straight into the Movies library. Keep it apart from followup `slow-search-grid-held-request-timeout` until a trace links them. Closes when the cause is found and fixed, or when a month of nights passes without it.
 
-#### The test server's README still says to copy its RTA values into `.env`, which goes stale on every reseed `[fid: test-server-readme-jellyrock-rta-env]` `[captured 2026-12-08]` `[waits-on: rta-standard-way:no-silent-demo]` `[project: rta-standard-way:no-silent-demo]`
-
-The private test-server repo's README, and the header its seed writes into `rta.env`, still tell you to copy the `RTA_*` lines into a JellyRock checkout's `.env`. That copy goes stale on every reseed, because the seed makes a fresh screenshot password each time. `fix(rta)` (branch `chore/rta-no-silent-demo`) adds `JELLYROCK_RTA_ENV`, which reads the file where it is (`scripts/lib/env-config.cjs#linkedEnvFile`). Not now: the change is in another repo and must wait for this PR to merge. To close it, send that repo's mailbox a message (`/log message`) asking it to say: set `JELLYROCK_RTA_ENV=<absolute path to rta.env>` in `~/.config/jellyrock/env` instead of copying.
-
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
