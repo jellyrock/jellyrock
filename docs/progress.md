@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-07
+last-updated: 2026-12-08
 ---
 
 # Progress
@@ -2163,6 +2163,10 @@ A probe on 2026-12-06 on the main test Roku (a Streaming Stick 4K), on Home, fou
 In the full CI run 47786439999 (2026-12-07, commit `9dd101d`, the fixture server), the `screens.spec.js` case `screen "moviesLibraryFilterMenu" loads` failed: after a cold relaunch the Movies grid stayed at `loadState` `loading` for the whole 20-second wait, with the spinner showing "Still loading…", no active waits and no action or read errors. The relaunch was cold because the warm return to Home landed at row 0, column 1 (followup `start-from-warm-column-one`). Every other case in the run passed. Whether the cold start matters is unproven: the grid load itself hung, and nothing in the run record says why.
 
 Not now: it happened once, and the nightly reports each failing night on the `rta:nightly` issue. If it repeats, read that night's sealed logs (`npm run rta:unseal -- <run-id>`) for the grid's load request and its answer, and reproduce it with a cold start straight into the Movies library. Keep it apart from followup `slow-search-grid-held-request-timeout` until a trace links them. Closes when the cause is found and fixed, or when a month of nights passes without it.
+
+#### The test server's README still says to copy its RTA values into `.env`, which goes stale on every reseed `[fid: test-server-readme-jellyrock-rta-env]` `[captured 2026-12-08]` `[waits-on: rta-standard-way:no-silent-demo]` `[project: rta-standard-way:no-silent-demo]`
+
+The private test-server repo's README, and the header its seed writes into `rta.env`, still tell you to copy the `RTA_*` lines into a JellyRock checkout's `.env`. That copy goes stale on every reseed, because the seed makes a fresh screenshot password each time. `fix(rta)` (branch `chore/rta-no-silent-demo`) adds `JELLYROCK_RTA_ENV`, which reads the file where it is (`scripts/lib/env-config.cjs#linkedEnvFile`). Not now: the change is in another repo and must wait for this PR to merge. To close it, send that repo's mailbox a message (`/log message`) asking it to say: set `JELLYROCK_RTA_ENV=<absolute path to rta.env>` in `~/.config/jellyrock/env` instead of copying.
 
 ### docs
 
