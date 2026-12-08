@@ -3210,6 +3210,16 @@ RTA runs have no default Jellyfin server. With none set, reading `RTA_CONFIG.ser
 
 A server's `RTA_*` values may come from a file named by `JELLYROCK_RTA_ENV`, read after `.env` and the per-user file, because a test server's seed rewrites them on every reseed and a copy goes stale. Only `RTA_*` keys are read from it, so a fixture file can never change the device settings.
 
+## decision-id: rta-known-failures-file
+
+**date**: 2026-12-07
+**status**: accepted
+**related-files**: `tests/rta/known-failures.json`, `scripts/lib/known-failures.js`, `scripts/lint/known-failures.js`, `scripts/run-record.js`
+
+Known RTA failures are listed in `tests/rta/known-failures.json` as `{ ref, match }` entries. `ref` is `fid:<slug>` for an open followup or `#<n>` for an issue, and the reason lives only there. A failure matches when every field the entry gives (`file`, `test`, `kind`, `label`) equals the failure record's, and an entry must give at least one of `file`, `test` or `label`, because `kind` alone would mark every timeout known. A match only prints, in the run summary and the ledger; it never changes an outcome or skips a retry. `npm run lint:known-failures` fails an entry whose `fid:` is not an open followup or whose `file` does not exist, so the change that closes a followup removes its entry. The file shipped empty: no followup had match values backed by a failure record.
+
+Ruled out: patterns, since a loose one hides a real regression (a label carrying a per-server id gets a stable name instead); a list in prose, which nothing checks; a tag on the followup heading, which can't cover a flake tracked only as an issue and ties the runner to the journal's format; and deriving known failures from nightly history, which says a failure recurs, not why or where it is tracked.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
