@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-08: chore: File the `no-direct-sdk` severity followup
 - 2026-12-08: chore: Point a test at a tracked skill path and reword a hook comment
 - 2026-12-08: refactor(rta): Wait for a screen to settle instead of a fixed sleep
 - 2026-12-08: chore(rta): Name the known failures a run hits
