@@ -18,15 +18,16 @@
 //
 // WHY NO END-TO-END TEST
 // -----------------------
-// The natural gate would be an RTA functional test. It can't reach this path:
-// RTA drives https://demo.jellyfin.org/stable (tests/rta/config.js), and the
-// ws:// receiver only runs against an http:// server (remoteProtocol.isHttpServer,
-// gated in RemoteControlTask.runReceiver); on https it takes the long-poll
-// branch instead. Verifying the real binding needs a local http:// Jellyfin plus
-// a token minted under a mismatched DeviceId; that is a manual procedure, and
-// the measured result is recorded in PR #747. This static check guards the
-// SOURCE SHAPE those manual runs validated, so a later edit can't quietly
-// revert it. See docs/progress.md for the open followup on closing the e2e gap.
+// The ws:// receiver runs only against an http:// server (remoteProtocol.isHttpServer,
+// gated in RemoteControlTask.runReceiver); on https it takes the long-poll branch.
+// RTA drives whatever server RTA_SERVER_URL names (tests/rta/config.js), so an
+// http:// fixture opens the socket, and the specs that wait for a pushed update
+// (commandChannelAvailable in tests/rta/lib/jellyfin.js) depend on it. Whether
+// they fail when this binding breaks has not been shown. The binding itself, a
+// token minted under a mismatched DeviceId, was verified by hand in PR #747.
+// This static check guards the SOURCE SHAPE those manual runs validated, so a
+// later edit can't quietly revert it. See docs/progress.md for the open followup
+// on closing the e2e gap.
 //
 // WHAT IT CHECKS
 // --------------
