@@ -13,11 +13,10 @@ import {
   openFollowups,
 } from '../lib/known-failures.js';
 
-const root = REPO_ROOT;
 const problems = [];
 
 let entries = [];
-const file = path.join(root, KNOWN_FAILURES_FILE);
+const file = path.join(REPO_ROOT, KNOWN_FAILURES_FILE);
 if (fs.existsSync(file)) {
   try {
     entries = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -30,7 +29,7 @@ if (fs.existsSync(file)) {
   }
 }
 
-const open = openFollowups(fs.readFileSync(path.join(root, 'docs/progress.md'), 'utf8'));
+const open = openFollowups(fs.readFileSync(path.join(REPO_ROOT, 'docs/progress.md'), 'utf8'));
 entries.forEach((entry, index) => {
   const label = `entry ${index} (${entry?.ref ?? 'no ref'})`;
   const shape = entryProblems(entry);
@@ -41,7 +40,7 @@ entries.forEach((entry, index) => {
   }
   if (
     entry.match.file !== undefined &&
-    !fs.statSync(path.join(root, entry.match.file), { throwIfNoEntry: false })?.isFile()
+    !fs.statSync(path.join(REPO_ROOT, entry.match.file), { throwIfNoEntry: false })?.isFile()
   ) {
     problems.push(`${label}: match.file ${entry.match.file} is not a file`);
   }

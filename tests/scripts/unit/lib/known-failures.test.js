@@ -57,6 +57,8 @@ describe('entryProblems match.file form', () => {
     'tests/rta/specs',
     'tests/rta/specs/../specs/a.spec.js',
     'tests/a.spec.js',
+    'tests/rta/specs//a.spec.js',
+    'tests/rta/specs/./a.spec.js',
   ])('rejects %s', (file) => {
     expect(entryProblems(entry({ file })).join()).toContain('match.file must be a spec path');
   });
