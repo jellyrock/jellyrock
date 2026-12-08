@@ -449,6 +449,19 @@ describe('RTA preflight on a loopback fixture', () => {
     });
   });
 
+  it('reports no-server-user, naming the variable, when a url has no user', async () => {
+    await fixture(async ({ calls, env }) => {
+      const noUser = { ...env, RTA_SERVER_USER: '' };
+      expect(JSON.parse((await cli(noUser)).stdout).checks).toEqual([
+        { check: 'configuration', status: 'missing', reason: 'no-server-user' },
+      ]);
+      const human = await cli(noUser, []);
+      expect(human.code).toBe(1);
+      expect(human.stdout).toContain('Set RTA_SERVER_USER too');
+      expect(calls).toEqual([]);
+    });
+  });
+
   it('reports empty results and an unconfigured picker separately from malformed replies', async () => {
     await fixture(
       async ({ calls, env }) => {

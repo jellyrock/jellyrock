@@ -98,7 +98,9 @@ const overrideNumber = (value) => {
  * valid one on a server of your own, so it has to survive as a value.
  *
  * A url with no user throws rather than borrowing the demo's user: a private server
- * signed in to as `demo` fails in a way that names neither variable.
+ * signed in to as `demo` fails in a way that names neither variable. A url that is not
+ * an http or https address throws too, so the pre-build check stops it before a build.
+ * Both throw `ServerSettingError`.
  *
  * Exported and parameterised so the resolution is unit-testable as a pure
  * function. Testing it through the module's own evaluation is not an option:
@@ -111,10 +113,9 @@ const overrideNumber = (value) => {
 export function resolveServer(env = process.env) {
   const url = override(env.RTA_SERVER_URL);
   if (url === undefined) return env.RTA_DEMO === '1' ? PUBLIC_DEMO_SERVER : null;
+  if (!isHttpUrl(url)) throw new ServerSettingError('server-url-scheme');
   const username = override(env.RTA_SERVER_USER);
-  if (username === undefined) {
-    throw new Error('RTA_SERVER_URL is set but RTA_SERVER_USER is not. Set RTA_SERVER_USER too.');
-  }
+  if (username === undefined) throw new ServerSettingError('no-server-user');
   return Object.freeze({
     url,
     username,
@@ -124,6 +125,15 @@ export function resolveServer(env = process.env) {
   });
 }
 
+/** True for an absolute http or https address: a scheme-less one parses with no host, or not at all. */
+function isHttpUrl(value) {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
 /** What a run with no server set prints, naming both ways to set one. */
 export const NO_SERVER_MESSAGE =
   'No Jellyfin server is set for the device tests. Set RTA_SERVER_URL, RTA_SERVER_USER and ' +
@@ -131,10 +141,33 @@ export const NO_SERVER_MESSAGE =
   'or set RTA_DEMO=1 to run against the public demo on purpose. ' +
   'See docs/dev/rta-tests.md#choose-the-server.';
 
-/** Thrown on reading `RTA_CONFIG.server` with no server set, so an entry point can tell it apart. */
-export class NoServerError extends Error {
+/**
+ * What each bad server setting prints, by reason. Each names the variable and never its
+ * value, so `rta:preflight` can print one in CI and the reason can stand in a report.
+ */
+export const SERVER_SETTING_MESSAGES = Object.freeze({
+  'no-server': NO_SERVER_MESSAGE,
+  'no-server-user': 'RTA_SERVER_URL is set but RTA_SERVER_USER is not. Set RTA_SERVER_USER too.',
+  'server-url-scheme':
+    'RTA_SERVER_URL must be a full http:// or https:// address, such as http://192.0.2.20:8096.',
+});
+
+/**
+ * A server setting a run cannot use. Entry points catch it and print the message alone;
+ * `reason` is a key of `SERVER_SETTING_MESSAGES`.
+ */
+export class ServerSettingError extends Error {
+  constructor(reason) {
+    super(SERVER_SETTING_MESSAGES[reason]);
+    this.name = 'ServerSettingError';
+    this.reason = reason;
+  }
+}
+
+/** Thrown on reading `RTA_CONFIG.server` with no server set. */
+export class NoServerError extends ServerSettingError {
   constructor() {
-    super(NO_SERVER_MESSAGE);
+    super('no-server');
     this.name = 'NoServerError';
   }
 }
@@ -250,8 +283,8 @@ export function serverResetsHourly(server) {
   return !isPrivateServer(server);
 }
 
-// Resolved once. A url with no user is held and thrown on read, like no server at all,
-// so it too stops only the modules that read the server.
+// Resolved once. A bad setting is held and thrown on read, like no server at all, so it
+// too stops only the modules that read the server.
 let server = null;
 let serverError = null;
 try {

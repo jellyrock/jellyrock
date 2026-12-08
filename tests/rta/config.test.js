@@ -18,7 +18,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DEMO_CONTENT,
   NO_SERVER_MESSAGE,
+  NoServerError,
   PUBLIC_DEMO_SERVER,
+  SERVER_SETTING_MESSAGES,
+  ServerSettingError,
   isPrivateServer,
   serverResetsHourly,
   resolveContent,
@@ -69,6 +72,26 @@ describe('resolveServer', () => {
       resolveServer({ RTA_SERVER_URL: 'http://jellyfin.test:8096', RTA_SERVER_USER: ' ' }),
     ).toThrow('RTA_SERVER_USER');
   });
+
+  // The entry points catch ServerSettingError and print its message alone, so the reason
+  // has to ride on the error rather than in a stack trace.
+  it('throws a ServerSettingError with its reason for a url with no user', () => {
+    const attempt = () => resolveServer({ RTA_SERVER_URL: 'http://jellyfin.test:8096' });
+    expect(attempt).toThrow(ServerSettingError);
+    expect(attempt).toThrow(expect.objectContaining({ reason: 'no-server-user' }));
+  });
+
+  // `192.0.2.10:8096` used to crash inside `new URL()` after the check passed it to a
+  // build, and `jellyfin.lan:8096` parsed with an empty host and ran a full build.
+  it.each(['192.0.2.10:8096', 'jellyfin.lan:8096', 'ftp://jellyfin.test', 'not a url'])(
+    'refuses %s, naming RTA_SERVER_URL and never echoing the value',
+    (url) => {
+      const attempt = () => resolveServer({ RTA_SERVER_URL: url, RTA_SERVER_USER: 'charlie' });
+      expect(attempt).toThrow(expect.objectContaining({ reason: 'server-url-scheme' }));
+      expect(attempt).toThrow('RTA_SERVER_URL');
+      expect(SERVER_SETTING_MESSAGES['server-url-scheme']).not.toContain(url);
+    },
+  );
 
   it('honours a real repoint', () => {
     const resolved = resolveServer({
@@ -127,6 +150,14 @@ describe('NO_SERVER_MESSAGE', () => {
   it('names both ways to set a server', () => {
     expect(NO_SERVER_MESSAGE).toContain('RTA_SERVER_URL');
     expect(NO_SERVER_MESSAGE).toContain('RTA_DEMO=1');
+  });
+
+  it('is the no-server entry, and NoServerError is a ServerSettingError carrying it', () => {
+    expect(SERVER_SETTING_MESSAGES['no-server']).toBe(NO_SERVER_MESSAGE);
+    const error = new NoServerError();
+    expect(error).toBeInstanceOf(ServerSettingError);
+    expect(error.reason).toBe('no-server');
+    expect(error.message).toBe(NO_SERVER_MESSAGE);
   });
 });
 

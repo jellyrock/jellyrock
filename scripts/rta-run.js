@@ -210,7 +210,7 @@ const [
   { setupRtaEnv, deployRtaBuild, relaunch, checkRemoteKeys },
   { snapshotRegistry, readSnapshotFile, readStrandedSnapshot },
   { earlyStopForInvocation },
-  { RTA_CONFIG, NoServerError, serverResetsHourly },
+  { RTA_CONFIG, ServerSettingError, serverResetsHourly },
   {
     beginRun,
     FAILURE_KINDS,
@@ -237,7 +237,7 @@ let server;
 try {
   server = RTA_CONFIG.server;
 } catch (error) {
-  if (!(error instanceof NoServerError)) throw error;
+  if (!(error instanceof ServerSettingError)) throw error;
   console.error(error.message);
   process.exit(1);
 }

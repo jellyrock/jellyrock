@@ -45,8 +45,8 @@ import { acquireDeviceLock } from './device-lock.js';
 import { beginRun, RUN_OUTCOMES } from './run-record.js';
 import { setFailureContext } from '../tests/rta/lib/diagnostics.js';
 import {
-  NoServerError,
   RTA_CONFIG,
+  ServerSettingError,
   isPrivateServer,
   serverResetsHourly,
 } from '../tests/rta/config.js';
@@ -474,7 +474,7 @@ async function main() {
   try {
     server = CONFIG.server;
   } catch (error) {
-    if (!(error instanceof NoServerError)) throw error;
+    if (!(error instanceof ServerSettingError)) throw error;
     console.error(error.message);
     process.exit(1);
   }

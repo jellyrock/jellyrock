@@ -6,7 +6,6 @@ const PROGRAM_SEARCH_LIMIT = 20;
 const ROLE = 'rta-preflight';
 const PICKER_ROLE = 'rta-preflight-picker';
 const AUTH_REJECTED = Symbol('authentication rejected');
-const NO_SERVER = 'no-server';
 const LIMITS =
   'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
 const HELP = `Usage: npm run rta:preflight -- [--json | --help]\n${LIMITS}`;
@@ -143,12 +142,13 @@ async function inspectFixture(timeoutMs) {
   let config, server, contract, programsQuery, hints, request, jellyfin;
   if (
     !(await check('configuration', async () => {
-      let NoServerError;
-      ({ RTA_CONFIG: config, NoServerError } = await import('../tests/rta/config.js'));
+      let ServerSettingError;
+      ({ RTA_CONFIG: config, ServerSettingError } = await import('../tests/rta/config.js'));
       try {
         server = config.server;
       } catch (error) {
-        if (error instanceof NoServerError) return NO_SERVER;
+        // The reason alone, a fixed word: main() prints its message, which names no value.
+        if (error instanceof ServerSettingError) return error.reason;
         throw error;
       }
       contract = await import('../tests/rta/lib/fixture-contract.js');
@@ -475,9 +475,12 @@ export async function main(args = process.argv.slice(2), { timeoutMs = REQUEST_T
   else {
     for (const row of rows)
       console.log(`${row.status} ${row.check}${row.reason ? ` (${row.reason})` : ''}`);
-    if (rows.some(({ reason }) => reason === NO_SERVER)) {
-      const { NO_SERVER_MESSAGE } = await import('../tests/rta/config.js');
-      console.log(NO_SERVER_MESSAGE);
+    const setting = rows.find(({ check }) => check === 'configuration')?.reason;
+    if (setting) {
+      const { SERVER_SETTING_MESSAGES } = await import('../tests/rta/config.js');
+      if (Object.hasOwn(SERVER_SETTING_MESSAGES, setting)) {
+        console.log(SERVER_SETTING_MESSAGES[setting]);
+      }
     }
     console.log(LIMITS);
   }
