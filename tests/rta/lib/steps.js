@@ -390,9 +390,10 @@ export async function readReadiness() {
 /**
  * Wait until the active screen's readiness ledger reports `settled` for a load.
  *
- * `settled` means every fill the screen declared has resolved. That is content, not images:
- * a backdrop or a poster can still be loading, so a capture or a benchmark that needs pixels
- * keeps its fixed sleep (`waitsForImages()` in `nav.js`).
+ * `settled` means every fill the screen declared has resolved, an image it declares included
+ * (item details declares its logo). An image it does not declare, such as the backdrop or a
+ * poster, can still be loading, so a capture or a benchmark that needs pixels keeps its fixed
+ * sleep (`waitsForImages()` in `nav.js`).
  *
  * `component` is required because a read can land on the previous screen while the router
  * swaps, and that screen's record says `settled` too. Pass `after` (a record read before the

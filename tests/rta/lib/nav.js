@@ -238,9 +238,10 @@ export async function focusHomeRow(row, label) {
 
 /**
  * Does this caller need the screen's pixels, not only its content? A capture, a benchmark or
- * a standalone caller does, and `waitSettled()` does not cover images: the readiness ledger
- * settles on content, so the fixed paint sleeps stay for these callers until one image check
- * covers every screen (`capture-one-image-readiness-check` in `docs/progress.md`).
+ * a standalone caller does, and `waitSettled()` covers only the images a screen declares as
+ * fills (item details' logo), not the backdrop or a poster. So the fixed paint sleeps stay for
+ * these callers until one image check covers every screen
+ * (`capture-one-image-readiness-check` in `docs/progress.md`).
  */
 export function waitsForImages() {
   return (
@@ -1431,7 +1432,7 @@ async function openFirstGridTileDetail(label, { withImage = false } = {}) {
   });
 
   await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
-  if (waitsForImages()) await sleep(1500); // backdrop + logo
+  if (waitsForImages()) await sleep(1500); // the backdrop (the logo is a declared fill)
 }
 
 /** Shows library -> first tile -> Series detail. */
@@ -1598,7 +1599,7 @@ async function openChildDetailByRowType(tileType) {
     after: parent,
     label: `${tileType} detail settled`,
   });
-  if (waitsForImages()) await sleep(1500); // the child detail's backdrop + logo
+  if (waitsForImages()) await sleep(1500); // the child detail's backdrop
 }
 
 /** Movie detail -> Cast & Crew extras row -> first person -> Person detail. */
@@ -2101,7 +2102,7 @@ export async function navMovieDetails(ctx) {
     timeout: 20000,
   });
   await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
-  if (waitsForImages()) await sleep(1500); // backdrop + logo
+  if (waitsForImages()) await sleep(1500); // the backdrop (the logo is a declared fill)
 }
 
 /**
