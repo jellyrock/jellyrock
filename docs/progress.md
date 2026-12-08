@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-08: chore(rta): Name the known failures a run hits
 - 2026-12-08: chore(rta): Require an explicit server; read `JELLYROCK_RTA_ENV`
 - 2026-12-07: ci(rta): Start the nightly run from a home-server timer
 - 2026-12-07: ci(rta): Seal each attempt's private logs into an encrypted artifact
