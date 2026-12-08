@@ -432,6 +432,23 @@ The summary reports the run's window and flags a run that crossed the top of the
 
 In watch mode (`test:rta:tdd`) the window spans the whole session, so both the run flag and the per-failure stamp are off, and `afterHourBoundary` is absent rather than `false`: the reset may well have happened. `beginRun` writes `cumulative` into the record at open time so the Vitest child can see it.
 
+## Known failures
+
+`tests/rta/known-failures.json` lists failures that are tracked already. When a failure in a run matches an entry, the run summary prints `known:` and the followup or issue under it, so you read that before you debug it. A match only prints. It never changes the outcome, skips a retry or turns a failure green.
+
+An entry names where the failure is tracked and which failure it is:
+
+```json
+{ "ref": "fid:<slug>", "match": { "file": "tests/rta/specs/<spec>.spec.js", "test": "<test name>" } }
+```
+
+- **`ref`** is `fid:<slug>` for an open followup in `docs/progress.md`, or `#<number>` for a GitHub issue. The reason and history live there, never in the file.
+- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record in the failures file the run summary names after the arrow (every run's records also stay in `.device-runs/rta/runs.jsonl`), not from the spec source: the summary line never shows `file`, and Vitest records a test inside a `describe` block as `<group> > <test>`.
+- **At least one of `file`, `test` or `label`** is required. `kind` alone would mark every timeout of that kind as known.
+- **An entry matches only a captured failure:** one the run summary lists under "failure(s) captured with device state". Today that is a wait timeout reported through `diagnosedError()`. A plain `expect` failure and a failed server request are never captured, so no entry can match them.
+
+Whoever investigates a recurring failure and files or finds its followup or issue adds the entry. The change that closes the followup removes it: `npm run lint:known-failures` fails when a `fid:` is not an open followup or a `file` is not a spec path that exists. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
+
 ## The device console of a run
 
 Every RTA run copies the device's debug console (port 8085) to `console.log` in the run's record folder, `.device-runs/rta/runs/<device key>/`, from before the deploy until the process exits. A failed run prints the path. The next run on the same device overwrites that file, but a failed run also keeps its console as `console-failed-<time>.log` beside it (the time is UTC), and the newest five survive. The failed run prints the path of the kept copy. If the connection drops, the capture marks the gap and tries to reconnect. The playback-start spec checks the `AppWaitHost` diagnostic after Back and reports a capture failure if it cannot verify the line came from that launch.

@@ -50,6 +50,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { writeRunMeta } from './device-lock.js';
+import { matchFailure } from './lib/known-failures.js';
 import { deviceStateRoot } from './lib/device-state-path.cjs';
 
 /**
@@ -963,6 +964,12 @@ function resetHostReadings() {
   hostReadings = [];
 }
 
+// The ledger keeps what matched at the time, since the known-failures file changes later.
+function withKnown(failure, knownFailures) {
+  const entry = matchFailure(knownFailures, failure);
+  return entry ? { ...failure, known: { ref: entry.ref, title: entry.title } } : failure;
+}
+
 /**
  * The whole-run view: the wall-clock window, whether it straddled a reset, the
  * outcome, and the failures.
@@ -976,6 +983,7 @@ export function summarizeRun({
   startedAt,
   endedAt,
   failures = [],
+  knownFailures = [],
   assertions = {},
   recoveries = [],
   timings = [],
@@ -1104,7 +1112,7 @@ export function summarizeRun({
     // entries stay comparable. `audited` is present whenever it DID run, including at
     // zero anomalies, because a clean result is only readable next to its coverage.
     resolutions: resolutions?.audited ? resolutions : undefined,
-    failures,
+    failures: failures.map((f) => withKnown(f, knownFailures)),
   };
 }
 
@@ -1275,6 +1283,17 @@ export function formatRunSummary(summary, file = failuresPath()) {
           (f.state?.shell?.isRemoteDisabled === true ? ' input=BLOCKED' : '') +
           (f.afterHourBoundary && resets ? ' [AFTER the hourly reset]' : ''),
       );
+      if (f.known) {
+        lines.push(`${tag}     known: ${f.known.ref}${f.known.title ? ` (${f.known.title})` : ''}`);
+      }
+    }
+    const knownCount = failures.filter((f) => f.known).length;
+    if (knownCount) {
+      const unlisted = failures.length - knownCount;
+      lines.push(
+        `${tag}   ${knownCount} of ${failures.length} captured failure(s) are listed in tests/rta/known-failures.json` +
+          (unlisted > 0 ? `; ${unlisted} ${unlisted === 1 ? 'is' : 'are'} not.` : '.'),
+      );
     }
   }
   // Surfaced HERE, not in a log nobody re-reads: this is the artifact an operator
@@ -1369,6 +1388,7 @@ export function beginRun({
   serverResetsHourly,
   runnerArgs = [],
   attemptDir,
+  knownFailures = [],
 }) {
   activeRunDir = runDir(run);
   activeAttemptDir = attemptDir;
@@ -1464,6 +1484,7 @@ export function beginRun({
     runnerArgs,
     commit,
     dirty,
+    knownFailures,
   };
   closeArgs = args;
   armCloseOnExit();
@@ -1546,6 +1567,7 @@ export function endRun({
   runnerArgs = [],
   commit,
   dirty,
+  knownFailures = [],
   outcome,
 }) {
   if (closedSummary) return closedSummary;
@@ -1578,6 +1600,7 @@ export function endRun({
     startedAt,
     endedAt: new Date().toISOString(),
     failures: readFailures(),
+    knownFailures,
     assertions: foldAssertions(readAssertions()),
     recoveries: readRecoveries(),
     timings,

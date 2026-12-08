@@ -54,6 +54,7 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
+import { loadKnownFailures } from './lib/known-failures.js';
 import {
   ciContext,
   formatCiReport,
@@ -402,7 +403,10 @@ async function recordHost(phase) {
 // it shows up in `variant`, so before this a `test:rta:fast -- -t "…"` appended a line
 // a flake baseline could not tell from a full suite. `--watch` is left out of it on
 // purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
+const known = loadKnownFailures();
+for (const warning of known.warnings) console.warn(`[rta] ${warning}`);
 const run = beginRun({
+  knownFailures: known.entries,
   lock,
   run: runName,
   cumulative: watch,

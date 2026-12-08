@@ -444,6 +444,7 @@ One makes it report more. A name built at runtime from a variable (`setField(nam
 | `lint:issue-templates` | `.github/ISSUE_TEMPLATE/*.yml` against GitHub's issue-forms schema. GitHub drops an invalid form from the new-issue page without an error |
 | `lint:json` | jshint over JSON, which catches duplicate keys. Prettier handles the whitespace |
 | `lint:rta-capabilities`, `lint:rta-waits` | The ODC capability inventory and the wait categories in [`tests/rta/CLAUDE.md`](../../tests/rta/CLAUDE.md) against the installed client and the suite |
+| `lint:known-failures` | Each entry in `tests/rta/known-failures.json` is well formed, its `fid:` is an open followup in `docs/progress.md`, and its `file` exists ([rta-tests.md](../dev/rta-tests.md#known-failures)) |
 | `lint:ci-workflow-sync` | Every `_lint-*`, `_test-*` and `_smoke-test-*` workflow has a job in `_validate-dependencies.yml` |
 | `lint:ci-parity` | Every `lint` member is run by some workflow. Deliberate exceptions sit in `LOCAL_ONLY` with a reason. It does not prove the workflow's path filter matches what the check reads ([tech-debt](tech-debt.md#ci-path-filters-unverified)) |
 | `lint:promise-ratchet` | The count of raw `observeField("isDone", …)` pool consumers in app code can only fall; new code uses `fetchAsync` ([promises.md](../dev/promises.md)) |
