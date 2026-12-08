@@ -11,20 +11,18 @@ JellyRock is a Jellyfin client for Roku, written in **BrighterScript** (`.bs`, t
 3. Aim for best practice, industry standards, easy long-term maintenance, no regressions, and excellent UX and DX.
 4. Look for the best possible solution to a problem, then give the user their best options.
 5. Iterate on a plan with the user until they approve it, and only then start coding.
-6. After finishing an approved plan, run the automated tests to verify it. Give a manual test plan only for UI and runtime behavior the tests don't cover, with any debug-log output to expect.
+6. Verify a fix with the tests in [Verification commands](#verification-commands) before you commit it, never on reasoning alone. After an approved plan, give a manual test plan only for UI and runtime behavior the tests don't cover, with any debug-log output to expect.
 
 ## Agent rules
 
-- **Run tests to verify a fix; don't commit on reasoning alone.** Nothing runs tests automatically, so an agent is expected to run them. BrightScript unit tests on a Roku: `npm run test:tdd` for one spec (fastest), or `npm run test:unit`, `test:integration` or `test:all` for more. A BSC plugin or script change (Vitest, no device): `npm run test:scripts`. RTA functional tests (Vitest driving a real device, for navigation and screen regressions): `npm run test:rta`, or `npm run test:rta:capture` to see the screens while designing UI ([`docs/dev/rta-tests.md`](docs/dev/rta-tests.md)). Setup, credentials and debugger conflicts: [`docs/dev/unit-tests-tdd.md`](docs/dev/unit-tests-tdd.md).
-- **Check whether a device is reachable before claiming it isn't: `npm run device:check`.** It probes every device in `.env` over ECP (no authentication, no dev mode needed) and prints the verdict you then report. **A device that answers is a device you can test on: run the tests.** Only when the probe fails do you say no device was reachable, and then say *the probe failed*, not that you lack access. **Saying "I don't have access to a device" without running it is the failure this rule exists to stop:** it reads like a considered result, and it is the cheapest way to satisfy a rule that only asked you to say so. ECP answering doesn't promise an install will succeed (dev mode off, or a `ROKU_PASSWORD` for another device, still fails at deploy); that is a different report, and also a checked one. Never call a fix tested when only the build was checked.
-- **A new git worktree has no git hooks until `npm ci` runs in it.** Git reads hooks from each worktree's own gitignored `.husky/_/`, so a bare worktree commits and pushes with no checks and no warning. Put it under `.claude/worktrees/<name>`, never in a Claude Code session scratchpad: that path contains a UUID, npm masks UUIDs in its output, and `npm ci` then fails. Run `npm ci` in the worktree and confirm `.husky/_/pre-push` exists before committing. Don't symlink `node_modules` instead: `.gitignore` doesn't match the link, and the branch would run the main checkout's dependencies. In Claude Code, creating one (`git worktree add`, an `Agent` with `isolation: "worktree"`, `EnterWorktree`) prompts the user through `permissions.ask` in [`.claude/settings.json`](.claude/settings.json), so say why before asking. **A hook in a worktree runs with `GIT_DIR` set**, which git obeys over any `cwd`, so anything the hook starts that runs git elsewhere hits the real repo: a push from a worktree once moved the pushed branch to a test commit and wrote `core.bare=true` into the shared config. `.husky/pre-push` unsets those variables, and the script-test helpers clean their own environment ([`tests/scripts/unit/_helpers/git-env.js`](tests/scripts/unit/_helpers/git-env.js)); keep both if you add a hook step that runs git.
-- **Name a branch `<type>/<short-slug>`,** with the type the work's PR title will take: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/` or `ci/`. For example, `fix/roku-certification-package`. The name shows on the PR, so it says what the work is.
-- **Start a branch from `origin/main` with `--no-track`, after `git fetch`:** `git switch -c <branch> --no-track origin/main`, or `git worktree add --no-track -b <branch> <path> origin/main`. Without `--no-track`, the branch gets `origin/main` as its upstream, and VS Code's Sync pushes a branch to its upstream without asking here, so one click sends the branch's commits straight to `main` with no PR. It happened on 2026-10-04: a lint fix reached `main` that way two minutes after it was committed. Never move a branch that another checkout has checked out, as `git update-ref` can. That checkout's files stay behind, and it shows the commits it missed as staged changes, reversed. It happened on 2026-11-15, to the main clone's `main`.
+- **A new git worktree has no git hooks until `npm ci` runs in it,** so it commits and pushes with no checks. Put it under `.claude/worktrees/<name>`, never in a session scratchpad (npm masks the UUID in that path and `npm ci` fails). Run `npm ci` and confirm `.husky/_/pre-push` exists before committing; never symlink `node_modules`, or the branch runs the main checkout's dependencies. Creating one prompts the user (`permissions.ask` in [`.claude/settings.json`](.claude/settings.json)), so say why first. A hook step that runs git must clear `GIT_DIR`, as `.husky/pre-push` does.
+- **Name a branch `<type>/<short-slug>`,** with the type the work's PR title will take: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/` or `ci/`. For example, `fix/roku-certification-package`.
+- **Start a branch from `origin/main` with `--no-track`, after `git fetch`:** `git switch -c <branch> --no-track origin/main`, or `git worktree add --no-track -b <branch> <path> origin/main`. With `origin/main` as its upstream, one click of VS Code's Sync pushes the branch to `main` with no PR. Never move a branch another checkout has checked out (`git update-ref` can): that checkout shows the commits it missed as reversed staged changes.
 - **Never modify `CHANGELOG.md`:** CI writes it.
-- **Don't re-run lint, build or format by reflex mid-work.** `npm run validate`, `lint:*`, `build:*`, `check-formatting` and `format` already run in the pre-commit and pre-push hooks and in CI on every push, and most editors show BSC diagnostics as you type. So they aren't for routine "did my change compile" checks, but they're fair game when debugging a specific failure, when no hook has run yet, or when your editor shows no diagnostics. **Test scripts are covered only in part:** pre-push runs `npm run test:scripts` (whenever the push range has JS), and so does CI, so running it every turn is the redundancy this rule warns about. No hook runs `test:tdd`, `test:unit` or `test:integration` (they need a device), so running them to finish work that affects the device is the expected workflow, not a redundancy.
-- **Record guidance meant for later sessions in a `CLAUDE.md` (the root or a scoped one), not in agent-private memory.** Memory files are per folder (each worktree and each JellyRock checkout gets its own), aren't committed and don't reach other contributors. Project rules belong in `CLAUDE.md`, so everyone benefits. Auto-memory is off for the project (`autoMemoryEnabled: false` in `.claude/settings.json`).
-- **Never cite a gitignored path as a source in tracked content:** `tasks/`, `docs/projects/`, `.claude/handoffs/`, `.claude/plans/`. A reviewer can't open them, and a local planning file is archived or deleted once its work finishes, so the citation breaks by design. This covers commit messages, PR bodies, shared docs **and source comments**. Comments are where it keeps slipping, because a `PLAN.md` feels like a real document while you work from it. If a rationale is worth citing from tracked code, move it to a tracked home first (a decision record, an ADR or the relevant doc) and cite that. Naming such a path as a *destination* is fine: a skill telling an agent where to write a handoff is an instruction, not a citation.
-- **A feature users can see ships with its page.** A `feat` PR that adds one adds its page in `docs/user/features/`, and a PR that changes what a feature does, needs or how it is used updates that page, in the same PR. The page is what users read on the docs site, and its frontmatter is where the feature's facts are kept for reuse. How to write one: [`docs/dev/feature-pages.md`](docs/dev/feature-pages.md).
+- **Don't re-run lint, build or format by reflex.** The pre-commit and pre-push hooks and CI run them, pre-push and CI run `test:scripts` too, and editors show BSC diagnostics. Run one to debug a failure or before any hook has run. No hook runs the device suites, so running them to finish device work is expected.
+- **Guidance for later sessions goes in a `CLAUDE.md`,** never agent-private memory, which is per folder, uncommitted and reaches no other contributor.
+- **Never cite a gitignored path as a source in tracked content** (`tasks/`, `docs/projects/`, `.claude/handoffs/`, `.claude/plans/`), source comments included: a reviewer can't open it, and it is deleted when its work ends. Move a rationale worth citing to a tracked doc or decision record first. Naming one as a destination is fine.
+- **A feature users can see ships with its page** in `docs/user/features/`, in the same PR: a `feat` PR adds it, and a change to what the feature does, needs or how it is used updates it. How: [`docs/dev/feature-pages.md`](docs/dev/feature-pages.md).
 
 ## Landing
 
@@ -57,9 +55,9 @@ decision, followup, running (replaces the one-paragraph Currently running note i
 - `npm run lint`: the lint chain CI runs; pre-push mirrors it, scoped to the files in the push range.
 - `bash scripts/voice-check/voice-check.sh [<file.md>…]`: the house voice of `.claude/rules/writing-style.md`, per tracked Markdown file against `.voice-baseline.tsv` (a file may only go down); lint-staged runs it on each staged `.md`, and `npm run lint` on every file. `--lower` lowers a file's allowance to its current count.
 - `npm run lint:comment-voice`: the same voice for code comments, per file against `.doc-voice-baseline.json`; `npm run lint` runs it too. `node scripts/lint/comment-voice-ratchet.js --lower-voice-baseline` lowers the allowances.
-- On a Roku: `npm run device:check` first, then `npm run test:tdd` (one spec, fastest), `test:unit`, `test:integration` or `test:all`, and `npm run test:rta` for navigation and screen regressions. No hook runs these. A failed probe is reported as the probe failing, and a fix is never called tested when only the build was checked.
+- On a Roku: **`npm run device:check` first**, before you ever say no device is reachable. It probes every device in `.env` over ECP, and a device that answers is one you test on. Then `npm run test:tdd` (one spec, fastest), `test:unit`, `test:integration` or `test:all`, and `npm run test:rta` for navigation and screen regressions (`test:rta:capture` to see the screens; [`rta-tests.md`](docs/dev/rta-tests.md)). No hook runs these; setup and debugger conflicts are in [`unit-tests-tdd.md`](docs/dev/unit-tests-tdd.md). A failed probe is reported as the probe failing, never as having no access; an install that fails after ECP answers is its own checked report. A fix is never called tested when only the build was checked.
 - Never bare `bsc`, `vitest`, `markdownlint-cli2` or `spellchecker`: the npm wrappers carry the project files, plugins and config.
-- Never `--no-verify`. A new worktree has no hooks until `npm ci` runs in it.
+- Never `--no-verify`.
 
 ### Plan path
 
@@ -76,57 +74,21 @@ prs: always
 
 ## Doc maintenance discipline
 
-When you modify a file listed in an architecture doc's `related-files:` frontmatter, re-read that doc. If the change altered the subsystem's shape or why, update the doc and bump its `last-reviewed` to today; otherwise say in your response that neither changed, and leave `last-reviewed` alone, since that date must reflect a real review. The end-of-turn hook lists the docs that claim the files you touched, and [`docs-stale-blocking.cjs`](scripts/lint/docs-stale-blocking.cjs) fails a PR that changes the territory of an architecture doc more than 120 days old without updating the doc.
+When you change a file in an architecture doc's `related-files:` frontmatter, re-read the doc. If the subsystem's shape or why changed, update the doc and bump its `last-reviewed` to today; otherwise say that neither changed and leave the date alone, since it records a real review. The end-of-turn hook lists those docs, and [`docs-stale-blocking.cjs`](scripts/lint/docs-stale-blocking.cjs) fails a PR that changes the territory of an architecture doc more than 120 days old without updating it.
 
 ## Where the rules live
 
-This file holds only rules that apply across the repo. Rules for one area live in scoped `CLAUDE.md` files, which load automatically when an agent reads files in that directory:
+This file holds only rules that apply across the repo. A folder with rules of its own has a `CLAUDE.md`, which loads when an agent reads a file in that folder; `git ls-files '*/CLAUDE.md'` lists them.
 
-| Working in… | Loads |
-|---|---|
-| `components/` (any subfolder) | [`components/CLAUDE.md`](components/CLAUDE.md) |
-| `components/video/` | [`components/video/CLAUDE.md`](components/video/CLAUDE.md) (and `components/CLAUDE.md`) |
-| `components/data/` | [`components/data/CLAUDE.md`](components/data/CLAUDE.md) |
-| `source/` (any subfolder) | [`source/CLAUDE.md`](source/CLAUDE.md) |
-| `source/api/` | [`source/api/CLAUDE.md`](source/api/CLAUDE.md) (and `source/CLAUDE.md`) |
-| `source/syncplay/` | [`source/syncplay/CLAUDE.md`](source/syncplay/CLAUDE.md) (and `source/CLAUDE.md`) |
-| `source/utils/` | [`source/utils/CLAUDE.md`](source/utils/CLAUDE.md) |
-| `tests/` | [`tests/CLAUDE.md`](tests/CLAUDE.md) |
-| `tests/rta/` | [`tests/rta/CLAUDE.md`](tests/rta/CLAUDE.md) (and `tests/CLAUDE.md`) |
-| `locale/` | [`locale/CLAUDE.md`](locale/CLAUDE.md) |
-| `scripts/` (any subfolder) | [`scripts/CLAUDE.md`](scripts/CLAUDE.md) |
-| `.claude/skills/` | [`.claude/skills/CLAUDE.md`](.claude/skills/CLAUDE.md) |
+**The working principles for any change** are in [`.claude/rules/`](.claude/rules/), one rule per file. They load in every Claude Code session, except [`roku-runtime.md`](.claude/rules/roku-runtime.md), which loads when you read a file in `components/` or `source/`. Read them before any non-trivial change; an agent that doesn't load `.claude/rules/` reads them from that folder.
 
-**The working principles for any change**, whatever the subsystem, are in [`.claude/rules/`](.claude/rules/): one rule per file, each named for what it covers (`ls .claude/rules` lists them). They load into Claude Code in every session, except [`roku-runtime.md`](.claude/rules/roku-runtime.md) (thread-crossing costs and device timings), which loads when you read a file in `components/` or `source/`. They matter: read them before any non-trivial change. An agent or tool that doesn't load `.claude/rules/` should read them from that directory.
-
-For the *why* and *shape* of each subsystem, load its doc from [`docs/architecture/`](docs/architecture/) (start with the topic map in [`docs/architecture/README.md`](docs/architecture/README.md)). For *how to do X* (writing tests, adding settings, migrations), see [`docs/dev/`](docs/dev/).
-
-Quick pointers:
-
-- **Adding a user setting?** [`docs/dev/new-user-setting.md`](docs/dev/new-user-setting.md)
-- **Writing tests?** [`docs/dev/unit-tests.md`](docs/dev/unit-tests.md)
-- **Running tests?** [`docs/dev/unit-tests-tdd.md`](docs/dev/unit-tests-tdd.md)
-- **Registry migrations?** [`docs/dev/registry-migrations.md`](docs/dev/registry-migrations.md)
-- **Working in `scripts/` (BSC plugins, doc validators, codegen)?** [`docs/dev/scripts-development.md`](docs/dev/scripts-development.md)
-- **Debug flags or toast testing?** [`docs/dev/debug-flags.md`](docs/dev/debug-flags.md)
-- **Code style?** [`docs/dev/code-style.md`](docs/dev/code-style.md)
-- **Processing the weekly Roku crash CSV?** [`docs/dev/crash-reports.md`](docs/dev/crash-reports.md) (run [`/crash-report`](.claude/skills/crash-report/SKILL.md))
+Why each subsystem is shaped the way it is: [`docs/architecture/README.md`](docs/architecture/README.md). How to do a task (tests, settings, migrations, debug flags): [`docs/dev/`](docs/dev/).
 
 ## Workflow
 
 ### Looking up Roku platform docs
 
-The source of Roku's developer docs is [`rokudev/dev-doc`](https://gitlab.com/rokudev/dev-doc), on branch `v2.0`. Roku archived the GitHub repo of the same name, which is frozen and still serves, so a read of it succeeds with stale data. Use GitLab. Prefer the markdown source to the rendered site at `developer.roku.com/dev`: the rendered site sometimes blocks fetches and cuts off HTML tables the markdown source keeps.
-
-```bash
-# Search: shallow-clone into the session scratchpad (a few seconds), then grep it.
-git clone --depth 1 -b v2.0 https://gitlab.com/rokudev/dev-doc.git <scratchpad>/dev-doc
-
-# Read one file:
-curl -s https://gitlab.com/rokudev/dev-doc/-/raw/v2.0/<path>
-```
-
-The most useful subtrees: `docs/REFERENCES/scenegraph/` (SceneGraph nodes and interface fields), `docs/REFERENCES/brightscript/` (components, events and interfaces such as `roInput`, `roInputEvent` and `roMessagePort`), and `docs/DEVELOPER/` (feature guides: voice transport, deep linking, certification). When the repo and the rendered site disagree, trust the repo: the site is built from it.
+Read Roku's developer docs from [`rokudev/dev-doc`](https://gitlab.com/rokudev/dev-doc) on GitLab, branch `v2.0`: the archived GitHub repo of that name serves stale data, and the rendered site at `developer.roku.com` blocks fetches and cuts off tables. To search, `git clone --depth 1 -b v2.0` it into the session scratchpad and grep; to read one file, fetch `https://gitlab.com/rokudev/dev-doc/-/raw/v2.0/<path>`. Start in `docs/REFERENCES/scenegraph/`, `docs/REFERENCES/brightscript/` or `docs/DEVELOPER/` (feature guides).
 
 ### Commit messages
 
@@ -134,4 +96,4 @@ Conventional Commits, as in `git log`: `type(scope): summary`. A PR's title beco
 
 ### Pull requests
 
-[`/open-pr`](.claude/skills/open-pr/SKILL.md) drafts the title and body from `.github/pull_request_template.md` and the title rule, flags private details, and opens GitHub's new pull request page with the draft filled in. Working by hand is fine too: follow the template and the title rule in [Commit messages](#commit-messages).
+[`/open-pr`](.claude/skills/open-pr/SKILL.md) drafts a PR from `.github/pull_request_template.md` and the title rule. By hand, follow the template and [Commit messages](#commit-messages).
