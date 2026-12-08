@@ -34,7 +34,7 @@ namespace tests
   ' and asserting on its text would make this suite fail on a harmless wording change
   ' while telling us nothing about the state machine.
   '
-  ' NOTE: every assertion below depends on `perfTiming`, which the manifest sets true and
+  ' NOTE: every assertion below depends on `readiness`, which the manifest sets true and
   ' `scripts/harden-prod-manifest.js` forces false for release artifacts. In a build with
   ' it off these functions compile to empty subs and `state()` returns invalid,
   ' which is the intended production shape, and why the first test asserts the ledger

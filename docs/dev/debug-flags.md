@@ -10,7 +10,7 @@ related-files:
   - source/utils/tasks.bs
   - manifest
   - scripts/harden-prod-manifest.js
-last-reviewed: 2026-10-09
+last-reviewed: 2026-12-07
 ---
 
 # Debug flags and toast testing
@@ -136,7 +136,7 @@ The rules for every flag:
 - To check whether a build has debug on, read `build/manifest`. The `.brs` files always contain the `#if debug` blocks.
 - `manifest.bs_const` in a `bsconfig` file cannot turn debug off; it changes only BrighterScript's own copy of the manifest. See [Compile-time flags](../architecture/build-and-tooling.md#compile-time-flags-bs_const).
 
-[`harden-prod-manifest.js`](../../scripts/harden-prod-manifest.js) is what guarantees it. It runs last in `npm run build:prod` and forces `debug`, `ENABLE_RTA` and `perfTiming` off in `build/manifest`, so no release can ship with them on. A committed `debug=true` has reached `main` twice (`27d99141`, `dc05db8d`), so a convention alone was not enough.
+[`harden-prod-manifest.js`](../../scripts/harden-prod-manifest.js) is what guarantees it. It runs last in `npm run build:prod` and forces `debug`, `ENABLE_RTA`, `perfTiming` and `readiness` off in `build/manifest`, so no release can ship with them on. A committed `debug=true` has reached `main` twice (`27d99141`, `dc05db8d`), so a convention alone was not enough.
 
 ## What else a debug build gives you
 

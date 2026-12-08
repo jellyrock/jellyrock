@@ -20,6 +20,8 @@
  *     roTimespans and reads them per item (up to `m.top.limit`, default 100, on every
  *     grid load). `roku-log` strips the log CALL from prod but not the clocks feeding
  *     it, so an unhardened release does the whole measurement and discards the result.
+ *   - `readiness=true` shipping: screen-readiness tracking allocates a ledger and a timer
+ *     per load on every instrumented screen, and publishes the RTA signal field.
  *   - `debug=true` shipping: attaches `rawApiData` to every transformed item, enables
  *     failure injection (`shouldForceFiltersFail` and friends), the toast cheat code,
  *     and raises the log level from 2 to 4. Flipping it locally is a routine part of
@@ -54,7 +56,7 @@ import path from 'node:path';
  * means "expected true in dev, turn it off"; the check means "anything else true is a
  * mistake."
  */
-const FORCED_OFF = ['debug', 'perfTiming', 'ENABLE_RTA'];
+const FORCED_OFF = ['debug', 'perfTiming', 'readiness', 'ENABLE_RTA'];
 
 /**
  * Consts allowed to remain TRUE in a production artifact.

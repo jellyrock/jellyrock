@@ -1,7 +1,7 @@
 # ADR 0027: A screen declares its pending fills; paint and settle fall out of the ledger
 
 **Status:** Accepted
-**Partially superseded by:** [ADR 0028](0028-mount-identity-component-and-variant.md) (mount-selection clause only)
+**Partially superseded by:** [ADR 0028](0028-mount-identity-component-and-variant.md) (mount-selection clause only); [ADR 0068](0068-readiness-flag-and-per-screen-signal.md) (the gate: `readiness`, not `perfTiming`)
 **Date:** 2026-08-13
 
 **related-files**: `source/utils/screenReadiness.bs`, `components/ItemDetails.bs`, `components/extras/ExtrasRowList.bs`, `components/extras/ExtrasRowList.xml`, `scripts/measurements.js`, `scripts/measure.js`, `scripts/measure-args.js`, `scripts/measure-compare.js`, `tests/source/unit/utils/screenReadiness.spec.bs`

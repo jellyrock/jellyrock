@@ -9,7 +9,7 @@ related-files:
   - components/data/Constants.xml
   - components/data/jellyfin/AppInfo.xml
   - components/data/jellyfin/DeviceInfo.xml
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-07
 ---
 
 # Global state
@@ -62,7 +62,7 @@ m.global
 ├── remoteControlTask     RemoteControlTask, created here and started by Home after sign-in
 ├── syncPlayManager       SyncPlayManager, the SyncPlay coordinator; its frames come from RemoteControlTask
 ├── debug                 DebugFlags                  #if debug
-└── rtaSkeletonHoldMs, rtaFailRequests, …             #if ENABLE_RTA (test hooks)
+└── rtaSkeletonHoldMs, rtaFailRequests, rtaReadyLoad, …  #if ENABLE_RTA (test hooks)
 │
 │   Created on first use, by source/utils/tasks.bs and TaskLaunchQueue.bs
 ├── taskLedger            array of every Task node launchTask() started (every build)

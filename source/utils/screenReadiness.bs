@@ -67,8 +67,9 @@ import "pkg:/source/logging/Logger.bs"
 '
 ' ## Cost
 '
-' The gate is INSIDE each sub rather than at every call site. `scripts/harden-prod-manifest.js`
-' forces `perfTiming=false` into every release artifact, so a shipped build compiles
+' The gate is INSIDE each sub rather than at every call site. It is `readiness`, and
+' `scripts/harden-prod-manifest.js` forces `readiness=false` into every release
+' artifact (the log lines additionally need `perfTiming`), so a shipped build compiles
 ' these to empty subs (one call and no allocation per fill), and an instrumented
 ' screen reads as four plain lines instead of four `#if` blocks. That is the whole
 ' reason the ledger is worth having over per-screen clocks: adding a screen is a
@@ -112,7 +113,7 @@ namespace screenLoad
   ' where the writes did. Callers should not poke at `m.screenLoad` directly; the suite
   ' in `tests/source/unit/utils/screenReadiness.spec.bs` found this the hard way.
   function state() as object
-    #if perfTiming
+    #if readiness
       return m.screenLoad
     #else
       return invalid
@@ -134,7 +135,7 @@ namespace screenLoad
   '                             `movieDetails` series and a `seriesDetails` series compare
   '                             as one population.
   sub begin(component as string)
-    #if perfTiming
+    #if readiness
       ' The instrument's own stopwatch, marked FIRST so everything this sub does after
       ' it (including creating and marking `clock`) is attributed to the instrument
       ' rather than to the screen. See `instrumentUs` below.
@@ -178,6 +179,9 @@ namespace screenLoad
         painted: false,
         settled: false,
         open: {},
+        ' The global load number, set below under ENABLE_RTA: it tells a reader of the
+        ' published record which load it is looking at.
+        load: 0,
         fills: 0,
         contentCount: 0,
         contentMs: 0,
@@ -188,6 +192,15 @@ namespace screenLoad
         slowestTexture: "",
         slowestTextureMs: 0
       }
+      #if ENABLE_RTA
+        ' A guard rather than a plain read: the main-thread ledger can open before
+        ' `setGlobalNodes()` has added the field.
+        if m.global.hasField("rtaReadyLoad")
+          m.global.rtaReadyLoad = m.global.rtaReadyLoad + 1
+          m.screenLoad.load = m.global.rtaReadyLoad
+        end if
+      #end if
+      publish()
       m.screenLoad.instrumentUs = probe.totalMicroseconds()
     #end if
   end sub
@@ -210,7 +223,7 @@ namespace screenLoad
   '                             "the first sample in the window" is not the one asked
   '                             for.
   sub paint(variant = "" as string)
-    #if perfTiming
+    #if readiness
       ' A screen that paints with no ledger open is an instrumentation gap (`begin`
       ' was never called on the path this load actually took), and it is the one
       ' failure that must not be silent, because silence here is indistinguishable
@@ -219,8 +232,10 @@ namespace screenLoad
       ' `perfTiming` bracket on another family's line, the extras chain's own HTTP
       ' traffic) said the instrumentation was present and running.
       if not isValid(m.screenLoad)
-        if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
-        m.screenLoadLog.warn("screen-load no-ledger - a screen painted with no open ledger; screenLoad.begin() was not called on this load path")
+        #if perfTiming
+          if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
+          m.screenLoadLog.warn("screen-load no-ledger - a screen painted with no open ledger; screenLoad.begin() was not called on this load path")
+        #end if
         return
       end if
       if m.screenLoad.painted then return
@@ -228,10 +243,13 @@ namespace screenLoad
       m.screenLoad.probe.mark()
       m.screenLoad.painted = true
       if variant <> "" then m.screenLoad.variant = variant
+      ' Stamped before `publish()`, so the publish cost is not inside the reported time.
       paintMs = m.screenLoad.clock.totalMilliseconds()
-
-      if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
-      m.screenLoadLog.info("screen-load paint - component " + m.screenLoad.component + " variant " + variantOrNone() + " ms " + paintMs.toStr() + buildFlags())
+      publish()
+      #if perfTiming
+        if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
+        m.screenLoadLog.info("screen-load paint - component " + m.screenLoad.component + " variant " + variantOrNone() + " ms " + paintMs.toStr() + buildFlags())
+      #end if
       ' This emit lands BETWEEN the paint stamp and the settle stamp, so its cost is
       ' inside `settledMs` and inside nothing else. That asymmetry is the reason the
       ' footprint is accumulated rather than assumed to cancel.
@@ -252,7 +270,7 @@ namespace screenLoad
   '                      say what was being waited on rather than which task ran.
   ' @param {string} [fillClass] - `screenLoad.CONTENT` (default) or `screenLoad.TEXTURE`.
   sub pending(id as string, fillClass = screenLoad.CONTENT as string)
-    #if perfTiming
+    #if readiness
       if not isValid(m.screenLoad) then return
       ' A run ENDS at settle. A fill declared after that belongs to work nobody opened a
       ' ledger for (in practice a user-driven refresh, which re-runs the same fills on a
@@ -295,7 +313,7 @@ namespace screenLoad
   ' is not a zero-millisecond fill: it never happened, so it must not inflate the fill
   ' count or the class totals.
   sub cancel(id as string)
-    #if perfTiming
+    #if readiness
       if not isValid(m.screenLoad) then return
       if not isValid(m.screenLoad.open[id]) then return
       m.screenLoad.probe.mark()
@@ -321,15 +339,17 @@ namespace screenLoad
   ' them would fire the drift alarm routinely, which trains the reader to ignore the
   ' one signal that is supposed to mean something is wrong.
   sub resolve(id as string)
-    #if perfTiming
+    #if readiness
       if not isValid(m.screenLoad) then return
       if m.screenLoad.settled then return
 
       m.screenLoad.probe.mark()
       entry = m.screenLoad.open[id]
       if not isValid(entry)
-        if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
-        m.screenLoadLog.warn("screen-load unbalanced - component " + m.screenLoad.component + " resolved " + id + " which was never pending")
+        #if perfTiming
+          if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
+          m.screenLoadLog.warn("screen-load unbalanced - component " + m.screenLoad.component + " resolved " + id + " which was never pending")
+        #end if
         ' Counted, because this is an EMIT and emits are the expensive thing here: the
         ' same cost as the paint line, on a path that lands inside the span `settledMs`
         ' measures. Leaving it out would mean the drift case, the one where the reader
@@ -390,7 +410,7 @@ namespace screenLoad
   ' second, later settled time for the same load: two lines that disagree, with
   ' nothing on the wire to say which one the reader meant.
   sub settleIfDone()
-    #if perfTiming
+    #if readiness
       if not m.screenLoad.painted then return
       ' Derived from the AA rather than a parallel counter: a count kept beside the set
       ' it describes is a second source of truth that can drift, and `cancel` gave it a
@@ -400,15 +420,15 @@ namespace screenLoad
       m.screenLoad.probe.mark()
       m.screenLoad.settled = true
 
-      if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
-
       ' Stamped into a local BEFORE the line is built, rather than being read inline
       ' partway through the concatenation as it used to be. The inline form put part of
       ' the settled line's OWN string building inside the number it reports, which is
       ' precisely the instrument-measures-itself confusion `instrumentUs` exists to
       ' separate, so leaving it would have meant the two fields disagreed by
       ' construction. Sub-millisecond, so no recorded number is expected to move.
+      ' Also stamped before `publish()`, so the publish cost is not inside it.
       settledMs = m.screenLoad.clock.totalMilliseconds()
+      publish()
 
       ' Two lines, because roku-log's Logger.info takes the message plus at most nine
       ' arguments once the BSC plugin has spent one on the injected pkg path, and
@@ -426,14 +446,45 @@ namespace screenLoad
       ' line that could not say WHICH load it closed would be filed against whichever
       ' paint happened to be open. That is not a detectable error afterwards: the fields
       ' would look perfectly well-formed while describing two different screens.
-      m.screenLoadLog.info("screen-load settled - component " + m.screenLoad.component + " variant " + variantOrNone() + " ms " + settledMs.toStr() + " fills " + m.screenLoad.fills.toStr() + buildFlags())
+      #if perfTiming
+        if not isValid(m.screenLoadLog) then m.screenLoadLog = new log.Logger("ScreenLoad")
+        m.screenLoadLog.info("screen-load settled - component " + m.screenLoad.component + " variant " + variantOrNone() + " ms " + settledMs.toStr() + " fills " + m.screenLoad.fills.toStr() + buildFlags())
+      #end if
 
       ' Closed here, so the settled emit above (the largest single cost the instrument
       ' has, and one that lands inside `settledMs` for any LATER load on this screen)
       ' is inside the reported figure. Only the split emit below is outside it; see the
       ' `instrumentUs` note in `begin`.
       m.screenLoad.instrumentUs += m.screenLoad.probe.totalMicroseconds()
-      m.screenLoadLog.info("screen-load split - component " + m.screenLoad.component + " variant " + variantOrNone() + " content " + m.screenLoad.contentCount.toStr() + " contentMs " + m.screenLoad.contentMs.toStr() + " slowestContent " + slowestOrNone(m.screenLoad.slowestContent) + " " + m.screenLoad.slowestContentMs.toStr() + " texture " + m.screenLoad.textureCount.toStr() + " textureMs " + m.screenLoad.textureMs.toStr() + " slowestTexture " + slowestOrNone(m.screenLoad.slowestTexture) + " " + m.screenLoad.slowestTextureMs.toStr() + " instrumentUs " + m.screenLoad.instrumentUs.toStr())
+      #if perfTiming
+        m.screenLoadLog.info("screen-load split - component " + m.screenLoad.component + " variant " + variantOrNone() + " content " + m.screenLoad.contentCount.toStr() + " contentMs " + m.screenLoad.contentMs.toStr() + " slowestContent " + slowestOrNone(m.screenLoad.slowestContent) + " " + m.screenLoad.slowestContentMs.toStr() + " texture " + m.screenLoad.textureCount.toStr() + " textureMs " + m.screenLoad.textureMs.toStr() + " slowestTexture " + slowestOrNone(m.screenLoad.slowestTexture) + " " + m.screenLoad.slowestTextureMs.toStr() + " instrumentUs " + m.screenLoad.instrumentUs.toStr())
+      #end if
+    #end if
+  end sub
+
+  ' publish: put the ledger's state on the calling component's own node, as the field
+  ' `rtaReady`, so a roku-test-automation spec can wait on it instead of a fixed sleep.
+  ' The record is `{ component, variant, load, painted, settled }`, every key one
+  ' lowercase word because ODC lowercases the keys of an associative array it reads
+  ' whole. `load` is a global counter, so a reader can tell a parent screen's load
+  ' from its child's. A field on the node, not one global field, because a global is
+  ' shared by every screen: two overlapping ledgers would overwrite each other.
+  '
+  ' Compiles to an empty sub in every build without `ENABLE_RTA`. Declared
+  ' unconditionally with a gated body, for the Rooibos coverage reason above `settleIfDone`.
+  sub publish()
+    #if ENABLE_RTA
+      ' The main-thread `preLogin` ledger in `source/loginRouter.bs` has no node: it is
+      ' the recorded exception, and the sign-in specs gate on their own fields.
+      if not isValid(m.top) then return
+      if not m.top.hasField("rtaReady") then m.top.addFields({ rtaReady: {} })
+      m.top.rtaReady = {
+        component: m.screenLoad.component,
+        variant: m.screenLoad.variant,
+        load: m.screenLoad.load,
+        painted: m.screenLoad.painted,
+        settled: m.screenLoad.settled
+      }
     #end if
   end sub
 
@@ -442,7 +493,7 @@ namespace screenLoad
   ' pattern would either fail to match or match the wrong group. `none` is a value; an
   ' empty string is a hole.
   function variantOrNone() as string
-    #if perfTiming
+    #if readiness
       if m.screenLoad.variant = "" then return "none"
       return m.screenLoad.variant
     #else

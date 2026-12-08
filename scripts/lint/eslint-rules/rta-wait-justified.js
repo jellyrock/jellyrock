@@ -81,6 +81,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // sgRouter's `sgrouter_dispatchRouterState()` holds NavigationEnd until the next navigation.
   '__router.routerState.type',
   '#buttons.buttonFocused',
+  // The screen readiness ledger's record (`publish()` in `source/utils/screenReadiness.bs`).
+  // `settled` is terminal for a load and a new load takes a higher `load`, so a poll cannot
+  // miss it: not a pulse.
+  'rtaReady',
   // `ItemDetails` writes it each time it draws the item (the tagline, or "" when Hide
   // Taglines is on or the item has none), and it holds until the next draw. Terminal, not a
   // pulse. Read against the app source 2026-11-23.

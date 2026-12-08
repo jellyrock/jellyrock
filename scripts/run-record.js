@@ -774,6 +774,14 @@ export const FAILURE_KINDS = Object.freeze({
   DETAIL_TYPE_MISMATCH: 'detail-type-mismatch',
   DETAIL_ROW_NOT_FOUND: 'detail-row-not-found',
   /**
+   * A screen's readiness ledger never reported `settled` (`waitSettled`). Its own slug:
+   * `wait-for-timeout` would merge it with every other plain field wait. A screen with
+   * no ledger never settles, so it lands here too. The record's `readiness` field says which
+   * fix applies: redeploy (a build without the hook, or with `readiness` off) or instrument
+   * the screen (`readinessCause()` in `tests/rta/lib/steps.js`).
+   */
+  SCREEN_SETTLE_TIMEOUT: 'screen-settle-timeout',
+  /**
    * A named button was never reachable in `ItemDetails`' action-button group.
    * Its own slug rather than `wait-focused-timeout` because the two have
    * different causes and different fixes: this one means the group did not

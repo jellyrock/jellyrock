@@ -94,6 +94,9 @@ const {
   sweepBudget,
   showingRoutedViews,
   assertOneScreenShowing,
+  readinessSettled,
+  readinessCause,
+  waitSettled,
 } = await import('./steps.js');
 // The closed set the failure records group by. Imported from its owning module
 // rather than through `diagnostics.js` so a test asserting a slug cannot agree
@@ -2807,5 +2810,103 @@ describe('sleep step category', () => {
     expect((after.calls.sleep ?? 0) - (before.calls.sleep ?? 0)).toBe(1);
     const keys = Object.keys(after.sites.sleep ?? {}).filter((k) => /steps\.test\.js:\d+$/.test(k));
     expect(keys).toHaveLength(1);
+  });
+});
+
+describe('readinessSettled — the screen readiness record, read as a settle gate', () => {
+  const rec = { component: 'itemDetails', variant: 'Movie', load: 4, painted: true, settled: true };
+
+  it('accepts a settled record of the asked component', () => {
+    expect(readinessSettled(rec, { component: 'itemDetails' })).toBe(true);
+  });
+
+  it('rejects another component (a read can land on the previous screen)', () => {
+    expect(readinessSettled(rec, { component: 'settings' })).toBe(false);
+  });
+
+  it('rejects a record that has not settled', () => {
+    expect(readinessSettled({ ...rec, settled: false }, { component: 'itemDetails' })).toBe(false);
+  });
+
+  it('rejects a different variant and accepts the same one', () => {
+    expect(readinessSettled(rec, { component: 'itemDetails', variant: 'Series' })).toBe(false);
+    expect(readinessSettled(rec, { component: 'itemDetails', variant: 'Movie' })).toBe(true);
+  });
+
+  it('with `after`, rejects an equal load and accepts a higher one', () => {
+    expect(readinessSettled(rec, { component: 'itemDetails', after: { load: 4 } })).toBe(false);
+    expect(readinessSettled(rec, { component: 'itemDetails', after: { load: 3 } })).toBe(true);
+  });
+
+  it('rejects an undefined or non-object record', () => {
+    expect(readinessSettled(undefined, { component: 'itemDetails' })).toBe(false);
+    expect(readinessSettled('x', { component: 'itemDetails' })).toBe(false);
+  });
+});
+
+describe('readinessCause — why no screen settled, from the global load count', () => {
+  it('names a build without the hook when the count is absent', () => {
+    expect(readinessCause(undefined)).toMatch(/no rtaReadyLoad/);
+  });
+
+  it('names readiness switched off when no ledger has opened', () => {
+    expect(readinessCause(0)).toMatch(/readiness is off/);
+  });
+
+  it('points at the screen once ledgers are opening', () => {
+    expect(readinessCause(3)).toMatch(/3 ledgers/);
+  });
+});
+
+describe('waitSettled', () => {
+  const SETTLED = { component: 'settings', variant: '', load: 2, painted: true, settled: true };
+
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-steps-settled-'));
+    process.env.RTA_RECORD_DIR = tmpDir;
+    getValue.mockReset().mockResolvedValue({ found: false });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete process.env.RTA_RECORD_DIR;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const lastRecord = () => {
+    const lines = fs
+      .readFileSync(path.join(tmpDir, 'failures.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean);
+    return JSON.parse(lines.at(-1));
+  };
+
+  it("reads the active screen's rtaReady and passes on a settled record", async () => {
+    getValue.mockResolvedValue({ found: true, value: SETTLED });
+    await expect(waitSettled({ component: 'settings', timeout: 60 })).resolves.toEqual(SETTLED);
+    expect(getValue).toHaveBeenCalledWith({
+      base: 'global',
+      keyPath: 'activeRoutedView.rtaReady',
+    });
+  });
+
+  it('reads nothing from the device while measure.js is measuring', async () => {
+    vi.stubEnv('RTA_MEASURE', '1');
+    await expect(waitSettled({ component: 'settings', timeout: 60 })).resolves.toBeUndefined();
+    expect(getValue).not.toHaveBeenCalled();
+  });
+
+  it('records screen-settle-timeout with the cause the load count names', async () => {
+    getValue.mockImplementation(async ({ keyPath }) =>
+      keyPath === 'rtaReadyLoad' ? { found: true, value: 0 } : { found: false },
+    );
+    await expect(waitSettled({ component: 'settings', timeout: 60 })).rejects.toThrow(
+      /readiness is off/,
+    );
+    const record = lastRecord();
+    expect(record.kind).toBe(FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT);
+    expect(record.observed.readiness).toMatch(/readiness is off/);
   });
 });

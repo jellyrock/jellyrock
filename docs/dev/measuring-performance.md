@@ -21,7 +21,7 @@ related-files:
   - source/utils/screenReadiness.bs
   - source/home/homeScreenLoad.bs
   - tests/rta/screens.js
-last-reviewed: 2026-10-09
+last-reviewed: 2026-12-08
 ---
 
 # Measuring performance on device
@@ -85,6 +85,8 @@ Reach screens other than Home with `--nav <screen>`, which drives the navigation
 - **`--variant`** when one component mounts twice: a Season is reached through its Series.
 
 Both are checked against what the app stamped, so a value no sample carried is refused ([ADR 0028](../adr/0028-mount-identity-component-and-variant.md)).
+
+**A nav reads nothing from the device after the press that starts the timed load.** The navs are the test suite's, and a test nav waits for a screen to settle by reading its `rtaReady` field every tick. `measure` sets `RTA_MEASURE=1` for its own run, and `waitSettled()` then returns at once: that span is the number being measured, and the console reader already says when it ends. A new tool that times a load through the navs sets the same variable.
 
 A screen can also mount once and load twice. `search` opens a keyboard (`--variant open`) and then runs a query (`--variant query`), recorded separately because the user's typing sits between them. A bare `--nav search` refuses.
 

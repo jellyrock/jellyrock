@@ -61,4 +61,4 @@ requires_mkv=1
 ### in Roku's channel manifest reference. Issue #337.
 rsg_version=1.3
 
-bs_const=debug=false;ENABLE_RTA=false;perfTiming=true
+bs_const=debug=false;ENABLE_RTA=false;perfTiming=true;readiness=true
