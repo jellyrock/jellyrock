@@ -98,7 +98,7 @@ it('selects no device run when documentation alone changed', () => {
 });
 
 it.each([
-  '.claude/skills/pr/SKILL.md',
+  '.claude/skills/open-pr/SKILL.md',
   '.claude/settings.json',
   'scripts/lint/eslint-rules/rta-wait-justified.js',
   'scripts/lint/docs-check.cjs',
