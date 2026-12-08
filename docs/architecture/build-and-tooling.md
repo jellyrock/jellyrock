@@ -194,13 +194,14 @@ The `manifest`'s `bs_const` line carries three compile-time constants. Roku's on
 |---|---|---|
 | `debug` | `false` | Failure injection (`DebugFlags`), the toast cheat code, the Task-thread ledger, `rawApiData` and the other `raw*` payloads, and log level 4 instead of 2. See [debug-flags.md](../dev/debug-flags.md) |
 | `perfTiming` | `true` | Timing instrumentation: the Home, grid and extras load pipelines, the API queue, the Task launch queue and screen readiness. `git grep -l '#if perfTiming'` lists the files. See [home-first-paint-performance.md](../dev/home-first-paint-performance.md) |
-| `ENABLE_RTA` | `false` | The RTA on-device component and the test hooks RTA drives in app code (request faults, load-stage holds, grid page size). The RTA deploy sets it to `true` in the build directory. See [rta-tests.md](../dev/rta-tests.md#test-hooks-in-rta-builds) |
+| `readiness` | `true` | Screen readiness tracking (`source/utils/screenReadiness.bs`): the per-load ledger, and under `ENABLE_RTA` the `rtaReady` field a test waits on. `perfTiming` adds the log lines on top, so `perfTiming=true` needs `readiness=true` (a test checks it). |
+| `ENABLE_RTA` | `false` | The RTA on-device component and the test hooks RTA drives in app code (request faults, load-stage holds, grid page size). The RTA deploy sets it to `true` in the build directory, and turns `readiness` on too. See [rta-tests.md](../dev/rta-tests.md#test-hooks-in-rta-builds) |
 
 `perfTiming` defaults on so dev builds print their timings without a rebuild; instrumentation behind a flag flip stops being read. It is separate from `debug` because a `debug` build attaches `rawApiData` to every transformed item, inside the timed work. Sharing the flag would mean the only build that prints the numbers is one that distorts them.
 
 ### Production hardening
 
-[`scripts/harden-prod-manifest.js`](../../scripts/harden-prod-manifest.js) is the last step of `npm run build:prod`, and every route to a release artifact runs `build:prod`. It rewrites `build/manifest` with `debug`, `perfTiming` and `ENABLE_RTA` forced to `false` and prints what it changed. It fails when the manifest or its `bs_const` line is missing.
+[`scripts/harden-prod-manifest.js`](../../scripts/harden-prod-manifest.js) is the last step of `npm run build:prod`, and every route to a release artifact runs `build:prod`. It rewrites `build/manifest` with `debug`, `perfTiming`, `readiness` and `ENABLE_RTA` forced to `false` and prints what it changed. It fails when the manifest or its `bs_const` line is missing.
 
 It exists for two reasons:
 
@@ -211,7 +212,7 @@ The script denies by default. After forcing the known flags off, any const still
 
 ```bash
 npm run build:prod && grep bs_const build/manifest
-# bs_const=debug=false;ENABLE_RTA=false;perfTiming=false
+# bs_const=debug=false;ENABLE_RTA=false;perfTiming=false;readiness=false
 ```
 
 ## Custom BSC plugins

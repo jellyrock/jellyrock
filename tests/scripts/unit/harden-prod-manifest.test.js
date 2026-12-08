@@ -37,16 +37,17 @@ function constLine(body) {
 describe('harden-prod-manifest', () => {
   it('forces every dev const off and reports what it flipped', () => {
     const ws = workspace(
-      'title=JellyRock\nbs_const=debug=true;ENABLE_RTA=true;perfTiming=true\nmajor_version=2\n',
+      'title=JellyRock\nbs_const=debug=true;ENABLE_RTA=true;perfTiming=true;readiness=true\nmajor_version=2\n',
     );
     try {
       const { exitCode, stdout } = ws.run();
       expect(exitCode).toBe(0);
       expect(constLine(ws.manifest())).toBe(
-        'bs_const=debug=false;ENABLE_RTA=false;perfTiming=false',
+        'bs_const=debug=false;ENABLE_RTA=false;perfTiming=false;readiness=false',
       );
       expect(stdout).toMatch(/debug/);
       expect(stdout).toMatch(/perfTiming/);
+      expect(stdout).toMatch(/readiness/);
       expect(stdout).toMatch(/ENABLE_RTA/);
     } finally {
       ws.cleanup();
@@ -54,7 +55,8 @@ describe('harden-prod-manifest', () => {
   });
 
   it('is idempotent — an already-hardened manifest passes unchanged', () => {
-    const body = 'title=JellyRock\nbs_const=debug=false;ENABLE_RTA=false;perfTiming=false\n';
+    const body =
+      'title=JellyRock\nbs_const=debug=false;ENABLE_RTA=false;perfTiming=false;readiness=false\n';
     const ws = workspace(body);
     try {
       const { exitCode, stdout } = ws.run();
@@ -90,7 +92,7 @@ describe('harden-prod-manifest', () => {
       const { exitCode } = ws.run();
       expect(exitCode).toBe(0);
       expect(constLine(ws.manifest())).toBe(
-        'bs_const=debug=false;ENABLE_RTA=false;perfTiming=false;somethingElse=false',
+        'bs_const=debug=false;ENABLE_RTA=false;perfTiming=false;somethingElse=false;readiness=false',
       );
     } finally {
       ws.cleanup();
@@ -114,12 +116,14 @@ describe('harden-prod-manifest', () => {
 
   it('does not mix line endings in a CRLF manifest', () => {
     const ws = workspace(
-      'title=JellyRock\r\nbs_const=debug=true;ENABLE_RTA=false;perfTiming=true\r\nmajor_version=2\r\n',
+      'title=JellyRock\r\nbs_const=debug=true;ENABLE_RTA=false;perfTiming=true;readiness=true\r\nmajor_version=2\r\n',
     );
     try {
       expect(ws.run().exitCode).toBe(0);
       const out = ws.manifest();
-      expect(out).toContain('bs_const=debug=false;ENABLE_RTA=false;perfTiming=false\r\n');
+      expect(out).toContain(
+        'bs_const=debug=false;ENABLE_RTA=false;perfTiming=false;readiness=false\r\n',
+      );
       expect(out.match(/[^\r]\n/g)).toBeNull();
     } finally {
       ws.cleanup();
