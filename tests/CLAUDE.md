@@ -91,11 +91,6 @@ If a VS Code BrightScript debugger is attached to the test device, the install c
 
 [`docs/dev/unit-tests.md`](../docs/dev/unit-tests.md) and [`docs/dev/unit-tests-tdd.md`](../docs/dev/unit-tests-tdd.md) are the how-tos, with full troubleshooting.
 
-## Other rules (reminders from the root)
-
-- **Never modify `CHANGELOG.md`:** CI writes it.
-- **Never trigger a production build or deploy:** the test scripts above install test builds only.
-
 ## What not to do
 
 - Don't write to a registry section without a `test-` prefix from a test.
