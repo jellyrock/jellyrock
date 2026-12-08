@@ -443,7 +443,7 @@ An entry names where the failure is tracked and which failure it is:
 ```
 
 - **`ref`** is `fid:<slug>` for an open followup in `docs/progress.md`, or `#<number>` for a GitHub issue. The reason and history live there, never in the file.
-- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead.
+- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record (the run summary line, or its entry in `runs.jsonl`), not from the spec source: Vitest records a test inside a `describe` block as `<group> > <test>`.
 - **At least one of `file`, `test` or `label`** is required. `kind` alone would mark every timeout of that kind as known.
 
 Whoever investigates a recurring failure and files or finds its followup or issue adds the entry. The change that closes the followup removes it: `npm run lint:known-failures` fails when a `fid:` is not an open followup or a `file` does not exist. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
