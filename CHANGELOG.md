@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update js-yaml from v5.5.0 to v5.5.1 ([#1499](https://github.com/jellyrock/jellyrock/pull/1499)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update awalsh128/cache-apt-pkgs-action action to v2 ([#1476](https://github.com/jellyrock/jellyrock/pull/1476)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update actions/setup-node action to v7.2.0 ([#1508](https://github.com/jellyrock/jellyrock/pull/1508), [#1505](https://github.com/jellyrock/jellyrock/pull/1505)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update prettier from v3.10.1 to v3.10.2 ([#1485](https://github.com/jellyrock/jellyrock/pull/1485)) by [@renovate[bot]](https://github.com/apps/renovate)
