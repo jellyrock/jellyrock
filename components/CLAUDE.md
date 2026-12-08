@@ -63,10 +63,7 @@ If a toggle has an exit that can't unobserve (an `else` for an unhandled state, 
 
 - Roku's render thread runs the UI. Network and large file I/O **must run on a Task thread**. A small registry write on a user action (a setting, a recent search) is the exception; a large or repeated one goes on a Task too (decision `search-history-render-thread-write`). Which thread is which (there are three, and main is not render), and the measured list of what can be created where, are in [threading.md](../docs/architecture/threading.md).
 - For HTTP from a component, build the request with `GetApi().Build*Request()` and send it with `fetchAsync()`, which returns a promise ([api.md](../docs/architecture/api.md)). `fetchRes()` blocks and is for Task threads only.
-- One `m.global.<child>` read is fine. For several reads in a hot path, keep the node in a local first (`globalUser = m.global.user`, then `globalUser.foo`, `globalUser.bar`).
-- For bulk field updates, prefer `node.setFields({ a: 1, b: 2 })` to a run of assignments.
-- **Crossing the thread boundary costs a rendezvous: count the crossings, not the bytes.** A Task writing a field on, or appending a child to, a node the render thread owns waits until that thread is ready, then copies the payload. The two bullets above follow from this. When handing data from a Task to the UI, batch it and send the cheapest form: strings and small AAs copy far more cheaply than node trees, so let the render thread build its own nodes. The cost model and its measurements are in [async.md](../docs/architecture/async.md#crossing-the-thread-boundary-costs-a-rendezvous--budget-crossings-not-bytes).
-- **Component code runs on the render thread, so `m.global` and Task nodes are cheap for you to touch.** The crossing cost falls on Task-thread code. That doesn't make loops free: a walk over many nodes is still interpreter work no thread placement removes, so budget the loop as well as the crossing ([threading.md](../docs/architecture/threading.md#measured-findings)).
+- What a node access costs across threads, and how to hand data from a Task to the UI: [roku-runtime.md](../.claude/rules/roku-runtime.md), which loads with this file.
 
 ## Starting a Task thread
 

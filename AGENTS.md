@@ -25,7 +25,6 @@ JellyRock is a Jellyfin client for Roku, written in **BrighterScript** (`.bs`, t
 - **Record guidance meant for later sessions in a `CLAUDE.md` (the root or a scoped one), not in agent-private memory.** Memory files are per folder (each worktree and each JellyRock checkout gets its own), aren't committed and don't reach other contributors. Project rules belong in `CLAUDE.md`, so everyone benefits. Auto-memory is off for the project (`autoMemoryEnabled: false` in `.claude/settings.json`).
 - **Never cite a gitignored path as a source in tracked content:** `tasks/`, `docs/projects/`, `.claude/handoffs/`, `.claude/plans/`. A reviewer can't open them, and a local planning file is archived or deleted once its work finishes, so the citation breaks by design. This covers commit messages, PR bodies, shared docs **and source comments**. Comments are where it keeps slipping, because a `PLAN.md` feels like a real document while you work from it. If a rationale is worth citing from tracked code, move it to a tracked home first (a decision record, an ADR or the relevant doc) and cite that. Naming such a path as a *destination* is fine: a skill telling an agent where to write a handoff is an instruction, not a citation.
 - **A feature users can see ships with its page.** A `feat` PR that adds one adds its page in `docs/user/features/`, and a PR that changes what a feature does, needs or how it is used updates that page, in the same PR. The page is what users read on the docs site, and its frontmatter is where the feature's facts are kept for reuse. How to write one: [`docs/dev/feature-pages.md`](docs/dev/feature-pages.md).
-- **Learn a timing the code corrects for, and bound it; don't hard-code it.** When code aims by how long a device takes (writing a resume early by its lag, seeking ahead by a seek's time), learn the value from that device as it runs, between a floor and a ceiling kept as named constants. A fixed number or a per-model table is wrong on the next device and nobody updates it. A ceiling is a viewing choice, so say in its comment what the viewer gets when it is reached. A limit for spotting a failure, such as how long a stall lasts before the group hears of it, stays a named constant. `syncPlayPlayer.learnResumeLag()` and `syncPlayConverge.catchUp()` are the reference.
 
 ## Landing
 
@@ -79,24 +78,6 @@ prs: always
 
 When you modify a file listed in an architecture doc's `related-files:` frontmatter, re-read that doc. If the change altered the subsystem's shape or why, update the doc and bump its `last-reviewed` to today; otherwise say in your response that neither changed, and leave `last-reviewed` alone, since that date must reflect a real review. The end-of-turn hook lists the docs that claim the files you touched, and [`docs-stale-blocking.cjs`](scripts/lint/docs-stale-blocking.cjs) fails a PR that changes the territory of an architecture doc more than 120 days old without updating the doc.
 
-## The platform cost model that keeps being rediscovered
-
-**Crossing a thread boundary on Roku costs a rendezvous, and the number of crossings matters more than the size of each.** A Task thread writing a field on, or appending a child to, a node the render thread owns parks until that thread reaches a safe point, then marshals the payload. The same operation done on the owning thread is orders of magnitude cheaper.
-
-**Which side you're on is decided by who owns the node, not by how the code looks.** Nodes are owned by the render thread by default, `m.global` and every Task node included, so render-thread code (`init()`, observers, `onKeyEvent`, `callFunc` targets) pays nothing to touch them. Measured on a Stick 4K (2026-08-23): an `m.global` field read takes **2.0 µs from the render thread and 93 µs from a Task thread**, about 46 times as long.
-
-**But staying on the owning thread is not free.** Moving a per-entry walk over Task nodes onto the render thread took it from 132.6 µs to **20.1 µs per entry** (Stick 4K, 2026-08-23): 6.6 times faster, not the 46 times the read costs predict. The rest is plain interpreter work no thread placement can remove, so **budget the loop as well as the crossing**: an O(n) pass over nodes is still expensive on the render thread.
-
-This is the *why* behind several rules that are easy to read as style: keep `m.global.user` in a local rather than reading it per item, prefer `node.setFields({…})` to a run of assignments, use `transformBaseItemArray` over per-item `transformBaseItem`. All of them mean "make fewer crossings".
-
-When designing any handoff from a Task to the UI:
-
-- **Batch.** Delivering per item or per row is the expensive shape. Measured on a Stick 4K (2026-08-08): splitting one grid handoff into 8 per-row handoffs, with *identical data*, took the Task's `emit` from 220 ms to 734 ms and the total Task time from 520 ms to 1403 ms. Batching it back recovered about 235 ms.
-- **Send the cheapest representation.** Strings and small AAs marshal far more cheaply than node trees; prefer handing over IDs and titles and letting the render thread build its own nodes (`HomeRows.createSkeletonRows()` is the reference).
-- **A busy render thread slows the Task down too:** in that same experiment the pipeline's network wait grew by about 200 ms purely from rendering overlapping the run.
-
-The full cost model, evidence and worked example: [`docs/architecture/async.md`](docs/architecture/async.md#crossing-the-thread-boundary-costs-a-rendezvous--budget-crossings-not-bytes). **Measure a handoff redesign before and after:** this cost is invisible in review and doesn't show in a build.
-
 ## Where the rules live
 
 This file holds only rules that apply across the repo. Rules for one area live in scoped `CLAUDE.md` files, which load automatically when an agent reads files in that directory:
@@ -116,7 +97,7 @@ This file holds only rules that apply across the repo. Rules for one area live i
 | `scripts/` (any subfolder) | [`scripts/CLAUDE.md`](scripts/CLAUDE.md) |
 | `.claude/skills/` | [`.claude/skills/CLAUDE.md`](.claude/skills/CLAUDE.md) |
 
-**The working principles for any change**, whatever the subsystem, are in [`.claude/rules/`](.claude/rules/): one rule per file, each named for what it covers (`ls .claude/rules` lists them). They load into Claude Code in every session, and they matter: read them before any non-trivial change. An agent or tool that doesn't load `.claude/rules/` should read them from that directory.
+**The working principles for any change**, whatever the subsystem, are in [`.claude/rules/`](.claude/rules/): one rule per file, each named for what it covers (`ls .claude/rules` lists them). They load into Claude Code in every session, except [`roku-runtime.md`](.claude/rules/roku-runtime.md) (thread-crossing costs and device timings), which loads when you read a file in `components/` or `source/`. They matter: read them before any non-trivial change. An agent or tool that doesn't load `.claude/rules/` should read them from that directory.
 
 For the *why* and *shape* of each subsystem, load its doc from [`docs/architecture/`](docs/architecture/) (start with the topic map in [`docs/architecture/README.md`](docs/architecture/README.md)). For *how to do X* (writing tests, adding settings, migrations), see [`docs/dev/`](docs/dev/).
 
