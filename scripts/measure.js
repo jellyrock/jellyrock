@@ -352,6 +352,12 @@ if (args.deploy) {
 
 setupRtaEnv(); // throws if ROKU_IP / ROKU_PASSWORD are missing: fail before touching anything
 
+// The navs are the test suite's, and a test nav waits for a screen to settle by reading the
+// device every tick (`waitSettled()` in `tests/rta/lib/steps.js`). Here that span is the
+// number being measured and the console reader below already says when it ends, so the
+// navs skip those reads while this is set (`isMeasuring()`).
+process.env.RTA_MEASURE = '1';
+
 const host = process.env.ROKU_IP;
 const lock = await acquireDeviceLock({ what: 'measure' });
 

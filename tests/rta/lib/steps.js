@@ -354,6 +354,15 @@ export function readinessSettled(rec, { component, variant, after }) {
   return true;
 }
 
+/**
+ * Is this process timing a screen load? `scripts/measure.js` sets `RTA_MEASURE=1` for its
+ * own run, because the navs it drives are the test suite's. A nav step that would read the
+ * device after the press that starts the timed load asks this first and skips the read.
+ */
+export function isMeasuring() {
+  return process.env.RTA_MEASURE === '1';
+}
+
 /** The active screen's readiness record as it stands, or `undefined` when it has none. */
 export async function readReadiness() {
   return getActiveVal('rtaReady');
@@ -373,6 +382,11 @@ export async function readReadiness() {
  *
  * A screen with no ledger never settles, so the wait times out instead of passing.
  *
+ * While `measure.js` is measuring (`isMeasuring()`), it returns at once and reads nothing.
+ * The paint-to-settle span is what `measure` records, and its own console reader already
+ * tells it when the load is done, so a read every tick would only add device work inside
+ * the number being measured.
+ *
  * @param {object} opts
  * @param {string} opts.component
  * @param {string} [opts.variant]
@@ -381,6 +395,7 @@ export async function readReadiness() {
  * @param {number} [opts.timeout]
  */
 export async function waitSettled({ component, variant, after, label, timeout = 20000 }) {
+  if (isMeasuring()) return undefined;
   return waitFor('rtaReady', (rec) => readinessSettled(rec, { component, variant, after }), {
     read: getActiveVal,
     timeout,

@@ -95,6 +95,7 @@ const {
   showingRoutedViews,
   assertOneScreenShowing,
   readinessSettled,
+  waitSettled,
 } = await import('./steps.js');
 // The closed set the failure records group by. Imported from its owning module
 // rather than through `diagnostics.js` so a test asserting a slug cannot agree
@@ -2839,5 +2840,30 @@ describe('readinessSettled — the screen readiness record, read as a settle gat
   it('rejects an undefined or non-object record', () => {
     expect(readinessSettled(undefined, { component: 'itemDetails' })).toBe(false);
     expect(readinessSettled('x', { component: 'itemDetails' })).toBe(false);
+  });
+});
+
+describe('waitSettled', () => {
+  const SETTLED = { component: 'settings', variant: '', load: 2, painted: true, settled: true };
+
+  beforeEach(() => {
+    getValue.mockReset().mockResolvedValue({ found: false });
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("reads the active screen's rtaReady and passes on a settled record", async () => {
+    getValue.mockResolvedValue({ found: true, value: SETTLED });
+    await expect(waitSettled({ component: 'settings', timeout: 60 })).resolves.toEqual(SETTLED);
+    expect(getValue).toHaveBeenCalledWith({
+      base: 'global',
+      keyPath: 'activeRoutedView.rtaReady',
+    });
+  });
+
+  it('reads nothing from the device while measure.js is measuring', async () => {
+    vi.stubEnv('RTA_MEASURE', '1');
+    await expect(waitSettled({ component: 'settings', timeout: 60 })).resolves.toBeUndefined();
+    expect(getValue).not.toHaveBeenCalled();
   });
 });
