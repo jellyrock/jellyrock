@@ -332,6 +332,65 @@ export function waitFor(...args) {
 }
 
 /**
+ * Does a screen's published readiness record say this load settled? Pure.
+ *
+ * The record is `{ component, variant, load, painted, settled }` (`publish()` in
+ * `source/utils/screenReadiness.bs`), all keys lowercase because ODC lowercases the keys of
+ * an associative array it reads whole.
+ *
+ * @param {object|undefined} rec the `rtaReady` field as read.
+ * @param {object} want
+ * @param {string} want.component the ledger's component name, for example `itemDetails`.
+ * @param {string} [want.variant] the load's variant, when the caller cares.
+ * @param {{load: number}|undefined} [want.after] a record read earlier: only a load numbered
+ *   above it counts.
+ */
+export function readinessSettled(rec, { component, variant, after }) {
+  if (!rec || typeof rec !== 'object') return false;
+  if (rec.component !== component) return false;
+  if (rec.settled !== true) return false;
+  if (variant !== undefined && rec.variant !== variant) return false;
+  if (after !== undefined && !(rec.load > after.load)) return false;
+  return true;
+}
+
+/** The active screen's readiness record as it stands, or `undefined` when it has none. */
+export async function readReadiness() {
+  return getActiveVal('rtaReady');
+}
+
+/**
+ * Wait until the active screen's readiness ledger reports `settled` for a load.
+ *
+ * `settled` means every fill the screen declared has resolved. That is content, not images:
+ * a backdrop or a poster can still be loading, so a capture or a benchmark that needs pixels
+ * keeps its fixed sleep (`waitsForImages()` in `nav.js`).
+ *
+ * `component` is required because a read can land on the previous screen while the router
+ * swaps, and that screen's record says `settled` too. Pass `after` (a record read before the
+ * press) when a screen of the same component opens from another, such as a Season opened from
+ * its Series: only a load numbered above it counts.
+ *
+ * A screen with no ledger never settles, so the wait times out instead of passing.
+ *
+ * @param {object} opts
+ * @param {string} opts.component
+ * @param {string} [opts.variant]
+ * @param {{load: number}} [opts.after]
+ * @param {string} [opts.label]
+ * @param {number} [opts.timeout]
+ */
+export async function waitSettled({ component, variant, after, label, timeout = 20000 }) {
+  return waitFor('rtaReady', (rec) => readinessSettled(rec, { component, variant, after }), {
+    read: getActiveVal,
+    timeout,
+    interval: 100,
+    label: label ?? `${component} settled`,
+    kind: FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT,
+  });
+}
+
+/**
  * Poll `keyPath` until `predicate(value)` is true, optionally re-issuing
  * `action` (for example a key press) each tick. Throws on timeout so a broken nav/test
  * fails loudly instead of silently proceeding. `read` selects the reader (default

@@ -66,6 +66,7 @@ vi.mock('./steps.js', async (importOriginal) => ({
 
 const {
   shippedRtaFlagMismatch,
+  stageRtaFlags,
   waitSceneAnswering,
   ensureOdcReachable,
   waitChannelExited,
@@ -73,9 +74,25 @@ const {
   checkRemoteKeys,
 } = await import('./driver.js');
 
+describe('stageRtaFlags — what a deploy rewrites in the staged bs_const', () => {
+  it('turns readiness on for an RTA deploy (the screenshot build arrives with it off)', () => {
+    const prod = 'bs_const=debug=false;ENABLE_RTA=true;perfTiming=false;readiness=false';
+    expect(stageRtaFlags(prod, true)).toBe(
+      'bs_const=debug=false;ENABLE_RTA=true;perfTiming=false;readiness=true',
+    );
+  });
+
+  it('leaves readiness as built on a non-RTA deploy and turns ENABLE_RTA off', () => {
+    const line = 'bs_const=debug=false;ENABLE_RTA=true;perfTiming=false;readiness=false';
+    expect(stageRtaFlags(line, false)).toBe(
+      'bs_const=debug=false;ENABLE_RTA=false;perfTiming=false;readiness=false',
+    );
+  });
+});
+
 describe('shippedRtaFlagMismatch — did the ENABLE_RTA flip actually take?', () => {
-  const RTA = 'bs_const=debug=false;ENABLE_RTA=true;perfTiming=true';
-  const PLAIN = 'bs_const=debug=false;ENABLE_RTA=false;perfTiming=true';
+  const RTA = 'bs_const=debug=false;ENABLE_RTA=true;perfTiming=true;readiness=true';
+  const PLAIN = 'bs_const=debug=false;ENABLE_RTA=false;perfTiming=true;readiness=true';
 
   it('passes when the staged manifest says what the deploy asked for', () => {
     expect(shippedRtaFlagMismatch(RTA, true)).toBeNull();
@@ -106,6 +123,20 @@ describe('shippedRtaFlagMismatch — did the ENABLE_RTA flip actually take?', ()
     );
     expect(shippedRtaFlagMismatch(null, false)).toMatch(/nothing about ENABLE_RTA/);
     expect(shippedRtaFlagMismatch(null, true)).toMatch(/nothing about ENABLE_RTA/);
+  });
+
+  it('refuses an RTA deploy whose staged line lacks readiness=true', () => {
+    const noReadiness = 'bs_const=debug=false;ENABLE_RTA=true;perfTiming=false;readiness=false';
+    expect(shippedRtaFlagMismatch(noReadiness, true)).toMatch(/readiness=false/);
+    expect(shippedRtaFlagMismatch('bs_const=debug=false;ENABLE_RTA=true', true)).toMatch(
+      /nothing about readiness/,
+    );
+  });
+
+  it('does not ask a non-RTA deploy for readiness', () => {
+    expect(
+      shippedRtaFlagMismatch('bs_const=debug=false;ENABLE_RTA=false;readiness=false', false),
+    ).toBeNull();
   });
 
   it('reads the REAL committed manifest, so the guard cannot drift from the build', () => {

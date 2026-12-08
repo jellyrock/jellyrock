@@ -94,6 +94,7 @@ const {
   sweepBudget,
   showingRoutedViews,
   assertOneScreenShowing,
+  readinessSettled,
 } = await import('./steps.js');
 // The closed set the failure records group by. Imported from its owning module
 // rather than through `diagnostics.js` so a test asserting a slug cannot agree
@@ -2807,5 +2808,36 @@ describe('sleep step category', () => {
     expect((after.calls.sleep ?? 0) - (before.calls.sleep ?? 0)).toBe(1);
     const keys = Object.keys(after.sites.sleep ?? {}).filter((k) => /steps\.test\.js:\d+$/.test(k));
     expect(keys).toHaveLength(1);
+  });
+});
+
+describe('readinessSettled — the screen readiness record, read as a settle gate', () => {
+  const rec = { component: 'itemDetails', variant: 'Movie', load: 4, painted: true, settled: true };
+
+  it('accepts a settled record of the asked component', () => {
+    expect(readinessSettled(rec, { component: 'itemDetails' })).toBe(true);
+  });
+
+  it('rejects another component (a read can land on the previous screen)', () => {
+    expect(readinessSettled(rec, { component: 'settings' })).toBe(false);
+  });
+
+  it('rejects a record that has not settled', () => {
+    expect(readinessSettled({ ...rec, settled: false }, { component: 'itemDetails' })).toBe(false);
+  });
+
+  it('rejects a different variant and accepts the same one', () => {
+    expect(readinessSettled(rec, { component: 'itemDetails', variant: 'Series' })).toBe(false);
+    expect(readinessSettled(rec, { component: 'itemDetails', variant: 'Movie' })).toBe(true);
+  });
+
+  it('with `after`, rejects an equal load and accepts a higher one', () => {
+    expect(readinessSettled(rec, { component: 'itemDetails', after: { load: 4 } })).toBe(false);
+    expect(readinessSettled(rec, { component: 'itemDetails', after: { load: 3 } })).toBe(true);
+  });
+
+  it('rejects an undefined or non-object record', () => {
+    expect(readinessSettled(undefined, { component: 'itemDetails' })).toBe(false);
+    expect(readinessSettled('x', { component: 'itemDetails' })).toBe(false);
   });
 });

@@ -62,6 +62,11 @@ export function setupRtaEnv() {
  * 2026-08-17, not inferred: staged both ways and read the manifest back out of RTA's own
  * callback.
  *
+ * What this deploy rewrites in the staged `bs_const`, through `stageRtaFlags()`: with RTA
+ * wanted, `readiness=false` becomes `true` (the screenshot build arrives with it forced off
+ * by `harden-prod-manifest.js`, and the screens publish `rtaReady` only under it); with RTA
+ * not wanted, `ENABLE_RTA=true` becomes `false` and `readiness` stays as built.
+ *
  * `enableRta` is therefore its own parameter. It is applied in the `beforeZipCallback`,
  * which RTA invokes last (after its own rewrite, in the same `createPackage` callback),
  * so it wins over the rewrite above.
@@ -99,15 +104,35 @@ export function setupRtaEnv() {
  */
 export function shippedRtaFlagMismatch(bsConst, wantRta) {
   const shipped = /ENABLE_RTA=(true|false)/.exec(bsConst ?? '');
-  if (shipped && (shipped[1] === 'true') === wantRta) return null;
-  return (
-    `staged manifest says ${shipped ? shipped[0] : 'nothing about ENABLE_RTA'}, but this ` +
-    `deploy asked for ENABLE_RTA=${wantRta}. The staged line is: ` +
-    `${bsConst ?? '(no bs_const line)'}. RTA rewrites this flag OUTSIDE ` +
-    '`injectTestingFiles`, so a change to how it spells that rewrite silently defeats the ' +
-    'flip — which would make the calibration\'s "plain" arm indistinguishable from its ' +
-    '"no-component" one.'
-  );
+  if (!shipped || (shipped[1] === 'true') !== wantRta) {
+    return (
+      `staged manifest says ${shipped ? shipped[0] : 'nothing about ENABLE_RTA'}, but this ` +
+      `deploy asked for ENABLE_RTA=${wantRta}. The staged line is: ` +
+      `${bsConst ?? '(no bs_const line)'}. RTA rewrites this flag OUTSIDE ` +
+      '`injectTestingFiles`, so a change to how it spells that rewrite silently defeats the ' +
+      'flip — which would make the calibration\'s "plain" arm indistinguishable from its ' +
+      '"no-component" one.'
+    );
+  }
+  if (wantRta && !/readiness=true/.test(bsConst ?? '')) {
+    return (
+      `staged manifest says ${/readiness=\w+/.exec(bsConst ?? '')?.[0] ?? 'nothing about readiness'}, ` +
+      'but an RTA deploy needs readiness=true: without it no screen publishes `rtaReady` and ' +
+      `every waitSettled() times out. The staged line is: ${bsConst ?? '(no bs_const line)'}.`
+    );
+  }
+  return null;
+}
+
+/**
+ * The staged manifest text with this deploy's flags applied. Pure, so the rewrite has a test.
+ *
+ * @param {string} text the staged manifest.
+ * @param {boolean} wantRta what the deploy asked `ENABLE_RTA` to be.
+ */
+export function stageRtaFlags(text, wantRta) {
+  if (!wantRta) return text.replace('ENABLE_RTA=true', 'ENABLE_RTA=false');
+  return text.replace('readiness=false', 'readiness=true');
 }
 
 export async function deployBuild({ injectTestingFiles = true, enableRta } = {}) {
@@ -117,8 +142,9 @@ export async function deployBuild({ injectTestingFiles = true, enableRta } = {})
     device.deploy({ rootDir: 'build', injectTestingFiles }, (info) => {
       const manifestPath = `${info.stagingDir}/manifest`;
       let text = fs.readFileSync(manifestPath, 'utf8');
-      if (!wantRta) {
-        text = text.replace('ENABLE_RTA=true', 'ENABLE_RTA=false');
+      const staged = stageRtaFlags(text, wantRta);
+      if (staged !== text) {
+        text = staged;
         fs.writeFileSync(manifestPath, text);
       }
       bsConst = /^bs_const=.*$/m.exec(text)?.[0] ?? null;

@@ -54,6 +54,8 @@ import {
   enterOverhangRow,
   focusIsInside,
   waitDialogClosed,
+  waitSettled,
+  readReadiness,
 } from './steps.js';
 
 /**
@@ -235,13 +237,28 @@ export async function focusHomeRow(row, label) {
 }
 
 /**
+ * Does this caller need the screen's pixels, not only its content? A capture, a benchmark or
+ * a standalone caller does, and `waitSettled()` does not cover images: the readiness ledger
+ * settles on content, so the fixed paint sleeps stay for these callers until one image check
+ * covers every screen (`capture-one-image-readiness-check` in `docs/progress.md`).
+ */
+export function waitsForImages() {
+  return (
+    process.env.RTA_RUNNER !== '1' ||
+    Boolean(process.env.RTA_CAPTURE) ||
+    process.env.RTA_BENCH === '1'
+  );
+}
+
+/**
  * The overhang's settings icon, then through to the Settings screen (version label is the
  * gate), past the screen's page menu when it has one (Home, a library).
  */
 export async function navSettings() {
   await focusOverhangIcon('settingsIcon');
   await openSettingsFromGear();
-  await sleep(1000); // let the settings menu + panels paint before capture
+  await waitSettled({ component: 'settings', label: 'the Settings screen settled' });
+  if (waitsForImages()) await sleep(1000); // let the menu's images paint before capture
 }
 
 /** The Settings screen is up: its version label is the gate. */
@@ -489,7 +506,12 @@ export async function navSearch({ query = RTA_CONFIG.searchQuery } = {}) {
   await ecp.sendText(query); // types into the focused search box
   await waitSearchResults({ label: `search results for "${query}"` });
   await submitSearchFromKeyboard();
-  await sleep(1500); // let the focus settle + result posters paint before capture
+  await waitSettled({
+    component: 'searchScreen',
+    variant: 'query',
+    label: `search results for "${query}" settled`,
+  });
+  if (waitsForImages()) await sleep(1500); // result posters
 }
 
 /**
@@ -521,7 +543,12 @@ export async function navSearchTyping() {
   await openSearchKeyboard();
   await typeAndWaitForHints();
   await waitSearchResults({ label: `search results for "${RTA_CONFIG.searchQuery}"` });
-  await sleep(1500); // let the result posters paint before capture
+  await waitSettled({
+    component: 'searchScreen',
+    variant: 'query',
+    label: `search results for "${RTA_CONFIG.searchQuery}" settled`,
+  });
+  if (waitsForImages()) await sleep(1500); // result posters
 }
 
 /**
@@ -835,9 +862,7 @@ export async function navLibraryByType(collectionType, libraryId = null) {
     await backToHome(`${collectionType} retry`);
   }
   // Capture and benchmark callers also need the posters to paint.
-  if (process.env.RTA_RUNNER !== '1' || process.env.RTA_CAPTURE || process.env.RTA_BENCH === '1') {
-    await sleep(1200);
-  }
+  if (waitsForImages()) await sleep(1200);
 }
 
 /**
@@ -1405,7 +1430,8 @@ async function openFirstGridTileDetail(label, { withImage = false } = {}) {
     },
   });
 
-  await sleep(1500); // let backdrop + logo paint
+  await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
+  if (waitsForImages()) await sleep(1500); // backdrop + logo
 }
 
 /** Shows library -> first tile -> Series detail. */
@@ -1546,6 +1572,20 @@ async function openChildDetailByRowType(tileType) {
     });
     await sleep(1500); // panel slide animation
   }
+  // Read before the press: the child is an ItemDetails too, so only a load numbered above
+  // the parent's counts as the child's.
+  const parent = await readReadiness();
+  if (typeof parent?.load !== 'number') {
+    throw await diagnosedError(
+      `the parent item details published no readiness record (rtaReady=${JSON.stringify(parent)}), ` +
+        'so the child detail cannot be told from it',
+      {
+        kind: FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT,
+        label: `${tileType} detail: the parent's readiness record`,
+        observed: { tileType, parent },
+      },
+    );
+  }
   await press(ecp.Key.Ok); // Select the first tile -> child ItemDetails
   // Focus moves from the parent's #extrasGrid into the CHILD detail's #buttons.
   await waitFocusInside('#buttons', {
@@ -1553,7 +1593,12 @@ async function openChildDetailByRowType(tileType) {
     timeout: 20000,
     interval: 500,
   });
-  await sleep(1500); // let the child detail's backdrop + content paint
+  await waitSettled({
+    component: 'itemDetails',
+    after: parent,
+    label: `${tileType} detail settled`,
+  });
+  if (waitsForImages()) await sleep(1500); // the child detail's backdrop + logo
 }
 
 /** Movie detail -> Cast & Crew extras row -> first person -> Person detail. */
@@ -2055,7 +2100,8 @@ export async function navMovieDetails(ctx) {
     label: 'details title',
     timeout: 20000,
   });
-  await sleep(1500); // let backdrop + logo paint
+  await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
+  if (waitsForImages()) await sleep(1500); // backdrop + logo
 }
 
 /**

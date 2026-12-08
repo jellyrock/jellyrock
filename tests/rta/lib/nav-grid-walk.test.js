@@ -36,6 +36,7 @@ vi.mock('./steps.js', async (importOriginal) => ({
   waitHome: vi.fn(),
   homeListId: async () => '#homeRows',
   waitFocusInHomeContent: vi.fn(),
+  waitSettled: vi.fn(),
 }));
 
 vi.mock('./diagnostics.js', async () => {

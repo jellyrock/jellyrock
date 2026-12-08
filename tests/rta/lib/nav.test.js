@@ -64,6 +64,8 @@ vi.mock('./steps.js', () => ({
   axisEnd: vi.fn(),
   sweepBudget: vi.fn(),
   sleep: (...a) => sleep(...a),
+  waitSettled: vi.fn(),
+  readReadiness: vi.fn(),
 }));
 
 // `ecp.Key` carries the real values, not invented ones, the same rule `steps.test.js`
@@ -93,8 +95,14 @@ vi.mock('./diagnostics.js', async () => {
   };
 });
 
-const { navLibraryByType, reportSweep, backToHome, menuImagesPainted, firstTileWithImage } =
-  await import('./nav.js');
+const {
+  navLibraryByType,
+  waitsForImages,
+  reportSweep,
+  backToHome,
+  menuImagesPainted,
+  firstTileWithImage,
+} = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
 const MOVIES = 'f137a2dd';
@@ -162,6 +170,28 @@ describe('navLibraryByType poster paint wait', () => {
     await navLibraryByType('tvshows', SHOWS);
 
     expect(sleep.mock.calls.filter(([ms]) => ms === 1200)).toHaveLength(waits ? 1 : 0);
+  });
+});
+
+describe('waitsForImages — who needs pixels, not only content', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    { mode: 'ordinary worker', runner: '1', capture: undefined, bench: undefined, waits: false },
+    { mode: 'capture worker', runner: '1', capture: '1', bench: undefined, waits: true },
+    { mode: 'benchmark worker', runner: '1', capture: undefined, bench: '1', waits: true },
+    {
+      mode: 'standalone caller',
+      runner: undefined,
+      capture: undefined,
+      bench: undefined,
+      waits: true,
+    },
+  ])('$mode: $waits', ({ runner, capture, bench, waits }) => {
+    vi.stubEnv('RTA_RUNNER', runner);
+    vi.stubEnv('RTA_CAPTURE', capture);
+    vi.stubEnv('RTA_BENCH', bench);
+    expect(waitsForImages()).toBe(waits);
   });
 });
 
