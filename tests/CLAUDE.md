@@ -81,9 +81,7 @@ The runner reads `ROKU_IP` and `ROKU_PASSWORD` from the environment, filled from
 
 ### When hardware isn't available
 
-**First run `npm run device:check`.** It probes every device in `.env` over ECP and prints which answered. Claiming there is no device without running it is the failure it exists to stop: a device that answers is a device you can test on.
-
-If the probe fails (no `.env`, no device on the network, a debugger holding the port), say so, and say *the probe failed*, not that you lack access. Never call a fix tested when only the build (`npm run build:tdd`) was checked. A green build is not a green test run.
+Run `npm run device:check` first, as [Verification commands](../AGENTS.md#verification-commands) says. If the probe fails (no `.env`, no device on the network, a debugger holding the port), say *the probe failed*, not that you lack access. A green `npm run build:tdd` is not a green test run.
 
 ### A debugger already attached
 
