@@ -159,15 +159,16 @@ These notes are for running tests outside Visual Studio Code, for example from a
 
 ### Roku settings: `.env` and your per-user file
 
-Every tool reads its device settings (`ROKU_IP`, `ROKU_PASSWORD`, `ROKU_DEVICES` and others) from the environment. Two files that never enter the repository fill it. In order, the first one that sets a value wins:
+Every tool reads its device settings (`ROKU_IP`, `ROKU_PASSWORD`, `ROKU_DEVICES` and others) from the environment. Files that never enter the repository fill it. In order, the first one that sets a value wins:
 
 1. **Variables already set** in your shell, or by a parent process. These are never overwritten.
 2. **The checkout's `.env`**, at the repository root. Use it to override one checkout, such as a folder pointed at a different Roku.
 3. **Your per-user file**, `~/.config/jellyrock/env` (or `$XDG_CONFIG_HOME/jellyrock/env`). Put your defaults here once, and every checkout uses them.
+4. **The linked fixture file**, the absolute path named by `JELLYROCK_RTA_ENV` in either file above. A test server's seed writes its `RTA_*` values there, so you read them where they are instead of copying them. Only `RTA_*` keys are read from it; any other key is ignored with a warning.
 
 Both files use the format of `.env.example`. **An empty value in a file counts as unset**, so a `.env` copied from `.env.example` with blank keys doesn't hide your per-user file. The exceptions are `MEASURE_SIGNIN_PASSWORD`, `RTA_SERVER_PASS` and `JELLYFIN_VERSION_SERVERS_PASS`, where blank means an account with no password; `.env.example` ships those commented out.
 
-**The per-user file is skipped under GitHub Actions**, so CI is set up only by its workflow. It is also skipped when `JELLYROCK_USER_ENV=off` is set, as the scripts' unit tests do.
+**The per-user file and the linked file are skipped under GitHub Actions**, so CI is set up only by its workflow. It is also skipped when `JELLYROCK_USER_ENV=off` is set, as the scripts' unit tests do.
 
 To stop using a device for a while, comment out the full `ROKU_DEVICES` line and add a shorter one below it. `npm run device:check` prints which file its device list came from. The rules live in [`scripts/lib/env-config.cjs`](../../scripts/lib/env-config.cjs).
 

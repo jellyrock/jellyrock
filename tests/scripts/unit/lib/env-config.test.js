@@ -19,6 +19,7 @@ const {
   PRESET,
   userEnvPath,
   skipsUserFile,
+  linkedEnvFile,
   envFiles,
   applyEnvFiles,
   readIfPresent,
@@ -32,6 +33,7 @@ const CFG = path.join(path.sep, 'cfg');
 const CHECKOUT_DIR = path.join(path.sep, 'work', 'checkout');
 const CHECKOUT = path.join(CHECKOUT_DIR, '.env');
 const USER = path.join(HOME, '.config', 'jellyrock', 'env');
+const LINKED = path.join(path.sep, 'fixture', 'rta.env');
 
 /** A readFile over a fixed table; a missing entry reads as an absent file. */
 const files = (table) => (file) => (file in table ? table[file] : null);
@@ -195,6 +197,66 @@ describe('applyEnvFiles', () => {
     expect(result.loaded).toEqual([]);
     expect(Object.keys(result.sources)).toEqual([]);
     expect(env).toEqual({});
+  });
+});
+
+describe('linkedEnvFile', () => {
+  it('is undefined when JELLYROCK_RTA_ENV is unset or blank', () => {
+    expect(linkedEnvFile({})).toBeUndefined();
+    expect(linkedEnvFile({ JELLYROCK_RTA_ENV: '' })).toBeUndefined();
+    expect(linkedEnvFile({ JELLYROCK_RTA_ENV: '   ' })).toBeUndefined();
+  });
+
+  it('is undefined under GitHub Actions and with JELLYROCK_USER_ENV=off', () => {
+    expect(linkedEnvFile({ JELLYROCK_RTA_ENV: LINKED, GITHUB_ACTIONS: 'true' })).toBeUndefined();
+    expect(linkedEnvFile({ JELLYROCK_RTA_ENV: LINKED, JELLYROCK_USER_ENV: 'off' })).toBeUndefined();
+  });
+
+  it('refuses a relative path, naming the variable', () => {
+    expect(() => linkedEnvFile({ JELLYROCK_RTA_ENV: 'fixture/rta.env' })).toThrow(
+      'JELLYROCK_RTA_ENV',
+    );
+    expect(() => linkedEnvFile({ JELLYROCK_RTA_ENV: '~/rta.env' })).toThrow('JELLYROCK_RTA_ENV');
+  });
+
+  it('returns the trimmed absolute path', () => {
+    expect(linkedEnvFile({ JELLYROCK_RTA_ENV: `  ${LINKED}  ` })).toBe(LINKED);
+  });
+});
+
+describe('applyEnvFiles with onlyPrefix, as the linked file is read', () => {
+  const read = files({ [LINKED]: 'RTA_SERVER_URL=http://fixture.test\nROKU_IP=10.0.0.5\n' });
+
+  it('applies RTA_* keys and skips and reports every other key', () => {
+    const env = {};
+    const { sources, ignored } = applyEnvFiles([LINKED], env, read, { onlyPrefix: 'RTA_' });
+
+    expect(env).toEqual({ RTA_SERVER_URL: 'http://fixture.test' });
+    expect(sources.RTA_SERVER_URL).toBe(LINKED);
+    expect(ignored).toEqual(['ROKU_IP']);
+  });
+
+  it('never overwrites a key already set', () => {
+    const env = { RTA_SERVER_URL: 'http://shell.test' };
+    const { sources } = applyEnvFiles([LINKED], env, read, { onlyPrefix: 'RTA_' });
+
+    expect(env.RTA_SERVER_URL).toBe('http://shell.test');
+    expect(sources.RTA_SERVER_URL).toBe(PRESET);
+  });
+
+  it('keeps lowest precedence when run after the other files', () => {
+    const env = {};
+    applyEnvFiles([CHECKOUT, USER], env, files({ [USER]: 'RTA_SERVER_URL=http://user.test\n' }));
+    applyEnvFiles([LINKED], env, read, { onlyPrefix: 'RTA_' });
+
+    expect(env.RTA_SERVER_URL).toBe('http://user.test');
+    expect(env.ROKU_IP).toBeUndefined();
+  });
+
+  it('reports nothing ignored without the option', () => {
+    const env = {};
+    expect(applyEnvFiles([LINKED], env, read).ignored).toEqual([]);
+    expect(env.ROKU_IP).toBe('10.0.0.5');
   });
 });
 

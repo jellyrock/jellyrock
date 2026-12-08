@@ -1,12 +1,20 @@
 // scripts/lib/env-config.cjs: where the tooling's environment comes from.
 //
 // Every script that needs a device or a secret reads it from `process.env`, and
-// this module fills that in from two files, in this order:
+// this module fills that in from up to three files, in this order:
 //
 //   1. the variables already set (your shell, or a parent process): always win
 //   2. `.env` in the current checkout: the per-checkout override
 //   3. `$XDG_CONFIG_HOME/jellyrock/env` (default `~/.config/jellyrock/env`): the
 //      per-user default
+//   4. the file named by `JELLYROCK_RTA_ENV`, set in any of the above: the linked
+//      fixture file, lowest precedence, and read for `RTA_*` keys only
+//
+// The linked file exists because a test server's seed writes its `RTA_*` values to a
+// file of its own and rewrites them on every reseed (a fresh screenshot password each
+// time), so a copy in `.env` goes stale. Naming the file reads it where it is. It is
+// limited to `RTA_*` keys so a fixture file can never change the device (`ROKU_IP`,
+// `ROKU_PASSWORD`) or any other setting.
 //
 // The user file is what lets several checkouts of this repo share one device list
 // and one set of credentials without a copy of `.env` in each. A checkout's `.env`
@@ -24,10 +32,13 @@
 //   set it to something else there; to drop it everywhere, comment it out in the
 //   user file. The exception is `EMPTY_IS_A_VALUE`: passwords for which blank means
 //   "this account has no password", so a checkout can say so over a user-file value.
-// - **Automated runs skip the user file.** Under GitHub Actions a run is configured by
-//   its workflow alone, so a self-hosted runner's home directory cannot change it. The
-//   scripts' unit tests set `JELLYROCK_USER_ENV=off` (vitest.config.js) for the same
-//   reason; anyone can set it to run without the user file.
+// - **Automated runs skip the user file and the linked file.** Under GitHub Actions a
+//   run is configured by its workflow alone, so a self-hosted runner's home directory
+//   cannot change it. The scripts' unit tests set `JELLYROCK_USER_ENV=off`
+//   (vitest.config.js) for the same reason; anyone can set it to run without either.
+// - **A linked file that does not exist is an error,** not an absence: naming a file
+//   is a claim that it is there. Its path must be absolute (dotenv does not expand `~`,
+//   and a relative path would depend on the working directory).
 //
 // Pure functions plus one loader. The pure half takes its inputs explicitly so the
 // tests never read or write the real environment; `loadEnv()` is the only thing that
@@ -53,6 +64,10 @@ const EMPTY_IS_A_VALUE = new Set([
   'RTA_SERVER_PASS',
   'JELLYFIN_VERSION_SERVERS_PASS',
 ]);
+
+/** The variable naming the linked fixture file, and the only keys read from it. */
+const LINKED_ENV_KEY = 'JELLYROCK_RTA_ENV';
+const LINKED_PREFIX = 'RTA_';
 
 /**
  * The per-user file. `XDG_CONFIG_HOME` is honored when it is an absolute path, as the
@@ -80,6 +95,24 @@ function skipsUserFile(env) {
 }
 
 /**
+ * The linked fixture file named by `JELLYROCK_RTA_ENV`, or undefined when there is none
+ * to read: the variable is unset or blank, or the run skips user files.
+ *
+ * @param {Record<string, string|undefined>} env
+ * @returns {string|undefined}
+ * @throws {Error} when the path is not absolute
+ */
+function linkedEnvFile(env) {
+  if (skipsUserFile(env)) return undefined;
+  const value = env[LINKED_ENV_KEY]?.trim();
+  if (!value) return undefined;
+  if (!path.isAbsolute(value)) {
+    throw new Error(`${LINKED_ENV_KEY} must be an absolute path; it is ${value}`);
+  }
+  return value;
+}
+
+/**
  * The files to read, highest precedence first.
  *
  * @param {{ cwd: string, env: Record<string, string|undefined>, homedir: string }} where
@@ -97,18 +130,25 @@ function envFiles({ cwd, env, homedir }) {
  * @param {string[]} files
  * @param {Record<string, string|undefined>} env - mutated in place
  * @param {(file: string) => string|null} readFile - file contents, or null when absent
- * @returns {{ loaded: string[], sources: Record<string, string> }} the files that
- *   existed, and for every variable this call could have supplied, where its value
- *   came from (`'environment'` or a file path)
+ * @param {{ onlyPrefix?: string }} [options] - read only keys with this prefix
+ * @returns {{ loaded: string[], sources: Record<string, string>, ignored: string[] }}
+ *   the files that existed; for every variable this call could have supplied, where
+ *   its value came from (`'environment'` or a file path); and the names of keys
+ *   skipped for lacking `onlyPrefix`
  */
-function applyEnvFiles(files, env, readFile) {
+function applyEnvFiles(files, env, readFile, { onlyPrefix } = {}) {
   const loaded = [];
   const sources = Object.create(null);
+  const ignored = [];
   for (const file of files) {
     const text = readFile(file);
     if (text === null) continue;
     loaded.push(file);
     for (const [key, value] of Object.entries(dotenv.parse(text))) {
+      if (onlyPrefix !== undefined && !key.startsWith(onlyPrefix)) {
+        if (!ignored.includes(key)) ignored.push(key);
+        continue;
+      }
       if (key in sources) continue;
       if (Object.prototype.hasOwnProperty.call(env, key)) {
         sources[key] = PRESET;
@@ -119,7 +159,7 @@ function applyEnvFiles(files, env, readFile) {
       sources[key] = file;
     }
   }
-  return { loaded, sources };
+  return { loaded, sources, ignored };
 }
 
 const readIfPresent = (file) => {
@@ -131,6 +171,13 @@ const readIfPresent = (file) => {
     error.message = `Could not read env file ${file}: ${error.message}`;
     throw error;
   }
+};
+
+/** Reads the linked file, which must exist: naming a file claims that it is there. */
+const readLinked = (file) => {
+  const text = readIfPresent(file);
+  if (text === null) throw new Error(`${LINKED_ENV_KEY} names ${file}, which does not exist`);
+  return text;
 };
 
 let result = null;
@@ -148,6 +195,22 @@ function loadEnv() {
       process.env,
       readIfPresent,
     );
+    // Read after the other files, since either may be where the variable is set.
+    const linked = linkedEnvFile(process.env);
+    if (linked) {
+      const fromLinked = applyEnvFiles([linked], process.env, readLinked, {
+        onlyPrefix: LINKED_PREFIX,
+      });
+      result.loaded.push(...fromLinked.loaded);
+      for (const [key, source] of Object.entries(fromLinked.sources)) {
+        if (!(key in result.sources)) result.sources[key] = source;
+      }
+      if (fromLinked.ignored.length) {
+        console.error(
+          `${LINKED_ENV_KEY}: ignored ${fromLinked.ignored.join(', ')} (only ${LINKED_PREFIX}* keys are read from it)`,
+        );
+      }
+    }
   }
   return result;
 }
@@ -166,8 +229,11 @@ function envSource(key) {
 module.exports = {
   PRESET,
   EMPTY_IS_A_VALUE,
+  LINKED_ENV_KEY,
+  LINKED_PREFIX,
   userEnvPath,
   skipsUserFile,
+  linkedEnvFile,
   envFiles,
   applyEnvFiles,
   readIfPresent,

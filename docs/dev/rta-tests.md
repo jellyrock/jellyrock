@@ -54,7 +54,7 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | `RTA_SERVER_URL=… RTA_SERVER_USER=… RTA_SERVER_PASS=… npm run test:rta` | Runs against another server. The demo server is a control, not a substitute: it has a few libraries where a real server has about ten, so anything that scales with library count reads low on it |
 | `RTA_HERO_MOVIE=… RTA_SEEK_SECONDS=… npm run test:rta` | Changes the content the suite expects. See [`.env.example`](../../.env.example) for all fixture inputs, including `RTA_SPARSE_HINTS_QUERY` for one to five suggestions and `RTA_AUDIO_FLAC_TRACK` and `RTA_AUDIO_MP3_TRACK` for a unique, readable track of that format (both default to the shortest track of the format long enough to seek in). `resolveContent()` in [`tests/rta/config.js`](../../tests/rta/config.js) applies the demo defaults |
 
-Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.config/jellyrock/env`, as for the Rooibos device tests. Run `npm run device:check` first; if no device answers, say the probe failed and don't claim a pass.
+Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.config/jellyrock/env`, as for the Rooibos device tests. The `RTA_*` server values can also come from a fixture file named by `JELLYROCK_RTA_ENV` ([the env sources](unit-tests-tdd.md#roku-settings-env-and-your-per-user-file)). Run `npm run device:check` first; if no device answers, say the probe failed and don't claim a pass.
 
 ### Check the fixture before a full run
 

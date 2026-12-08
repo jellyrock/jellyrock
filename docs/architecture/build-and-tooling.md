@@ -523,7 +523,7 @@ Third-party code kept in the repo is different: JellyRock owns it, and every che
 
 - `jshint` checks JSON for duplicate keys, which Prettier does not.
 - `eslint-config-prettier` turns off the ESLint rules that would fight Prettier.
-- `dotenv` reads the checkout's `.env` and the per-user `~/.config/jellyrock/env`, through [`scripts/lib/env-config.cjs`](../../scripts/lib/env-config.cjs).
+- `dotenv` reads the checkout's `.env`, the per-user `~/.config/jellyrock/env` and the linked fixture file `JELLYROCK_RTA_ENV` names (its `RTA_*` keys only), through [`scripts/lib/env-config.cjs`](../../scripts/lib/env-config.cjs).
 - `husky` installs the git hooks from `prepare` on every `npm ci`.
 - `patch-package` applies the diffs in `patches/` after install. Each patch's filename pins the version it was made for. After a bump, regenerate it with `npx patch-package <package>` so the name matches the installed version.
   - The Rooibos patch holds one fix, for coverage builds only. BrighterScript finds a local variable by its statement's position, and the coverage calls Rooibos inserts shift those positions, so a local that shares its name with a namespace member was transpiled as that member ([rooibos#462](https://github.com/rokucommunity/rooibos/issues/462)). The patch makes each statement keep its original position. [`rooibos-coverage-local-names.test.js`](../../tests/scripts/unit/rooibos-coverage-local-names.test.js) fails if the patch is missing. Delete the patch when a BrighterScript release carries [brighterscript#1998](https://github.com/rokucommunity/brighterscript/pull/1998), which fixes it in the compiler.
