@@ -1,5 +1,6 @@
 // scripts/rta-server-check.js: refuse a device run with no usable Jellyfin server set
-// (none, a url with no user, or a url that is not http or https), before the build. `test:rta`, `test:rta:capture` and the two `screenshots:capture` scripts build first,
+// (none, a url with no user, or a url that is not http or https), before the build.
+// `test:rta`, `test:rta:capture` and the two `screenshots:capture` scripts build first,
 // so without this the refusal in their entry points would come only after a full build.
 //
 // Prints where the server came from: the demo, or the url's host and the file that set it.
