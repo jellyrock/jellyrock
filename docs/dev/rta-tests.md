@@ -65,7 +65,7 @@ The suite has no default server: set one before a run. Either:
 - Or set `JELLYROCK_RTA_ENV` there to the absolute path of the file of `RTA_*` lines your test server writes. Its values change on every reseed, so read the file where it is instead of copying it. Only `RTA_*` keys are read from it.
 - Or set `RTA_DEMO=1` to run against the public demo on purpose. A server you name wins over it.
 
-With none of these, `test:rta`, `screenshots:capture`, `measure` and `rta:preflight` refuse before the build or the device lock, with a message naming these settings. The demo is a control, not a substitute for a server of your own.
+With none of these, `test:rta`, `screenshots:capture` and `rta:preflight` refuse before the build or the device lock, with a message naming these settings. `measure` needs none of them: it measures the server the device is already on, named by `--server` or `--no-server`. The demo is a control, not a substitute for a server of your own.
 
 ### Check the fixture before a full run
 

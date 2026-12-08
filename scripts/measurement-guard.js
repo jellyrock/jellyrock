@@ -314,6 +314,40 @@ export function enclosedServerIdentity(declaredServerUrl) {
 }
 
 /**
+ * Whether the server a measure run drives resets every hour, for the run record.
+ *
+ * The declared server decides (`--server`, `--enclosed-server`), and `--no-server` has
+ * none to reset. With nothing declared, the RTA server stands in when one is set;
+ * otherwise the stamp is left out, which the run record reads as "resets hourly", its
+ * reading for every run that stamped nothing. `measure` never signs in with the RTA
+ * server, so a run must not need one set.
+ *
+ * @param {{server?: string, enclosedServer?: string, noServer?: boolean}} args
+ * @param {{rtaServer: () => {url: string}|null, resetsHourly: (server: {url: string}) => boolean}} deps
+ *   `rtaServer` is read only when nothing is declared, and may throw when none is set
+ * @returns {boolean|undefined}
+ */
+export function measuredServerResetsHourly(args, { rtaServer, resetsHourly }) {
+  if (args.noServer) return false;
+  let server;
+  const declared = args.server ?? args.enclosedServer;
+  if (declared !== undefined) server = { url: declared };
+  else {
+    try {
+      server = rtaServer();
+    } catch {
+      return undefined;
+    }
+  }
+  if (!server) return undefined;
+  try {
+    return resetsHourly(server);
+  } catch {
+    return undefined; // a url that does not parse; tier 1 reports it
+  }
+}
+
+/**
  * Did an enclosure CLOSE? That is, may the block it brackets be published?
  *
  * Both brackets must agree with each other AND with what the operator declared. A

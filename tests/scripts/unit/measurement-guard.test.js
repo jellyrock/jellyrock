@@ -28,7 +28,9 @@ import {
   readAppVersion,
   readCheckoutBuildFlags,
   sameServer,
+  measuredServerResetsHourly,
 } from '../../../scripts/measurement-guard.js';
+import { serverResetsHourly } from '../../../tests/rta/config.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'measure-guard-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -512,5 +514,48 @@ describe('odcIsResident — testing for the ODC WITHOUT using RTA to do it', () 
 
   it('defaults to the port RTA’s component listens on', () => {
     expect(ODC_PORT).toBe(9000);
+  });
+});
+
+// `measure` never signs in with the RTA server: it measures the server the device is on.
+// So the declared server decides the stamp, and a run with no RTA server set must not need one.
+describe('measuredServerResetsHourly', () => {
+  const DEMO = { url: 'https://demo.jellyfin.org/stable' };
+  const PRIVATE = { url: 'http://192.0.2.10:8096' };
+  const unread = () => {
+    throw new Error('the RTA server must not be read when a server is declared');
+  };
+  const stamp = (args, rtaServer = unread) =>
+    measuredServerResetsHourly(args, { rtaServer, resetsHourly: serverResetsHourly });
+
+  it('takes --server over the RTA server', () => {
+    expect(stamp({ server: PRIVATE.url })).toBe(false);
+    expect(stamp({ server: DEMO.url })).toBe(true);
+  });
+
+  it('takes --enclosed-server', () => {
+    expect(stamp({ enclosedServer: PRIVATE.url })).toBe(false);
+  });
+
+  it('is false under --no-server: there is no server to reset', () => {
+    expect(stamp({ noServer: true })).toBe(false);
+  });
+
+  it('falls back to the RTA server when nothing is declared', () => {
+    expect(stamp({}, () => PRIVATE)).toBe(false);
+    expect(stamp({}, () => DEMO)).toBe(true);
+  });
+
+  it('is undefined with nothing declared and no RTA server, so no run is refused', () => {
+    expect(stamp({}, () => null)).toBeUndefined();
+    expect(
+      stamp({}, () => {
+        throw new Error('NoServerError or a url with no user');
+      }),
+    ).toBeUndefined();
+  });
+
+  it('is undefined for a declared url that does not parse', () => {
+    expect(stamp({ server: '192.0.2.10:8096x y' })).toBeUndefined();
   });
 });
