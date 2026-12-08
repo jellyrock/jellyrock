@@ -39,10 +39,13 @@ vi.mock('../../../scripts/lib/odc-probe.js', async (importOriginal) => {
 });
 
 // The fixed path sleeps `exitMs` and `bootMs`; at their real 14 s a unit test would wait
-// them out.
+// them out. The descriptors are copied, not spread: a spread reads the `server` getter,
+// which throws with no server set.
 vi.mock('../config.js', async (importOriginal) => {
   const real = await importOriginal();
-  return { ...real, RTA_CONFIG: { ...real.RTA_CONFIG, exitMs: 5, bootMs: 5 } };
+  const RTA_CONFIG = Object.defineProperties({}, Object.getOwnPropertyDescriptors(real.RTA_CONFIG));
+  Object.assign(RTA_CONFIG, { exitMs: 5, bootMs: 5 });
+  return { ...real, RTA_CONFIG };
 });
 
 // A re-sent Home press is recorded as a recovery, which writes into the run record outside a

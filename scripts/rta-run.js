@@ -210,7 +210,7 @@ const [
   { setupRtaEnv, deployRtaBuild, relaunch, checkRemoteKeys },
   { snapshotRegistry, readSnapshotFile, readStrandedSnapshot },
   { earlyStopForInvocation },
-  { RTA_CONFIG, serverResetsHourly },
+  { RTA_CONFIG, NoServerError, serverResetsHourly },
   {
     beginRun,
     FAILURE_KINDS,
@@ -231,6 +231,16 @@ const [
   import('./run-record.js'),
   import('./device-lock.js'),
 ]);
+
+// Read the server before anything takes the device, so a run with none set refuses here.
+let server;
+try {
+  server = RTA_CONFIG.server;
+} catch (error) {
+  if (!(error instanceof NoServerError)) throw error;
+  console.error(error.message);
+  process.exit(1);
+}
 
 if (affected && process.env.RTA_NO_DEPLOY === '1') {
   console.error('[rta] test:rta:affected requires deploying the current checkout.');
@@ -361,7 +371,7 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 async function recordHost(phase) {
   let local = false;
   try {
-    local = isThisMachine(RTA_CONFIG.server.url);
+    local = isThisMachine(server.url);
   } catch {
     // a malformed server URL is the fixture probe's to report
   }
@@ -396,7 +406,7 @@ const run = beginRun({
   lock,
   run: runName,
   cumulative: watch,
-  serverResetsHourly: serverResetsHourly(RTA_CONFIG.server),
+  serverResetsHourly: serverResetsHourly(server),
   runnerArgs: passthrough,
   attemptDir: ci?.attemptDir,
 });
@@ -460,7 +470,7 @@ try {
 // tell the two apart (see `scripts/lib/fixture-probe.js`). Awaited (it is bounded and
 // costs one round trip) but never allowed to fail the run: `probeFixture` resolves on
 // every path, and nothing here reads its result to decide anything.
-recordFixtureReading(await probeFixture(RTA_CONFIG.server.url, { phase: 'start' }));
+recordFixtureReading(await probeFixture(server.url, { phase: 'start' }));
 await recordHost('start');
 
 // Copy the device console to a file for the whole run (the deploy included, so the new
@@ -646,7 +656,7 @@ if (affected || passthrough.length) {
 // The fixture's pulse again, taken before the close so the reading lands in this run's row
 // rather than the next one's. A fixture that was fine at the start and sick at the end is
 // the shape that most often reads as "the app broke halfway through".
-recordFixtureReading(await probeFixture(RTA_CONFIG.server.url, { phase: 'end' }));
+recordFixtureReading(await probeFixture(server.url, { phase: 'end' }));
 await recordHost('end');
 
 // Only a nonzero child verdict needs the failure records to classify it.

@@ -180,7 +180,7 @@ async function cli(env, args = ['--json'], timeoutMs) {
     MP3_TRACK,
     env.RTA_SERVER_URL,
     'synthetic-fixture',
-  ]) {
+  ].filter(Boolean)) {
     expect(result.stdout).not.toContain(privateValue);
   }
   return result;
@@ -432,6 +432,19 @@ describe('RTA preflight on a loopback fixture', () => {
       expect(outcomes(await cli({ ...env, RTA_SEEK_SECONDS: 'invalid' }))).toEqual({
         configuration: 'error',
       });
+      expect(calls).toEqual([]);
+    });
+  });
+
+  it('reports no-server, with no request, when no server is set', async () => {
+    await fixture(async ({ calls, env }) => {
+      const noServer = { ...env, RTA_SERVER_URL: '', RTA_DEMO: '' };
+      expect(JSON.parse((await cli(noServer)).stdout).checks).toEqual([
+        { check: 'configuration', status: 'missing', reason: 'no-server' },
+      ]);
+      const human = await cli(noServer, []);
+      expect(human.code).toBe(1);
+      expect(human.stdout).toContain('RTA_DEMO=1');
       expect(calls).toEqual([]);
     });
   });

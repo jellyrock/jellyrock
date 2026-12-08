@@ -303,6 +303,7 @@ async function pollRoku(options, endAt, log) {
 async function record(argv) {
   const options = recordOptions(argv);
   const server = resolveServer();
+  if (!server) throw new Error('No server is set. Set RTA_SERVER_URL to a server running here.');
   if (!isThisMachine(server.url)) {
     throw new Error(
       `${server.url} is not this machine. The probe takes this machine's clock as the server's, ` +

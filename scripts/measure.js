@@ -211,7 +211,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setupRtaEnv, deployRtaBuild, hardRelaunch, ecp } from '../tests/rta/lib/driver.js';
-import { RTA_CONFIG, serverResetsHourly } from '../tests/rta/config.js';
+import { RTA_CONFIG, NoServerError, serverResetsHourly } from '../tests/rta/config.js';
 import { SCREENS } from '../tests/rta/screens.js';
 import { acquireDeviceLock } from './device-lock.js';
 import {
@@ -351,6 +351,16 @@ if (args.deploy) {
 
 setupRtaEnv(); // throws if ROKU_IP / ROKU_PASSWORD are missing: fail before touching anything
 
+// Read the server before the device lock, so a run with none set refuses here.
+let server;
+try {
+  server = RTA_CONFIG.server;
+} catch (error) {
+  if (!(error instanceof NoServerError)) throw error;
+  console.error(error.message);
+  process.exit(1);
+}
+
 const host = process.env.ROKU_IP;
 const lock = await acquireDeviceLock({ what: 'measure' });
 
@@ -374,7 +384,7 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 const run = beginRun({
   lock,
   run: 'measure',
-  serverResetsHourly: serverResetsHourly(RTA_CONFIG.server),
+  serverResetsHourly: serverResetsHourly(server),
 });
 
 // The same net for a SIGNAL that the hooks above are for a throw, and it needs its own:

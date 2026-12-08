@@ -6,6 +6,7 @@ const PROGRAM_SEARCH_LIMIT = 20;
 const ROLE = 'rta-preflight';
 const PICKER_ROLE = 'rta-preflight-picker';
 const AUTH_REJECTED = Symbol('authentication rejected');
+const NO_SERVER = 'no-server';
 const LIMITS =
   'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
 const HELP = `Usage: npm run rta:preflight -- [--json | --help]\n${LIMITS}`;
@@ -139,20 +140,27 @@ async function inspectFixture(timeoutMs) {
     }
   }
 
-  let config, contract, programsQuery, hints, request, jellyfin;
+  let config, server, contract, programsQuery, hints, request, jellyfin;
   if (
     !(await check('configuration', async () => {
-      ({ RTA_CONFIG: config } = await import('../tests/rta/config.js'));
+      let NoServerError;
+      ({ RTA_CONFIG: config, NoServerError } = await import('../tests/rta/config.js'));
+      try {
+        server = config.server;
+      } catch (error) {
+        if (error instanceof NoServerError) return NO_SERVER;
+        throw error;
+      }
       contract = await import('../tests/rta/lib/fixture-contract.js');
       jellyfin = await import('../tests/rta/lib/jellyfin.js');
-      const url = new URL(config.server.url);
+      const url = new URL(server.url);
       requireValid(
         ['http:', 'https:'].includes(url.protocol) &&
           !url.username &&
           !url.password &&
           !url.search &&
           !url.hash &&
-          text(config.server.username) &&
+          text(server.username) &&
           text(config.heroMovie) &&
           text(config.sparseHintsQuery) &&
           Number.isSafeInteger(Math.round(config.seekSeconds * 1e7)) &&
@@ -222,7 +230,7 @@ async function inspectFixture(timeoutMs) {
     items({ parentId: view('movies').Id, includeItemTypes: 'Movie', ...params });
 
   try {
-    const { username, password } = config.server;
+    const { username, password } = server;
     const signedIn = await check('sign-in', () => signIn(session, username, password, ROLE));
     await check('passwordless-visible-user', async () => {
       requireValid(publicUsers);
@@ -467,6 +475,10 @@ export async function main(args = process.argv.slice(2), { timeoutMs = REQUEST_T
   else {
     for (const row of rows)
       console.log(`${row.status} ${row.check}${row.reason ? ` (${row.reason})` : ''}`);
+    if (rows.some(({ reason }) => reason === NO_SERVER)) {
+      const { NO_SERVER_MESSAGE } = await import('../tests/rta/config.js');
+      console.log(NO_SERVER_MESSAGE);
+    }
     console.log(LIMITS);
   }
   return rows.every(({ status }) => status === 'pass') ? 0 : 1;
