@@ -219,7 +219,7 @@ Use `waitSettled()` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) instead of 
 
 A nav serves three callers, and each needs something different after its last press. A test waits for the screen to settle. A capture waits for it to settle, then for its images to paint. `measure` waits for nothing: the span is the number it records, so it sets `RTA_MEASURE=1` and `waitSettled()` returns without reading (`isMeasuring()`).
 
-`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
+`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. Its `readiness=` line says which fix applies: redeploy, when the build lacks the hook or has `readiness` off, or instrument the screen. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
 
 ## When a wait times out, it reports what it saw
 

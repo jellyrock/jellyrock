@@ -95,6 +95,7 @@ const {
   showingRoutedViews,
   assertOneScreenShowing,
   readinessSettled,
+  readinessCause,
   waitSettled,
 } = await import('./steps.js');
 // The closed set the failure records group by. Imported from its owning module
@@ -2843,14 +2844,44 @@ describe('readinessSettled — the screen readiness record, read as a settle gat
   });
 });
 
+describe('readinessCause — why no screen settled, from the global load count', () => {
+  it('names a build without the hook when the count is absent', () => {
+    expect(readinessCause(undefined)).toMatch(/no rtaReadyLoad/);
+  });
+
+  it('names readiness switched off when no ledger has opened', () => {
+    expect(readinessCause(0)).toMatch(/readiness is off/);
+  });
+
+  it('points at the screen once ledgers are opening', () => {
+    expect(readinessCause(3)).toMatch(/3 ledgers/);
+  });
+});
+
 describe('waitSettled', () => {
   const SETTLED = { component: 'settings', variant: '', load: 2, painted: true, settled: true };
 
+  let tmpDir;
+
   beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-steps-settled-'));
+    process.env.RTA_RECORD_DIR = tmpDir;
     getValue.mockReset().mockResolvedValue({ found: false });
   });
 
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    delete process.env.RTA_RECORD_DIR;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const lastRecord = () => {
+    const lines = fs
+      .readFileSync(path.join(tmpDir, 'failures.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean);
+    return JSON.parse(lines.at(-1));
+  };
 
   it("reads the active screen's rtaReady and passes on a settled record", async () => {
     getValue.mockResolvedValue({ found: true, value: SETTLED });
@@ -2865,5 +2896,17 @@ describe('waitSettled', () => {
     vi.stubEnv('RTA_MEASURE', '1');
     await expect(waitSettled({ component: 'settings', timeout: 60 })).resolves.toBeUndefined();
     expect(getValue).not.toHaveBeenCalled();
+  });
+
+  it('records screen-settle-timeout with the cause the load count names', async () => {
+    getValue.mockImplementation(async ({ keyPath }) =>
+      keyPath === 'rtaReadyLoad' ? { found: true, value: 0 } : { found: false },
+    );
+    await expect(waitSettled({ component: 'settings', timeout: 60 })).rejects.toThrow(
+      /readiness is off/,
+    );
+    const record = lastRecord();
+    expect(record.kind).toBe(FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT);
+    expect(record.observed.readiness).toMatch(/readiness is off/);
   });
 });

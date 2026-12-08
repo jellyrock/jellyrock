@@ -776,7 +776,9 @@ export const FAILURE_KINDS = Object.freeze({
   /**
    * A screen's readiness ledger never reported `settled` (`waitSettled`). Its own slug:
    * `wait-for-timeout` would merge it with every other plain field wait. A screen with
-   * no ledger never settles, so it lands here too: the fix is the instrumentation.
+   * no ledger never settles, so it lands here too. The record's `readiness` field says which
+   * fix applies: redeploy (a build without the hook, or with `readiness` off) or instrument
+   * the screen (`readinessCause()` in `tests/rta/lib/steps.js`).
    */
   SCREEN_SETTLE_TIMEOUT: 'screen-settle-timeout',
   /**

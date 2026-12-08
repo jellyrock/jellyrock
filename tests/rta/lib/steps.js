@@ -363,6 +363,25 @@ export function isMeasuring() {
   return process.env.RTA_MEASURE === '1';
 }
 
+/**
+ * Why a screen never settled, read from the global load count `rtaReadyLoad`
+ * (`source/utils/globals.bs`), which every ledger the app opens increments. Pure.
+ *
+ * A screen that publishes nothing looks the same on the wire whether the build lacks the hook,
+ * the build has `readiness` off or the screen itself is the gap. The count tells them apart.
+ *
+ * @param {number|undefined} loads the `rtaReadyLoad` global as read.
+ */
+export function readinessCause(loads) {
+  if (typeof loads !== 'number') {
+    return 'this build has no rtaReadyLoad: it predates the readiness signal, so redeploy';
+  }
+  if (loads === 0) {
+    return 'readiness is off in this build: no screen has opened a ledger, so redeploy through test:rta';
+  }
+  return `${loads} ledgers opened: readiness works, so this screen never settled or never published`;
+}
+
 /** The active screen's readiness record as it stands, or `undefined` when it has none. */
 export async function readReadiness() {
   return getActiveVal('rtaReady');
@@ -380,7 +399,9 @@ export async function readReadiness() {
  * press) when a screen of the same component opens from another, such as a Season opened from
  * its Series: only a load numbered above it counts.
  *
- * A screen with no ledger never settles, so the wait times out instead of passing.
+ * A screen with no ledger never settles, so the wait times out instead of passing. The
+ * timeout names which of three causes it was (`readinessCause()`): a build without the hook,
+ * a build with `readiness` off, or this screen.
  *
  * While `measure.js` is measuring (`isMeasuring()`), it returns at once and reads nothing.
  * The paint-to-settle span is what `measure` records, and its own console reader already
@@ -402,6 +423,8 @@ export async function waitSettled({ component, variant, after, label, timeout = 
     interval: 100,
     label: label ?? `${component} settled`,
     kind: FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT,
+    // Read only on the failure path, so a passing wait pays nothing for it.
+    observed: async () => ({ readiness: readinessCause(await getGlobalVal('rtaReadyLoad')) }),
   });
 }
 
