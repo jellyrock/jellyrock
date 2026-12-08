@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-08: chore(rta): Require an explicit server; read `JELLYROCK_RTA_ENV`
 - 2026-12-07: ci(rta): Start the nightly run from a home-server timer
 - 2026-12-07: ci(rta): Seal each attempt's private logs into an encrypted artifact
 - 2026-12-07: ci(rta): Run the full suite nightly and report each night
@@ -70,7 +71,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-24: ci: Type-check the RTA and debug branches in `validate`
 - 2026-11-24: ci: Reinstall packages after pulling main when the lockfile moved
 - 2026-11-24: feat(library): Library views as overhang tabs (integration branch)
-- 2026-11-23: test(syncplay): Keep the outside SyncPlay probe as a tested tool
 
 ## Open followups
 
