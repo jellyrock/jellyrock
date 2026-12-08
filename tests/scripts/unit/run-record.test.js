@@ -1788,3 +1788,38 @@ describe('the timing record', () => {
     expect(summarizeRun({ ...base, timings }).timings).toEqual(timings);
   });
 });
+
+describe('known failures in the run summary', () => {
+  const at = { startedAt: '2026-08-12T01:07:47Z', endedAt: '2026-08-12T01:07:48Z' };
+  const knownFailures = [
+    { ref: '#945', title: 'https://example.test/945', match: { test: 'known one' } },
+  ];
+  const failures = [
+    { at: '2026-08-12T01:07:48Z', kind: 'wait-for-timeout', test: 'known one' },
+    { at: '2026-08-12T01:07:48Z', kind: 'wait-for-timeout', test: 'new one' },
+  ];
+
+  it('stamps known on a matching failure and leaves the other unchanged', () => {
+    const summary = summarizeRun({ ...at, outcome: RUN_OUTCOMES.FAILED, failures, knownFailures });
+    expect(summary.failures[0].known).toEqual({
+      ref: '#945',
+      title: 'https://example.test/945',
+    });
+    expect(summary.failures[1]).toEqual(failures[1]);
+    expect('known' in summary.failures[1]).toBe(false);
+  });
+
+  it('prints the known line under the failure and a count line', () => {
+    const summary = summarizeRun({ ...at, outcome: RUN_OUTCOMES.FAILED, failures, knownFailures });
+    const text = formatRunSummary({ ...summary, run: 'test:rta' }, 'x.jsonl').join('\n');
+    expect(text).toContain('known: #945 (https://example.test/945)');
+    expect(text).toContain('1 of 2 failure(s) match tests/rta/known-failures.json');
+  });
+
+  it('prints nothing extra when no failure matches', () => {
+    const summary = summarizeRun({ ...at, outcome: RUN_OUTCOMES.FAILED, failures });
+    const text = formatRunSummary({ ...summary, run: 'test:rta' }, 'x.jsonl').join('\n');
+    expect(text).not.toContain('known-failures.json');
+    expect(text).not.toContain('known:');
+  });
+});

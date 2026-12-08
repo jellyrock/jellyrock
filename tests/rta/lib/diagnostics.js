@@ -81,6 +81,7 @@
  * the Rooibos runner and knows nothing about devices. This module only supplies
  * the RTA-specific capture that goes INTO it.
  */
+import path from 'node:path';
 import { odc, ecp } from 'roku-test-automation';
 import { homeListKeyPaths } from './home-list.js';
 import { withTimeout } from './timeout.js';
@@ -345,6 +346,18 @@ async function currentTestName() {
   }
 }
 
+// The spec file the failing test lives in, repo-relative with forward slashes, so a
+// known-failures entry can name it. Undefined outside Vitest.
+async function currentTestFile() {
+  try {
+    const { expect } = await import('vitest');
+    const testPath = expect.getState?.()?.testPath;
+    return testPath ? path.relative(process.cwd(), testPath).split(path.sep).join('/') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 let failureContext;
 /**
  * Ambient "what was this failure part of?", for entry points Vitest cannot label.
@@ -480,6 +493,7 @@ export async function diagnosedError(message, { kind, label, waitedMs, observed 
     label,
     waitedMs,
     test: await currentTestName(),
+    file: await currentTestFile(),
     context: failureContext,
     message,
     observed,
