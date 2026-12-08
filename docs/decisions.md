@@ -3200,6 +3200,16 @@ The nightly RTA run starts from a `systemd` timer on the maintainer's server, no
 
 The morning check stays on GitHub's scheduler, so a dead host is still reported. It reports the night of "now minus 7 hours", so a check GitHub delays past midnight still names the right night, and it warns from 14 days before the token expires (the `RTA_DISPATCH_TOKEN_EXPIRES` Actions variable). Ruled out: widening the window (runs drift into the day), keeping `schedule` (the night is never on time), a GitHub App key or an outside scheduling service on the host (broader or third-party credentials), and a dedicated host account (more upkeep than `systemd` credentials).
 
+## decision-id: rta-no-default-server
+
+**date**: 2026-12-07
+**status**: accepted
+**related-files**: `tests/rta/config.js`, `scripts/lib/env-config.cjs`, `scripts/rta-server-check.js`
+
+RTA runs have no default Jellyfin server. With none set, reading `RTA_CONFIG.server` throws `NoServerError`. `test:rta`, `screenshots:capture`, `measure` and `rta:preflight` refuse before the build or the device lock, and the public demo needs `RTA_DEMO=1`. A quiet fallback to the demo let full runs drive the wrong server unnoticed for a month (2026-10-31 to 2026-12-03). The refusal lives in a getter on `RTA_CONFIG`, so every reader is covered, including one added later. A guard in each entry point was ruled out because a new entry point that forgot it would bring back the silent demo. Refusing while `config.js` loads was ruled out because it breaks the video demos, `rta:restore` and `screenshots:store`, which never read the server. The opt-in is an environment variable, because `rta-run.js` passes its arguments to Vitest and the other entry points parse their own.
+
+A server's `RTA_*` values may come from a file named by `JELLYROCK_RTA_ENV`, read after `.env` and the per-user file, because a test server's seed rewrites them on every reseed and a copy goes stale. Only `RTA_*` keys are read from it, so a fixture file can never change the device settings.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
