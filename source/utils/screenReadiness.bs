@@ -471,7 +471,7 @@ namespace screenLoad
   ' shared by every screen: two overlapping ledgers would overwrite each other.
   '
   ' Compiles to an empty sub in every build without `ENABLE_RTA`. Declared
-  ' unconditionally with a gated body, for the Rooibos coverage reason below.
+  ' unconditionally with a gated body, for the Rooibos coverage reason above `settleIfDone`.
   sub publish()
     #if ENABLE_RTA
       ' The main-thread `preLogin` ledger in `source/loginRouter.bs` has no node: it is
