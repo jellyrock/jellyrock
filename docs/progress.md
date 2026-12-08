@@ -2164,6 +2164,10 @@ In the full CI run 47786439999 (2026-12-07, commit `9dd101d`, the fixture server
 
 Not now: it happened once, and the nightly reports each failing night on the `rta:nightly` issue. If it repeats, read that night's sealed logs (`npm run rta:unseal -- <run-id>`) for the grid's load request and its answer, and reproduce it with a cold start straight into the Movies library. Keep it apart from followup `slow-search-grid-held-request-timeout` until a trace links them. Closes when the cause is found and fixed, or when a month of nights passes without it.
 
+#### An RTA spec's `expect` failure leaves no failure record, so the run record cannot say which assertion failed `[fid: rta-expect-failure-not-recorded]` `[captured 2026-12-08]`
+
+An RTA spec that fails on a plain `expect` writes nothing to the run's `failures.jsonl`. The only writers are `diagnosedError()` in `tests/rta/lib/diagnostics.js` (wait timeouts), `tests/rta/lib/jellyfin.js` (failed server requests), `tests/rta/setup/early-stop-reporter.js` and `scripts/rta-run.js`. So an assertion failure leaves no device state, no test name and no spec file in the run record or the ledger: followup `syncplay-gear-leave-rta-one-failure` is titled "assertion unknown" for this reason. It also means `tests/rta/known-failures.json` can only ever match a wait timeout. Found in review of PR #1513 (2026-12-08). Part of epic #945, group 1 (trust the verdict). To close: record every failed test, with its name, spec file and the assertion's message, through one Vitest reporter hook, so it reaches the run summary and the ledger like a captured wait timeout; then say in `docs/dev/rta-tests.md`'s Known failures section that entries can match assertion failures too.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
