@@ -93,6 +93,4 @@ Nothing in `scripts/` is in `"bin"`: npm scripts call everything with `node scri
 
 ## Don't run these by hand
 
-- `npm run lint:js` and `check-formatting:js`: pre-push runs them.
-- `npm run test:scripts`: pre-push (when the push range has JS) and CI run it. **This is the exception to the root `AGENTS.md` note on test scripts**, which is about the hardware suites (`test:tdd`, `test:unit`, `test:integration`) that no hook runs.
-- The exception: debugging a specific failure.
+The root rule [Don't re-run lint, build or format by reflex](../AGENTS.md#agent-rules) covers this folder: pre-push runs `lint:js` and `check-formatting:js`, and pre-push (when the push range has JS) and CI run `test:scripts`. Run them by hand only to debug a specific failure.

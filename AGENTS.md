@@ -56,8 +56,8 @@ decision, followup, running (replaces the one-paragraph Currently running note i
 - `npm run test:scripts`: the Vitest suite (scripts, BSC plugins, lint scripts), no device. Pre-push runs it when the push range has JS, and CI on every PR.
 - `npm run validate`: the BrighterScript type check, of the app and then of `bsconfig-tests.json` (`validate:tests`).
 - `npm run lint`: the lint chain CI runs; pre-push mirrors it, scoped to the files in the push range.
-- `bash scripts/voice-check/voice-check.sh [<file.md>…]`: the house voice of `.claude/rules/writing-style.md`, per tracked Markdown file against `.voice-baseline.tsv` (a file may only go down); lint-staged runs it on each staged `.md`, and `npm run lint` on every file. Reword a new hit, never raise the baseline; `--lower` locks in a file's gain.
-- `npm run lint:comment-voice`: the same voice for code comments, per file against `.doc-voice-baseline.json`; `npm run lint` runs it too. Lock a gain in with `node scripts/lint/comment-voice-ratchet.js --lower-voice-baseline`.
+- `bash scripts/voice-check/voice-check.sh [<file.md>…]`: the house voice of `.claude/rules/writing-style.md`, per tracked Markdown file against `.voice-baseline.tsv` (a file may only go down); lint-staged runs it on each staged `.md`, and `npm run lint` on every file. `--lower` lowers a file's allowance to its current count.
+- `npm run lint:comment-voice`: the same voice for code comments, per file against `.doc-voice-baseline.json`; `npm run lint` runs it too. `node scripts/lint/comment-voice-ratchet.js --lower-voice-baseline` lowers the allowances.
 - On a Roku: `npm run device:check` first, then `npm run test:tdd` (one spec, fastest), `test:unit`, `test:integration` or `test:all`, and `npm run test:rta` for navigation and screen regressions. No hook runs these. A failed probe is reported as the probe failing, and a fix is never called tested when only the build was checked.
 - Never bare `bsc`, `vitest`, `markdownlint-cli2` or `spellchecker`: the npm wrappers carry the project files, plugins and config.
 - Never `--no-verify`. A new worktree has no hooks until `npm ci` runs in it.
@@ -73,32 +73,11 @@ prs: always
 
 ## Capture & state discipline
 
-The four-pillar journal system ([`docs/architecture/system-shape.md`](docs/architecture/system-shape.md)) treats live project state as something work depends on. These rules govern how agents use the journals:
-
-- **The journals are the maintainer's.** Contributors don't edit [`docs/decisions.md`](docs/decisions.md), [`docs/progress.md`](docs/progress.md) or [`docs/architecture/tech-debt.md`](docs/architecture/tech-debt.md). The maintainer's own tooling writes them, and the post-merge [`.github/workflows/journal-sync.yml`](.github/workflows/journal-sync.yml) workflow does the mechanical close through [`scripts/journal-sync.js`](scripts/journal-sync.js).
-
-Enforcement, from soft to hard:
-
-- **The session-start nudge.** The `SessionStart` hook runs [`scripts/lint/session-start-nudge.cjs`](scripts/lint/session-start-nudge.cjs), which prints one advisory line when local journal and handoff state suggest work to do (pending handoffs, a stale `progress.md`, a journal whose schema is broken). It is silent on a clean state, local only, with no network calls.
-- **Nudges during a session.** The `Stop` hook runs [`scripts/lint/progress-cursor-nudge.cjs`](scripts/lint/progress-cursor-nudge.cjs), which flags a stale `progress.md` and Currently running items that overlap shipped commits.
-- **Pre-push nudges.** The same `progress-cursor-nudge`, plus `decision-shape-nudge`, print advice. They never block.
-- **The post-merge sync.** [`.github/workflows/journal-sync.yml`](.github/workflows/journal-sync.yml) does the mechanical close after a PR merges (moves `## Currently running` to `## Recently shipped` and bumps `last-updated:`). It skips PRs labeled `dependencies`, `documentation`, `docs-only`, `ci`, `automated` or `chore-only`, and PRs by Renovate, Dependabot or other bots.
-- **The weekly tracker.** [`.github/workflows/docs-stale-tracker.yml`](.github/workflows/docs-stale-tracker.yml) runs on Mondays on `main` and keeps one issue labeled `docs:stale` for the freshness of the [`docs/progress.md`](docs/progress.md) cursor: more than 7 days old with commits since that aren't maintenance, as [`progress-cursor-nudge.cjs`](scripts/lint/progress-cursor-nudge.cjs) `--json` computes it. **It never blocks:** how stale `progress.md` is depends on `main`, not on any one PR, so it never fails a contributor's PR. (The former `progress-stale` lint gate did, failing unrelated dependency and docs PRs.) It no longer tracks `last-reviewed` freshness for architecture and dev docs; the contextual prompts below handle that, firing while you're already in the doc's territory. Run `npm run docs:stale` for the full review-cadence list.
-- **The CI lint gate.** `npm run lint:docs` fails when [`docs/progress.md`](docs/progress.md) has a missing or malformed `last-updated:` field (the `progress-frontmatter` category, a structural check on each PR). How stale `progress.md` is over time is **not** a CI gate: the weekly tracker above handles it. CI runs the lint on every PR.
+**The journals are the maintainer's.** Contributors don't edit [`docs/decisions.md`](docs/decisions.md), [`docs/progress.md`](docs/progress.md) or [`docs/architecture/tech-debt.md`](docs/architecture/tech-debt.md): the maintainer's own tooling writes them, and the post-merge [`journal-sync.yml`](.github/workflows/journal-sync.yml) workflow does the mechanical close through [`scripts/journal-sync.js`](scripts/journal-sync.js). The hooks, nudges and gates that keep them current print their own advice; [`system-shape.md`](docs/architecture/system-shape.md#4-enforcement-so-rules-dont-depend-on-memory) lists each one.
 
 ## Doc maintenance discipline
 
-When you modify a file listed in any architecture doc's `related-files:` frontmatter, re-read that doc, then either:
-
-- **Update it** if the change altered the subsystem's *shape* or *why*, and bump `last-reviewed` in its frontmatter to today's date; or
-- **Confirm in your response that the shape and why didn't change**, and leave the doc alone. Don't bump `last-reviewed`: that date must reflect a real review against current code.
-
-Two layers back this up:
-
-- An **end-of-turn hook** (Claude Code's `Stop`, the Copilot Coding Agent's `sessionEnd` in `.github/hooks/hooks.json`) prints which docs claim the files you touched, **in both `docs/architecture/` and `docs/dev/`**, with dev guides marked informational. It doesn't block. The logic is in [`scripts/lint/check-touched-related-files.cjs`](scripts/lint/check-touched-related-files.cjs).
-- A **CI gate** ([`scripts/lint/docs-stale-blocking.cjs`](scripts/lint/docs-stale-blocking.cjs), run by [`.github/workflows/lint-docs.yml`](.github/workflows/lint-docs.yml)) fails the PR if the territory of an architecture doc more than 120 days old was modified without the doc itself being updated.
-
-A soft prompt during work, a hard gate before merge. Both are **contextual:** they fire when you touch a doc's `related-files`, which is when re-reading it is cheap. The soft prompt covers `docs/architecture/` **and** `docs/dev/`; the CI gate stays architecture-only, because a how-to that names a moved path breaks its reader without changing any subsystem's shape, so it must never block a PR. There is **no** calendar-driven backlog of old docs; `npm run docs:stale` reports the review cadence on demand instead.
+When you modify a file listed in an architecture doc's `related-files:` frontmatter, re-read that doc. If the change altered the subsystem's shape or why, update the doc and bump its `last-reviewed` to today; otherwise say in your response that neither changed, and leave `last-reviewed` alone, since that date must reflect a real review. The end-of-turn hook lists the docs that claim the files you touched, and [`docs-stale-blocking.cjs`](scripts/lint/docs-stale-blocking.cjs) fails a PR that changes the territory of an architecture doc more than 120 days old without updating the doc.
 
 ## The platform cost model that keeps being rediscovered
 
@@ -168,20 +147,10 @@ curl -s https://gitlab.com/rokudev/dev-doc/-/raw/v2.0/<path>
 
 The most useful subtrees: `docs/REFERENCES/scenegraph/` (SceneGraph nodes and interface fields), `docs/REFERENCES/brightscript/` (components, events and interfaces such as `roInput`, `roInputEvent` and `roMessagePort`), and `docs/DEVELOPER/` (feature guides: voice transport, deep linking, certification). When the repo and the rendered site disagree, trust the repo: the site is built from it.
 
-### IDE integration
-
-- `brightscript.projects` (in `.vscode/settings.json`) sets which bsconfigs the BrighterScript language server checks live in the editor (diagnostics only; it never builds). Each entry is a full in-memory copy of the app, checked again on every save, so it enables only `bsconfig.json` and `bsconfig-tests.json`. Don't add a config whose files and plugins are a subset of one already loaded.
-- JS and JSON are formatted on save with Prettier (`esbenp.prettier-vscode`), the same tool and config the pre-commit hook runs.
-- The IDE's BSC plugin watches `en_US.json` and regenerates the `translationKeys` constants live.
-
-### Pre-push hook (husky)
-
-`.husky/pre-push` runs on `git push`. It mirrors CI's lint, scoped to the files in the push range. Its auto-fix steps change files (combined into one `chore: auto-fix via pre-push hook` commit; it never amends), and its check steps stop the push on failure. Never bypass it with `--no-verify` (see Verification commands above). The details are in [`docs/architecture/build-and-tooling.md`](docs/architecture/build-and-tooling.md).
-
 ### Commit messages
 
-Conventional Commits style, as in `git log`: `type(scope): summary`. A PR's title becomes the squash commit's first line, and its type decides where the change lands in `CHANGELOG.md`. The types and their sections are defined once in [`scripts/lib/pr-title.js`](scripts/lib/pr-title.js), and CI rejects a PR title without one.
+Conventional Commits, as in `git log`: `type(scope): summary`. A PR's title becomes the squash commit's first line, and its type places the change in `CHANGELOG.md`; CI rejects a title whose type isn't one of those in [`scripts/lib/pr-title.js`](scripts/lib/pr-title.js).
 
 ### Pull requests
 
-[`/open-pr`](.claude/skills/open-pr/SKILL.md) drafts the title and body from `.github/pull_request_template.md` and the title rule, flags private details, and opens GitHub's new pull request page with the draft filled in. Working by hand is fine too: follow the template and the title rule in [Commit messages](#commit-messages). No `🤖 Generated with Claude Code` footer or any other Claude attribution.
+[`/open-pr`](.claude/skills/open-pr/SKILL.md) drafts the title and body from `.github/pull_request_template.md` and the title rule, flags private details, and opens GitHub's new pull request page with the draft filled in. Working by hand is fine too: follow the template and the title rule in [Commit messages](#commit-messages).

@@ -400,6 +400,10 @@ Not done now: the operator chose the local route first (2026-12-02), so a few re
 
 Closes when the workflow exists and one dispatched run has opened a screenshots PR.
 
+#### `no-direct-sdk` is a warning, but `source/api/CLAUDE.md` calls it a build error `[fid: no-direct-sdk-warning-called-build-error]` `[captured 2026-12-08]` `[project: agent-files-fit:components-area]` `[touches: scripts/bsc-plugins/no-direct-sdk.cjs, docs/architecture/build-and-tooling.md, source/api/CLAUDE.md]`
+
+`source/api/CLAUDE.md`, section "Don't bypass `ApiClient`", says the `no-direct-sdk` BSC plugin "makes it a build error", but `scripts/bsc-plugins/no-direct-sdk.cjs` registers its diagnostic at `severity: 2` (a warning), as the plugin table in `docs/architecture/build-and-tooling.md` also says. Root cause: the voice rewrite `d41942d67` (#1163) turned "enforces this at build time" into "makes it a build error"; the plugin's severity has not changed since `f6d3eddbd`. `npx bsc --noEmit` is clean today, so no direct sdk call exists. Options: `error` (recommended): raise the plugin to `severity: 1`, update the `build-and-tooling.md` table, and cut the area file's sentence to a pointer at the gate; with zero violations, enforcing it costs nothing (`no-silent-carve-outs`). `doc`: change the area file to say the plugin warns; that leaves a zero-violation rule unenforced. Not done now: a plugin change is outside the agent-files-fit project's scope (no script behavior change), which only rewrites the area file's sentence. It rides along with `fid:no-raw-run-message-omits-next-line-marker` (same plugin file). Closes when the plugin, the table and the area file agree. Not checked: whether the plugin's test asserts a severity.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
