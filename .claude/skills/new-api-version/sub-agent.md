@@ -1,6 +1,6 @@
 # Start /new-api-version from a sub-agent
 
-A parent that wants a tier stood up starts a sub-agent on Sonnet at effort `low` (it runs this skill's steps, so it takes this skill's pin). A sub-agent cannot ask the user, so it stops after each step with its diff, and the parent shows the diff, gets the go-ahead in chat and resumes it. It also stops at [Confirm a new tier is warranted](SKILL.md#confirm-a-new-tier-is-warranted) when the prompt names no breaking change.
+A parent that wants a tier stood up starts a sub-agent on Sonnet at effort `medium` (it runs this skill's steps, so it takes this skill's pin). A sub-agent cannot ask the user, so it stops after each step with its diff, and the parent shows the diff, gets the go-ahead in chat and resumes it. It also stops at [Confirm a new tier is warranted](SKILL.md#confirm-a-new-tier-is-warranted) when the prompt names no breaking change.
 
 The Task prompt, with the tier and the server version in place of `{{N}}` and `{{X}}`, and the breaking changes in place of `{{changes}}`:
 

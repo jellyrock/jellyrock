@@ -2,7 +2,7 @@
 name: new-api-version
 description: "Stand up a new Jellyfin apiVersion tier (V3, V4, …) when an upstream release changes the shape of an endpoint JellyRock uses, so a new `if m.getApiVersion() >= N` level must guard it. Walks every surface that moves together (the boundary map, `resolveApiVersion()`, the dispatch branches, the device profile, the manifest clamp, the docs) and stops after each step. Use when `/server-upgrade`'s release-candidate triage finds such a shift. Not for a new endpoint or field inside the current tier, or a stored-settings change (use /new-migration)."
 model: sonnet
-effort: low
+effort: medium
 user-invocable: true
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(npm run docs:api-manifest:*), Bash(npm run lint:apiversion-consistency:*), Bash(npm run lint:endpoint-availability:*), Bash(npm run lint:docs:*), Bash(npm run test:scripts:*), Bash(grep:*), Bash(git grep:*), Bash(rg:*), Bash(date:*)
 ---
