@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-08
+last-updated: 2026-12-09
 ---
 
 # Progress
@@ -257,10 +257,6 @@ Not checked: whether `measure:report` really keys its columns by model and tier 
 
 `scripts/lint/rta-wait-inventory.js` defines its own `calleeName()`, marked as mirroring `scripts/lint/eslint-rules/_shared.js`'s exported `calleeName` "for one local use". Two copies of the same AST helper drift; `_shared.js` exists to stop exactly that. Closes when `rta-wait-inventory.js` imports it from `./eslint-rules/_shared.js` and `npm run test:scripts` passes. Found in the phase G comment pass (2026-10-11).
 
-#### `no-raw-run` and `no-direct-sdk` messages name only `bsc-disable-line`, not the next-line form they also honor `[fid: no-raw-run-message-omits-next-line-marker]` `[captured 2026-10-11]` `[touches: scripts/bsc-plugins/no-raw-run.cjs,scripts/bsc-plugins/no-direct-sdk.cjs]` `[ride-along]`
-
-The `no-raw-run` and `no-direct-sdk` BSC plugins honor both `bsc-disable-line` and `bsc-disable-next-line` (their `DISABLE_NEXT_LINE_MARKER` checks the previous line), but each diagnostic message tells the developer only about `' bsc-disable-line <rule>`. Their header comments were corrected in the phase G comment pass (2026-10-11); the message strings were out of that pass's scope. Closes when both messages name both forms and the plugin tests that assert the text pass.
-
 #### `session-start-nudge` can nudge with "0 commit(s) since" when only `progress.md` commits landed `[fid: session-start-nudge-zero-commits-message]` `[captured 2026-10-11]` `[touches: scripts/lint/session-start-nudge.cjs#checkProgressStale]`
 
 `checkProgressStale()` in `scripts/lint/session-start-nudge.cjs` decides to nudge when any commit landed since `progress.md`'s `last-updated`, but reports the count of commits other than `progress.md` ones. When every commit since is a `progress.md` commit, the nudge fires and says "0 commit(s) since". Read from the code during the phase G comment pass (2026-10-11), not seen in practice. Closes when the guard uses the same count it reports, with a test for the all-journal case.
@@ -400,10 +396,6 @@ Not done now: the operator chose the local route first (2026-12-02), so a few re
 - How the capture shares the runner with the device unit tests.
 
 Closes when the workflow exists and one dispatched run has opened a screenshots PR.
-
-#### `no-direct-sdk` is a warning, but `source/api/CLAUDE.md` calls it a build error `[fid: no-direct-sdk-warning-called-build-error]` `[captured 2026-12-08]` `[project: agent-files-fit:components-area]` `[touches: scripts/bsc-plugins/no-direct-sdk.cjs, docs/architecture/build-and-tooling.md, source/api/CLAUDE.md]`
-
-`source/api/CLAUDE.md`, section "Don't bypass `ApiClient`", says the `no-direct-sdk` BSC plugin "makes it a build error", but `scripts/bsc-plugins/no-direct-sdk.cjs` registers its diagnostic at `severity: 2` (a warning), as the plugin table in `docs/architecture/build-and-tooling.md` also says. Root cause: the voice rewrite `d41942d67` (#1163) turned "enforces this at build time" into "makes it a build error"; the plugin's severity has not changed since `f6d3eddbd`. `npx bsc --noEmit` is clean today, so no direct sdk call exists. Options: `error` (recommended): raise the plugin to `severity: 1`, update the `build-and-tooling.md` table, and cut the area file's sentence to a pointer at the gate; with zero violations, enforcing it costs nothing (`no-silent-carve-outs`). `doc`: change the area file to say the plugin warns; that leaves a zero-violation rule unenforced. Not done now: a plugin change is outside the agent-files-fit project's scope (no script behavior change), which only rewrites the area file's sentence. It rides along with `fid:no-raw-run-message-omits-next-line-marker` (same plugin file). Closes when the plugin, the table and the area file agree. Not checked: whether the plugin's test asserts a severity.
 
 ### components
 
