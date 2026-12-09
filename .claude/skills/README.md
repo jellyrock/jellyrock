@@ -64,7 +64,7 @@ Read .claude/skills/<name>/SKILL.md and follow the steps for <the arguments>.
 Report the structured output.
 ```
 
-A skill that can run from a sub-agent ends with a `## Sub-agent invocation` section giving the exact prompt. Skills are written to work the same whether a person runs them, the main conversation does, or a sub-agent reads the file.
+A skill that can run from a sub-agent gives the exact prompt in a `sub-agent.md` beside its `SKILL.md`, as [`server-upgrade`](server-upgrade/sub-agent.md) does; a skill not yet in the router shape (below) ends with a `## Sub-agent invocation` section instead. Skills are written to work the same whether a person runs them, the main conversation does, or a sub-agent reads the file.
 
 ## How to add a new skill
 
@@ -81,7 +81,7 @@ The rules for writing one are in [`CLAUDE.md`](CLAUDE.md). The steps:
    ---
    ```
 
-3. The body: a short tagline, Inputs, numbered steps, "When not to use", and "Sub-agent invocation" if it can run from a sub-agent.
+3. The body, in the router shape [`server-upgrade`](server-upgrade/SKILL.md) uses: one sentence saying what a run produces, a **Watch for:** line only for a rule no script or check holds, then one `## ` heading per step that names its action, with no step numbers. What only some runs need (a branch, reference material, the sub-agent prompt) goes in a part file beside `SKILL.md`, linked from the step that needs it. "When not to use" becomes a "Not for" sentence in the description. A skill with numbered steps keeps them until it is converted.
 4. Add a row to the right table in this README.
 5. If the skill runs a new command shape, add an allow rule to `.claude/settings.json` in the same change.
 6. Test it: start a sub-agent with `Read .claude/skills/<name>/SKILL.md and follow the steps for <test input>; report the output`, and check the output is structured and usable with no further help.
