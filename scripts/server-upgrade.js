@@ -64,7 +64,8 @@ export const BASE_LABEL = 'server-upgrade';
 
 // Base labels by candidate type. The agent may APPEND labels in its verdict;
 // these are the mechanical floor. `bug` / `enhancement` are GitHub defaults so
-// they aren't preflight-created; only BASE_LABEL is (see the skill's Step 0).
+// they aren't preflight-created; only BASE_LABEL is (see the skill's
+// "Check the labels and find the digest" step).
 export const BASE_LABELS_BY_TYPE = {
   breaking: [BASE_LABEL, 'bug'],
   'coverage-gap': [BASE_LABEL, 'bug'],
