@@ -34,6 +34,17 @@ describe('no-raw-run', () => {
     ).toHaveLength(1);
   });
 
+  it('reports an error that names both suppression forms', () => {
+    const [diagnostic] = check(`
+      sub init()
+        m.loadTask.control = "RUN"
+      end sub
+    `);
+    expect(diagnostic.severity).toBe(1);
+    expect(diagnostic.message).toContain("' bsc-disable-line no-raw-run");
+    expect(diagnostic.message).toContain("' bsc-disable-next-line no-raw-run");
+  });
+
   it('flags lowercase "run" — the form a case-sensitive grep misses', () => {
     // QuickConnectDialog.bs used exactly this, and it was invisible to the
     // regex sweep that found the other 98 sites.

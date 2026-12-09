@@ -26,6 +26,20 @@ describe('no-direct-sdk', () => {
     expect(diagnosticsByCode(diagnostics, CODE)).toHaveLength(1);
   });
 
+  it('reports an error that names both suppression forms', () => {
+    const diagnostics = runPluginOnSource(noDirectSdkPlugin, {
+      'components/Foo.bs': `
+        sub init()
+          sdk.users.getMe()
+        end sub
+      `,
+    });
+    const [diagnostic] = diagnosticsByCode(diagnostics, CODE);
+    expect(diagnostic.severity).toBe(1);
+    expect(diagnostic.message).toContain("' bsc-disable-line no-direct-sdk");
+    expect(diagnostic.message).toContain("' bsc-disable-next-line no-direct-sdk");
+  });
+
   it('does not flag sdk.<ns>.<fn>() inside source/api/ApiClient.bs', () => {
     const diagnostics = runPluginOnSource(noDirectSdkPlugin, {
       'source/api/ApiClient.bs': `
