@@ -8,7 +8,7 @@ Translation files for the custom JSON i18n system. [docs/architecture/translatio
 - **Rename a key with `npm run update-translations -- --rename Old=New`.** Renaming it in `en_US.json` alone strands every translation under the old name. The rename mode moves them, refuses while Weblate holds unreleased work on the old key, and release prep carries the rename to Weblate ([how-to](../docs/dev/translations.md#rename-a-key)).
 - **Only three commands write non-English files: `npm run translations:seed`, release prep's `npm run translations:merge`, and the rename mode above.** Never hand-edit one: translators own the wording in Weblate.
 - Every push to `main` sends `en_US.json` and `languages.json` to the `weblate` branch. Translations come back, and seeded ones go out to Weblate, only at release prep. That merge is three-way and per key: whichever side changed a key wins (deletions included), and Weblate wins when both did ([architecture](../docs/architecture/translations.md#weblate-sync)).
-- `npm run update-translations` fixes what it can locally: it sorts `en_US.json`, removes unused keys and adds missing locales to `languages.json`.
+- Pre-push runs `npm run update-translations` when `locale/`, `settings/settings.json` or a `.bs` file changes: it sorts `en_US.json`, removes unused keys and adds a new locale file to `languages.json`. With uncommitted changes it skips, so run it yourself, and `npm run lint:translations` fails in CI on what it would fix.
 
 ## Seeding from other Jellyfin clients
 
@@ -22,8 +22,6 @@ Translation files for the custom JSON i18n system. [docs/architecture/translatio
 Keys are PascalCase and start with a prefix that says what kind of text they hold. The prefixes and an example of each are in [`docs/dev/translations.md`](../docs/dev/translations.md#key-names). No lint checks the prefix, so pick it by what the string is.
 
 Name the rest of the key for what the string is for (`MessageConfirmExit`), never for its first words (`MessageAreYouSureYouWantTo`, then `…To2`). A setting's description is `SettingDesc` plus a short name for the setting (`SettingDescCinemaMode`).
-
-`npm run lint:translations` fails when `en_US.json` isn't sorted alphabetically.
 
 ## Value casing: buttons Title Case, everything else sentence case
 
@@ -54,13 +52,7 @@ This is simpler than the full Unicode CLDR plural rules on purpose. Languages wi
 ## Language names
 
 - Audio and subtitle track labels go through `resolveLanguageName()` in `source/utils/mediaDisplayTitle.bs`. It normalizes the code through the aliases in `languages.bs`, then tries a `Language*` translation key, then an English name, then shows the raw code.
-- When you add a `LanguageX` key to `en_US.json`, **also add its 3-letter ISO 639-2 aliases** in `languages.bs`. Otherwise tracks that ffmpeg tags with the 3-letter code show the English name in every UI locale, the user's own included.
-- `npm run lint:language-coverage` fails when an alias is missing.
-
-## Don't commit
-
-- A new locale file without its entry in `languages.json`, which puts it in the in-app picker. `npm run update-translations` adds the entry.
-- An `en_US.json` change without running `npm run update-translations`.
+- When you add a `LanguageX` key to `en_US.json`, **also add its 3-letter ISO 639-2 aliases** in `languages.bs`. `npm run lint:language-coverage` fails without them and says why.
 
 ## Documentation
 

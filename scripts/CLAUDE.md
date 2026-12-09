@@ -25,7 +25,7 @@ Put a new script in the folder that matches its *primary* role. If a script both
 
 **The exception is a rule whose every finding is derived from, and anchored in, a single file.** BSC clears a file's diagnostics by `location.uri` whenever that file validates again, so such a rule has nothing stale to clear and may hook `afterValidateFile` directly. The four Task and dialog rules (`no-raw-run`, `no-task-fanout`, `no-same-node-relaunch`, `no-hand-rolled-dialog`) are in this class, and they take the exception for a second reason: `bsc-rule`'s `isSuppressed` honors `bsc-disable-file`, which an error-severity gate must not, since a whole-file opt-out would silently remove the bound from every launch in the file. **If your rule reads a second file (the component XML, another component's interface, the program), you don't get this exception;** use the factories. The one shape that stays legitimate is `no-same-node-relaunch`'s: its file hook stays single-file, and everything that needs the program lives in `afterValidateProgram`, registered under a tag that hook clears first. A file hook that anchors a diagnostic in any other file breaks the exception: BSC never clears it, and it outlives the fix.
 
-**Anything a `.cjs` file `require()`s must be `.cjs` too.** An ESM (`.js`) module can't be `require()`d from CJS. The reverse works: ESM can `import x from './foo.cjs'`. Most of `scripts/lib/` is `.cjs` for this reason; its `.js` files (`console-capture.js`, `fixture-probe.js`, `odc-probe.js`, `png-compare.js`, `process-group.js`, `pr-title.js`, `restore-takeover.js`) are imported only by ESM.
+**Anything a `.cjs` file `require()`s must be `.cjs` too.** An ESM (`.js`) module can't be `require()`d from CJS. The reverse works: ESM can `import x from './foo.cjs'`. Most of `scripts/lib/` is `.cjs` for this reason; its `.js` files (`git ls-files 'scripts/lib/*.js'` lists them) are imported only by ESM.
 
 The rule for a new script:
 
@@ -40,7 +40,7 @@ The top-level `.cjs` scripts predate this rule. Migrating them is tracked in tec
 
 ## Generated assets
 
-- **Icon PNGs are generated, not drawn.** SVG sources live in [`resources/icons/`](../resources/icons/). [`scripts/generate/icons-build.js`](generate/icons-build.js) renders each one with sharp into `images/icons/<name>_fhd.png` and `<name>_hd.png`, with canvas and glyph sizes per icon in `resources/icons/icons.json`. Never hand-edit a generated PNG: render it again from the SVG. Drift is caught by pre-push (which rebuilds when `resources/icons/`, the build script or [`scripts/lib/png-compare.js`](lib/png-compare.js) changes), by `npm run icons:check`, and in CI by the drift test in `tests/scripts/unit/generate/icons-build.test.js`.
+- **Icon PNGs are generated, not drawn.** SVG sources live in [`resources/icons/`](../resources/icons/). [`scripts/generate/icons-build.js`](generate/icons-build.js) renders each one with sharp into `images/icons/<name>_fhd.png` and `<name>_hd.png`, with canvas and glyph sizes per icon in `resources/icons/icons.json`. Never hand-edit a generated PNG: render it again from the SVG. Pre-push rebuilds them, and `npm run icons:check` fails on drift.
 - **Asset drift is measured in decoded pixels, not bytes** ([`scripts/lib/png-compare.js`](lib/png-compare.js), shared by the icon and gradient generators). sharp bundles its own `libvips` and `zlib`, so the same image encodes to different bytes when sharp is updated, and a byte comparison fails on identical images. Two things to know before you touch either generator: a build leaves a pixel-identical PNG alone (use `--force` to encode it again on purpose), and a bloated but pixel-identical PNG is not detected.
 - **To add an icon, use [`npm run icons:add`](generate/icons-add.js).** `npm run icons:add -- <material_name> [--as <jellyrock_name>]` fetches the Material Symbols SVG in the house style (Rounded, weight 500, 24px, outlined by default; `--filled` for the filled variant), adds a white fill so `blendColor` tinting works at render time, and appends a provenance row. Don't browse `icons.google.com` by hand for the standard icon family: the script encodes the convention, so the variant, weight and fill can't drift. A custom SVG that isn't Material (a brand mark) can still go straight into `resources/icons/`; record why in the [density notes](../resources/icons/README.md#density-notes) of the icons README.
 - [build-and-tooling.md, "Icon resolution pipeline"](../docs/architecture/build-and-tooling.md#icon-resolution-pipeline) has the whole pipeline, and [`resources/icons/README.md`](../resources/icons/README.md) the contributor workflow and the glyph-density rules per icon.
@@ -66,7 +66,7 @@ Why generate it rather than type it: a hand-typed table can be correct entry by 
 - **ESLint** (flat config, `eslint.config.js`) covers `.js`, `.cjs` and `.mjs` across the repo. Run it with `npm run lint:js`.
 - **Prettier** (`.prettierrc.json`, `.prettierignore`) formats JS and a chosen set of JSON files. Run `npm run format:js` to write or `npm run check-formatting:js` to check. The unprefixed `format` and `check-formatting` cover both BrightScript and JS.
 - **jshint** (`npm run lint:json`) catches duplicate keys and checks JSON syntax on a wider set.
-- Pre-commit (`lint-staged`) fixes what it can in the staged files; pre-push runs the project-wide checks. **CI does not mirror pre-push and does not run `npm run lint`:** it is built from the per-domain workflows `.github/workflows/_lint-*.yml`, each with its own path filter. So a new check needs wiring in both places. `npm run lint:ci-parity` ([`scripts/lint/ci-parity-check.js`](lint/ci-parity-check.js)) fails when a member of the `lint` aggregate has no CI home, so this can't drift silently, but it can't tell you which workflow is the right home. Pick the one whose path filter already matches what your check reads.
+- **A new check in `npm run lint` also needs a CI home.** CI runs the per-domain `.github/workflows/_lint-*.yml` workflows, not `npm run lint`, and `npm run lint:ci-parity` fails on a check with no home. Pick the workflow whose path filter already matches what your check reads.
 
 ## Tests
 
@@ -84,13 +84,4 @@ If a plugin grows fixtures that don't fit inline, the next step is `.bs` fixture
 
 ## Shebangs on top-level CLI scripts
 
-ESLint's `n/hashbang` rule enforces the shebang policy:
-
-- A script listed in `package.json`'s `"bin"` must have `#!/usr/bin/env node`.
-- A script not in `"bin"` must not have a shebang.
-
-Nothing in `scripts/` is in `"bin"`: npm scripts call everything with `node scripts/...`, so nothing has a shebang. If a script ever needs direct invocation (`./scripts/foo.js`), add it to `"bin"`; don't restore the shebang by hand and disable the lint.
-
-## Don't run these by hand
-
-The root rule [Don't re-run lint, build or format by reflex](../AGENTS.md#agent-rules) covers this folder: pre-push runs `lint:js` and `check-formatting:js`, and pre-push (when the push range has JS) and CI run `test:scripts`. Run them by hand only to debug a specific failure.
+ESLint's `n/hashbang` allows a shebang only on a script in `package.json`'s `"bin"`, and nothing in `scripts/` is there. To run one directly (`./scripts/foo.js`), add it to `"bin"` rather than disabling the rule.
