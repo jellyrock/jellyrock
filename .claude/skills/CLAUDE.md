@@ -32,4 +32,4 @@ Every skill pins a model in frontmatter (`model: opus | sonnet | haiku`). The ch
 3. `git rm -r .claude/skills/<name>/`.
 4. Remove its row from [`README.md`](README.md).
 5. Record why as a decision, with the slug `retire-<name>-skill`.
-6. Run `npm run lint:docs`. It catches a broken link to the removed files; only the grep in step 2 catches a plain mention.
+6. Run `npm run lint:docs`. It catches a broken link to the removed files; only the reference grep above catches a plain mention.

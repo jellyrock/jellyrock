@@ -19,7 +19,8 @@
 //   --area=<name>  scope to one of: components, components/video,
 //                  components/data, source, source/api, source/utils,
 //                  tests, locale, scripts. Filters PR/issue gh queries
-//                  via the area-to-keyword map (mirrors /ramp/SKILL.md).
+//                  via the area-to-keyword map, and prints the area's
+//                  pattern as meta.keyword for /ramp's own searches.
 //   --no-gh        skip all `gh` API calls (offline / fast tests)
 //   --no-network   skip all network I/O (today the same as --no-gh). Used
 //                  by tests and any fully offline invocation.
@@ -81,10 +82,9 @@ if (AREA && !VALID_AREAS.includes(AREA)) {
   process.exit(2);
 }
 
-// Area-to-keyword map. Mirrors the keyword table in .claude/skills/ramp/SKILL.md.
-// Used to scope gh PR/issue queries when --area= is set. Keep in sync with
-// /ramp; if the map drifts, /ramp's hand-rolled bash and the aggregator
-// return different scopes for the same area.
+// Area-to-keyword map: the one copy. It scopes the gh PR and issue queries
+// when --area= is set, and meta.keyword hands the area's pattern to /ramp, so
+// the skill and the aggregator search the same terms.
 const AREA_KEYWORDS = {
   'components/video': 'video|playback|player|osd|trickplay|transcode',
   'components/data': 'scenemanager|ContentNode|library',
@@ -96,6 +96,7 @@ const AREA_KEYWORDS = {
   locale: 'translation|locale|i18n|en_US',
   scripts: 'bsc|plugin|lint|generate',
 };
+const AREA_KEYWORD = AREA ? AREA_KEYWORDS[AREA] : null;
 
 // ────────────────────────────────────────────────────────────────────
 // Helpers
@@ -138,7 +139,9 @@ function summarizeIssue(text) {
 // State accumulator + section runner
 
 const _errors = {};
-const state = { meta: { area: AREA, generated_at: new Date().toISOString() } };
+const state = {
+  meta: { area: AREA, keyword: AREA_KEYWORD, generated_at: new Date().toISOString() },
+};
 
 function run(section, fn) {
   try {
@@ -157,8 +160,7 @@ function run(section, fn) {
 run('prs', () => {
   if (NO_GH) return { review_requested: [], yours_open: [] };
 
-  const keyword = AREA && AREA_KEYWORDS[AREA] ? AREA_KEYWORDS[AREA] : null;
-  const titleScope = keyword ? ` "${keyword}" in:title` : '';
+  const titleScope = AREA_KEYWORD ? ` "${AREA_KEYWORD}" in:title` : '';
 
   const review_requested = JSON.parse(
     exec(
@@ -178,8 +180,7 @@ run('issues', () => {
     return { high_engagement_bugs: [], recent_bug_reports: [], active_discussion: [] };
   }
 
-  const keyword = AREA && AREA_KEYWORDS[AREA] ? AREA_KEYWORDS[AREA] : null;
-  const titleScope = keyword ? ` "${keyword}" in:title` : '';
+  const titleScope = AREA_KEYWORD ? ` "${AREA_KEYWORD}" in:title` : '';
 
   // Exclude upstream/wontfix-tagged bugs (platform limitations we can't fix)
   // and require activity in the last 60 days. The lifetime comment-count sort

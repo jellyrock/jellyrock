@@ -139,12 +139,22 @@ describe('catchup-state', () => {
     expect(parsed.tech_debt.top_3[2]).toMatchObject({ slug: 'med-1', severity: 'Medium' });
   });
 
-  it('--area records the area in meta', () => {
+  it('--area records the area and its keyword in meta', () => {
     fix = setupFixture();
     fix.commit('seed');
     const { stdout } = runAggregator(fix.dir, ['--area=scripts']);
     const parsed = JSON.parse(stdout);
     expect(parsed.meta.area).toBe('scripts');
+    expect(parsed.meta.keyword).toBe('bsc|plugin|lint|generate');
+  });
+
+  it('no --area leaves meta.keyword null', () => {
+    fix = setupFixture();
+    fix.commit('seed');
+    const { stdout } = runAggregator(fix.dir);
+    const parsed = JSON.parse(stdout);
+    expect(parsed.meta.area).toBeNull();
+    expect(parsed.meta.keyword).toBeNull();
   });
 
   it('--area=invalid exits 2 with a helpful error', () => {
