@@ -7,10 +7,10 @@ Loaded automatically when working in `.claude/skills/`. The skill index and the 
 An agent runs a `SKILL.md`; a person reads it to improve it or to do the task by hand. Format for both:
 
 - **Don't hard-wrap paragraphs.** Each paragraph is one long line. Wrapping at 72 or 80 characters adds line breaks that help neither reader, and markdownlint doesn't check line length here (`MD013` is off).
-- **Keep the sub-agent prompt on one source line.** A skill that can run from a sub-agent ends with a `## Sub-agent invocation` section holding the prompt a parent passes word for word. Never wrap that prompt across lines.
+- **Keep a sub-agent prompt on one source line.** A parent passes it word for word, so never wrap it. Where a skill keeps it: [Sub-agent invocation](README.md#sub-agent-invocation).
 - **Code fences and bullets stay structural.** Don't fold them into prose to avoid line breaks: the agent reads the structure.
 
-The same rules apply to the other agent files in this tree: nested `CLAUDE.md` files and the agent definitions under [`.claude/agents/`](../agents/).
+The same rules apply to the other agent files in this tree: nested `CLAUDE.md` files and any agent definitions under `.claude/agents/`.
 
 ## Before adding a new skill
 
