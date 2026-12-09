@@ -59,8 +59,6 @@ Rooibos gives `BaseTestSuite` four hooks, and the two pairs run at different fre
 
 ## Running tests
 
-Agents can and should run tests to verify fixes: don't commit a change on reasoning alone.
-
 | Command | What it runs |
 |---|---|
 | `npm run test:tdd` | Your TDD config, for iterating on one suite (copy `bsconfig-tdd-sample.json` to `bsconfig-tdd.json` and edit `files`) |
@@ -81,7 +79,7 @@ The runner reads `ROKU_IP` and `ROKU_PASSWORD` from the environment, filled from
 
 ### When hardware isn't available
 
-Run `npm run device:check` first, as [Verification commands](../AGENTS.md#verification-commands) says. If the probe fails (no `.env`, no device on the network, a debugger holding the port), say *the probe failed*, not that you lack access. A green `npm run build:tdd` is not a green test run.
+Run `npm run device:check` first. [Verification commands](../AGENTS.md#verification-commands) says what to report when it fails.
 
 ### A debugger already attached
 
