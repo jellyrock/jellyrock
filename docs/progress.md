@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-09: chore(plugins): Make `no-direct-sdk` an error and name both suppression forms
 - 2026-12-08: chore: File the `no-direct-sdk` severity followup
 - 2026-12-08: chore: Point a test at a tracked skill path and reword a hook comment
 - 2026-12-08: refactor(rta): Wait for a screen to settle instead of a fixed sleep
@@ -72,9 +73,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-26: test(rta): Take two Downs from the tabs back into the TV guide
 - 2026-11-26: feat(library): Tabs and art-shaped cells beyond movie, TV and music
 - 2026-11-25: feat(library): Show the library's name; end the count at the edge
-- 2026-11-24: ci: Type-check the RTA and debug branches in `validate`
-- 2026-11-24: ci: Reinstall packages after pulling main when the lockfile moved
-- 2026-11-24: feat(library): Library views as overhang tabs (integration branch)
 
 ## Open followups
 
