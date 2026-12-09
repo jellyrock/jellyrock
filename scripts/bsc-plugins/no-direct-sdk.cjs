@@ -69,9 +69,9 @@ class NoDirectSdkPlugin {
 
           event.program.diagnostics.register({
             code: 'no-direct-sdk',
-            severity: 2, // Warning
+            severity: 1, // Error
             source: this.name,
-            message: `Direct call to 'sdk.${ns}.${fn}(...)' bypasses ApiClient + the persistent task pool. Route this through GetApi().Build*Request() / fetchRes() instead. See docs/architecture/api.md. Add ' bsc-disable-line no-direct-sdk to suppress.`,
+            message: `Direct call to 'sdk.${ns}.${fn}(...)' bypasses ApiClient + the persistent task pool. Route this through GetApi().Build*Request() / fetchRes() instead. See docs/architecture/api.md. Suppress with ' bsc-disable-line no-direct-sdk on the line, or ' bsc-disable-next-line no-direct-sdk on the line above.`,
             location: call.location,
           });
         },

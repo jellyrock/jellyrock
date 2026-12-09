@@ -95,7 +95,7 @@ class NoRawRunPlugin {
           severity: 1, // Error
           source: this.name,
           message:
-            'Raw `control = "RUN"` bypasses the accounted launch chokepoint and its thread cannot be counted. Call `launchTask(node)` from source/utils/tasks.bs instead. See docs/architecture/tech-debt.md#task-thread-budget. Add \' bsc-disable-line no-raw-run to suppress.',
+            'Raw `control = "RUN"` bypasses the accounted launch chokepoint and its thread cannot be counted. Call `launchTask(node)` from source/utils/tasks.bs instead. See docs/architecture/tech-debt.md#task-thread-budget. Suppress with \' bsc-disable-line no-raw-run on the line, or \' bsc-disable-next-line no-raw-run on the line above.',
           location: statement.location,
         });
       };
