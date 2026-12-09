@@ -10,7 +10,7 @@ An agent runs a `SKILL.md`; a person reads it to improve it or to do the task by
 - **Keep a sub-agent prompt on one source line.** A parent passes it word for word, so never wrap it. Where a skill keeps it: [Sub-agent invocation](README.md#sub-agent-invocation).
 - **Code fences and bullets stay structural.** Don't fold them into prose to avoid line breaks: the agent reads the structure.
 
-The same rules apply to the other agent files in this tree: nested `CLAUDE.md` files and the agent definitions under [`.claude/agents/`](../agents/).
+The same rules apply to the other agent files in this tree: nested `CLAUDE.md` files and any agent definitions under `.claude/agents/`.
 
 ## Before adding a new skill
 
