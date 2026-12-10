@@ -16,6 +16,9 @@
 // symptom #785 recorded as unattributable, which is why "it works" was ruled out as a
 // justification in the first place.
 //
+// A condition built with `fieldIs()` (tests/rta/lib/verbs.js) is a wait, and is judged
+// here where it is built, with the same keyPath and predicate positions as `waitFor`.
+//
 // WHAT IT CHECKS, AND WHAT IT CANNOT
 // ----------------------------------
 // Three categories prove themselves from the call's own syntax:
@@ -587,10 +590,12 @@ export const WAIT_CATEGORIES = Object.freeze({
  * keyPath looks like, and a dynamic keyPath cannot be classified further.
  */
 export function classifyWait(node) {
-  if (calleeName(node) !== 'waitFor' || !node.arguments?.length) return null;
+  const name = calleeName(node);
+  if ((name !== 'waitFor' && name !== 'fieldIs') || !node.arguments?.length) return null;
 
   const [keyPathArg, predicateArg] = node.arguments;
-  const options = node.arguments.length > 2 ? node.arguments[2] : null;
+  // `fieldIs(keyPath, predicate, { from })` has no `action`, so its third argument is not read.
+  const options = name === 'waitFor' && node.arguments.length > 2 ? node.arguments[2] : null;
 
   // ACT: the per-tick re-press is the mechanism. Checked first because it holds
   // whatever the keyPath looks like.

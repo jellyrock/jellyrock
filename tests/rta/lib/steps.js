@@ -753,6 +753,56 @@ export function resendIfSwallowed(key, containerId) {
 }
 
 /**
+ * `resendIfSwallowed` with the origin given as the focused keyPath read before the press,
+ * for a key whose effect is "focus moves to another node".
+ *
+ * It compares the WHOLE keyPath: a key that moves focus out of the node changes the keyPath,
+ * so an unchanged keyPath a tick later means the key was lost. Same first-tick skip as its
+ * siblings, and the same recorded recovery. Once focus has been seen anywhere else it never
+ * sends again within this wait, even if focus comes back, so a late arrival cannot be
+ * double-pressed.
+ *
+ * The caller decides it applies: an unchanged keyPath a tick later also describes a screen
+ * that is still loading, and re-sending then presses the key twice.
+ *
+ * The limit: a key that moves focus inside one node (a RowList index) leaves the keyPath
+ * unchanged, so this helper is only for keys whose stated effect moves focus to another
+ * node. Walks inside a list go through `scrollFocus`.
+ *
+ * @param {string} key - an `ecp.Key` value to re-send
+ * @param {string} keyPath - the focused keyPath read before the press
+ * @returns {() => Promise<void>} a fresh, single-use action (it carries per-wait state)
+ */
+export function resendWhileFocusAt(key, keyPath) {
+  let ticked = false;
+  let moved = false;
+  let resends = 0;
+  return async () => {
+    if (!ticked) {
+      ticked = true;
+      return;
+    }
+    if (moved) return;
+    const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
+    if (typeof focused?.keyPath !== 'string') return;
+    if (focused.keyPath !== keyPath) {
+      moved = true;
+      return;
+    }
+    resends += 1;
+    recordRecovery({
+      at: new Date().toISOString(),
+      what: `swallowed ${key} at ${keyPath}`,
+      detail:
+        `focus was still at ${keyPath} a full tick after ${key} was sent, so the ` +
+        `press was swallowed and has been re-sent (resend ${resends} within this wait).`,
+      observed: { key, keyPath, resends },
+    });
+    await press(key);
+  };
+}
+
+/**
  * `resendIfSwallowed` inverted: re-send `key` until focus ARRIVES inside `containerId`.
  *
  * Same failure, same first-tick skip, same overshoot guard. The difference is only which

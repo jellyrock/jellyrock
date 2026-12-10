@@ -397,6 +397,18 @@ Not done now: the operator chose the local route first (2026-12-02), so a few re
 
 Closes when the workflow exists and one dispatched run has opened a screenshots PR.
 
+#### A device run started right after another one ends can be refused by the lock that run just released `[fid: device-lock-refuses-just-released-lease]` `[captured 2026-12-10]` `[project: rta-standard-way:migrate-specs]` `[touches: scripts/device-lock.js#acquireDeviceLock]`
+
+On 2026-12-10 an RTA run (`npm run test:rta:fast`) started right after another run ended refused with "in use by" a local `test:rta` process while that process had already exited, and `device:status` said "free" a few seconds later. It cost one retry. Not reproduced: it happened once, and the next run overwrote that run's record.
+
+Root cause not confirmed. Ruled out: `rta-run.js` awaits `lock.release()` before it exits, and the builder saw no "could not release the lock" warning. That leaves two causes: GitHub answering 422 to a create made seconds after the ref was deleted, or the delete not having landed yet. The process number in the holder record cannot decide it: the record carries no hostname, so a process gone here may be a live one on another machine (the header of `scripts/device-lock.js` says why).
+
+Options: `measure-first` (time create, delete, create against a scratch ref, then pick the fix from the result); `retry` (on a 422, retry the create for a short named window before refusing; it hides a release that really fails, if that is the cause); `document` (tell runners to check `device:status` before back-to-back runs; depends on memory). Recommended: `measure-first`, since the cause decides between `retry` and the release path.
+
+Tagged to the RTA standard-way project because phase F runs specs back to back, where this bites. That project's charter puts "the lock" out of scope as part of not rewriting the harness, so taking this on needs that line narrowed.
+
+Not checked: GitHub's create-after-delete behavior. Not measured.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
@@ -1822,10 +1834,6 @@ Its device verification — 12.0.0 and 12.1.0 loading each library's own collect
 
 Two bugs have now come from the window while `GetPlaybackInfoTask` is in flight: the report reopening after you close it (decision `playback-report-fetch-per-run`) and a late answer replacing a dialog opened meanwhile (decision `playback-report-newest-dialog-wins`). Both were proven only by throwaway probe builds. The hook this needs already exists in shape: an `ENABLE_RTA`-only hold on `m.global`, the `rtaSkeletonHoldMs` pattern, read by `GetPlaybackInfoTask`, plus a spec that opens a picker or dialog during the hold and asserts the report does not appear. Deferred 2026-09-23 by user call, as fragile relative to its value; revisit if a third bug lands in this window.
 
-#### `focus.spec.js` fails ~1 run in 10 at its second Back, on `main` too — the swallowed-Back guard can never fire. `[fid: focus-spec-flaky-second-back]` `[captured 2026-09-25]` `[touches: tests/rta/specs/focus.spec.js]` `[ride-along]`
-
-The spec presses Back from the library grid, then awaits `waitHome()`, and only AFTER that runs the wait carrying `resendIfSwallowed(ecp.Key.Back, '#itemGrid')`. A Back swallowed mid-navigation therefore times out `waitHome()` before the resend exists. Measured 2026-09-25 on the Ultra `.178`: `main` 1/10 failed, the #1033 branch 1/5, identical symptom (`view=BaseGridView`, focus in `#itemGrid`, `readErrors=0`). Fix shape: put the guarded resend on the Home wait itself. Test-only.
-
 #### Every OSD RTA spec fails on the 512 MB Stick (`3600X`): the video plays, but the OSD never comes up. `[fid: osd-specs-fail-on-512mb-stick]` `[captured 2026-09-25]`
 
 Found 2026-09-25 in a full `test:rta` run on the low-end Stick (Roku OS 15.3.4, demo server): `screens` "osd" and "trickplay", and the five `dialogs` specs that open the OSD first, all time out in `waitOsdUp` with `#osd.visible` false while `player=play` / `videoNode=playing`. **Pre-existing, not device noise:** `screens -t 'screen "osd" loads'` fails the same way on `main` (`9c43ebad`) on the same device, and passes on a Stick 4K.
@@ -2175,6 +2183,10 @@ Each setting's name and type are written twice: as the entry in `settings/settin
 Options: `check` (recommended): a Vitest file in `tests/scripts/unit/` that reads both files and fails on a missing field, a wrong field type, a missing `default` or a wrong `global` prefix; CI runs `test:scripts` on every PR; then an agent-only PR replaces `/new-setting`'s Watch-for line with the check's name. Pre-push runs `test:scripts` only when the push range has JS, so a `settings.json`-only change is caught in CI, not locally. `lint`: the same rules as a `scripts/lint/` script in `npm run lint`, with a CI home and a `ci-parity` entry (four places to wire). `generate`: build the XML's setting fields from `settings.json` at build time, which removes the second copy but rewires a SceneGraph interface that also holds state fields and `alwaysNotify` (several sessions). It should land before `fid:positive-setting-names` renames settings, the change most likely to break the pairing.
 
 Not checked: whether a mismatch has ever reached a release; I searched commit messages only, not issues.
+
+#### RTA `press` cannot tell a lost key from a slow screen, so its re-send is opt-in `[fid: rta-press-resend-needs-accept-signal]` `[captured 2026-12-10]` `[project: rta-standard-way:migrate-specs]` `[touches: tests/rta/lib/verbs.js#press, tests/rta/lib/steps.js#resendWhileFocusAt]`
+
+`press()` in `tests/rta/lib/verbs.js` re-sends a key only when the spec passes `resend: true`, because the only swallow test it has, `resendWhileFocusAt()` in `tests/rta/lib/steps.js`, reads "focus has not moved a tick later", and that also describes a screen still loading. On 2026-12-10 on a Stick 4K, an automatic re-send fired on the grid tile's OK in 2 of 3 `focus.spec.js` runs: the details screen took longer than one 500 ms tick to take focus, and a re-sent OK landing on that screen would press its first button (Play). ADR 0069 records the opt-in. Look for an app field that separates "the key was rejected" from "the key was accepted and a screen is loading": `JRScene.isRemoteDisabled` (every key is swallowed while it is true) and whatever the router exposes while it navigates (the `sgrouter_showView` case that `resendIfSwallowed()` describes) are the candidates. If one exists, `press` can re-send by default only while that field says the key was rejected, and specs drop their `resend: true`. Not now: it needs reading the router and scene code, and a device measurement that the field covers both the swallowed-Back case and the slow-details case.
 
 ### docs
 

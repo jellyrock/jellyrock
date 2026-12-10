@@ -72,6 +72,7 @@ const {
   waitDialogClosed,
   waitOsdUp,
   resendIfSwallowed,
+  resendWhileFocusAt,
   resendUntilFocusInside,
   resendUntilFocused,
   homeListId,
@@ -570,6 +571,63 @@ describe('resendIfSwallowed', () => {
     const second = resendIfSwallowed('back', '#itemGrid');
     await second();
     expect(sendKeypress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('resendWhileFocusAt', () => {
+  beforeEach(() => {
+    getFocusedNode.mockReset();
+    sendKeypress.mockReset();
+  });
+
+  const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
+
+  it('does not press on the first tick, the caller just pressed', async () => {
+    focusedAt('scene.#itemGrid.0');
+    const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
+    await action();
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('resends while focus is still at the starting keyPath on a later tick', async () => {
+    focusedAt('scene.#itemGrid.0');
+    const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
+    await action();
+    await action();
+    await action();
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+    expect(sendKeypress).toHaveBeenCalledWith('back');
+  });
+
+  it('stops for good once focus has moved, even if focus comes back', async () => {
+    focusedAt('scene.#itemGrid.0');
+    const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
+    await action();
+    focusedAt('scene.#homeRows.2');
+    await action();
+    focusedAt('scene.#itemGrid.0');
+    await action();
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('does not press when the focus read fails', async () => {
+    getFocusedNode.mockRejectedValue(new Error('odc down'));
+    const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
+    await action();
+    await action();
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('records the resend', async () => {
+    const before = readRecoveries().length;
+    focusedAt('scene.#itemGrid.0');
+    const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
+    await action();
+    await action();
+    const added = readRecoveries().slice(before);
+    expect(added).toHaveLength(1);
+    expect(added[0].what).toBe('swallowed back at scene.#itemGrid.0');
+    expect(added[0].observed).toMatchObject({ key: 'back', resends: 1 });
   });
 });
 

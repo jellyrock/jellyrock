@@ -113,7 +113,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-10
 ---
 
 # Build and tooling
@@ -546,7 +546,7 @@ Third-party code kept in the repo is different: JellyRock owns it, and every che
 
 The rule modules sit in two namespaces, chosen by scope:
 
-- `jellyrock-rta/*` covers `tests/rta/**` and `scripts/capture-screenshots.js`. `wait-justified` and `sleep-budgeted` are inventories: a per-file count that ratchets, because some instances must be argued for. `home-list-resolved` lets the Home row list ids appear only in `tests/rta/lib/home-list.js`.
+- `jellyrock-rta/*` covers `tests/rta/**` and `scripts/capture-screenshots.js`. `wait-justified` and `sleep-budgeted` are inventories: a per-file count that ratchets, because some instances must be argued for. `spec-uses-verbs` is a third inventory: an exact per-spec allowance of references to the transport, `steps.js` and `nav.js`, kept in `tests/rta/old-style-calls.json`. `home-list-resolved` lets the Home row list ids appear only in `tests/rta/lib/home-list.js`.
 - `jellyrock-tests/*` covers test files repo-wide. `ordering-asserts-presence` requires an ordering assertion over `indexOf` or `findIndex` to assert its operands were found, since `-1` sorts before every real index. It has no budget and no escape hatch, because compliance always costs one line.
 
 A rule with no escape hatch is reasonable only when compliance is free; otherwise it needs the inventory shape. All the RTA rules share one `files:` block, because a flat config replaces a rule's options rather than merging them.
