@@ -20,6 +20,7 @@ import prettierConfig from 'eslint-config-prettier';
 import rtaWaitJustified from './scripts/lint/eslint-rules/rta-wait-justified.js';
 import rtaSleepBudgeted from './scripts/lint/eslint-rules/rta-sleep-budgeted.js';
 import rtaHomeListResolved from './scripts/lint/eslint-rules/rta-home-list-resolved.js';
+import rtaSpecUsesVerbs from './scripts/lint/eslint-rules/rta-spec-uses-verbs.js';
 import orderingAssertsPresence from './scripts/lint/eslint-rules/ordering-asserts-presence.js';
 
 /**
@@ -161,6 +162,8 @@ export default [
     files: [
       'tests/rta/lib/nav.js',
       'tests/rta/lib/steps.js',
+      'tests/rta/lib/verbs.js',
+      'tests/rta/lib/screens/**/*.js',
       'tests/rta/screens.js',
       'tests/rta/demos/**/*.{js,mjs}',
       'scripts/capture-screenshots.js',
@@ -181,7 +184,8 @@ export default [
   },
 
   // The same focus-teleport ban for the RTA files the block above does not list:
-  // `specs/`, `capture.js`, and the lib modules other than `nav`/`steps`. It is a
+  // `specs/`, `capture.js`, and the lib modules other than `nav`/`steps`/`verbs` and the
+  // screen objects, which own waits as `nav` and `steps` do. It is a
   // SEPARATE block, with a file set disjoint from that one, because re-declaring
   // `no-restricted-syntax` for an already-covered file would replace its
   // `diagnosedError` selector rather than add to it. `specs/` stays out of
@@ -192,6 +196,8 @@ export default [
       'tests/rta/**/*.test.js',
       'tests/rta/lib/nav.js',
       'tests/rta/lib/steps.js',
+      'tests/rta/lib/verbs.js',
+      'tests/rta/lib/screens/**/*.js',
       'tests/rta/screens.js',
       'tests/rta/demos/**/*.{js,mjs}',
     ],
@@ -227,7 +233,9 @@ export default [
   // inventory: naming Home's row list by id reads a node that is absent under the other tab,
   // so only `tests/rta/lib/home-list.js` may do it. Same scope and same exclusion again:
   // a `*.test.js` naming `#homeRows` is asserting on a mocked keyPath, not driving a
-  // device. All three share this block because ESLint flat config REPLACES a rule's
+  // device. `spec-uses-verbs` is the fourth: an inventory of old-style references per spec
+  // (the transport, `steps.js`, `nav.js`), held to an exact allowance in
+  // `tests/rta/old-style-calls.json`. All four share this block because ESLint flat config REPLACES a rule's
   // options rather than merging them, so a second block re-declaring the plugin for an
   // already-covered file is the shape that silently drops a rule.
   {
@@ -239,6 +247,7 @@ export default [
           'wait-justified': rtaWaitJustified,
           'sleep-budgeted': rtaSleepBudgeted,
           'home-list-resolved': rtaHomeListResolved,
+          'spec-uses-verbs': rtaSpecUsesVerbs,
         },
       },
     },
@@ -246,6 +255,7 @@ export default [
       'jellyrock-rta/wait-justified': 'error',
       'jellyrock-rta/sleep-budgeted': 'error',
       'jellyrock-rta/home-list-resolved': 'error',
+      'jellyrock-rta/spec-uses-verbs': 'error',
     },
   },
 

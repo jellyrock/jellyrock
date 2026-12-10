@@ -115,6 +115,7 @@
     "lint:rta-capabilities": "node scripts/lint/rta-capability-coverage.cjs",
     "lint:rta-waits": "node scripts/lint/rta-wait-inventory.js",
     "lint:known-failures": "node scripts/lint/known-failures.js",
+    "rta:old-style": "node scripts/lint/rta-old-style-baseline.js",
     "lint:socket-auth-binding": "node scripts/lint/socket-auth-binding-check.js",
     "lint:spelling": "spellchecker --files \"**/*.md\" \"**/.*/**/*.md\" \"!.git/**/*.md\" \"!node_modules/**/*.md\" \"!docs/user/app-settings.md\" \"!CHANGELOG.md\" \"!**/CLAUDE.md\" \"!**/AGENTS.md\" \"!**/copilot-instructions.md\" \"!.claude/**/*.md\" \"!.opencode/**/*.md\"",
     "lint:translations": "node scripts/lint/update-translations.cjs",

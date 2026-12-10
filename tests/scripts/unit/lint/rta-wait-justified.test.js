@@ -22,6 +22,9 @@ const ruleTester = new RuleTester({
 describe('rta-wait-justified', () => {
   ruleTester.run('wait-justified', rule, {
     valid: [
+      // `fieldIs()` is a wait, judged where it is built.
+      { code: `fieldIs('#videoTitle.text', nonEmpty)` },
+
       // FN: a function keyPath. ODC observes a field; a function call is not one.
       { code: `waitFor('#homeRows.content.getChildCount()', hasChildren)` },
       { code: `waitFor('subtype()', (v) => v === 'Home')` },
@@ -50,6 +53,14 @@ describe('rta-wait-justified', () => {
     ],
 
     invalid: [
+      {
+        code: `fieldIs('#neverChecked.text', nonEmpty)`,
+        errors: [{ messageId: 'unverifiedField' }],
+      },
+      {
+        code: `fieldIs(dynamicPath, nonEmpty)`,
+        errors: [{ messageId: 'dynamicKeyPath' }],
+      },
       // The case the rule exists for: a plain field settle on a keyPath nobody verified.
       {
         code: `waitFor('#newScreen.someField', (v) => v === 'ready', { timeout: 5000 })`,

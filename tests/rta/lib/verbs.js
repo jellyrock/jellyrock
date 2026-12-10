@@ -1,0 +1,145 @@
+/**
+ * The verbs a spec uses to act on the device, and the conditions they wait for.
+ *
+ * A spec imports screens (`lib/screens/`), these verbs and `expect`, plus the setup modules
+ * (`config`, `jellyfin`, `seed`, `launch`, `failRequests`, `capture`). Verbs and screen
+ * objects are the only callers of the transport (`roku-test-automation`) and of `steps.js`
+ * and `nav.js`. The standard is docs/adr/0069-rta-verbs-and-screen-objects.md, and
+ * `jellyrock-rta/spec-uses-verbs` holds each spec to its allowance.
+ *
+ * A condition is a frozen value `{ label, movesFocus, met(), wait(opts) }` that checks,
+ * waits for and names itself. `press(key, { causes })` takes one, so it knows both the effect
+ * to confirm and whether a re-send is safe: only a key whose effect moves focus is re-sent,
+ * and only while focus has not moved.
+ */
+import { ecp, odc } from 'roku-test-automation';
+import {
+  focusIsInside,
+  getActiveVal,
+  getActiveVals,
+  getVal,
+  getVals,
+  press as sendKey,
+  resendWhileFocusAt,
+  waitFocusInHomeContent,
+  waitFocusInside,
+  waitFor,
+} from './steps.js';
+import { focusIsInHomeContent } from './home-list.js';
+
+export const Key = ecp.Key;
+
+export const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
+
+const readFocus = () => odc.getFocusedNode({ includeNode: true }).catch(() => null);
+
+/** Focus is inside the container with id `containerId`. */
+export function focusIn(containerId) {
+  const label = `focus inside ${containerId}`;
+  return Object.freeze({
+    label,
+    movesFocus: true,
+    met: async () => focusIsInside((await readFocus())?.keyPath, containerId),
+    wait: (opts = {}) => waitFocusInside(containerId, { ...opts, label: opts.label ?? label }),
+  });
+}
+
+/** Focus is inside Home's content, whichever list the selected tab put there. */
+export function homeContent() {
+  const label = "focus inside Home's content";
+  return Object.freeze({
+    label,
+    movesFocus: true,
+    met: async () => {
+      const f = await readFocus();
+      return f ? focusIsInHomeContent(f) : false;
+    },
+    wait: (opts = {}) => waitFocusInHomeContent({ ...opts, label: opts.label ?? label }),
+  });
+}
+
+/**
+ * A field of the active routed view (`from: 'active'`) or of the scene (`from: 'scene'`)
+ * satisfies `predicate`. `jellyrock-rta/wait-justified` judges it where it is built.
+ */
+export function fieldIs(keyPath, predicate, { from = 'active' } = {}) {
+  if (from !== 'active' && from !== 'scene') {
+    throw new TypeError(`fieldIs(): from must be 'active' or 'scene', got ${String(from)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
+  }
+  const reader = from === 'active' ? getActiveVal : getVal;
+  const label = `${keyPath} as expected`;
+  return Object.freeze({
+    label,
+    movesFocus: false,
+    met: async () => predicate(await reader(keyPath)),
+    wait: (opts = {}) =>
+      // eslint-disable-next-line jellyrock-rta/wait-justified -- classified where fieldIs() is called (see the rule's header)
+      waitFor(keyPath, predicate, { read: reader, ...opts, label: opts.label ?? label }),
+  });
+}
+
+const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'function';
+
+/**
+ * Send `key`, then wait for the condition it should cause.
+ *
+ * Refuses a condition that already holds before the press, since it could not confirm the
+ * key. `resend` defaults to the condition's `movesFocus`: the key is re-sent only while
+ * focus is still where it started (see `resendWhileFocusAt`).
+ */
+export async function press(key, { causes, resend, timeout, interval, label } = {}) {
+  if (!isCondition(causes)) {
+    throw new TypeError('press() needs causes: the condition this key should bring about'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  const focusBefore = await readFocus();
+  if (await causes.met()) {
+    // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+    throw new Error(
+      `press(${key}): "${causes.label}" already held before the press, so it cannot confirm the key. Nothing was sent.`,
+    );
+  }
+  await sendKey(key);
+  const before = focusBefore?.keyPath;
+  const action =
+    (resend ?? causes.movesFocus) && typeof before === 'string'
+      ? resendWhileFocusAt(key, before)
+      : undefined;
+  return causes.wait({ timeout, interval, label, action });
+}
+
+/** The one wait a spec calls: wait for the condition. */
+export function see(condition, opts) {
+  return condition.wait(opts);
+}
+
+/** Read several fields in one device round trip, by name. */
+export async function read(fields, { from = 'active' } = {}) {
+  const names = Object.keys(fields);
+  if (!names.length) return {};
+  const values = await (from === 'scene' ? getVals : getActiveVals)(names.map((n) => fields[n]));
+  return Object.fromEntries(names.map((n, i) => [n, values[i]]));
+}
+
+/**
+ * Type `text` into a focused field and confirm the field shows it. Waits for `into` (a
+ * focus condition), sends the text once, then waits for `shows` (a keyPath) to equal it.
+ * Typed text holds until the next key, so the state is terminal, not a pulse.
+ */
+export async function type(text, { into, shows, timeout, label } = {}) {
+  if (!isCondition(into) || typeof shows !== 'string') {
+    throw new TypeError('type() needs into (a focus condition) and shows (a keyPath)'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no text was sent
+  }
+  await see(into);
+  await ecp.sendText(text);
+  // eslint-disable-next-line jellyrock-rta/wait-justified -- text typed into a field holds until the next key, so the state is terminal, not a pulse
+  return waitFor(shows, (v) => v === text, {
+    read: getActiveVal,
+    timeout,
+    label: label ?? `${shows} shows "${text}"`,
+  });
+}
+
+/** Wait for the screen's own readiness signal (content, not images). */
+export function settled(screen, opts) {
+  return screen.settled(opts);
+}

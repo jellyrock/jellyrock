@@ -7,23 +7,16 @@
  * Home -> Library -> Detail and two Backs, focus must return to exactly where it
  * was at each level: the suspended library grid's tile, then Home's content.
  *
- * The waitFocusInside gates ARE the assertions (they throw on timeout). Run:
+ * The press conditions and `see` ARE the assertions (they throw on timeout). This spec is
+ * the reference for the standard: screens and verbs only, see
+ * docs/adr/0069-rta-verbs-and-screen-objects.md. Run:
  *   npx vitest run --config vitest.rta.config.js -t 'focus'
  */
-import { beforeAll, it, expect } from 'vitest';
+import { beforeAll, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
-import { navLibraryByType } from '../lib/nav.js';
-import {
-  press,
-  resendIfSwallowed,
-  waitFor,
-  waitFocusInside,
-  waitFocusInHomeContent,
-  waitHome,
-} from '../lib/steps.js';
+import { Key, press, see, settled } from '../lib/verbs.js';
+import { home, libraryGrid, itemDetails } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0]; // en_US
 
@@ -36,36 +29,30 @@ beforeAll(async () => {
 });
 
 it('focus restoration: Home -> Library -> Detail -> back -> back', async () => {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
-  await assertSeedTookEffect(expectedServer, 'focus restoration');
-  await waitHome();
+  await home.arrive({ session, locale: LOCALE, label: 'focus restoration' });
 
-  // Home -> Movies library grid. navLibraryByType lands focus on a grid tile.
-  await navLibraryByType('movies', libraryIdFor(libraries, 'movies'));
-  const gridFocus = await odc.getFocusedNode({ includeNode: true });
-  expect(typeof gridFocus?.keyPath, 'a grid tile is focused after entering the library').toBe(
-    'string',
-  );
+  // Home -> Movies library grid. arrive() lands focus on a grid tile.
+  await libraryGrid.arrive({
+    collectionType: 'movies',
+    libraryId: libraryIdFor(libraries, 'movies'),
+  });
+  await see(libraryGrid.focused, { label: 'a grid tile is focused after entering the library' });
 
   // Grid -> first item's detail (the grid is suspended, not destroyed; detail mounts).
-  await press(ecp.Key.Ok);
-  await waitFor('#videoTitle.text', (t) => typeof t === 'string' && t.length > 0, {
-    label: 'detail title',
-    timeout: 20000,
-  });
-  await waitFocusInside('#buttons', {
+  await press(Key.Ok, {
+    causes: itemDetails.buttons,
     label: 'detail buttons focused',
     timeout: 20000,
     interval: 500,
   });
+  await settled(itemDetails);
 
   // Back -> library grid resumes: focus must return INTO the grid, not be lost. (We assert
   // the grid regained focus rather than a byte-identical keyPath: a `suspendMode: "detach"`
   // view leaves the tree on suspend and is re-attached on resume, which shifts the absolute
   // keyPath even when the same tile is focused.)
-  await press(ecp.Key.Back);
-  await waitFocusInside('#itemGrid', {
+  await press(Key.Back, {
+    causes: libraryGrid.focused,
     label: 'library grid focus restored',
     timeout: 15000,
     interval: 500,
@@ -74,15 +61,14 @@ it('focus restoration: Home -> Library -> Detail -> back -> back', async () => {
   // Back -> Home resumes: focus must land back in Home's content, not lost. Asked by subtype
   // rather than by id, because which list holds Home's content depends on the selected tab.
   //
-  // The press is GUARDED rather than fired once: the gate above is a proxy for the state
-  // this press needs, so the Back can arrive mid-navigation and be swallowed. Mechanism,
-  // detection and the safety argument live with the helper in lib/steps.js.
-  await press(ecp.Key.Back);
-  await waitHome();
-  await waitFocusInHomeContent({
+  // `press` re-sends a lost Back: the gate above is a proxy for the state this press needs,
+  // so the Back can arrive mid-navigation and be swallowed. Mechanism, detection and the
+  // safety argument live with `resendWhileFocusAt()` in lib/steps.js.
+  await press(Key.Back, {
+    causes: home.content,
     label: 'home content focus restored',
     timeout: 15000,
     interval: 500,
-    action: resendIfSwallowed(ecp.Key.Back, '#itemGrid'),
   });
+  await settled(home);
 });

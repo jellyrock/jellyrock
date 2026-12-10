@@ -529,6 +529,24 @@ await openLibraryByType('movies', moviesId);
 
 The API coordinator answers a failed request itself and never sends it; a slowed one it sends and holds ([`api.md`](../architecture/api.md#a-request-a-test-makes-fail-or-slow-rta-builds-only)). Pooled requests are covered, and so are the `SideEffectTask` writes that carry a request id (the SyncPlay actions, as `syncPlay<Action>`, for example `syncPlaySeek`). A side effect has no answer to read, so any failing kind drops it unsent, and `slow` sends it late. The start-up sync calls (`getJson`) are not covered. [`specs/fail-requests.spec.js`](../../tests/rta/specs/fail-requests.spec.js) is the reference. When the failure you want is a request failing, use this rather than a new `DebugFlags` flag.
 
+## Write a spec with screens and verbs
+
+A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/verbs.js`, `expect` and the setup modules. It never imports the transport, `steps.js` or `nav.js`.
+
+| Verb | What it does |
+|---|---|
+| `press(key, { causes })` | Sends the key, waits for the condition, and re-sends only while focus is still where it started. Refuses a condition that already holds. |
+| `see(condition)` | Waits for the condition. The one wait a spec calls. |
+| `read({ name: keyPath })` | Reads several fields in one round trip and returns them by name. |
+| `type(text, { into, shows })` | Waits for the field's focus, sends the text once, and confirms the field shows it. |
+| `settled(screen)` | Waits for the screen's own readiness signal (content, not images). |
+
+A condition is a value: `focusIn('#itemGrid')`, `homeContent()` or `fieldIs('#videoTitle.text', nonEmpty)`. `press` re-sends a key only when its condition moves focus. `fieldIs` is a wait, and `jellyrock-rta/wait-justified` judges it where it is built.
+
+A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec. The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
+
+Each spec has an allowance of old-style references in `tests/rta/old-style-calls.json`, and a new spec's is 0. `npm run lint:js` fails a spec above or below its entry. `npm run rta:old-style` prints them, and `npm run rta:old-style -- --lower` lowers them after a migration and never raises one.
+
 ## Adding a screen
 
 Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
