@@ -5,8 +5,9 @@
  */
 import { seedHome, assertSeedTookEffect } from '../seed.js';
 import { hardRelaunch } from '../driver.js';
+import { openLibraryByType } from '../nav.js';
 import { waitHome } from '../steps.js';
-import { homeContent } from '../verbs.js';
+import { homeContent, Key } from '../verbs.js';
 
 export const home = Object.freeze({
   async arrive({ session, locale, label }) {
@@ -17,4 +18,10 @@ export const home = Object.freeze({
   },
   settled: () => waitHome(),
   content: homeContent(),
+  /**
+   * Walk to the library's Home tile and press Play on it: a quick play, which lists the library
+   * first. Returns once the key is sent.
+   */
+  playLibrary: ({ collectionType, libraryId }) =>
+    openLibraryByType(collectionType, libraryId, { key: Key.Play }),
 });

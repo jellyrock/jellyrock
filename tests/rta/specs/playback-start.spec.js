@@ -29,41 +29,24 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { CONSOLE_CAPTURE_GAP } from '../../../scripts/lib/console-capture.js';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
+import { failRequests, heldRequests } from '../lib/failRequests.js';
+import { Key, fieldIs, press, read, see, toast } from '../lib/verbs.js';
 import {
-  focusDetailButton,
-  navAudioDetails,
-  navLibraryGrid,
-  openLibraryByType,
-  navSeriesDetails,
-  navTvLibrary,
-  startPlayback,
-} from '../lib/nav.js';
-import { failRequests } from '../lib/failRequests.js';
-import {
-  focusIsInside,
-  getActiveVal,
-  getActiveVals,
-  getGlobalVal,
-  getVal,
-  press,
-  sleep,
-  stopPlayback,
-  waitFocusInHomeContent,
-  waitFocusInside,
-  waitFocused,
-  waitFor,
-  waitToast,
-} from '../lib/steps.js';
+  appWait,
+  audioPlayer,
+  home,
+  itemDetails,
+  libraryGrid,
+  videoPlayer,
+} from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const STILL_LOADING = 'Still loading…';
 // locale/custom/en_US.json MessageQuickPlayFailed, MessageQuickPlayEmpty and MessageShuffleFailed.
 const QUICK_PLAY_FAILED = "Couldn't load that. Try again.";
 const QUICK_PLAY_EMPTY = 'Nothing to play here.';
@@ -100,41 +83,28 @@ async function freshApp() {
   });
 }
 
-function waitHeld(count, label, timeout = 10000) {
-  return waitFor('rtaHeldRequests', (v) => v === count, {
-    read: getGlobalVal,
-    timeout,
-    interval: 250,
-    label,
-  });
-}
+const movies = () => libraryIdFor(ctx.libraries, 'movies');
+const tvshows = () => libraryIdFor(ctx.libraries, 'tvshows');
 
-function waitActive(subtype, label) {
-  return waitFor('subtype()', (v) => v === subtype, {
-    read: getActiveVal,
-    timeout: 15000,
-    interval: 250,
-    label,
-  });
-}
+const onScreen = (subtype) => fieldIs('subtype()', (v) => v === subtype);
 
 /**
  * Whether the active screen can be seen: neither hidden (`visible`) nor faded out (`opacity`).
  * Both, because what matters is what the viewer sees, not which field did the hiding.
  */
 async function activeScreenShows() {
-  const [visible, opacity] = await getActiveVals(['visible', 'opacity']);
+  const { visible, opacity } = await read({ visible: 'visible', opacity: 'opacity' });
   return visible === true && opacity === 1;
 }
 
 /** The spinner is gone, the scene does not hold the remote, and the screen shows again. */
 async function expectStartEndedOn(label) {
-  await waitFor('#spinner.visible', (v) => v === false, {
+  await see(appWait.spinnerGone, {
     timeout: 3000,
     interval: 250,
     label: `no spinner over ${label} once Back left the start`,
   });
-  expect(await getVal('isRemoteDisabled'), `remote live on ${label}`).toBe(false);
+  expect((await appWait.shell()).remoteDisabled, `remote live on ${label}`).toBe(false);
   expect(await activeScreenShows(), `${label} shown again`).toBe(true);
 }
 
@@ -162,6 +132,24 @@ async function playbackStartConsoleStatus(file, launchOffset, backOffset) {
     : 'AppWaitHost rejection missing';
 }
 
+async function startSeriesPlayAll(rule) {
+  await freshApp();
+  await itemDetails.arrive({ kind: 'series', ctx });
+  await itemDetails.focusButton('playButton');
+  await see(itemDetails.buttons, { timeout: 8000, label: 'Play all focused' });
+  await failRequests([rule]);
+  await press(Key.Ok, {
+    causes: heldRequests(1),
+    timeout: 10000,
+    interval: 250,
+    label: "the series' episode list is on a pool slot",
+  });
+  const shell = await appWait.shell();
+  expect(shell.spinner, 'spinner up while the episodes load').toBe(true);
+  expect(await activeScreenShows(), 'details hidden behind the backdrop, as before').toBe(false);
+  await see(appWait.holdsRemote, { timeout: 5000, label: 'the start holds the remote' });
+}
+
 it('Back mid-start from details ends the start', async () => {
   const consoleFile = process.env.RTA_CONSOLE_LOG;
   expect(consoleFile, 'the RTA runner supplies the device console capture path').toBeTruthy();
@@ -169,14 +157,30 @@ it('Back mid-start from details ends the start', async () => {
   invalidateLaunch('the console check counts a fresh launch');
   await freshApp();
   await failRequests([{ prefix: 'playbackInfo', kind: 'slow', ms: HOLD_MS, times: 1 }]);
-  await startPlayback(ctx);
-  await waitHeld(1, 'the playback info request is on a pool slot');
-  expect(await getVal('#spinner.visible'), 'spinner up while the start waits').toBe(true);
-  expect(await getVal('isRemoteDisabled'), 'a start does not lock the whole remote').toBe(false);
+  await itemDetails.arrive({ kind: 'movie', ctx });
+  await see(itemDetails.buttons, {
+    timeout: 15000,
+    interval: 500,
+    label: 'details play/resume button',
+  });
+  await press(Key.Ok, {
+    causes: heldRequests(1),
+    timeout: 10000,
+    interval: 250,
+    label: 'the playback info request is on a pool slot',
+  });
+  const shell = await appWait.shell();
+  expect(shell.spinner, 'spinner up while the start waits').toBe(true);
+  expect(shell.remoteDisabled, 'a start does not lock the whole remote').toBe(false);
 
   const backOffset = (await stat(consoleFile)).size;
-  await press(ecp.Key.Back);
-  await waitActive('ItemDetails', 'back on details');
+  await press(Key.Back, {
+    causes: appWait.spinnerGone,
+    timeout: 5000,
+    interval: 250,
+    label: 'no spinner over details once Back left the start',
+  });
+  await see(onScreen('ItemDetails'), { timeout: 15000, interval: 250, label: 'back on details' });
   await expectStartEndedOn('details');
   await expect
     .poll(() => playbackStartConsoleStatus(consoleFile, launchOffset, backOffset), {
@@ -192,7 +196,7 @@ it('Back mid-start from details ends the start', async () => {
 it("Play on a song's details opens the audio player", async () => {
   invalidateLaunch('the Albums seed launches directly');
   const expectedServer = await seedHome(ctx.session, LOCALE);
-  // navAudioDetails walks Albums -> album -> song, so the music library must land on Albums.
+  // itemDetails.arrive for a song walks Albums -> album -> song, so the music library must land on Albums.
   const landing = await seedLibraryLanding(
     ctx.session,
     libraryIdFor(ctx.libraries, 'music'),
@@ -200,166 +204,187 @@ it("Play on a song's details opens the audio player", async () => {
   );
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'playback-start', { landing });
-  await navAudioDetails(ctx);
-  await focusDetailButton('playButton');
-  await press(ecp.Key.Ok);
-  await waitActive('AudioPlayerView', 'Play on a song opens the audio player');
-  await stopPlayback();
+  await itemDetails.arrive({ kind: 'song', ctx });
+  await itemDetails.focusButton('playButton');
+  await press(Key.Ok, {
+    causes: audioPlayer.open,
+    timeout: 15000,
+    interval: 250,
+    label: 'Play on a song opens the audio player',
+  });
+  await audioPlayer.stop();
 });
 
 it('Back mid-start from a grid ends the start', async () => {
   await freshApp();
-  await navLibraryGrid(ctx);
-  await waitFocusInside('#itemGrid', { label: 'movie grid focused', timeout: 15000 });
+  await libraryGrid.arrive({ collectionType: 'movies', libraryId: movies() });
+  await see(libraryGrid.focused, { timeout: 15000, label: 'movie grid focused' });
   await failRequests([{ prefix: 'playbackInfo', kind: 'slow', ms: HOLD_MS, times: 1 }]);
-  await press(ecp.Key.Play);
-  await waitHeld(1, 'the playback info request is on a pool slot');
-  expect(await getVal('#spinner.visible'), 'spinner up while the start waits').toBe(true);
+  await press(Key.Play, {
+    causes: heldRequests(1),
+    timeout: 10000,
+    interval: 250,
+    label: 'the playback info request is on a pool slot',
+  });
+  expect((await appWait.shell()).spinner, 'spinner up while the start waits').toBe(true);
 
-  await press(ecp.Key.Back);
-  await waitActive('BaseGridView', 'back on the grid');
+  await press(Key.Back, {
+    causes: appWait.spinnerGone,
+    timeout: 5000,
+    interval: 250,
+    label: 'no spinner over the grid once Back left the start',
+  });
+  await see(onScreen('BaseGridView'), { timeout: 15000, interval: 250, label: 'back on the grid' });
   await expectStartEndedOn('the grid');
 });
-
-/** The start holds the remote: keys go to AppWaitHost, not to the screen it hides. */
-function waitStartHoldsRemote() {
-  return waitFocusInside('#appWaitHost', {
-    label: 'the start holds the remote',
-    timeout: 5000,
-  });
-}
-
-async function startSeriesPlayAll(rule) {
-  await freshApp();
-  await navSeriesDetails(ctx);
-  await focusDetailButton('playButton');
-  await waitFocusInside('#buttons', { label: 'Play all focused', timeout: 8000 });
-  await failRequests([rule]);
-  await press(ecp.Key.Ok);
-  await waitHeld(1, "the series' episode list is on a pool slot");
-  expect(await getVal('#spinner.visible'), 'spinner up while the episodes load').toBe(true);
-  expect(await activeScreenShows(), 'details hidden behind the backdrop, as before').toBe(false);
-  await waitStartHoldsRemote();
-}
 
 it('Back during a Series "Play all" cancels it and stays on the series', async () => {
   await startSeriesPlayAll({ prefix: 'qp_playAllSeries', kind: 'slow', ms: HOLD_MS, times: 1 });
 
-  await press(ecp.Key.Back);
+  await press(Key.Back, {
+    causes: appWait.spinnerGone,
+    timeout: 5000,
+    interval: 250,
+    label: 'no spinner over the series details once Back left the start',
+  });
   await expectStartEndedOn('the series details');
-  expect(await getActiveVal('subtype()'), 'still on the series details').toBe('ItemDetails');
-  await waitFocusInside('#buttons', { label: 'focus back on the buttons', timeout: 5000 });
-
-  await waitHeld(0, 'the episode list answered', HOLD_MS + 5000);
-  // Timer window, proving a non-event: before this fix the answer started the series a moment
-  // after it landed. No app field reports that a launch did not happen, so this out-waits it.
-  await sleep(3000);
-  expect(await getActiveVal('subtype()'), 'still on the series details, nothing playing').toBe(
+  expect((await read({ view: 'subtype()' })).view, 'still on the series details').toBe(
     'ItemDetails',
   );
+  await see(itemDetails.buttons, { timeout: 5000, label: 'focus back on the buttons' });
+
+  await see(heldRequests(0), {
+    timeout: HOLD_MS + 5000,
+    interval: 250,
+    label: 'the episode list answered',
+  });
+  // Proving a non-event: before this fix the answer started the series a moment after it
+  // landed. No app field reports that a launch did not happen, so the window is checked on
+  // every tick instead.
+  await see(onScreen('ItemDetails'), {
+    for: 3000,
+    label: 'still on the series details, nothing playing',
+  });
 });
 
 it('Back mid-start from the TV grid cancels it and stays on the grid', async () => {
   await freshApp();
-  await navTvLibrary(ctx);
-  await waitFocusInside('#itemGrid', { label: 'TV grid focused', timeout: 15000 });
+  await libraryGrid.arrive({ collectionType: 'tvshows', libraryId: tvshows() });
+  await see(libraryGrid.focused, { timeout: 15000, label: 'TV grid focused' });
   // A series tile expands into its queue on a QuickPlayTask, whose first request is the
   // series' resume lookup: held, no player exists yet.
   await failRequests([{ prefix: 'qp_seriesResume', kind: 'slow', ms: HOLD_MS, times: 1 }]);
-  await press(ecp.Key.Play);
-  await waitHeld(1, "the series' resume lookup is on a pool slot");
-  expect(await getVal('#spinner.visible'), 'spinner up while the series expands').toBe(true);
-  await waitStartHoldsRemote();
+  await press(Key.Play, {
+    causes: heldRequests(1),
+    timeout: 10000,
+    interval: 250,
+    label: "the series' resume lookup is on a pool slot",
+  });
+  expect((await appWait.shell()).spinner, 'spinner up while the series expands').toBe(true);
+  await see(appWait.holdsRemote, { timeout: 5000, label: 'the start holds the remote' });
 
-  await press(ecp.Key.Back);
+  await press(Key.Back, {
+    causes: appWait.spinnerGone,
+    timeout: 5000,
+    interval: 250,
+    label: 'no spinner over the TV grid once Back left the start',
+  });
   await expectStartEndedOn('the TV grid');
-  expect(await getActiveVal('subtype()'), 'still on the TV grid').toBe('BaseGridView');
-  await waitFocusInside('#itemGrid', { label: 'focus back in the grid', timeout: 5000 });
+  expect((await read({ view: 'subtype()' })).view, 'still on the TV grid').toBe('BaseGridView');
+  await see(libraryGrid.focused, { timeout: 5000, label: 'focus back in the grid' });
 });
 
 it('a second press while a start waits is ignored', async () => {
   // Held twice: a second launch would hold a second request while the first still waits.
   await startSeriesPlayAll({ prefix: 'qp_playAllSeries', kind: 'slow', ms: HOLD_MS, times: 2 });
 
-  await press(ecp.Key.Ok);
-  let mostHeld = 0;
-  await waitFor('rtaHeldRequests', (v) => v === 0, {
-    read: async (keyPath) => {
-      const held = await getGlobalVal(keyPath);
-      mostHeld = Math.max(mostHeld, held ?? 0);
-      return held;
-    },
+  // A second launch would hold a second request while the first still waits, so the count
+  // never passes 1 when the press started nothing.
+  await press(Key.Ok, {
+    causes: heldRequests(0),
+    while: fieldIs('rtaHeldRequests', (v) => (v ?? 0) <= 1, { from: 'global' }),
     timeout: HOLD_MS + 5000,
     interval: 250,
-    label: 'the one episode-list request answered',
+    label: 'the one episode-list request answered, and the second press started nothing',
   });
-  expect(mostHeld, 'one launch: the second press started nothing').toBe(1);
 
-  await waitActive('PlayerHostView', 'the series plays once its episode list lands');
-  await waitFor('#spinner.visible', (v) => v === false, {
+  await see(videoPlayer.open, {
+    timeout: 15000,
+    interval: 250,
+    label: 'the series plays once its episode list lands',
+  });
+  await see(appWait.spinnerGone, {
     timeout: 20000,
     interval: 250,
     label: 'the spinner gone once the stream loads',
   });
-  const focused = await waitFocused((f) => !focusIsInside(f.keyPath, '#appWaitHost'), {
+  await see(videoPlayer.focused, {
     timeout: 5000,
     interval: 250,
     label: 'the player took the remote back',
   });
-  expect(focused, 'focus left the start').toBeTruthy();
-  await stopPlayback();
+  await videoPlayer.stop();
 });
 
 it('a slow start says it is still loading, then plays', async () => {
   await freshApp();
   // Past the first stage (loadingStages.STILL_LOADING_MS, 8 s), under the request's own limit.
   await failRequests([{ prefix: 'playbackInfo', kind: 'slow', ms: 11000, times: 1 }]);
-  await startPlayback(ctx);
-  await waitFor('#loadingStageText.text', (v) => v === STILL_LOADING, {
+  await itemDetails.arrive({ kind: 'movie', ctx });
+  await see(itemDetails.buttons, {
+    timeout: 15000,
+    interval: 500,
+    label: 'details play/resume button',
+  });
+  await press(Key.Ok, {
+    causes: heldRequests(1),
+    timeout: 10000,
+    interval: 250,
+    label: 'the playback info request is on a pool slot',
+  });
+  await see(appWait.stillLoading, {
     timeout: 12000,
     interval: 500,
     label: '"Still loading" under the spinner',
   });
-  await waitFor('#spinner.visible', (v) => v === false, {
+  await see(appWait.spinnerGone, {
     timeout: 15000,
     interval: 250,
     label: 'the spinner gone once the stream loads',
   });
-  expect(await getActiveVal('subtype()'), 'the player took the start').toBe('PlayerHostView');
-  await stopPlayback();
+  expect((await read({ view: 'subtype()' })).view, 'the player took the start').toBe(
+    'PlayerHostView',
+  );
+  await videoPlayer.stop();
 });
-
-/** Home -> Play on the Movies library tile: quick play, which lists the library first. */
-function quickPlayMoviesLibrary() {
-  return openLibraryByType('movies', libraryIdFor(ctx.libraries, 'movies'), {
-    key: ecp.Key.Play,
-  });
-}
 
 it('Play on a library the server is slow to list still plays it', async () => {
   await freshApp();
   await failRequests([
     { prefix: 'qp_videoContainerMovies', kind: 'slow', ms: SLOW_LIBRARY_MS, times: 1 },
   ]);
-  await quickPlayMoviesLibrary();
-  await waitHeld(1, "the library's items are on a pool slot");
-  await waitFor('#loadingStageText.text', (v) => v === STILL_LOADING, {
+  await home.playLibrary({ collectionType: 'movies', libraryId: movies() });
+  await see(heldRequests(1), {
+    timeout: 10000,
+    interval: 250,
+    label: "the library's items are on a pool slot",
+  });
+  await see(appWait.stillLoading, {
     timeout: 12000,
     interval: 500,
     label: '"Still loading" under the spinner',
   });
-  await waitFor('subtype()', (v) => v === 'PlayerHostView', {
-    read: getActiveVal,
+  await see(videoPlayer.open, {
     timeout: SLOW_LIBRARY_MS + 15000,
     interval: 500,
     label: 'the library plays once its items land',
   });
-  await waitFor('#spinner.visible', (v) => v === false, {
+  await see(appWait.spinnerGone, {
     timeout: 20000,
     interval: 250,
     label: 'the spinner gone once the stream loads',
   });
-  await stopPlayback();
+  await videoPlayer.stop();
 });
 
 it('Back while Play on a library waits on the server frees its pool slot', async () => {
@@ -367,65 +392,94 @@ it('Back while Play on a library waits on the server frees its pool slot', async
   await failRequests([
     { prefix: 'qp_videoContainerMovies', kind: 'slow', ms: HELD_LIBRARY_MS, times: 1 },
   ]);
-  await quickPlayMoviesLibrary();
-  await waitHeld(1, "the library's items are on a pool slot");
-  await waitStartHoldsRemote();
+  await home.playLibrary({ collectionType: 'movies', libraryId: movies() });
+  await see(heldRequests(1), {
+    timeout: 10000,
+    interval: 250,
+    label: "the library's items are on a pool slot",
+  });
+  await see(appWait.holdsRemote, { timeout: 5000, label: 'the start holds the remote' });
 
-  await press(ecp.Key.Back);
   // Given back long before the hold would have let it go.
-  await waitHeld(0, 'the slot was given back on Back');
+  await press(Key.Back, {
+    causes: heldRequests(0),
+    timeout: 10000,
+    interval: 250,
+    label: 'the slot was given back on Back',
+  });
   await expectStartEndedOn('Home');
   // Back ended the start, which a failed launch also does: only a build's own answer may say
   // anything. Read once the start has ended, when a toast tied to the start would already show.
-  expect(await getVal('#toast.message'), 'no toast after Back').toBe('');
+  expect(
+    (await read({ message: '#toast.message' }, { from: 'scene' })).message,
+    'no toast after Back',
+  ).toBe('');
 });
 
 it('a failed Play on a library says so and shows Home again', async () => {
   await freshApp();
   await failRequests([{ prefix: 'qp_videoContainerMovies', kind: 'http', status: 500, times: 1 }]);
-  await quickPlayMoviesLibrary();
-  await waitToast(QUICK_PLAY_FAILED, { label: 'the failed quick play toast' });
+  await home.playLibrary({ collectionType: 'movies', libraryId: movies() });
+  await see(toast(QUICK_PLAY_FAILED), {
+    timeout: 15000,
+    interval: 250,
+    label: 'the failed quick play toast',
+  });
   await expectStartEndedOn('Home');
-  expect(await getActiveVal('subtype()'), 'still on Home, nothing playing').toBe('Home');
-  await waitFocusInHomeContent({ label: 'focus back in Home, where Play was pressed' });
+  expect((await read({ view: 'subtype()' })).view, 'still on Home, nothing playing').toBe('Home');
+  await see(home.content, { label: 'focus back in Home, where Play was pressed' });
 });
 
 it('a failed Shuffle says so and stays on the series', async () => {
   await freshApp();
-  await navSeriesDetails(ctx);
-  await focusDetailButton('shuffleButton');
-  await waitFocusInside('#buttons', { label: 'Shuffle focused', timeout: 8000 });
+  await itemDetails.arrive({ kind: 'series', ctx });
+  await itemDetails.focusButton('shuffleButton');
+  await see(itemDetails.buttons, { timeout: 8000, label: 'Shuffle focused' });
   await failRequests([{ prefix: 'shuffleSeriesEpisodes', kind: 'http', status: 500, times: 1 }]);
-  await press(ecp.Key.Ok);
-  await waitToast(SHUFFLE_FAILED, { label: 'the failed shuffle toast' });
+  await press(Key.Ok, {
+    causes: toast(SHUFFLE_FAILED),
+    timeout: 15000,
+    interval: 250,
+    label: 'the failed shuffle toast',
+  });
   await expectStartEndedOn('the series details');
-  expect(await getActiveVal('subtype()'), 'still on the series details').toBe('ItemDetails');
-  await waitFocusInside('#buttons', { label: 'focus back on the buttons', timeout: 5000 });
+  expect((await read({ view: 'subtype()' })).view, 'still on the series details').toBe(
+    'ItemDetails',
+  );
+  await see(itemDetails.buttons, { timeout: 5000, label: 'focus back on the buttons' });
 });
 
 it('an empty Play on a library says there is nothing to play and shows Home again', async () => {
   await freshApp();
   await failRequests([{ prefix: 'qp_videoContainerMovies', kind: 'empty', times: 1 }]);
-  await quickPlayMoviesLibrary();
-  await waitToast(QUICK_PLAY_EMPTY, { label: 'the nothing-to-play toast' });
+  await home.playLibrary({ collectionType: 'movies', libraryId: movies() });
+  await see(toast(QUICK_PLAY_EMPTY), {
+    timeout: 15000,
+    interval: 250,
+    label: 'the nothing-to-play toast',
+  });
   await expectStartEndedOn('Home');
-  expect(await getActiveVal('subtype()'), 'still on Home, nothing playing').toBe('Home');
-  await waitFocusInHomeContent({ label: 'focus back in Home, where Play was pressed' });
+  expect((await read({ view: 'subtype()' })).view, 'still on Home, nothing playing').toBe('Home');
+  await see(home.content, { label: 'focus back in Home, where Play was pressed' });
 });
 
 it('a series whose resume read fails says so and plays nothing else instead', async () => {
   await freshApp();
-  await navTvLibrary(ctx);
-  await waitFocusInside('#itemGrid', { label: 'TV grid focused', timeout: 15000 });
+  await libraryGrid.arrive({ collectionType: 'tvshows', libraryId: tvshows() });
+  await see(libraryGrid.focused, { timeout: 15000, label: 'TV grid focused' });
   // The series' first read is its resume lookup. Before this was fixed, a failed one fell
   // through to Next Up and started the next episode from the start, as if nothing were in
   // progress.
   await failRequests([{ prefix: 'qp_seriesResume', kind: 'http', status: 500, times: 1 }]);
-  await press(ecp.Key.Play);
-  await waitToast(QUICK_PLAY_FAILED, { label: 'the failed series quick play toast' });
+  await press(Key.Play, {
+    causes: toast(QUICK_PLAY_FAILED),
+    timeout: 15000,
+    interval: 250,
+    label: 'the failed series quick play toast',
+  });
   await expectStartEndedOn('the TV grid');
-  expect(await getActiveVal('subtype()'), 'still on the TV grid, nothing playing').toBe(
+  expect((await read({ view: 'subtype()' })).view, 'still on the TV grid, nothing playing').toBe(
     'BaseGridView',
   );
-  await waitFocusInside('#itemGrid', { label: 'focus back in the grid', timeout: 5000 });
+  await see(libraryGrid.focused, { timeout: 5000, label: 'focus back in the grid' });
 });

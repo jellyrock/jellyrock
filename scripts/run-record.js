@@ -782,6 +782,14 @@ export const FAILURE_KINDS = Object.freeze({
    */
   SCREEN_SETTLE_TIMEOUT: 'screen-settle-timeout',
   /**
+   * A condition that had to hold stopped holding: `see(…, { for })` found it false inside its
+   * window, or the invariant of `see(…, { while })` broke before the condition arrived.
+   *
+   * Its own slug because it is not a timeout: something happened that should not have, and the
+   * fix is in what the app did, not in how long the wait was.
+   */
+  CONDITION_BROKE: 'condition-broke',
+  /**
    * A named button was never reachable in `ItemDetails`' action-button group.
    * Its own slug rather than `wait-focused-timeout` because the two have
    * different causes and different fixes: this one means the group did not

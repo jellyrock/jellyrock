@@ -111,9 +111,6 @@ export const BUDGETS = new Map([
   // A search answer delivered to a hidden screen must not end the details spinner; no app
   // field reports a delivery that did not happen.
   ['tests/rta/specs/slow-search.spec.js', 1],
-  // A start the viewer backed out of must not reach a player once its answer lands; no app
-  // field reports a launch that did not happen.
-  ['tests/rta/specs/playback-start.spec.js', 1],
   // Keys an audio seek ignores must change nothing; no app field reports a key that did not act.
   ['tests/rta/specs/in-screen-action-waits.spec.js', 1],
 
