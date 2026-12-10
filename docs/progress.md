@@ -397,6 +397,18 @@ Not done now: the operator chose the local route first (2026-12-02), so a few re
 
 Closes when the workflow exists and one dispatched run has opened a screenshots PR.
 
+#### A device run started right after another one ends can be refused by the lock that run just released `[fid: device-lock-refuses-just-released-lease]` `[captured 2026-12-10]` `[project: rta-standard-way:migrate-specs]` `[touches: scripts/device-lock.js#acquireDeviceLock]`
+
+On 2026-12-10 an RTA run (`npm run test:rta:fast`) started right after another run ended refused with "in use by" a local `test:rta` process while that process had already exited, and `device:status` said "free" a few seconds later. It cost one retry. Not reproduced: it happened once, and the next run overwrote that run's record.
+
+Root cause not confirmed. Ruled out: `rta-run.js` awaits `lock.release()` before it exits, and the builder saw no "could not release the lock" warning. That leaves two causes: GitHub answering 422 to a create made seconds after the ref was deleted, or the delete not having landed yet. The process number in the holder record cannot decide it: the record carries no hostname, so a process gone here may be a live one on another machine (the header of `scripts/device-lock.js` says why).
+
+Options: `measure-first` (time create, delete, create against a scratch ref, then pick the fix from the result); `retry` (on a 422, retry the create for a short named window before refusing; it hides a release that really fails, if that is the cause); `document` (tell runners to check `device:status` before back-to-back runs; depends on memory). Recommended: `measure-first`, since the cause decides between `retry` and the release path.
+
+Tagged to the RTA standard-way project because phase F runs specs back to back, where this bites. That project's charter puts "the lock" out of scope as part of not rewriting the harness, so taking this on needs that line narrowed.
+
+Not checked: GitHub's create-after-delete behavior. Not measured.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
