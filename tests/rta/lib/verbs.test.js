@@ -26,7 +26,7 @@ vi.mock('roku-test-automation', () => ({
   },
 }));
 
-const { Key, nonEmpty, focusIn, homeContent, fieldIs, press, see, read, type, toast } =
+const { Key, nonEmpty, focusIn, focusOn, homeContent, fieldIs, press, see, read, type, toast } =
   await import('./verbs.js');
 
 const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
@@ -34,7 +34,7 @@ const FAST = { timeout: 600, interval: 20 };
 
 beforeEach(() => {
   getValues.mockReset().mockResolvedValue({ results: {} });
-  getFocusedNode.mockReset();
+  getFocusedNode.mockReset().mockResolvedValue(null);
   getValue.mockReset();
   sendKeypress.mockReset().mockResolvedValue(undefined);
   sendText.mockReset().mockResolvedValue(undefined);
@@ -264,5 +264,143 @@ describe('fieldIs', () => {
 
   it('throws on an unknown from', () => {
     expect(() => fieldIs('#a.b', nonEmpty, { from: 'nowhere' })).toThrow(TypeError);
+  });
+});
+
+/** A frozen `{ label, met, wait }` whose `met()` reads `state.value`, for the `for` and `while` forms. */
+const flag = (label, state) =>
+  Object.freeze({
+    label,
+    met: async () => state.value,
+    wait: async () => undefined,
+  });
+
+describe('see with for', () => {
+  it('returns after the window when the condition holds on every tick, and reads it more than once', async () => {
+    const met = vi.fn(async () => true);
+    const c = Object.freeze({ label: 'steady', met, wait: async () => undefined });
+    const started = Date.now();
+    await see(c, { for: 120, interval: 20 });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+    expect(met.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('throws condition-broke naming the condition when it turns false mid-window, before the window ends', async () => {
+    const state = { value: true };
+    setTimeout(() => {
+      state.value = false;
+    }, 60);
+    const started = Date.now();
+    await expect(see(flag('the player', state), { for: 1000, interval: 20 })).rejects.toThrow(
+      /the player stopped holding/,
+    );
+    expect(Date.now() - started).toBeLessThan(800);
+  });
+
+  it('throws at once when the condition is false at the start', async () => {
+    const started = Date.now();
+    await expect(
+      see(flag('the player', { value: false }), { for: 1000, interval: 20 }),
+    ).rejects.toThrow(/the player stopped holding after 0 ms/);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it.each([0, 1.5, -1, '100'])('throws TypeError on for: %j', async (holdMs) => {
+    await expect(see(flag('c', { value: true }), { for: holdMs })).rejects.toThrow(TypeError);
+  });
+
+  it('throws TypeError on for with while, before any read', async () => {
+    const met = vi.fn(async () => true);
+    const c = Object.freeze({ label: 'c', met, wait: async () => undefined });
+    await expect(see(c, { for: 100, while: c })).rejects.toThrow(/do not combine/);
+    expect(met).not.toHaveBeenCalled();
+  });
+});
+
+describe('see with while', () => {
+  it('returns when the condition arrives and the invariant held throughout', async () => {
+    const arrived = { value: false };
+    setTimeout(() => {
+      arrived.value = true;
+    }, 60);
+    await expect(
+      see(flag('the thing', arrived), {
+        while: flag('the guard', { value: true }),
+        timeout: 600,
+        interval: 20,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('throws naming the invariant when it breaks before the condition arrives', async () => {
+    const guard = { value: true };
+    setTimeout(() => {
+      guard.value = false;
+    }, 60);
+    await expect(
+      see(flag('the thing', { value: false }), {
+        while: flag('the guard', guard),
+        timeout: 600,
+        interval: 20,
+      }),
+    ).rejects.toThrow(/the guard broke while waiting for the thing/);
+  });
+
+  it('times out naming the condition when it never arrives and the invariant holds', async () => {
+    await expect(
+      see(flag('the thing', { value: false }), {
+        while: flag('the guard', { value: true }),
+        timeout: 80,
+        interval: 20,
+      }),
+    ).rejects.toThrow(/timed out waiting for the thing/);
+  });
+
+  it('throws TypeError when while is not a condition', async () => {
+    await expect(see(flag('c', { value: true }), { while: {} })).rejects.toThrow(TypeError);
+  });
+});
+
+describe('press with while', () => {
+  it('sends the key once and fails when the invariant breaks', async () => {
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Ok, {
+        causes: flag('the answer', { value: false }),
+        while: flag('the guard', { value: false }),
+        ...FAST,
+      }),
+    ).rejects.toThrow(/the guard broke/);
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
+    expect(sendKeypress).toHaveBeenCalledWith('Ok');
+  });
+
+  it('throws on while with resend: true and sends nothing', async () => {
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Ok, {
+        causes: flag('the answer', { value: false }),
+        while: flag('the guard', { value: true }),
+        resend: true,
+        ...FAST,
+      }),
+    ).rejects.toThrow(/resend cannot be combined with while/);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
+describe('focusOn', () => {
+  it('is met by a focused node of that subtype and not by another', async () => {
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { subtype: 'VideoPlayerView' } });
+    await expect(focusOn('VideoPlayerView').met()).resolves.toBe(true);
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { subtype: 'Other' } });
+    await expect(focusOn('VideoPlayerView').met()).resolves.toBe(false);
+  });
+
+  it('times out naming the subtype', async () => {
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { subtype: 'Other' } });
+    await expect(see(focusOn('VideoPlayerView'), { timeout: 60, interval: 20 })).rejects.toThrow(
+      /focus on a VideoPlayerView/,
+    );
   });
 });

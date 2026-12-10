@@ -9,7 +9,8 @@
  *
  * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm. It
- * never re-sends a key unless the spec passes `resend: true`.
+ * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
+ * `focusOn`, `homeContent`, `fieldIs` and `toast`.
  */
 import { ecp, odc } from 'roku-test-automation';
 import {
@@ -22,10 +23,13 @@ import {
   getVals,
   press as sendKey,
   resendWhileFocusAt,
+  sleep,
   waitFocusInHomeContent,
   waitFocusInside,
+  waitFocused,
   waitFor,
 } from './steps.js';
+import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { focusIsInHomeContent } from './home-list.js';
 
 export const Key = ecp.Key;
@@ -41,6 +45,20 @@ export function focusIn(containerId) {
     label,
     met: async () => focusIsInside((await readFocus())?.keyPath, containerId),
     wait: (opts = {}) => waitFocusInside(containerId, { ...opts, label: opts.label ?? label }),
+  });
+}
+
+/**
+ * The focused node is a `<subtype>`, for a node with no fixed id to ask by (the video player
+ * is stamped with its item's id).
+ */
+export function focusOn(subtype) {
+  const label = `focus on a ${subtype}`;
+  return Object.freeze({
+    label,
+    met: async () => (await readFocus())?.node?.subtype === subtype,
+    wait: (opts = {}) =>
+      waitFocused((f) => f.node?.subtype === subtype, { ...opts, label: opts.label ?? label }),
   });
 }
 
@@ -97,10 +115,13 @@ const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'f
  * `times` sends a burst of the same key, each send awaited in turn, then waits for `causes`
  * once. A burst confirms its end state only, so a key dropped mid-burst shows up as a wrong end
  * state. A burst never re-sends: `resend` re-sends one key, so the two do not combine.
+ *
+ * `while` is an invariant condition checked on every tick of the wait, as in `see(…, { while })`.
+ * It cannot combine with `resend`.
  */
 export async function press(
   key,
-  { causes, resend = false, times = 1, timeout, interval, label } = {},
+  { causes, resend = false, times = 1, timeout, interval, label, while: invariant } = {},
 ) {
   if (!isCondition(causes)) {
     throw new TypeError('press() needs causes: the condition this key should bring about'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
@@ -110,6 +131,9 @@ export async function press(
   }
   if (times > 1 && resend) {
     throw new TypeError('press(): resend re-sends one key; it cannot be combined with times'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (invariant !== undefined && resend) {
+    throw new TypeError('press(): resend cannot be combined with while'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
   const focusBefore = await readFocus();
   if (await causes.met()) {
@@ -121,6 +145,7 @@ export async function press(
   for (let i = 0; i < times; i++) await sendKey(key);
   const before = focusBefore?.keyPath;
   const action = resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
+  if (invariant !== undefined) return see(causes, { while: invariant, timeout, interval, label });
   return causes.wait({ timeout, interval, label, action });
 }
 
@@ -138,9 +163,79 @@ export function toast(message) {
   });
 }
 
-/** The one wait a spec calls: wait for the condition. */
-export function see(condition, opts) {
+/**
+ * The one wait a spec calls: wait for the condition.
+ *
+ * `for: ms` is for a non-event: the condition must hold on every tick across the window, and
+ * the call returns when the window ends. `while: invariant` is for an invariant across a wait:
+ * the invariant (a condition) is read first on every tick, and the call fails the moment it
+ * breaks, or returns when `condition` arrives. The two do not combine.
+ *
+ * A read that did not complete reads as the condition not holding, so a `condition-broke`
+ * record can name a read failure; its message says so.
+ */
+export async function see(condition, { for: holdMs, while: invariant, ...opts } = {}) {
+  if (holdMs !== undefined && invariant !== undefined) {
+    throw new TypeError('see(): for and while do not combine'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
+  }
+  if (holdMs !== undefined) return seeHolding(condition, holdMs, opts);
+  if (invariant !== undefined) return seeWhile(condition, invariant, opts);
   return condition.wait(opts);
+}
+
+async function seeHolding(condition, holdMs, { interval = 250, label } = {}) {
+  if (!Number.isInteger(holdMs) || holdMs < 1) {
+    throw new TypeError(`see(): for must be a whole number of 1 or more, got ${String(holdMs)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
+  }
+  const name = label ?? condition.label;
+  const started = Date.now();
+  for (;;) {
+    const elapsed = Date.now() - started;
+    if (!(await condition.met())) {
+      throw await diagnosedError(
+        `${name} stopped holding after ${elapsed} ms of ${holdMs} (or its read did not complete)`,
+        {
+          kind: FAILURE_KINDS.CONDITION_BROKE,
+          label: name,
+          waitedMs: elapsed,
+          observed: { condition: condition.label, windowMs: holdMs },
+        },
+      );
+    }
+    const left = holdMs - (Date.now() - started);
+    if (left <= 0) return undefined;
+    await sleep(Math.min(interval, left));
+  }
+}
+
+async function seeWhile(condition, invariant, { timeout = 15000, interval = 500, label } = {}) {
+  if (!isCondition(invariant)) {
+    throw new TypeError('see(): while must be a condition'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
+  }
+  const name = label ?? condition.label;
+  const started = Date.now();
+  for (;;) {
+    const waitedMs = Date.now() - started;
+    if (!(await invariant.met())) {
+      throw await diagnosedError(`${invariant.label} broke while waiting for ${name}`, {
+        kind: FAILURE_KINDS.CONDITION_BROKE,
+        label: name,
+        waitedMs,
+        observed: { invariant: invariant.label, condition: condition.label },
+      });
+    }
+    if (await condition.met()) return undefined;
+    const left = timeout - (Date.now() - started);
+    if (left <= 0) {
+      throw await diagnosedError(`timed out waiting for ${name}`, {
+        kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT,
+        label: name,
+        waitedMs: Date.now() - started,
+        observed: { invariant: invariant.label },
+      });
+    }
+    await sleep(Math.min(interval, left));
+  }
 }
 
 /** Read several fields in one device round trip, by name. */

@@ -34,6 +34,7 @@
  * restore step is needed.
  */
 import { odc } from 'roku-test-automation';
+import { fieldIs } from './verbs.js';
 
 const KINDS = new Set(['timeout', 'http', 'slow', 'empty']);
 
@@ -72,4 +73,18 @@ export function checkFailRule(rule) {
 export async function failRequests(rules) {
   for (const rule of rules) checkFailRule(rule);
   await odc.setValue({ base: 'global', keyPath: 'rtaFailRequests', value: rules });
+}
+
+/**
+ * `m.global.rtaHeldRequests` counts the answers a `slow` rule holds right now. Wait for 1 to
+ * act once a request is on a pool slot, and for 0 to see the slot freed.
+ */
+export function heldRequests(count) {
+  const label = `${count} slowed answer(s) held`;
+  const held = fieldIs('rtaHeldRequests', (v) => v === count, { from: 'global' });
+  return Object.freeze({
+    label,
+    met: held.met,
+    wait: (opts = {}) => held.wait({ ...opts, label: opts.label ?? label }),
+  });
 }
