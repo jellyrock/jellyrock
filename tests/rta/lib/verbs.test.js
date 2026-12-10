@@ -68,7 +68,15 @@ describe('press', () => {
     expect(sendKeypress).toHaveBeenCalledWith('Ok');
   });
 
-  it('re-sends a focus key while focus is still at the start, and stops once it moved', async () => {
+  it('does not re-send by default, even when focus has not moved', async () => {
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Ok, { causes: focusIn('#buttons'), timeout: 200, interval: 20 }),
+    ).rejects.toThrow();
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
+  });
+
+  it('with resend: true re-sends while focus is at the starting keyPath, and stops once it moved', async () => {
     let presses = 0;
     sendKeypress.mockImplementation(async () => {
       presses += 1;
@@ -77,36 +85,32 @@ describe('press', () => {
     getFocusedNode.mockImplementation(async () => ({
       keyPath: presses >= 2 ? 'scene.#buttons.0' : 'scene.#itemGrid.0',
     }));
-    await press(Key.Ok, { causes: focusIn('#buttons'), ...FAST });
+    await press(Key.Ok, { causes: focusIn('#buttons'), resend: true, ...FAST });
     expect(sendKeypress).toHaveBeenCalledTimes(2);
   });
 
-  it('does not re-send on the first tick', async () => {
+  it('with resend: true does not re-send on the first tick', async () => {
     focusedAt('scene.#itemGrid.0');
     await expect(
-      press(Key.Ok, { causes: focusIn('#buttons'), timeout: 30, interval: 1000 }),
+      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 30, interval: 1000 }),
     ).rejects.toThrow();
     expect(sendKeypress).toHaveBeenCalledTimes(1);
   });
 
-  it('with fieldIs does not re-send unless resend is true', async () => {
+  it('with fieldIs and resend: true re-sends while focus has not moved', async () => {
     focusedAt('scene.#itemGrid.0');
     getValue.mockResolvedValue({ found: true, value: '' });
     const cause = fieldIs('#videoTitle.text', nonEmpty);
-    await expect(press(Key.Ok, { causes: cause, timeout: 120, interval: 20 })).rejects.toThrow();
-    expect(sendKeypress).toHaveBeenCalledTimes(1);
-
-    sendKeypress.mockClear();
     await expect(
       press(Key.Ok, { causes: cause, resend: true, timeout: 120, interval: 20 }),
     ).rejects.toThrow();
     expect(sendKeypress.mock.calls.length).toBeGreaterThan(1);
   });
 
-  it('sends nothing more when the focus read before the press fails', async () => {
+  it('with resend: true sends nothing more when the focus read before the press fails', async () => {
     getFocusedNode.mockRejectedValue(new Error('odc down'));
     await expect(
-      press(Key.Ok, { causes: focusIn('#buttons'), timeout: 120, interval: 20 }),
+      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 120, interval: 20 }),
     ).rejects.toThrow();
     expect(sendKeypress).toHaveBeenCalledTimes(1);
   });

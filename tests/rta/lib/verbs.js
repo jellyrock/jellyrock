@@ -7,10 +7,9 @@
  * and `nav.js`. The standard is docs/adr/0069-rta-verbs-and-screen-objects.md, and
  * `jellyrock-rta/spec-uses-verbs` holds each spec to its allowance.
  *
- * A condition is a frozen value `{ label, movesFocus, met(), wait(opts) }` that checks,
- * waits for and names itself. `press(key, { causes })` takes one, so it knows both the effect
- * to confirm and whether a re-send is safe: only a key whose effect moves focus is re-sent,
- * and only while focus has not moved.
+ * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
+ * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm. It
+ * never re-sends a key unless the spec passes `resend: true`.
  */
 import { ecp, odc } from 'roku-test-automation';
 import {
@@ -38,7 +37,6 @@ export function focusIn(containerId) {
   const label = `focus inside ${containerId}`;
   return Object.freeze({
     label,
-    movesFocus: true,
     met: async () => focusIsInside((await readFocus())?.keyPath, containerId),
     wait: (opts = {}) => waitFocusInside(containerId, { ...opts, label: opts.label ?? label }),
   });
@@ -49,7 +47,6 @@ export function homeContent() {
   const label = "focus inside Home's content";
   return Object.freeze({
     label,
-    movesFocus: true,
     met: async () => {
       const f = await readFocus();
       return f ? focusIsInHomeContent(f) : false;
@@ -70,7 +67,6 @@ export function fieldIs(keyPath, predicate, { from = 'active' } = {}) {
   const label = `${keyPath} as expected`;
   return Object.freeze({
     label,
-    movesFocus: false,
     met: async () => predicate(await reader(keyPath)),
     wait: (opts = {}) =>
       // eslint-disable-next-line jellyrock-rta/wait-justified -- classified where fieldIs() is called (see the rule's header)
@@ -84,10 +80,15 @@ const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'f
  * Send `key`, then wait for the condition it should cause.
  *
  * Refuses a condition that already holds before the press, since it could not confirm the
- * key. `resend` defaults to the condition's `movesFocus`: the key is re-sent only while
- * focus is still where it started (see `resendWhileFocusAt`).
+ * key.
+ *
+ * It re-sends only with `resend: true`, for a key sent as a navigation ends, which the app
+ * can swallow (the `sgrouter_showView` case in `resendIfSwallowed`'s docblock in `steps.js`).
+ * The key is then re-sent while focus is still where it started (see `resendWhileFocusAt`).
+ * A key whose screen takes longer than a tick to take focus would otherwise be pressed
+ * twice, so the default is never to re-send.
  */
-export async function press(key, { causes, resend, timeout, interval, label } = {}) {
+export async function press(key, { causes, resend = false, timeout, interval, label } = {}) {
   if (!isCondition(causes)) {
     throw new TypeError('press() needs causes: the condition this key should bring about'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
@@ -100,10 +101,7 @@ export async function press(key, { causes, resend, timeout, interval, label } = 
   }
   await sendKey(key);
   const before = focusBefore?.keyPath;
-  const action =
-    (resend ?? causes.movesFocus) && typeof before === 'string'
-      ? resendWhileFocusAt(key, before)
-      : undefined;
+  const action = resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
   return causes.wait({ timeout, interval, label, action });
 }
 

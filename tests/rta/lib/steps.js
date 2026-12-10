@@ -762,6 +762,9 @@ export function resendIfSwallowed(key, containerId) {
  * sends again within this wait, even if focus comes back, so a late arrival cannot be
  * double-pressed.
  *
+ * The caller decides it applies: an unchanged keyPath a tick later also describes a screen
+ * that is still loading, and re-sending then presses the key twice.
+ *
  * The limit: a key that moves focus inside one node (a RowList index) leaves the keyPath
  * unchanged, so this helper is only for keys whose stated effect moves focus to another
  * node. Walks inside a list go through `scrollFocus`.

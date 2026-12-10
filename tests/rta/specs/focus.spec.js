@@ -61,12 +61,14 @@ it('focus restoration: Home -> Library -> Detail -> back -> back', async () => {
   // Back -> Home resumes: focus must land back in Home's content, not lost. Asked by subtype
   // rather than by id, because which list holds Home's content depends on the selected tab.
   //
-  // `press` re-sends a lost Back: the gate above is a proxy for the state this press needs,
+  // `resend: true` guards this Back: the gate above is a proxy for the state this press needs,
   // so the Back can arrive mid-navigation and be swallowed. Mechanism, detection and the
-  // safety argument live with `resendWhileFocusAt()` in lib/steps.js.
+  // safety argument live with `resendWhileFocusAt()` in lib/steps.js. The OK and the first
+  // Back are not guarded: their screens can take longer than a tick to take focus.
   await press(Key.Back, {
     causes: home.content,
     label: 'home content focus restored',
+    resend: true,
     timeout: 15000,
     interval: 500,
   });
