@@ -2,7 +2,7 @@
  * The verbs a spec uses to act on the device, and the conditions they wait for.
  *
  * A spec imports screens (`lib/screens/`), these verbs and `expect`, plus the setup modules
- * (`config`, `jellyfin`, `seed`, `launch`, `failRequests`, `capture`). Verbs and screen
+ * (`config`, `jellyfin`, `seed`, `launch`, `failRequests`, `arrange`, `capture`). Verbs and screen
  * objects are the only callers of the transport (`roku-test-automation`) and of `steps.js`
  * and `nav.js`. The standard is docs/adr/0069-rta-verbs-and-screen-objects.md, and
  * `jellyrock-rta/spec-uses-verbs` holds each spec to its allowance.
@@ -16,6 +16,8 @@ import {
   focusIsInside,
   getActiveVal,
   getActiveVals,
+  getGlobalVal,
+  getGlobalVals,
   getVal,
   getVals,
   press as sendKey,
@@ -55,15 +57,19 @@ export function homeContent() {
   });
 }
 
+const READERS = { active: getActiveVal, scene: getVal, global: getGlobalVal };
+const BATCH_READERS = { active: getActiveVals, scene: getVals, global: getGlobalVals };
+const FROM_VALUES = "'active', 'scene' or 'global'";
+
 /**
- * A field of the active routed view (`from: 'active'`) or of the scene (`from: 'scene'`)
- * satisfies `predicate`. `jellyrock-rta/wait-justified` judges it where it is built.
+ * A field of the active routed view (`from: 'active'`), of the scene (`from: 'scene'`) or of
+ * `m.global` (`from: 'global'`) satisfies `predicate`. `jellyrock-rta/wait-justified` judges it where it is built.
  */
 export function fieldIs(keyPath, predicate, { from = 'active' } = {}) {
-  if (from !== 'active' && from !== 'scene') {
-    throw new TypeError(`fieldIs(): from must be 'active' or 'scene', got ${String(from)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
+  const reader = READERS[from];
+  if (!reader) {
+    throw new TypeError(`fieldIs(): from must be ${FROM_VALUES}, got ${String(from)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
   }
-  const reader = from === 'active' ? getActiveVal : getVal;
   const label = `${keyPath} as expected`;
   return Object.freeze({
     label,
@@ -87,10 +93,23 @@ const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'f
  * The key is then re-sent while focus is still where it started (see `resendWhileFocusAt`).
  * A key whose screen takes longer than a tick to take focus would otherwise be pressed
  * twice, so the default is never to re-send.
+ *
+ * `times` sends a burst of the same key, each send awaited in turn, then waits for `causes`
+ * once. A burst confirms its end state only, so a key dropped mid-burst shows up as a wrong end
+ * state. A burst never re-sends: `resend` re-sends one key, so the two do not combine.
  */
-export async function press(key, { causes, resend = false, timeout, interval, label } = {}) {
+export async function press(
+  key,
+  { causes, resend = false, times = 1, timeout, interval, label } = {},
+) {
   if (!isCondition(causes)) {
     throw new TypeError('press() needs causes: the condition this key should bring about'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (!Number.isInteger(times) || times < 1) {
+    throw new TypeError(`press(): times must be a whole number of 1 or more, got ${String(times)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (times > 1 && resend) {
+    throw new TypeError('press(): resend re-sends one key; it cannot be combined with times'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
   const focusBefore = await readFocus();
   if (await causes.met()) {
@@ -99,10 +118,24 @@ export async function press(key, { causes, resend = false, timeout, interval, la
       `press(${key}): "${causes.label}" already held before the press, so it cannot confirm the key. Nothing was sent.`,
     );
   }
-  await sendKey(key);
+  for (let i = 0; i < times; i++) await sendKey(key);
   const before = focusBefore?.keyPath;
   const action = resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
   return causes.wait({ timeout, interval, label, action });
+}
+
+/**
+ * The scene toast says `message`. `#toast.message` holds the last text after the toast hides,
+ * so `press` refuses a toast that already showed: start from a relaunch or a different message.
+ */
+export function toast(message) {
+  const label = `the toast "${message}"`;
+  const said = fieldIs('#toast.message', (v) => v === message, { from: 'scene' });
+  return Object.freeze({
+    label,
+    met: said.met,
+    wait: (opts = {}) => said.wait({ ...opts, label: opts.label ?? label }),
+  });
 }
 
 /** The one wait a spec calls: wait for the condition. */
@@ -114,7 +147,11 @@ export function see(condition, opts) {
 export async function read(fields, { from = 'active' } = {}) {
   const names = Object.keys(fields);
   if (!names.length) return {};
-  const values = await (from === 'scene' ? getVals : getActiveVals)(names.map((n) => fields[n]));
+  const batch = BATCH_READERS[from];
+  if (!batch) {
+    throw new TypeError(`read(): from must be ${FROM_VALUES}, got ${String(from)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
+  }
+  const values = await batch(names.map((n) => fields[n]));
   return Object.fromEntries(names.map((n, i) => [n, values[i]]));
 }
 

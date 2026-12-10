@@ -17,22 +17,13 @@
  * "Jellyfin" froze 13 of 13 times, and a seek into its last 10 s ended it at once 4 of 4.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { MAX_SEEK_TRACK_SECONDS, MIN_SEEK_TRACK_SECONDS } from '../lib/fixture-contract.js';
 import { authenticate, getAudioItems, selectSeekTrack } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { failRequests } from '../lib/failRequests.js';
-import {
-  getActiveVal,
-  getGlobalVal,
-  press,
-  stopPlayback,
-  waitFor,
-  waitFocusInside,
-  waitToast,
-} from '../lib/steps.js';
+import { arrange } from '../lib/arrange.js';
+import { Key, press, see, read, toast, fieldIs } from '../lib/verbs.js';
+import { audioPlayer } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // locale/custom/en_US.json MessageFlacSeekUnavailable.
@@ -67,158 +58,128 @@ beforeAll(async () => {
   }
 });
 
-/** Cold start on Home, then play one song by casting it, and wait for it to play. */
-async function playSong(item) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'audio-seek');
-  await ecp.sendInput({ params: { contentId: `id=${item.Id}|action=play` } });
-  await waitFor('subtype()', (v) => v === 'AudioPlayerView', {
-    read: getActiveVal,
-    timeout: 30000,
-    interval: 250,
-    label: 'the audio player opened',
-  });
-  await waitFor('audioPlayer.state', (v) => v === 'playing', {
-    read: getGlobalVal,
-    timeout: 30000,
-    interval: 250,
-    label: `${item.Name} playing`,
-  });
-}
-
-/**
- * Scrub forward by `steps` ten-second steps and commit with OK, from the scrub bar the
- * player gives focus on Up. Returns where the seek lands, in the whole track.
- */
-async function scrubForward(steps, lengthSeconds) {
-  const from = await getGlobalVal('audioPlayer.position');
-  await press(ecp.Key.Up);
-  for (let i = 0; i < steps; i++) await press(ecp.Key.Right);
-  await press(ecp.Key.Ok);
-  // The scrub bar stops five seconds short of the end (processScrubAction).
-  return Math.min(from + steps * 10, lengthSeconds - 5);
-}
-
-/** Waits for the one-song queue to end, which leaves the audio player. Returns the wait in ms. */
-async function waitSongEnded(label, timeout) {
-  const started = Date.now();
-  await waitFor('subtype()', (v) => v === 'ItemDetails', {
-    read: getActiveVal,
-    timeout,
-    interval: 250,
-    label,
-  });
-  return Date.now() - started;
-}
-
 it('a FLAC seeked to the middle plays to its end and the queue moves on', async () => {
   const length = flac.RunTimeTicks / 1e7;
-  await playSong(flac);
-  const target = await scrubForward(Math.floor(length / 20), length);
+  await audioPlayer.arrive({ session, locale: LOCALE, item: flac, label: 'audio-seek' });
+  const target = await audioPlayer.scrubForward(Math.floor(length / 20), length);
   const left = (length - target) * 1000;
-  const waited = await waitSongEnded('the song ended after a mid-track seek', left + END_SLACK_MS);
+  const started = Date.now();
+  await press(Key.Ok, {
+    causes: audioPlayer.ended,
+    timeout: left + END_SLACK_MS,
+    interval: 250,
+    label: 'the song ended after a mid-track seek',
+  });
+  const waited = Date.now() - started;
   // Ending well before the rest could play would be the "ended early" failure, not a fix.
   expect(waited, 'the rest of the song played').toBeGreaterThan(left - 5000);
 });
 
 it('a FLAC seeked into its last seconds plays them, then the queue moves on', async () => {
   const length = flac.RunTimeTicks / 1e7;
-  await playSong(flac);
+  await audioPlayer.arrive({ session, locale: LOCALE, item: flac, label: 'audio-seek' });
   // Every step the scrub bar allows: it lands five seconds short of the end.
-  const target = await scrubForward(Math.ceil(length / 10) + 1, length);
+  const target = await audioPlayer.scrubForward(Math.ceil(length / 10) + 1, length);
   const left = (length - target) * 1000;
-  const waited = await waitSongEnded('the song ended after a near-end seek', left + END_SLACK_MS);
+  const started = Date.now();
+  await press(Key.Ok, {
+    causes: audioPlayer.ended,
+    timeout: left + END_SLACK_MS,
+    interval: 250,
+    label: 'the song ended after a near-end seek',
+  });
+  const waited = Date.now() - started;
   expect(waited, 'the last seconds played instead of being skipped').toBeGreaterThan(left - 2000);
 });
 
 it('without audio transcoding, a FLAC seek is refused and the song plays on', async () => {
   const length = flac.RunTimeTicks / 1e7;
-  await playSong(flac);
-  const streamId = await getGlobalVal('audioPlayer.content.id');
-  expect(streamId, 'the direct stream has an id').toBeTypeOf('string');
-  expect(streamId).not.toBe('');
-  expect(await getGlobalVal('audioPlayer.content.isFlac')).toBe(true);
-  expect(await getGlobalVal('audioPlayer.content.isServerSeek')).toBe(false);
+  await audioPlayer.arrive({ session, locale: LOCALE, item: flac, label: 'audio-seek' });
+  const before = await audioPlayer.content();
+  expect(before.id, 'the direct stream has an id').toBeTypeOf('string');
+  expect(before.id).not.toBe('');
+  expect(before.isFlac).toBe(true);
+  expect(before.isServerSeek).toBe(false);
 
-  await odc.setValue({
-    base: 'global',
-    keyPath: 'user.policy.enableAudioPlaybackTranscoding',
-    value: false,
-  });
-  await press(ecp.Key.Up);
-  await waitFocusInside('#thumb', {
-    timeout: 5000,
-    label: 'the scrub thumb has focus before moving it',
-  });
-  const steps = Math.floor((length * 0.75) / 10);
-  for (let i = 0; i < steps; i++) await press(ecp.Key.Right);
+  await arrange('user.policy.enableAudioPlaybackTranscoding', false, { from: 'global' });
+  await audioPlayer.scrubForward(Math.floor((length * 0.75) / 10), length);
 
-  const position = await getGlobalVal('audioPlayer.position');
+  const position = await audioPlayer.position();
   expect(position, 'the direct stream reports its position').toBeGreaterThanOrEqual(0);
   const refusedAt = Date.now();
-  await press(ecp.Key.Ok);
-  await waitToast(SEEK_UNAVAILABLE_NOTICE, { label: 'the seek permission notice' });
-  await waitFocusInside('#thumb', {
+  await press(Key.Ok, {
+    causes: toast(SEEK_UNAVAILABLE_NOTICE),
+    label: 'the seek permission notice',
+  });
+  await see(audioPlayer.thumb, {
     timeout: 5000,
     label: 'the scrub thumb keeps focus after the refused seek',
   });
   // The bar's time went back to where the song plays, not the refused target.
-  const [minutes, seconds] = (await getActiveVal('#seekTimestamp.text')).split(':').map(Number);
-  expect(minutes * 60 + seconds, 'the bar shows the playing position').toBeLessThan(
+  const { text } = await read({ text: '#seekTimestamp.text' });
+  expect(audioPlayer.toSeconds(text), 'the bar shows the playing position').toBeLessThan(
     position + (Date.now() - refusedAt) / 1000 + 2,
   );
-  await waitFor('audioPlayer.position', (v) => Number.isFinite(v) && v > position, {
-    read: getGlobalVal,
-    timeout: 5000,
-    interval: 250,
-    label: 'the original stream advances after the refused seek',
-  });
-  expect(await getGlobalVal('audioPlayer.state')).toBe('playing');
-  expect(await getGlobalVal('audioPlayer.content.id')).toBe(streamId);
-  const currentPosition = await getGlobalVal('audioPlayer.position');
-  expect(currentPosition, 'playback continued near the original position').toBeLessThan(
+  await see(
+    fieldIs('audioPlayer.position', (v) => Number.isFinite(v) && v > position, { from: 'global' }),
+    { timeout: 5000, interval: 250, label: 'the original stream advances after the refused seek' },
+  );
+  const after = await read(
+    {
+      state: 'audioPlayer.state',
+      id: 'audioPlayer.content.id',
+      position: 'audioPlayer.position',
+    },
+    { from: 'global' },
+  );
+  expect(after.state).toBe('playing');
+  expect(after.id).toBe(before.id);
+  expect(after.position, 'playback continued near the original position').toBeLessThan(
     position + (Date.now() - refusedAt) / 1000 + 2,
   );
-  await stopPlayback();
+  await audioPlayer.stop();
 });
 
 // A native FLAC seek can end the song at once (measured 2026-10-21: 6 of 10 runs on a Stick 4K
 // ended it within 2.5 s), so a seek whose server stream fails is refused instead of made.
 it('when the server stream for a seek fails, the seek is refused and the song plays on', async () => {
   const length = flac.RunTimeTicks / 1e7;
-  await playSong(flac);
+  await audioPlayer.arrive({ session, locale: LOCALE, item: flac, label: 'audio-seek' });
   // The next PlaybackInfo is the seek's: the song's own already loaded.
   await failRequests([{ prefix: 'playbackInfo', kind: 'timeout', times: 1 }]);
-  const target = await scrubForward(Math.floor((length * 0.75) / 10), length);
-  await waitToast(SEEK_FAILED_NOTICE, { label: 'the seek-failed notice' });
-  await waitFor('audioPlayer.state', (v) => v === 'playing', {
-    read: getGlobalVal,
+  const target = await audioPlayer.scrubForward(Math.floor((length * 0.75) / 10), length);
+  await press(Key.Ok, { causes: toast(SEEK_FAILED_NOTICE), label: 'the seek-failed notice' });
+  await see(audioPlayer.playing, {
     timeout: 15000,
     interval: 250,
     label: 'the song playing on after the refused seek',
   });
   // Still the song, at the position it had before the seek rather than at the target.
-  expect(await getActiveVal('subtype()'), 'still on the audio player').toBe('AudioPlayerView');
-  const position = await getGlobalVal('audioPlayer.position');
+  const now = await read({ view: 'subtype()' });
+  expect(now.view, 'still on the audio player').toBe('AudioPlayerView');
+  const { position } = await read({ position: 'audioPlayer.position' }, { from: 'global' });
   expect(position, 'the player stayed where it was, not at the target').toBeLessThan(target - 10);
-  await stopPlayback();
+  await audioPlayer.stop();
 });
 
 it('an MP3 seek stays in the stream that is playing', async () => {
   const length = mp3.RunTimeTicks / 1e7;
-  await playSong(mp3);
-  const sessionBefore = await getGlobalVal('audioPlayer.content.id');
-  await scrubForward(3, length);
-  await waitFor('audioPlayer.state', (v) => v === 'playing', {
-    read: getGlobalVal,
+  await audioPlayer.arrive({ session, locale: LOCALE, item: mp3, label: 'audio-seek' });
+  const sessionBefore = (await audioPlayer.content()).id;
+  const target = await audioPlayer.scrubForward(3, length);
+  await press(Key.Ok, {
+    causes: audioPlayer.positionAtLeast(target - 2),
+    timeout: 15000,
+    interval: 250,
+    label: 'the MP3 seek landed',
+  });
+  await see(audioPlayer.playing, {
     timeout: 15000,
     interval: 250,
     label: 'the MP3 playing after its seek',
   });
-  expect(await getGlobalVal('audioPlayer.content.id'), 'no new stream for an MP3 seek').toBe(
-    sessionBefore,
-  );
-  expect(await getGlobalVal('audioPlayer.content.isServerSeek'), 'not a server stream').toBe(false);
-  await stopPlayback();
+  const after = await audioPlayer.content();
+  expect(after.id, 'no new stream for an MP3 seek').toBe(sessionBefore);
+  expect(after.isServerSeek, 'not a server stream').toBe(false);
+  await audioPlayer.stop();
 });

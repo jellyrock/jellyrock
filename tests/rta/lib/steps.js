@@ -306,6 +306,15 @@ export async function getVals(keyPaths) {
   return values;
 }
 
+/**
+ * `getVal` for MANY keyPaths in one device round trip: the `m.global`-rooted twin of
+ * `getActiveVals`, for app-wide fields such as the audio player's. See `getActiveVals` for the
+ * batch and its failure semantics, which are the same.
+ */
+export async function getGlobalVals(keyPaths) {
+  return batchRead(keyPaths, (keyPath) => ({ base: 'global', keyPath }));
+}
+
 async function batchRead(keyPaths, toRequest) {
   if (!keyPaths.length) return [];
   // Positional keys rather than the keyPaths themselves: a keyPath is not a safe AA

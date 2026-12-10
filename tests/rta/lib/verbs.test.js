@@ -26,7 +26,7 @@ vi.mock('roku-test-automation', () => ({
   },
 }));
 
-const { Key, nonEmpty, focusIn, homeContent, fieldIs, press, see, read, type } =
+const { Key, nonEmpty, focusIn, homeContent, fieldIs, press, see, read, type, toast } =
   await import('./verbs.js');
 
 const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
@@ -116,6 +116,45 @@ describe('press', () => {
   });
 });
 
+describe('press with times', () => {
+  it('sends the key times times, then waits once for the condition', async () => {
+    let presses = 0;
+    sendKeypress.mockImplementation(async () => {
+      presses += 1;
+    });
+    getFocusedNode.mockImplementation(async () => ({
+      keyPath: presses >= 3 ? 'scene.#buttons.0' : 'scene.#itemGrid.0',
+    }));
+    await press(Key.Right, { times: 3, causes: focusIn('#buttons'), ...FAST });
+    expect(sendKeypress).toHaveBeenCalledTimes(3);
+    expect(sendKeypress).toHaveBeenCalledWith('Right');
+  });
+
+  it.each([0, 1.5, -1, '2'])('throws on times: %j and sends nothing', async (times) => {
+    focusedAt('scene.#itemGrid.0');
+    await expect(press(Key.Right, { times, causes: focusIn('#buttons'), ...FAST })).rejects.toThrow(
+      TypeError,
+    );
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('throws on times with resend: true and sends nothing', async () => {
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Right, { times: 2, resend: true, causes: focusIn('#buttons'), ...FAST }),
+    ).rejects.toThrow(/cannot be combined with times/);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('refuses a condition that already holds and sends nothing', async () => {
+    focusedAt('scene.#buttons.0');
+    await expect(
+      press(Key.Right, { times: 3, causes: focusIn('#buttons'), ...FAST }),
+    ).rejects.toThrow(/already held/);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
 describe('see', () => {
   it('times out through an error that carries the condition label', async () => {
     focusedAt('scene.#itemGrid.0');
@@ -151,6 +190,39 @@ describe('read', () => {
   });
 });
 
+describe('read from', () => {
+  it("reads m.global with from: 'global', in one batch", async () => {
+    getValues.mockResolvedValue({ results: { k0: { found: true, value: 'playing' } } });
+    await expect(read({ state: 'audioPlayer.state' }, { from: 'global' })).resolves.toEqual({
+      state: 'playing',
+    });
+    expect(getValues).toHaveBeenCalledTimes(1);
+    expect(getValues.mock.calls[0][0].requests.k0).toEqual({
+      base: 'global',
+      keyPath: 'audioPlayer.state',
+    });
+  });
+
+  it('throws on an unknown from', async () => {
+    await expect(read({ a: '#a.b' }, { from: 'nowhere' })).rejects.toThrow(TypeError);
+    expect(getValues).not.toHaveBeenCalled();
+  });
+});
+
+describe('toast', () => {
+  it('waits on #toast.message from the scene', async () => {
+    getValue.mockResolvedValue({ found: true, value: 'Saved' });
+    await toast('Saved').wait(FAST);
+    expect(getValue.mock.calls[0][0]).toMatchObject({ base: 'scene', keyPath: '#toast.message' });
+    expect(toast('Saved').label).toBe('the toast "Saved"');
+  });
+
+  it('is not met by another message', async () => {
+    getValue.mockResolvedValue({ found: true, value: 'Other' });
+    await expect(toast('Saved').met()).resolves.toBe(false);
+  });
+});
+
 describe('type', () => {
   it('refuses without into or shows', async () => {
     await expect(type('x', { shows: '#k.text' })).rejects.toThrow(TypeError);
@@ -179,6 +251,17 @@ describe('type', () => {
 });
 
 describe('fieldIs', () => {
+  it("reads m.global with from: 'global'", async () => {
+    getValue.mockResolvedValue({ found: true, value: 'playing' });
+    await expect(
+      fieldIs('audioPlayer.state', (v) => v === 'playing', { from: 'global' }).met(),
+    ).resolves.toBe(true);
+    expect(getValue.mock.calls[0][0]).toMatchObject({
+      base: 'global',
+      keyPath: 'audioPlayer.state',
+    });
+  });
+
   it('throws on an unknown from', () => {
     expect(() => fieldIs('#a.b', nonEmpty, { from: 'nowhere' })).toThrow(TypeError);
   });

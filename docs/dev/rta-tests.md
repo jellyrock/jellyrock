@@ -535,15 +535,15 @@ A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/v
 
 | Verb | What it does |
 |---|---|
-| `press(key, { causes })` | Sends the key, waits for the condition, and re-sends only with `resend: true`, while focus is still where it started. Refuses a condition that already holds. |
+| `press(key, { causes })` | Sends the key, waits for the condition, and re-sends only with `resend: true`, while focus is still where it started. Refuses a condition that already holds. `times: n` sends a burst of one key and confirms the end state once; it never combines with `resend`. |
 | `see(condition)` | Waits for the condition. The one wait a spec calls. |
 | `read({ name: keyPath })` | Reads several fields in one round trip and returns them by name. |
 | `type(text, { into, shows })` | Waits for the field's focus, sends the text once, and confirms the field shows it. |
 | `settled(screen)` | Waits for the screen's own readiness signal (content, not images). |
 
-A condition is a value: `focusIn('#itemGrid')`, `homeContent()` or `fieldIs('#videoTitle.text', nonEmpty)`. `press` re-sends a key only with `resend: true`, never by default, because a slow screen looks the same as a lost key; use it for a key sent as a navigation ends, which the app can swallow. `fieldIs` is a wait, and `jellyrock-rta/wait-justified` judges it where it is built.
+A condition is a value: `focusIn('#itemGrid')`, `homeContent()`, `fieldIs('#videoTitle.text', nonEmpty)` or `toast(message)`. `fieldIs` and `read` take `from: 'active'` (the default), `'scene'` or `'global'`. `press` re-sends a key only with `resend: true`, never by default, because a slow screen looks the same as a lost key; use it for a key sent as a navigation ends, which the app can swallow. `fieldIs` is a wait, and `jellyrock-rta/wait-justified` judges it where it is built. `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) sets state the remote cannot reach, such as a server policy the app caches, as `failRequests` does; it never moves focus.
 
-A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec. The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
+A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec, and [`audio-seek.spec.js`](../../tests/rta/specs/audio-seek.spec.js) the reference for a player. The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
 
 Each spec has an allowance of old-style references in `tests/rta/old-style-calls.json`, and a new spec's is 0. `npm run lint:js` fails a spec above or below its entry. `npm run rta:old-style` prints them, and `npm run rta:old-style -- --lower` lowers them after a migration and never raises one.
 
