@@ -59,6 +59,8 @@ Rooibos gives `BaseTestSuite` four hooks, and the two pairs run at different fre
 
 ## Running tests
 
+Use test builds and test deployments for this workflow. Never run a production build or deployment to test a change.
+
 | Command | What it runs |
 |---|---|
 | `npm run test:tdd` | Your TDD config, for iterating on one suite (copy `bsconfig-tdd-sample.json` to `bsconfig-tdd.json` and edit `files`) |
