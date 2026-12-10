@@ -18,8 +18,8 @@
 //                  it so; without the flag the output is the JSON alone.
 //   --area=<name>  scope to one of: components, components/video,
 //                  components/data, source, source/api, source/utils,
-//                  tests, locale, scripts. Filters PR/issue gh queries
-//                  via the area-to-keyword map, and prints the area's
+//                  tests, locale, scripts. Filters PR/issue titles locally
+//                  by the area-to-keyword pattern, and prints the area's
 //                  pattern as meta.keyword for /ramp's own searches.
 //   --no-gh        skip all `gh` API calls (offline / fast tests)
 //   --no-network   skip all network I/O (today the same as --no-gh). Used
@@ -37,6 +37,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { typedLines } = require('./lib/catchup-typed.cjs');
+const { filterByAreaTitle } = require('./lib/area-title-filter.cjs');
 
 // The labels of the issues CI opens when an upstream moves: the per-version
 // Jellyfin digest and release-candidate issues (scripts/server-upgrade-tracker.js)
@@ -82,8 +83,8 @@ if (AREA && !VALID_AREAS.includes(AREA)) {
   process.exit(2);
 }
 
-// Area-to-keyword map: the one copy. It scopes the gh PR and issue queries
-// when --area= is set, and meta.keyword hands the area's pattern to /ramp, so
+// Area-to-keyword map: the one copy. It filters the titles of the gh PR and
+// issue lists locally when --area= is set, and meta.keyword hands the area's pattern to /ramp, so
 // the skill and the aggregator search the same terms.
 const AREA_KEYWORDS = {
   'components/video': 'video|playback|player|osd|trickplay|transcode',
@@ -97,6 +98,7 @@ const AREA_KEYWORDS = {
   scripts: 'bsc|plugin|lint|generate',
 };
 const AREA_KEYWORD = AREA ? AREA_KEYWORDS[AREA] : null;
+const AREA_FETCH_LIMIT = 100;
 
 // ────────────────────────────────────────────────────────────────────
 // Helpers
@@ -160,17 +162,23 @@ function run(section, fn) {
 run('prs', () => {
   if (NO_GH) return { review_requested: [], yours_open: [] };
 
-  const titleScope = AREA_KEYWORD ? ` "${AREA_KEYWORD}" in:title` : '';
-
-  const review_requested = JSON.parse(
-    exec(
-      `gh pr list --state open --search 'review-requested:@me${titleScope}' --limit 5 --json number,title,author,updatedAt`,
+  const review_requested = filterByAreaTitle(
+    JSON.parse(
+      exec(
+        `gh pr list --state open --search 'review-requested:@me' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,author,updatedAt`,
+      ),
     ),
+    AREA_KEYWORD,
+    5,
   );
-  const yours_open = JSON.parse(
-    exec(
-      `gh pr list --state open --search 'author:@me${titleScope}' --limit 5 --json number,title,isDraft,updatedAt,reviewDecision`,
+  const yours_open = filterByAreaTitle(
+    JSON.parse(
+      exec(
+        `gh pr list --state open --search 'author:@me' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,isDraft,updatedAt,reviewDecision`,
+      ),
     ),
+    AREA_KEYWORD,
+    5,
   );
   return { review_requested, yours_open };
 });
@@ -180,28 +188,38 @@ run('issues', () => {
     return { high_engagement_bugs: [], recent_bug_reports: [], active_discussion: [] };
   }
 
-  const titleScope = AREA_KEYWORD ? ` "${AREA_KEYWORD}" in:title` : '';
-
   // Exclude upstream/wontfix-tagged bugs (platform limitations we can't fix)
   // and require activity in the last 60 days. The lifetime comment-count sort
   // surfaces classics that haven't moved in a year as if they were urgent;
   // pairing it with `updated:>=` filters those out. `labels` is included in
   // --json so the briefing can render them inline (extra signal for anything
   // that slips the filter).
-  const high_engagement_bugs = JSON.parse(
-    exec(
-      `gh issue list --state open --label bug --search '-label:upstream -label:wontfix updated:>=${isoDaysAgo(60)} sort:comments-desc${titleScope}' --limit 5 --json number,title,comments,labels,updatedAt`,
+  const high_engagement_bugs = filterByAreaTitle(
+    JSON.parse(
+      exec(
+        `gh issue list --state open --label bug --search '-label:upstream -label:wontfix updated:>=${isoDaysAgo(60)} sort:comments-desc' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,comments,labels,updatedAt`,
+      ),
     ),
+    AREA_KEYWORD,
+    5,
   );
-  const recent_bug_reports = JSON.parse(
-    exec(
-      `gh issue list --state open --label bug --search 'created:>=${isoDaysAgo(7)}${titleScope}' --limit 5 --json number,title,createdAt`,
+  const recent_bug_reports = filterByAreaTitle(
+    JSON.parse(
+      exec(
+        `gh issue list --state open --label bug --search 'created:>=${isoDaysAgo(7)}' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,createdAt`,
+      ),
     ),
+    AREA_KEYWORD,
+    5,
   );
-  const active_discussion = JSON.parse(
-    exec(
-      `gh issue list --state open --search 'comments:>0 updated:>=${isoDaysAgo(30)}${titleScope}' --limit 5 --json number,title,comments,labels,updatedAt`,
+  const active_discussion = filterByAreaTitle(
+    JSON.parse(
+      exec(
+        `gh issue list --state open --search 'comments:>0 updated:>=${isoDaysAgo(30)}' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,comments,labels,updatedAt`,
+      ),
     ),
+    AREA_KEYWORD,
+    5,
   );
 
   return { high_engagement_bugs, recent_bug_reports, active_discussion };
