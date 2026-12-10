@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-10: test(rta): Add spec verbs, screen objects and an old-style ratchet
 - 2026-12-10: chore(scripts): Filter area PRs and issues by title in `catchup-state`
 - 2026-12-09: chore(scripts): Print the area keyword in `catchup-state.js` meta
 - 2026-12-09: chore(scripts): Name the server-upgrade label step by its heading
