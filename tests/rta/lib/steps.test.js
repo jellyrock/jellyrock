@@ -65,6 +65,7 @@ const {
   getActiveVal,
   getActiveVals,
   getVals,
+  getGlobalVals,
   waitFor,
   waitFocused,
   focusIsInside,
@@ -2254,6 +2255,23 @@ describe('getVals', () => {
   it('costs no device call for an empty read', async () => {
     await expect(getVals([])).resolves.toEqual([]);
     expect(getValues).not.toHaveBeenCalled();
+  });
+});
+
+describe('getGlobalVals', () => {
+  beforeEach(() => getValues.mockReset().mockResolvedValue({ results: {} }));
+
+  it('reads m.global-rooted keyPaths verbatim, with no activeRoutedView prefix', async () => {
+    getValues.mockResolvedValue({
+      results: { k0: { found: true, value: 'playing' }, k1: { found: true, value: 12 } },
+    });
+    await expect(getGlobalVals(['audioPlayer.state', 'audioPlayer.position'])).resolves.toEqual([
+      'playing',
+      12,
+    ]);
+    const { requests } = getValues.mock.calls[0][0];
+    expect(requests.k0).toEqual({ base: 'global', keyPath: 'audioPlayer.state' });
+    expect(requests.k1.keyPath).not.toContain('activeRoutedView');
   });
 });
 

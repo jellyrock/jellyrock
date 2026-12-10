@@ -456,6 +456,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // must not seek while it waits. Read 2026-12-03 against AudioPlayer.bs and
   // AudioPlayerView.bs (audio-seek.spec.js, after a refused seek).
   'audioPlayer.position',
+  // The scrub bar's time. `processScrubAction()` writes the scrub target in scrub mode, and the
+  // position observer writes it only outside scrub mode (`if not m.isInScrubMode`), so a scrub
+  // target holds until the next key: terminal, not a pulse. Read 2026-12-10 against
+  // AudioPlayerView.bs.
+  '#seekTimestamp.text',
   'itemId',
   'loadState',
   // A screen's selected tab, read off the active view. BaseGridView and Home write it only
