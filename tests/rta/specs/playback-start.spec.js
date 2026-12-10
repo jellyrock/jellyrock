@@ -295,11 +295,10 @@ it('Back mid-start from the TV grid cancels it and stays on the grid', async () 
 });
 
 it('a second press while a start waits is ignored', async () => {
-  // Held twice: a second launch would hold a second request while the first still waits.
+  // Held twice: a second launch would hold a second request while the first still waits, so
+  // the count never passes 1 when the press started nothing.
   await startSeriesPlayAll({ prefix: 'qp_playAllSeries', kind: 'slow', ms: HOLD_MS, times: 2 });
 
-  // A second launch would hold a second request while the first still waits, so the count
-  // never passes 1 when the press started nothing.
   await press(Key.Ok, {
     causes: heldRequests(0),
     while: fieldIs('rtaHeldRequests', (v) => (v ?? 0) <= 1, { from: 'global' }),
