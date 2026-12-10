@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-09
+last-updated: 2026-12-10
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-10: chore(scripts): Filter area PRs and issues by title in `catchup-state`
 - 2026-12-09: chore(scripts): Print the area keyword in `catchup-state.js` meta
 - 2026-12-09: chore(scripts): Name the server-upgrade label step by its heading
 - 2026-12-09: chore(plugins): Make `no-direct-sdk` an error and name both suppression forms
@@ -74,7 +75,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-26: refactor(library): Remove two pieces of dead library code
 - 2026-11-26: test(rta): Take two Downs from the tabs back into the TV guide
 - 2026-11-26: feat(library): Tabs and art-shaped cells beyond movie, TV and music
-- 2026-11-25: feat(library): Show the library's name; end the count at the edge
 
 ## Open followups
 
