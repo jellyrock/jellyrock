@@ -7,9 +7,13 @@ const path = require('node:path');
 const LOCAL_ROOT = '.device-runs';
 const LEGACY_ROOT = path.join('out', 'rta');
 
-function defaultCiStateRoot(env = process.env) {
+function jellyrockStateHome(env = process.env) {
   const state = env.XDG_STATE_HOME || path.join(env.HOME || os.homedir(), '.local', 'state');
-  return path.join(state, 'jellyrock', 'rta-ci');
+  return path.join(state, 'jellyrock');
+}
+
+function defaultCiStateRoot(env = process.env) {
+  return path.join(jellyrockStateHome(env), 'rta-ci');
 }
 
 function contains(parent, child) {
@@ -99,6 +103,7 @@ module.exports = {
   defaultCiStateRoot,
   deviceStateRoot,
   findSnapshot,
+  jellyrockStateHome,
   privateStateRoot,
   safeDeviceHost,
   snapshotRoots,
