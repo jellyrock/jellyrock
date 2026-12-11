@@ -6,15 +6,45 @@
  */
 import { ecp, odc } from 'roku-test-automation';
 import { diagnosedError, FAILURE_KINDS } from '../diagnostics.js';
-import { PLAYING_STATES, readPlayer, sleep, stopPlayback, waitOsdUp } from '../steps.js';
+import { openOsdGearMenu } from '../nav.js';
+import {
+  getVal,
+  getVals,
+  openTrickPlayBar,
+  PLAYING_STATES,
+  press,
+  readPlayer,
+  sleep,
+  stopPlayback,
+  waitMediaPlaying,
+  waitOsdUp,
+} from '../steps.js';
 import { withTimeout } from '../timeout.js';
-import { fieldFrom, fieldIs, focusOn, read } from '../verbs.js';
+import { fieldFrom, fieldIs, focusOn, Key, read } from '../verbs.js';
 import { cast } from './playback.js';
 
-const queueCall = async (funcName) =>
-  (await odc.callFunc({ base: 'global', keyPath: 'queueManager', funcName })).value;
+const queueCall = async (funcName, options) =>
+  (await odc.callFunc({ base: 'global', keyPath: 'queueManager', funcName }, options)).value;
 const queueCount = () => queueCall('getCount');
 const queuePosition = () => queueCall('getPosition');
+const queueRepeatMode = (options) => queueCall('getRepeatMode', options);
+
+async function repeatKeyAfterGap(key, gapMs) {
+  await sleep(gapMs);
+  await press(key);
+}
+
+async function submitScrub({ repeatAfterMs } = {}) {
+  await press(Key.Ok);
+  const sentAt = Date.now();
+  if (repeatAfterMs !== undefined) await repeatKeyAfterGap(Key.Ok, repeatAfterMs);
+  return sentAt;
+}
+
+async function replayTwice(gapMs) {
+  await press(Key.Replay);
+  await repeatKeyAfterGap(Key.Replay, gapMs);
+}
 
 const transport = (itemId, command, options) =>
   odc.callFunc(
@@ -96,7 +126,12 @@ export const videoPlayer = Object.freeze({
   cast,
   playing: (itemId) => fieldFrom('state', (value) => value === 'playing', readPlayer(itemId)),
   paused: (itemId) => fieldFrom('state', (value) => value === 'paused', readPlayer(itemId)),
+  buffering: (itemId) => fieldFrom('state', (value) => value === 'buffering', readPlayer(itemId)),
   positionIs: (itemId, predicate) => fieldFrom('position', predicate, readPlayer(itemId)),
+  osdIs: (itemId, visible) =>
+    fieldFrom('#osd.visible', (value) => value === visible, readPlayer(itemId)),
+  scrubIs: (itemId, visible) =>
+    fieldFrom('trickPlayBar.visible', (value) => value === visible, readPlayer(itemId)),
   videoIdIs: (itemId, predicate) => fieldFrom('videoId', predicate, readPlayer(itemId)),
   playSessionIs: (itemId, predicate) => fieldFrom('PlaySessionId', predicate, readPlayer(itemId)),
   nextEpisodeShowing: (itemId) =>
@@ -108,9 +143,28 @@ export const videoPlayer = Object.freeze({
       ),
       { from: 'scene' },
     ),
+  gearSelected: () => getVal('#showPlaybackSettings.isButtonSelected'),
+  previousEnabled: () => getVal('#itemBack.isEnabled'),
   openOsd: (itemId, label) => waitOsdUp(label, { itemId }),
+  async openGear(itemId, label) {
+    await waitOsdUp(label, { itemId });
+    await openOsdGearMenu();
+    const rows = await getVal('#optionList.content.getChildCount()');
+    const titles = await getVals(
+      Array.from({ length: rows }, (_, i) => `#optionList.content.${i}.title`),
+    );
+    return { rows, titles };
+  },
+  openScrub: (itemId) => openTrickPlayBar(itemId),
+  itemField: (itemId, keyPath) => readPlayer(itemId)(keyPath),
+  mediaPlaying: waitMediaPlaying,
+  submitScrub,
+  replayTwice,
+  togglePlayback: () => press(Key.Play),
+  replay: () => press(Key.Replay),
   queueCount,
   queuePosition,
+  queueRepeatMode,
   queueCountIs: (predicate) => fieldFrom('getCount()', predicate, queueCount),
   queuePositionIs: (predicate) => fieldFrom('getPosition()', predicate, queuePosition),
   transport,

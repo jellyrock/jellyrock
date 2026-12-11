@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { callFunc, getMediaPlayer, getValue } = vi.hoisted(() => ({
+const { callFunc, getMediaPlayer, getValue, sendKeypress } = vi.hoisted(() => ({
   callFunc: vi.fn(),
   getMediaPlayer: vi.fn(),
   getValue: vi.fn(),
+  sendKeypress: vi.fn(),
 }));
 vi.mock('roku-test-automation', () => ({
   odc: { callFunc, getValue },
-  ecp: { getMediaPlayer },
+  ecp: { getMediaPlayer, sendKeypress, Key: { Ok: 'OK', Replay: 'Replay' } },
 }));
 vi.mock('../diagnostics.js', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -18,6 +19,52 @@ const { videoPlayer } = await import('./videoPlayer.js');
 const ITEM = 'test-item';
 const present = { found: true, value: 'playing' };
 const absent = { found: false };
+
+describe('videoPlayer timed key pairs', () => {
+  beforeEach(() => {
+    sendKeypress.mockReset();
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('records the first OK after the send and before the gap and second OK', async () => {
+    const sends = [];
+    sendKeypress.mockImplementation(async (key) => {
+      sends.push([key, Date.now()]);
+      if (sends.length === 1) await new Promise((resolve) => setTimeout(resolve, 75));
+    });
+
+    const sentAt = videoPlayer.submitScrub({ repeatAfterMs: 300 });
+    await vi.runAllTimersAsync();
+
+    expect(await sentAt).toBe(75);
+    expect(sends).toEqual([
+      ['OK', 0],
+      ['OK', 375],
+    ]);
+  });
+
+  it('sends one OK if no repeat gap is given', async () => {
+    expect(await videoPlayer.submitScrub()).toBe(0);
+    expect(sendKeypress).toHaveBeenCalledExactlyOnceWith('OK');
+  });
+
+  it('keeps the gap between Replay sends', async () => {
+    const sends = [];
+    sendKeypress.mockImplementation((key) => sends.push([key, Date.now()]));
+
+    const replayed = videoPlayer.replayTwice(300);
+    await vi.runAllTimersAsync();
+    await replayed;
+
+    expect(sends).toEqual([
+      ['Replay', 0],
+      ['Replay', 300],
+    ]);
+  });
+});
 
 describe('videoPlayer.closeAfterBack', () => {
   beforeEach(() => {

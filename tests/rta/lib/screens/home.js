@@ -5,9 +5,16 @@
  */
 import { seedHome, assertSeedTookEffect } from '../seed.js';
 import { hardRelaunch } from '../driver.js';
-import { openLibraryByType } from '../nav.js';
-import { waitHome } from '../steps.js';
-import { homeContent, Key } from '../verbs.js';
+import { focusIsInHomeContent } from '../home-list.js';
+import { openLibraryByType, startPlayback } from '../nav.js';
+import { focusIsInside, press, resendUntilFocused, waitFocused, waitHome } from '../steps.js';
+import { fieldIs, homeContent, Key } from '../verbs.js';
+
+function screenBehindPlayer(focus) {
+  if (focusIsInHomeContent(focus)) return 'Home';
+  if (focusIsInside(focus.keyPath, 'itemGrid')) return 'grid';
+  return focusIsInside(focus.keyPath, 'buttons') ? 'details' : '';
+}
 
 export const home = Object.freeze({
   async arrive({ session, locale, label, userSettings }) {
@@ -17,7 +24,29 @@ export const home = Object.freeze({
     await waitHome();
   },
   settled: () => waitHome(),
+  open: fieldIs('subtype()', (value) => value === 'Home'),
+  playHeroMovie: startPlayback,
   content: homeContent(),
+  /** Wait for focus after a player exit so a Back from Home cannot open the exit dialog. */
+  async backOutOfPlayer() {
+    let from = '';
+    while (from !== 'Home') {
+      if (from) await press(Key.Back);
+      const left = from;
+      const focused = await waitFocused(
+        (focus) => ![left, ''].includes(screenBehindPlayer(focus)),
+        {
+          timeout: 15000,
+          interval: 1500,
+          action: left
+            ? resendUntilFocused(Key.Back, (focus) => screenBehindPlayer(focus) !== left)
+            : undefined,
+          label: `focus settled on the screen behind ${left || 'the player'}`,
+        },
+      );
+      from = screenBehindPlayer(focused);
+    }
+  },
   /**
    * Walk to the library's Home tile and press Play on it: a quick play, which lists the library
    * first. Returns once the key is sent.

@@ -35,31 +35,21 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
+import { arrange, arrangeVideoSeek } from '../lib/arrange.js';
 import { RTA_CONFIG } from '../config.js';
-import {
-  authenticate,
-  authenticateForPush,
-  commandChannelAvailable,
-  getJson,
-  postJson,
-  tokenHeader,
-} from '../lib/jellyfin.js';
+import { authenticate, authenticateForPush, commandChannelAvailable } from '../lib/jellyfin.js';
 import { failRequests } from '../lib/failRequests.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { home, videoPlayer } from '../lib/screens/index.js';
 import {
-  getGlobalVal,
-  openTrickPlayBar,
-  press,
-  readPlayer,
-  sleep,
-  stopPlayback,
-  waitFor,
-  waitMediaPlaying,
-} from '../lib/steps.js';
-import { videoPlayer } from '../lib/screens/videoPlayer.js';
+  listGroups,
+  longMovieIds,
+  serverDeviceName,
+  syncPlay,
+  syncPlayManager,
+} from '../lib/syncPlayFixture.js';
+import { fieldIs, Key, press, see } from '../lib/verbs.js';
 import {
   MIX_STEPS,
   atRest,
@@ -119,46 +109,22 @@ let heroId;
 let nextId;
 let playingId;
 
-const syncPlay = (who, action, body = {}) =>
-  postJson(
-    `${who.serverUrl}/SyncPlay/${action}`,
-    { ...tokenHeader(who.token), 'Content-Type': 'application/json' },
-    body,
-  );
-const managerCall = (funcName, ...funcParams) =>
-  odc.callFunc(
-    { base: 'global', keyPath: 'syncPlayManager', funcName, funcParams },
-    { timeout: 10000 },
-  );
-const player = () => readPlayer(playingId);
+const player = () => (field) => videoPlayer.itemField(playingId, field);
 const playerState = () => player()('state');
 const playerPosition = () => player()('position');
 const osdVisible = () => player()('#osd.visible');
 const barVisible = () => player()('trickPlayBar.visible');
 // The viewer's own paths into the player and the gear, as `syncplay-controls.spec.js` drives them.
-const playerCall = (command) =>
-  odc.callFunc(
-    {
-      base: 'scene',
-      keyPath: `#${playingId}`,
-      funcName: 'handleTransport',
-      funcParams: [{ command }],
-    },
-    { timeout: 10000 },
-  );
+const playerCall = (command) => videoPlayer.transport(playingId, command, { timeout: 10000 });
 const pickTimeOffset = (ms) =>
-  odc.setValue({
-    base: 'scene',
-    keyPath: `#${playingId}.#osd.syncPlayPick`,
-    value: { kind: 'timeOffset', value: ms },
-  });
+  arrange(`#${playingId}.#osd.syncPlayPick`, { kind: 'timeOffset', value: ms }, { from: 'scene' });
 const resetTimeOffset = () =>
-  odc.setValue({ base: 'global', keyPath: 'user.settings.playbackSyncPlayTimeOffsetMs', value: 0 });
+  arrange('user.settings.playbackSyncPlayTimeOffsetMs', 0, { from: 'global' });
 // The offsets a pick step walks through, each far enough from the last to start a correction.
 const OFFSET_PICKS_MS = [300, 0, -300, 0];
 let offsetPicks = 0;
-const lastEmitted = () => getGlobalVal('syncPlayManager.sync.lastCommand.emittedAtMs');
-const groupState = () => getGlobalVal('syncPlayManager.groupState');
+const lastEmitted = () => syncPlayManager.read('sync.lastCommand.emittedAtMs');
+const groupState = () => syncPlayManager.read('groupState');
 /** The gap between the two inputs of a pair is the race being exercised. */
 const gap = () => sleep(GAP_MS);
 
@@ -182,21 +148,24 @@ async function resetPosition(before, name = CASE) {
   else if (REPLAY_CASES.has(name) && before < REPLAY_FLOOR_SECONDS) target = MID_FILM_SECONDS;
   if (target === null) return false;
   await syncPlay(member, 'Seek', { PositionTicks: ticksAt(target) });
-  await waitFor('position', (v) => typeof v === 'number' && Math.abs(v - target) < 20, {
-    read: playerPosition,
-    timeout: 30000,
-    label: 'the position reset by the member Seek',
-  });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(
+    videoPlayer.positionIs(playingId, (v) => typeof v === 'number' && Math.abs(v - target) < 20),
+    {
+      timeout: 30000,
+      label: 'the position reset by the member Seek',
+    },
+  );
+  await see(videoPlayer.playing(playingId), {
     timeout: 30000,
     label: 'playing again after the position reset',
   });
-  await waitFor('syncPlayManager.groupState', (s) => s === 'Playing', {
-    read: getGlobalVal,
-    timeout: 30000,
-    label: 'the group playing after the position reset',
-  });
+  await see(
+    fieldIs('syncPlayManager.groupState', (s) => s === 'Playing', { from: 'global' }),
+    {
+      timeout: 30000,
+      label: 'the group playing after the position reset',
+    },
+  );
   return true;
 }
 
@@ -207,7 +176,7 @@ async function resetPosition(before, name = CASE) {
  */
 async function act(before, name = CASE) {
   if (SCRUB_CASES.has(name)) {
-    await openTrickPlayBar(playingId);
+    await videoPlayer.openScrub(playingId);
     if (name === 'late-seek') {
       await failRequests([{ prefix: 'syncPlaySeek', kind: 'slow', ms: LATE_MS, times: 1 }]);
     }
@@ -216,18 +185,10 @@ async function act(before, name = CASE) {
     if (name === 'lost-seek') {
       await failRequests([{ prefix: 'syncPlaySeek', kind: 'http', status: 403, times: 1 }]);
     }
-    await ecp.sendKeypress(ecp.Key.Ok);
-    const okAt = Date.now();
-    if (name === 'double-ok') {
-      await gap();
-      await ecp.sendKeypress(ecp.Key.Ok);
-    }
-    return okAt;
+    return videoPlayer.submitScrub({ repeatAfterMs: name === 'double-ok' ? GAP_MS : undefined });
   }
   if (name === 'replay-twice') {
-    await ecp.sendKeypress(ecp.Key.Replay);
-    await gap();
-    await ecp.sendKeypress(ecp.Key.Replay);
+    await videoPlayer.replayTwice(GAP_MS);
   } else if (name === 'member-seeks') {
     await syncPlay(member, 'Seek', { PositionTicks: ticksAt(before + 30) });
     await gap();
@@ -244,9 +205,9 @@ async function act(before, name = CASE) {
   } else if (name === 'member-unpause') {
     await syncPlay(member, 'Unpause');
   } else if (name === 'key-pause' || name === 'key-resume') {
-    await press(ecp.Key.Play);
+    await videoPlayer.togglePlayback();
   } else if (name === 'replay') {
-    await press(ecp.Key.Replay);
+    await videoPlayer.replay();
   } else if (name === 'offset-pick') {
     await pickTimeOffset(OFFSET_PICKS_MS[offsetPicks++ % OFFSET_PICKS_MS.length]);
   } else if (name === 'item-step') {
@@ -291,15 +252,14 @@ async function settle(lastCmd) {
 
 async function recoverFrozen(round, seen) {
   const position = await playerPosition();
-  const phase = await getGlobalVal('syncPlayManager.sync.trackerPhase').catch(() => '?');
+  const phase = await syncPlayManager.read('sync.trackerPhase').catch(() => '?');
   const buffering = await player()('bufferingStatus');
   note(
     `round ${round} frozen: state=${seen.state} group=${seen.group} phase=${phase} ` +
       `position=${position} bufferingStatus=${JSON.stringify(buffering)}`,
   );
-  await odc.setValue({ base: 'scene', keyPath: `#${heroId}.seek`, value: position });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await arrangeVideoSeek(heroId, position);
+  await see(videoPlayer.playing(playingId), {
     timeout: 20000,
     label: 'the node playing after the seek to its own position',
   }).catch(() => note(`round ${round}: the node did not recover`));
@@ -307,13 +267,11 @@ async function recoverFrozen(round, seen) {
 
 async function resumePaused() {
   await syncPlay(member, 'Unpause');
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(playingId), {
     timeout: 20000,
     label: "the node playing on the member's Unpause",
   });
-  await waitFor('#osd.visible', (v) => v === false, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(playingId, false), {
     timeout: 15000,
     label: 'the OSD closed before the next round',
   });
@@ -331,13 +289,16 @@ const nodeIdAt = (playingItemIndex) => [heroId, nextId][playingItemIndex];
  * that does not arrive is left for the settle window to count, so the waits here do not throw.
  */
 async function stepItem() {
-  const from = await getGlobalVal('syncPlayManager.sync.playingItemId');
-  const index = await getGlobalVal('syncPlayManager.sync.playingItemIndex');
+  const from = await syncPlayManager.read('sync.playingItemId');
+  const index = await syncPlayManager.read('sync.playingItemIndex');
+  expect(from, 'the earlier group playlist entry was read').toBeTruthy();
+  expect([0, 1], 'the earlier group playlist index was read').toContain(index);
   await playerCall(index === 0 ? 'next' : 'previous');
-  const hasMoved = await waitFor(
-    'syncPlayManager.sync.playingItemId',
-    (v) => Boolean(v) && v !== from,
-    { read: getGlobalVal, timeout: 20000, label: "the group's playing item moved by the step" },
+  const hasMoved = await see(
+    fieldIs('syncPlayManager.sync.playingItemId', (v) => Boolean(v) && v !== from, {
+      from: 'global',
+    }),
+    { timeout: 20000, label: "the group's playing item moved by the step" },
   ).then(
     () => true,
     () => false,
@@ -351,8 +312,7 @@ async function stepItem() {
  * down. As in `stepItem`, a wait that fails leaves the outcome to the settle window.
  */
 async function haltAndFollowAgain() {
-  const isDown = await waitFor('#osd.visible', (v) => v === false, {
-    read: osdVisible,
+  const isDown = await see(videoPlayer.osdIs(playingId, false), {
     timeout: 15000,
     label: 'the OSD down before Back, so Back reaches the player',
   }).then(
@@ -360,16 +320,15 @@ async function haltAndFollowAgain() {
     () => false,
   );
   if (!isDown) return;
-  await press(ecp.Key.Back);
-  const hasHalted = await waitFor('syncPlayManager.following', (v) => v === false, {
-    read: getGlobalVal,
+  const hasHalted = await press(Key.Back, {
+    causes: fieldIs('syncPlayManager.following', (v) => v === false, { from: 'global' }),
     timeout: 15000,
     label: 'this member halted by Back',
   }).then(
     () => true,
     () => false,
   );
-  if (hasHalted) await managerCall('resumeFollowing');
+  if (hasHalted) await syncPlayManager.resumeFollowing();
 }
 
 /** One reading of everything a mix step is judged on. ODC lowercases a whole record's keys. */
@@ -380,8 +339,8 @@ async function snapshot() {
     osdVisible(),
     barVisible(),
     groupState(),
-    getGlobalVal('syncPlayManager.following'),
-    getGlobalVal('syncPlayManager.sync'),
+    syncPlayManager.read('following'),
+    syncPlayManager.read('sync'),
   ]);
   return {
     at: Date.now(),
@@ -450,10 +409,10 @@ async function settleMix(expected, startedAt, windowMs, stableMs = MIX_STABLE_MS
 /** Puts a frozen mix run back to a playing group in step; false when that does not settle. */
 async function recoverMix() {
   await failRequests([]).catch(() => {});
-  if ((await getGlobalVal('syncPlayManager.following')) === false) {
-    await managerCall('resumeFollowing').catch(() => {});
+  if ((await syncPlayManager.read('following')) === false) {
+    await syncPlayManager.resumeFollowing().catch(() => {});
   }
-  playingId = nodeIdAt(await getGlobalVal('syncPlayManager.sync.playingItemIndex')) ?? playingId;
+  playingId = nodeIdAt(await syncPlayManager.read('sync.playingItemIndex')) ?? playingId;
   if ((await groupState()) !== 'Playing') await syncPlay(member, 'Unpause').catch(() => {});
   await syncPlay(member, 'Seek', { PositionTicks: ticksAt(RESET_SECONDS) }).catch(() => {});
   return (await settleMix('playing', Date.now(), MIX_RECOVER_WINDOW_MS)).outcome === 'ok';
@@ -461,57 +420,42 @@ async function recoverMix() {
 
 describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
   beforeAll(async () => {
-    session = await authenticateForPush(RTA_CONFIG.server, () =>
-      getGlobalVal('device.serverDeviceName'),
-    );
+    session = await authenticateForPush(RTA_CONFIG.server, serverDeviceName);
     pushAvailable = await commandChannelAvailable(session);
     if (!pushAvailable) return;
     member = await authenticate(RTA_CONFIG.server, { role: 'member' });
-    const query = new URLSearchParams({
-      UserId: session.userId,
-      IncludeItemTypes: 'Movie',
-      Recursive: 'true',
-      SortBy: 'SortName',
-      Fields: 'RunTimeTicks',
-      Limit: '50',
-    });
-    const items = (await getJson(`${session.serverUrl}/Items?${query}`, tokenHeader(session.token)))
-      .Items;
     // Ten minutes or more, found by order, never by name: the cases move 60 s ahead.
-    [heroId, nextId] = items
-      .filter((i) => (i.RunTimeTicks ?? 0) >= 600 * 10_000_000)
-      .map((i) => i.Id);
+    [heroId, nextId] = await longMovieIds(session);
     expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
     playingId = heroId;
     await syncPlay(member, 'Leave').catch(() => {});
     seedStarted = true;
-    const expectedServer = await seedHome(session, LOCALE);
-    await hardRelaunch();
-    await assertSeedTookEffect(expectedServer, 'syncplay-stress');
+    await home.arrive({ session, locale: LOCALE, label: 'syncplay-stress' });
 
     await syncPlay(member, 'New', { GroupName: GROUP_NAME });
     await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-    const groups = await getJson(`${member.serverUrl}/SyncPlay/List`, tokenHeader(member.token));
+    const groups = await listGroups(member);
     const groupId = groups.find((g) => g.GroupName === GROUP_NAME)?.GroupId;
     expect(groupId, 'the member created the group').toBeTruthy();
-    await managerCall('join', groupId);
-    await waitFor('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, {
-      timeout: 20000,
-      label: 'the Roku in the group',
-    });
+    await syncPlayManager.join(groupId);
+    await see(
+      fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),
+      {
+        timeout: 20000,
+        label: 'the Roku in the group',
+      },
+    );
     await syncPlay(member, 'SetNewQueue', {
       PlayingQueue: [heroId],
       PlayingItemPosition: 0,
       StartPositionTicks: 0,
     });
-    await waitFor('syncPlayManager.sync.playingItemId', (v) => Boolean(v), {
-      read: getGlobalVal,
+    await see(fieldIs('syncPlayManager.sync.playingItemId', Boolean, { from: 'global' }), {
       timeout: 30000,
       label: "the group's queue reached the Roku",
     });
-    await waitMediaPlaying("the group's item", 90000);
-    await waitFor('state', (s) => s === 'playing', {
-      read: playerState,
+    await videoPlayer.mediaPlaying("the group's item", 90000);
+    await see(videoPlayer.playing(playingId), {
       timeout: 30000,
       label: 'the node playing',
     });
@@ -522,13 +466,13 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
     if (seedStarted) {
       await failRequests([]).catch(() => {});
       await resetTimeOffset().catch(() => {});
-      await stopPlayback().catch(() => {});
+      await videoPlayer.stop().catch(() => {});
       // Kept to throw after the group is left, so a failed close still cleans up the rest.
       closeError = await videoPlayer.closeAfterBack(playingId).then(
         () => null,
         (err) => err,
       );
-      await managerCall('leave').catch(() => {});
+      await syncPlayManager.leave().catch(() => {});
     }
     if (member) await syncPlay(member, 'Leave').catch(() => {});
     if (closeError) {
@@ -668,8 +612,8 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
               ? {
                   heroId,
                   nextId,
-                  heroState: await readPlayer(heroId)('state'),
-                  nextState: await readPlayer(nextId)('state'),
+                  heroState: await videoPlayer.itemField(heroId, 'state'),
+                  nextState: await videoPlayer.itemField(nextId, 'state'),
                 }
               : undefined,
         });
@@ -680,11 +624,13 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
         // The item steps need a second item in the group's playlist.
         expect(nextId, 'a second movie of ten minutes or more to queue').toBeTruthy();
         await syncPlay(member, 'Queue', { ItemIds: [nextId], Mode: 'Queue' });
-        await waitFor('syncPlayManager.sync.playlistCount', (v) => v === 2, {
-          read: getGlobalVal,
-          timeout: 15000,
-          label: "the second movie in the group's playlist",
-        });
+        await see(
+          fieldIs('syncPlayManager.sync.playlistCount', (v) => v === 2, { from: 'global' }),
+          {
+            timeout: 15000,
+            label: "the second movie in the group's playlist",
+          },
+        );
         // The run starts from a member at rest, or its first step measures the start.
         expect(
           (await settleMix('playing', Date.now(), MIX_RECOVER_WINDOW_MS)).outcome,
