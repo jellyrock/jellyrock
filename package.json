@@ -27,7 +27,7 @@
     "js-yaml": "5.5.1",
     "jshint": "2.13.6",
     "jsonc-parser": "3.3.1",
-    "lint-staged": "17.6.3",
+    "lint-staged": "17.7.0",
     "markdownlint-cli2": "0.24.2",
     "patch-package": "8.0.1",
     "prettier": "3.10.2",
