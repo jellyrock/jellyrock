@@ -130,6 +130,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { isProcessAlive } from './lib/process-liveness.cjs';
+import { lockTraceEnabled, traceLockRequest } from './lib/device-lock-trace.js';
 import { deviceStateRoot, snapshotRoots } from './lib/device-state-path.cjs';
 
 const execFileAsync = promisify(execFile);
@@ -334,7 +335,10 @@ async function getRepo() {
  * would then expose to fork code. Writes still need one, so a tokenless caller
  * is read-only by construction.
  */
-function api(pathname, opts = {}) {
+function api(pathname, opts = {}, operation, lockKey) {
+  if (operation && lockTraceEnabled()) {
+    return traceLockRequest(transport, pathname, opts, { operation, lockKey });
+  }
   return transport(pathname, opts);
 }
 
@@ -379,7 +383,11 @@ function httpsTransport(
           } catch {
             json = null; // 204s and error pages are both legitimately non-JSON
           }
-          resolve({ status: res.statusCode, json });
+          resolve({
+            status: res.statusCode,
+            json,
+            requestId: res.headers['x-github-request-id'],
+          });
         });
       },
     );
@@ -442,8 +450,9 @@ export async function readDeviceLock({ deviceHost = process.env.ROKU_IP } = {}) 
   const token = await getToken();
   const repo = await getRepo();
   if (!repo) return null;
-  const ref = `device-lock/${await resolveDeviceKey(deviceHost)}`;
-  const got = await api(`/repos/${repo}/git/ref/${ref}`, { token });
+  const key = await resolveDeviceKey(deviceHost);
+  const ref = `device-lock/${key}`;
+  const got = await api(`/repos/${repo}/git/ref/${ref}`, { token }, 'lookup', key);
   if (got.status !== 200 || !got.json?.object?.sha) return null;
   const tagSha = got.json.object.sha;
   // The REF existing is the authority; the tag only NAMES the holder. A failed
@@ -514,7 +523,12 @@ async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
   if (!confirm || confirm.tagSha !== current.tagSha) return false;
   const stillExpired = confirm.acquiredAt && Date.now() - Date.parse(confirm.acquiredAt) >= leaseMs;
   if (!stillExpired) return false;
-  const del = await api(`/repos/${repo}/git/refs/${ref}`, { method: 'DELETE', token });
+  const del = await api(
+    `/repos/${repo}/git/refs/${ref}`,
+    { method: 'DELETE', token },
+    'steal',
+    ref.slice('device-lock/'.length),
+  );
   return del.status === 204 || del.status === 200;
 }
 
@@ -586,11 +600,12 @@ export async function acquireDeviceLock({
     try {
       if (cannotWrite) throw new SkipWrite();
       const tagSha = await createHolderTag(repo, token, deviceHost, holder);
-      const created = await api(`/repos/${repo}/git/refs`, {
-        method: 'POST',
-        token,
-        body: { ref: `refs/${ref}`, sha: tagSha },
-      });
+      const created = await api(
+        `/repos/${repo}/git/refs`,
+        { method: 'POST', token, body: { ref: `refs/${ref}`, sha: tagSha } },
+        'create',
+        key,
+      );
       if (created.status === 201) tookRef = true;
       else if (created.status === 422) conflict = true;
       else if (created.status === 403 || created.status === 404) cannotWrite = true;
@@ -691,13 +706,15 @@ const RELEASE_TRY_MS = 8_000;
 
 async function releaseRef(repo, token, ref, tookRef) {
   if (!tookRef) return true;
+  const key = ref.slice('device-lock/'.length);
   for (let attempt = 1; attempt <= RELEASE_TRIES; attempt++) {
     try {
-      const { status } = await api(`/repos/${repo}/git/refs/${ref}`, {
-        method: 'DELETE',
-        token,
-        timeoutMs: RELEASE_TRY_MS,
-      });
+      const { status } = await api(
+        `/repos/${repo}/git/refs/${ref}`,
+        { method: 'DELETE', token, timeoutMs: RELEASE_TRY_MS },
+        'release',
+        key,
+      );
       // 404 and 422 both mean the ref is already gone.
       if ((status >= 200 && status < 300) || status === 404 || status === 422) return true;
     } catch {
@@ -718,6 +735,7 @@ async function releaseRef(repo, token, ref, tookRef) {
  * `unref()` so the timer never keeps the process up.
  */
 function startRefresh(repo, token, ref, deviceHost, holder) {
+  const key = ref.slice('device-lock/'.length);
   let stopped = false;
   let refreshing = false;
   let pendingPatch;
@@ -727,12 +745,17 @@ function startRefresh(repo, token, ref, deviceHost, holder) {
     try {
       const tagSha = await createHolderTag(repo, token, deviceHost, holder);
       if (stopped) return;
-      pendingPatch = api(`/repos/${repo}/git/refs/${ref}`, {
-        method: 'PATCH',
-        token,
-        body: { sha: tagSha, force: true },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      pendingPatch = api(
+        `/repos/${repo}/git/refs/${ref}`,
+        {
+          method: 'PATCH',
+          token,
+          body: { sha: tagSha, force: true },
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
+        'refresh',
+        key,
+      );
       await pendingPatch;
     } catch {
       // Best effort; the next acquire's staleness check is the backstop.

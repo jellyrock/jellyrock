@@ -732,6 +732,16 @@ For an account with a password, set `MEASURE_SIGNIN_PASSWORD` in `.env` rather t
 
 When GitHub is unreachable or you aren't signed in, a run warns and proceeds without the lock, and records `locked: false` in `run-meta.json` and in its `runs.jsonl` line. Set `RTA_REQUIRE_LOCK=1` to make that a failure, or `RTA_SKIP_LOCK=1` to bypass the lock on purpose. CI doesn't set `RTA_REQUIRE_LOCK`: it is alone on its device, so the flag would only turn a GitHub outage into a red run.
 
+To investigate a refusal immediately after another run ends, set `JELLYROCK_DEVICE_LOCK_TRACE=1` for both the outgoing run and the next run. The trace records GitHub's lock-ref responses, including requests sent before the run ledger opens. It runs only outside GitHub Actions.
+
+Read the private file with:
+
+```bash
+cat "${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/device-lock-trace/requests.jsonl"
+```
+
+Each line is one request. Match the lock key and compare the release status with the next create status. A tag fingerprint lets you compare a submitted or renewed tag with one returned by a lookup. A lookup alone cannot show that a device is free. Unset the flag when you have the evidence, and keep or remove the file locally as needed.
+
 ## Stress a SyncPlay race (`syncplay-stress`)
 
 [`syncplay-stress.spec.js`](../../tests/rta/specs/syncplay-stress.spec.js) repeats one input that races the player's own seek and counts how each round ends, or mixes many inputs in a seeded order (the `mix` case, below). It is skipped unless `RTA_STRESS_ROUNDS` is set, so a normal run pays nothing for it. It needs a server with a push channel to the Roku, and a second member of the same account over REST, as [`syncplay-controls.spec.js`](../../tests/rta/specs/syncplay-controls.spec.js) does.

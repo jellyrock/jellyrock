@@ -12,7 +12,9 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -47,7 +49,7 @@ function fakeGitHub({ refs = new Map(), tags = new Map(), failWith = null } = {}
       return reply(200, { object: { sha: 'mainsha' } });
     }
     if (pathname === '/git/tags' && method === 'POST') {
-      const sha = `tag${++tagSeq}`;
+      const sha = (++tagSeq).toString(16).padStart(40, '0');
       tags.set(sha, { message: body.message, tagger: { date: body.tagger.date } });
       return reply(201, { sha });
     }
@@ -129,6 +131,7 @@ beforeEach(async () => {
   delete process.env.GITHUB_ACTIONS;
   delete process.env.RTA_REQUIRE_LOCK;
   delete process.env.RTA_SKIP_LOCK;
+  vi.stubEnv('JELLYROCK_DEVICE_LOCK_TRACE', undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   mod = await import('../../../scripts/device-lock.js');
@@ -136,10 +139,292 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   process.env.PATH = realPath;
   vi.restoreAllMocks();
   delete process.env.GITHUB_TOKEN;
   delete process.env.GITHUB_REPOSITORY;
+});
+
+describe('device-lock: private request trace', () => {
+  const ref = `device-lock/${DEVICE_KEY}`;
+  const lookup = `/git/ref/${ref}`;
+  const create = '/git/refs';
+  const update = `/git/refs/${ref}`;
+  const requestId = 'A1B2:C3D4:123456:ABCDEF:64D7C063';
+  let root;
+  let trace;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'device-lock-trace-'));
+    vi.stubEnv('HOME', root);
+    vi.stubEnv('XDG_STATE_HOME', path.join(root, 'xdg'));
+    vi.stubEnv('JELLYROCK_DEVICE_LOCK_TRACE', '1');
+    trace = path.join(root, 'xdg/jellyrock/device-lock-trace/requests.jsonl');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const acquire = (what) => mod.acquireDeviceLock({ what, deviceHost: DEVICE });
+  const read = () => mod.readDeviceLock({ deviceHost: DEVICE });
+  const rows = () =>
+    fs
+      .readFileSync(trace, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+
+  it('records only ref operations through a normal handoff, including a heartbeat', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.spyOn(globalThis, 'setInterval');
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const first = await acquire('outgoing');
+    expect(first.held).toBe(true);
+    const [tick] = setInterval.mock.lastCall;
+    await tick();
+    expect((await read()).holder.what).toBe('outgoing');
+    expect(await first.release()).toBe(true);
+    expect(await read()).toBeNull();
+    const next = await acquire('incoming');
+    expect(next.held).toBe(true);
+    expect(await next.release()).toBe(true);
+
+    const records = rows();
+    expect(records.map(({ operation, status }) => [operation, status])).toEqual([
+      ['create', 201],
+      ['refresh', 200],
+      ['lookup', 200],
+      ['release', 204],
+      ['lookup', 404],
+      ['create', 201],
+      ['release', 204],
+    ]);
+    expect(records[1].tagFingerprint).toEqual(expect.any(String));
+    expect(records[2].tagFingerprint).toBe(records[1].tagFingerprint);
+    expect(records[0].tagFingerprint).not.toBe(records[1].tagFingerprint);
+    expect(gh.calls).toEqual([
+      'GET /git/ref/heads/main',
+      'POST /git/tags',
+      `POST ${create}`,
+      'GET /git/ref/heads/main',
+      'POST /git/tags',
+      `PATCH ${update}`,
+      `GET ${lookup}`,
+      `GET /git/tags/${'2'.padStart(40, '0')}`,
+      `DELETE ${update}`,
+      `GET ${lookup}`,
+      'GET /git/ref/heads/main',
+      'POST /git/tags',
+      `POST ${create}`,
+      `DELETE ${update}`,
+    ]);
+  });
+
+  it.each([
+    [422, 'unknown', 'already_exists'],
+    [204, null, 'validation_failed'],
+  ])(
+    'distinguishes a release HTTP %i even when both contenders see the same holder',
+    async (status, releaseClass, createClass) => {
+      const gh = fakeGitHub();
+      mod._internals.setTransport(gh.handler);
+      const first = await acquire('outgoing holder');
+      expect(first.held).toBe(true);
+      const outgoingTag = gh.refs.get(ref);
+      mod._internals.setTransport(async (url, opts) => {
+        if (url.endsWith(update) && opts.method === 'DELETE' && status === 422) {
+          return { status, json: { message: 'reflected private message' } };
+        }
+        if (url.endsWith(create) && status === 204) {
+          return { status: 422, json: { message: 'Validation Failed' } };
+        }
+        if (url.endsWith(lookup)) {
+          return { status: 200, json: { object: { sha: outgoingTag } } };
+        }
+        return gh.handler(url, opts);
+      });
+      expect(await first.release()).toBe(true);
+      expect(gh.refs.has(ref)).toBe(status === 422);
+      await expect(acquire('next run')).rejects.toThrow('in use by outgoing holder');
+      const records = rows();
+      expect(
+        records.map(({ operation, status, classification }) => [operation, status, classification]),
+      ).toEqual([
+        ['create', 201, null],
+        ['release', status, releaseClass],
+        ['create', 422, createClass],
+        ['lookup', 200, null],
+      ]);
+      expect(records[0].tagFingerprint).toBe(records[3].tagFingerprint);
+      expect(records[2].tagFingerprint).not.toBe(records[3].tagFingerprint);
+    },
+  );
+
+  it('allowlists exact fields and keeps an unexpected reply distinct from a thrown request', async () => {
+    const secret = 'private fixture token';
+    const sha = 'A'.repeat(40);
+    const error = new Error(secret);
+    mod._internals.setTransport(
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          status: 503,
+          requestId,
+          headers: { authorization: secret },
+          json: { message: secret, object: { sha }, holder: secret },
+        })
+        .mockResolvedValueOnce({
+          status: 422,
+          requestId: `${requestId}\n${secret}`,
+          json: {
+            message: 'Validation Failed',
+            errors: [{ code: 'already_exists', value: secret }],
+          },
+        })
+        .mockResolvedValueOnce({
+          status: 200,
+          requestId: 'ABCD:ABCD:ABCD:ABCD:ABCD\n',
+          json: { object: { sha: secret } },
+        })
+        .mockRejectedValueOnce(error),
+    );
+    expect(await read()).toBeNull();
+    expect(await read()).toBeNull();
+    // The malformed tag still follows the ordinary lookup path.
+    await expect(read()).rejects.toBe(error);
+    const records = rows();
+    const traceId = records[0].traceId;
+    const dates = {
+      startedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
+      finishedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
+    };
+    expect(records).toEqual([
+      {
+        ...dates,
+        traceId,
+        operation: 'lookup',
+        lockKey: DEVICE_KEY,
+        status: 503,
+        requestId,
+        tagFingerprint: createHash('sha256').update(sha.toLowerCase()).digest('hex'),
+        classification: null,
+      },
+      {
+        ...dates,
+        traceId,
+        operation: 'lookup',
+        lockKey: DEVICE_KEY,
+        status: 422,
+        requestId: null,
+        tagFingerprint: null,
+        classification: 'already_exists',
+      },
+      {
+        ...dates,
+        traceId,
+        operation: 'lookup',
+        lockKey: DEVICE_KEY,
+        status: 200,
+        requestId: null,
+        tagFingerprint: null,
+        classification: null,
+      },
+    ]);
+    expect(traceId).toMatch(/^[0-9a-f-]{36}$/);
+    for (const row of records)
+      expect(Date.parse(row.finishedAt)).toBeGreaterThanOrEqual(Date.parse(row.startedAt));
+    mod._internals.setTransport(async () => {
+      throw error;
+    });
+    await expect(read()).rejects.toBe(error);
+    expect(rows().at(-1)).toEqual({
+      ...dates,
+      traceId,
+      operation: 'lookup',
+      lockKey: DEVICE_KEY,
+      status: null,
+      requestId: null,
+      tagFingerprint: null,
+      classification: 'transport_error',
+    });
+    const contents = fs.readFileSync(trace, 'utf8');
+    for (const value of [secret, sha, DEVICE, DEVICE_ID, 'authorization', 'test-token']) {
+      expect(contents).not.toContain(value);
+    }
+  });
+
+  it.each([
+    ['disabled', '0', ''],
+    ['Actions', '1', 'true'],
+  ])('writes no state when %s', async (_name, flag, actions) => {
+    vi.stubEnv('JELLYROCK_DEVICE_LOCK_TRACE', flag);
+    vi.stubEnv('GITHUB_ACTIONS', actions);
+    mod._internals.setTransport(fakeGitHub().handler);
+    expect(await read()).toBeNull();
+    expect(fs.readdirSync(root)).toEqual([]);
+  });
+
+  it('appends across imports to a private file under the fallback state home', async () => {
+    vi.stubEnv('XDG_STATE_HOME', undefined);
+    trace = path.join(root, '.local/state/jellyrock/device-lock-trace/requests.jsonl');
+    mod._internals.setTransport(fakeGitHub().handler);
+    expect(await read()).toBeNull();
+    vi.resetModules();
+    mod = await import('../../../scripts/device-lock.js');
+    installNetworkGuard();
+    mod._internals.setTransport(fakeGitHub().handler);
+    expect(await read()).toBeNull();
+    const records = rows();
+    expect(records).toHaveLength(2);
+    expect(records[1].traceId).toBe(records[0].traceId);
+    expect(fs.statSync(path.dirname(trace)).mode & 0o777).toBe(0o700);
+    expect(fs.statSync(trace).mode & 0o777).toBe(0o600);
+  });
+
+  it.each(['public', 'symlink', 'hard link'])(
+    'warns once and preserves lock results for a %s trace file',
+    async (kind) => {
+      fs.mkdirSync(path.dirname(trace), { recursive: true, mode: 0o700 });
+      const target = kind === 'public' ? trace : path.join(root, 'target');
+      fs.writeFileSync(target, 'untouched', { mode: kind === 'public' ? 0o644 : 0o600 });
+      if (kind === 'symlink') fs.symlinkSync(target, trace);
+      if (kind === 'hard link') fs.linkSync(target, trace);
+      // Each case gets its own warning state while imports in one case share it.
+      const state = Symbol.for('jellyrock.device-lock-trace');
+      delete process[state];
+      mod._internals.setTransport(fakeGitHub().handler);
+      const first = await acquire('outgoing');
+      expect(first.held).toBe(true);
+      expect(await first.release()).toBe(true);
+      expect(fs.readFileSync(target, 'utf8')).toBe('untouched');
+      expect(console.warn.mock.calls).toEqual([
+        ['[device-lock] could not write the private request trace'],
+      ]);
+    },
+  );
+
+  it('extracts the request ID from the real transport response boundary', async () => {
+    vi.spyOn(https, 'request').mockImplementation((_url, _opts, onResponse) => {
+      const req = new EventEmitter();
+      req.setTimeout = vi.fn();
+      req.end = () => {
+        const res = new EventEmitter();
+        res.setEncoding = vi.fn();
+        res.statusCode = 404;
+        res.headers = { 'x-github-request-id': requestId, authorization: 'private fixture token' };
+        onResponse(res);
+        res.emit('end');
+      };
+      return req;
+    });
+    mod._internals.setTransport();
+    expect(await read()).toBeNull();
+    expect(rows()).toEqual([expect.objectContaining({ status: 404, requestId })]);
+  });
 });
 
 describe('device-lock: acquiring', () => {
