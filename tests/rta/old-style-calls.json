@@ -40,7 +40,7 @@
   "tests/rta/specs/syncplay-correction.spec.js": 55,
   "tests/rta/specs/syncplay-menu.spec.js": 347,
   "tests/rta/specs/syncplay-reload.spec.js": 73,
-  "tests/rta/specs/syncplay-stress.spec.js": 61,
+  "tests/rta/specs/syncplay-stress.spec.js": 58,
   "tests/rta/specs/tab-strip.spec.js": 28,
   "tests/rta/specs/task-ledger-bench.spec.js": 3,
   "tests/rta/specs/task-ledger-screen-cost.spec.js": 6,

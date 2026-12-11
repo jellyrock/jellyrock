@@ -52,7 +52,6 @@ import { hardRelaunch } from '../lib/driver.js';
 import {
   getGlobalVal,
   openTrickPlayBar,
-  PLAYING_STATES,
   press,
   readPlayer,
   sleep,
@@ -60,6 +59,7 @@ import {
   waitFor,
   waitMediaPlaying,
 } from '../lib/steps.js';
+import { videoPlayer } from '../lib/screens/videoPlayer.js';
 import {
   MIX_STEPS,
   atRest,
@@ -161,37 +161,6 @@ const lastEmitted = () => getGlobalVal('syncPlayManager.sync.lastCommand.emitted
 const groupState = () => getGlobalVal('syncPlayManager.groupState');
 /** The gap between the two inputs of a pair is the race being exercised. */
 const gap = () => sleep(GAP_MS);
-
-const CLOSE_WINDOW_MS = 15000;
-// The OS reports the player running while the app still holds a stream. Once the app has
-// closed the player its node is gone, which the OS can lag behind in saying.
-const playerRunning = async () => {
-  const mp = await ecp.getMediaPlayer().catch(() => null);
-  return Boolean(
-    mp && PLAYING_STATES.includes(mp.state) && typeof (await playerState()) === 'string',
-  );
-};
-
-/**
- * Closes the player when Back has not. On a low-end Roku, keys sent over ECP do not reach the
- * player during playback, and a player the runner kills sends the server no stop report, which
- * leaves a finished transcode in the server's folder. `handleTransport` with `stop` ends in the
- * same teardown as a Back press: the node stops and the host leaves the route, and
- * `PlayerHostView.destroyPlayer()` reports the stop. Throws when the player is still running.
- */
-async function closePlayerByCall() {
-  if (!(await playerRunning())) return;
-  console.warn('[STRESS] Back did not close the player; closing it by call');
-  await playerCall('stop').catch((err) => console.warn(`[STRESS] stop call failed: ${err}`));
-  const start = Date.now();
-  while (Date.now() - start < CLOSE_WINDOW_MS) {
-    if (!(await playerRunning())) return;
-    await sleep(500);
-  }
-  throw new Error(
-    `SyncPlay stress teardown: the player is still running after Back and a stop call, so the server gets no stop report (item ${playingId})`,
-  );
-}
 
 // Vitest hides a passing test's console output, so the result goes to a file in the gitignored
 // `.device-runs/` folder, named for the case, and its path is printed.
@@ -555,7 +524,7 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
       await resetTimeOffset().catch(() => {});
       await stopPlayback().catch(() => {});
       // Kept to throw after the group is left, so a failed close still cleans up the rest.
-      closeError = await closePlayerByCall().then(
+      closeError = await videoPlayer.closeAfterBack(playingId).then(
         () => null,
         (err) => err,
       );
