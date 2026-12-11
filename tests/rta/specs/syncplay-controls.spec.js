@@ -17,7 +17,7 @@
  * skips on a server without one (https without the companion plugin).
  */
 import { afterAll, beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { RTA_CONFIG } from '../config.js';
 import {
   appSession,
@@ -25,31 +25,28 @@ import {
   authenticateForPush,
   commandChannelAvailable,
   getJson,
-  postJson,
   tokenHeader,
 } from '../lib/jellyfin.js';
 import { failRequests } from '../lib/failRequests.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
-import { captureRawUI } from '../capture.js';
-import { openOsdGearMenu } from '../lib/nav.js';
+import { arrange } from '../lib/arrange.js';
+import { home, overlayDialog, syncPlayMenu, videoPlayer } from '../lib/screens/index.js';
 import {
-  getActiveVal,
-  getGlobalVal,
-  getVal,
-  getVals,
-  openTrickPlayBar,
-  press,
-  readPlayer,
-  scrollFocus,
-  sleep,
-  stopPlayback,
-  waitDialogClosed,
-  waitFor,
-  waitMediaPlaying,
-  waitOsdUp,
-  waitToast,
-} from '../lib/steps.js';
+  listGroups,
+  longMovieIds,
+  playbackTimeOffset,
+  serverDeviceName,
+  syncPlay,
+  syncPlayManager,
+} from '../lib/syncPlayFixture.js';
+import { captureRawUI } from '../capture.js';
+import {
+  fieldFrom,
+  fieldIs,
+  Key,
+  press as pressFor,
+  see,
+  toast as toastSays,
+} from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const CAPTURE = process.env.RTA_CAPTURE === '1';
@@ -63,70 +60,41 @@ let groupId;
 let heroId;
 let nextId;
 
-const syncPlay = (who, action, body = {}) =>
-  postJson(
-    `${who.serverUrl}/SyncPlay/${action}`,
-    { ...tokenHeader(who.token), 'Content-Type': 'application/json' },
-    body,
-  );
-/** The movies that run ten minutes or more, by SortName. */
-async function longMovieIds(who) {
-  const query = new URLSearchParams({
-    UserId: who.userId,
-    IncludeItemTypes: 'Movie',
-    Recursive: 'true',
-    SortBy: 'SortName',
-    SortOrder: 'Ascending',
-    Fields: 'RunTimeTicks',
-    Limit: '50',
-  });
-  const data = await getJson(`${who.serverUrl}/Items?${query}`, tokenHeader(who.token));
-  const tenMinutesTicks = 10 * 60 * 10_000_000;
-  return (data?.Items ?? [])
-    .filter((i) => (i.RunTimeTicks ?? 0) >= tenMinutesTicks)
-    .map((i) => i.Id);
-}
-const listGroups = (who) => getJson(`${who.serverUrl}/SyncPlay/List`, tokenHeader(who.token));
-const managerCall = (funcName, ...funcParams) =>
-  odc.callFunc(
-    { base: 'global', keyPath: 'syncPlayManager', funcName, funcParams },
-    { timeout: 10000 },
-  );
 // The player node is stamped with the item id (`VideoPlayerView`), so its fields read by that id.
-const player = () => readPlayer(heroId);
-const playerState = () => player()('state');
-const playerPosition = () => player()('position');
-const playerCall = (itemId, command) =>
-  odc.callFunc(
-    {
-      base: 'scene',
-      keyPath: `#${itemId}`,
-      funcName: 'handleTransport',
-      funcParams: [{ command }],
-    },
-    { timeout: 10000 },
-  );
-const localQueueCount = async () =>
-  (
-    await odc.callFunc(
-      { base: 'global', keyPath: 'queueManager', funcName: 'getCount' },
-      { timeout: 10000 },
-    )
-  ).value;
-const localRepeatMode = async () =>
-  (
-    await odc.callFunc(
-      { base: 'global', keyPath: 'queueManager', funcName: 'getRepeatMode' },
-      { timeout: 10000 },
-    )
-  ).value;
-const osdVisible = () => player()('#osd.visible');
-const barVisible = () => player()('trickPlayBar.visible');
+const playerState = () => videoPlayer.itemField(heroId, 'state');
+const playerPosition = () => videoPlayer.itemField(heroId, 'position');
+const playerCall = (itemId, command) => videoPlayer.transport(itemId, command, { timeout: 10000 });
+const localQueueCount = videoPlayer.queueCount;
+const localRepeatMode = () => videoPlayer.queueRepeatMode({ timeout: 10000 });
+const osdVisible = () => videoPlayer.itemField(heroId, '#osd.visible');
+const barVisible = () => videoPlayer.itemField(heroId, 'trickPlayBar.visible');
+const groupStateIs = (state) =>
+  fieldIs('syncPlayManager.groupState', (value) => value === state, { from: 'global' });
+const lastCommandTime = () => syncPlayManager.read('sync.lastCommand.emittedAtMs');
+const lastCommandIs = (predicate) =>
+  fieldIs('syncPlayManager.sync.lastCommand', predicate, { from: 'global' });
+const groupDriftIs = (predicate) =>
+  fieldIs('syncPlayManager.sync.playbackDiffMs', predicate, { from: 'global' });
+const playingEntryIs = (predicate) =>
+  fieldIs('syncPlayManager.sync.playingItemId', predicate, { from: 'global' });
+const repeatModeIs = (mode) =>
+  fieldIs('syncPlayManager.sync.repeatMode', (value) => value === mode, { from: 'global' });
+const lastCommandNamed = (name) =>
+  fieldIs('syncPlayManager.sync.lastCommand.command', (value) => value === name, {
+    from: 'global',
+  });
+const loadedAfter = (count) =>
+  fieldIs('syncPlayManager.sync.loadCount', (value) => value > count, { from: 'global' });
+const inGroupIs = (inGroup) =>
+  fieldIs('syncPlayManager.inGroup', (value) => value === inGroup, { from: 'global' });
+const inSync = fieldIs(
+  'syncPlayManager.sync.playbackDiffMs',
+  (v) => typeof v === 'number' && v >= -150 && v <= 400,
+  { from: 'global' },
+);
 
 beforeAll(async () => {
-  session = await authenticateForPush(RTA_CONFIG.server, () =>
-    getGlobalVal('device.serverDeviceName'),
-  );
+  session = await authenticateForPush(RTA_CONFIG.server, serverDeviceName);
   pushAvailable = await commandChannelAvailable(session);
   if (!pushAvailable) return;
   member = await authenticate(RTA_CONFIG.server, { role: 'member' });
@@ -136,39 +104,40 @@ beforeAll(async () => {
   expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
   await syncPlay(member, 'Leave').catch(() => {});
   seedStarted = true;
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'syncplay-controls');
+  await home.arrive({ session, locale: LOCALE, label: 'syncplay-controls' });
 
   await syncPlay(member, 'New', { GroupName: GROUP_NAME });
   // The REST member never reports Ready: without this the group waits on it for good.
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
   groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
   expect(groupId, 'the member created the group').toBeTruthy();
-  await managerCall('join', groupId);
-  await waitFor('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, {
-    timeout: 20000,
-    label: 'the Roku in the group',
-  });
+  await syncPlayManager.join(groupId);
+  await see(
+    fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),
+    {
+      timeout: 20000,
+      label: 'the Roku in the group',
+    },
+  );
   // The queue every case drives: the member queues it, and the group's answer mounts the player.
   await syncPlay(member, 'SetNewQueue', {
     PlayingQueue: [heroId],
     PlayingItemPosition: 0,
     StartPositionTicks: 0,
   });
-  await waitFor('syncPlayManager.sync.playingItemId', (v) => Boolean(v), {
-    read: getGlobalVal,
+  await see(fieldIs('syncPlayManager.sync.playingItemId', Boolean, { from: 'global' }), {
     timeout: 30000,
     label: "the group's queue reached the Roku",
   });
-  await waitMediaPlaying("the group's item", 90000);
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Unpause', {
-    read: getGlobalVal,
-    timeout: 30000,
-    label: "the group's Unpause after this member's first-frame Ready",
-  });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await videoPlayer.mediaPlaying("the group's item", 90000);
+  await see(
+    fieldIs('syncPlayManager.sync.lastCommand.command', (v) => v === 'Unpause', { from: 'global' }),
+    {
+      timeout: 30000,
+      label: "the group's Unpause after this member's first-frame Ready",
+    },
+  );
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'the node playing after the first-frame Ready and the group Unpause',
   });
@@ -176,8 +145,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (seedStarted) {
-    await stopPlayback().catch(() => {});
-    await managerCall('leave').catch(() => {});
+    await videoPlayer.stop().catch(() => {});
+    await syncPlayManager.leave().catch(() => {});
   }
   if (member) await syncPlay(member, 'Leave').catch(() => {});
 });
@@ -189,29 +158,26 @@ it("another member's Pause pauses this Roku with the OSD up, and its Unpause pla
     );
   expect(await osdVisible(), 'the OSD is down while the group plays').toBe(false);
   await syncPlay(member, 'Pause');
-  await waitFor('#osd.visible', (v) => v === true, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(heroId, true), {
     timeout: 10000,
     label: "the OSD up on the group's pause",
   });
-  await waitFor('state', (s) => s === 'paused', {
-    read: playerState,
+  await see(videoPlayer.paused(heroId), {
     timeout: 10000,
     label: "the node paused on the group's pause",
   });
   // The OSD's SyncPlay mark, left of the clock while following (OSD.applySyncPlayMark).
-  expect(await player()('#osd.#syncPlayMark.visible'), 'the group mark shows in the OSD').toBe(
-    true,
-  );
+  expect(
+    await videoPlayer.itemField(heroId, '#osd.#syncPlayMark.visible'),
+    'the group mark shows in the OSD',
+  ).toBe(true);
   if (CAPTURE) await captureRawUI('syncPlayOsdMark');
   await syncPlay(member, 'Unpause');
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "the node playing on the group's unpause",
   });
-  await waitFor('#osd.visible', (v) => v === false, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(heroId, false), {
     timeout: 10000,
     label: 'the OSD down again after the unpause',
   });
@@ -224,15 +190,10 @@ it("after the group's unpause this member settles within the correction threshol
     );
   // `syncPlayPlayback.SETTLE_CORRECTION_MS` ahead and `SKIP_TO_SYNC_MIN_MS` behind: past them
   // the manager corrects, so within them is where every path ends up.
-  await waitFor(
-    'syncPlayManager.sync.playbackDiffMs',
-    (v) => typeof v === 'number' && v >= -150 && v <= 400,
-    {
-      read: getGlobalVal,
-      timeout: 20000,
-      label: "this member's drift from the group inside the correction thresholds",
-    },
-  );
+  await see(inSync, {
+    timeout: 20000,
+    label: "this member's drift from the group inside the correction thresholds",
+  });
 });
 
 // Longer than the player's 10 s report while paused and its read-back (`playbackCheckIn`), and
@@ -246,10 +207,9 @@ it("a group pause held past the paused check-in stays paused on the node and on 
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  const deviceId = await getGlobalVal('device.serverDeviceName');
+  const deviceId = await serverDeviceName();
   await syncPlay(member, 'Pause');
-  await waitFor('state', (s) => s === 'paused', {
-    read: playerState,
+  await see(videoPlayer.paused(heroId), {
     timeout: 10000,
     label: "the node paused on the group's pause",
   });
@@ -267,7 +227,7 @@ it("a group pause held past the paused check-in stays paused on the node and on 
       atMs: Date.now() - startedAt,
       state: await playerState(),
       position: await playerPosition(),
-      following: await getGlobalVal('syncPlayManager.following'),
+      following: await syncPlayManager.read('following'),
       serverPaused: roku.PlayState?.IsPaused,
       serverItem: roku.NowPlayingItem?.Id,
     });
@@ -293,26 +253,19 @@ it("a group pause held past the paused check-in stays paused on the node and on 
   ).toEqual([]);
 
   await syncPlay(member, 'Unpause');
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "the node playing on the group's unpause after the held pause",
   });
-  await waitFor('#osd.visible', (v) => v === false, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(heroId, false), {
     timeout: 10000,
     label: 'the OSD down again after the held pause',
   });
-  await waitFor(
-    'syncPlayManager.sync.playbackDiffMs',
-    (v) => typeof v === 'number' && v >= -150 && v <= 400,
-    {
-      read: getGlobalVal,
-      timeout: 20000,
-      label:
-        "this member's drift from the group inside the correction thresholds after the held pause",
-    },
-  );
+  await see(inSync, {
+    timeout: 20000,
+    label:
+      "this member's drift from the group inside the correction thresholds after the held pause",
+  });
 });
 
 it("the Roku's Play key pauses the whole group, and a second press has it playing again", async (testCtx) => {
@@ -320,9 +273,8 @@ it("the Roku's Play key pauses the whole group, and a second press has it playin
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  await press(ecp.Key.Play);
-  await waitFor('syncPlayManager.groupState', (s) => s === 'Paused', {
-    read: getGlobalVal,
+  await pressFor(Key.Play, {
+    causes: groupStateIs('Paused'),
     timeout: 10000,
     label: "the group paused on this member's Play key",
   });
@@ -333,14 +285,12 @@ it("the Roku's Play key pauses the whole group, and a second press has it playin
   const serverState = (await listGroups(member)).find((g) => g.GroupId === groupId)?.State;
   expect(serverState, 'the server agrees').toBe('Paused');
 
-  await press(ecp.Key.Play);
-  await waitFor('syncPlayManager.groupState', (s) => s === 'Playing', {
-    read: getGlobalVal,
+  await pressFor(Key.Play, {
+    causes: groupStateIs('Playing'),
     timeout: 15000,
     label: "the group playing again on this member's Play key",
   });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "the node playing on the server's Unpause",
   });
@@ -356,16 +306,14 @@ it("another member's Unpause closes the OSD this member's Play key opened, witho
   // down sooner than that after it was closed by the group's resume, not by the timeout.
   const OSD_TIMEOUT_MS = 5000;
   const keyAt = Date.now();
-  await press(ecp.Key.Play);
-  await waitFor('syncPlayManager.groupState', (s) => s === 'Paused', {
-    read: getGlobalVal,
+  await videoPlayer.togglePlayback();
+  await see(groupStateIs('Paused'), {
     timeout: 10000,
     label: "the group paused on this member's Play key",
   });
   expect(await osdVisible(), 'the OSD up on the Play key').toBe(true);
   await syncPlay(member, 'Unpause');
-  await waitFor('#osd.visible', (v) => v === false, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(heroId, false), {
     timeout: 15000,
     label: "the OSD down on the member's Unpause",
   });
@@ -373,8 +321,7 @@ it("another member's Unpause closes the OSD this member's Play key opened, witho
   expect(downAfterMs, 'the OSD closed before its own timeout could have closed it').toBeLessThan(
     OSD_TIMEOUT_MS,
   );
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "the node playing on the member's Unpause",
   });
@@ -386,26 +333,27 @@ it('a trickplay scrub confirmed with OK seeks the whole group, and this member l
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   const before = await playerPosition();
-  await openTrickPlayBar(heroId);
-  await press(ecp.Key.Ok);
+  expect(typeof before, 'the position before the scrub was read').toBe('number');
+  await videoPlayer.openScrub(heroId);
+  await videoPlayer.submitScrub();
   // Three Right presses read about 30 s ahead on a Stick 4K (2026-10-28); the server's Seek
   // lands this member there, and the bar closes through that Seek.
-  await waitFor('position', (v) => typeof v === 'number' && v > before + 20, {
-    read: playerPosition,
-    timeout: 20000,
-    label: "this member at the scrub's target through the group's Seek",
-  });
-  await waitFor('trickPlayBar.visible', (v) => v === false, {
-    read: barVisible,
+  await see(
+    videoPlayer.positionIs(heroId, (v) => typeof v === 'number' && v > before + 20),
+    {
+      timeout: 20000,
+      label: "this member at the scrub's target through the group's Seek",
+    },
+  );
+  await see(videoPlayer.scrubIs(heroId, false), {
     timeout: 10000,
     label: 'the trick-play bar closed',
   });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "playing again after the group's Seek and Unpause",
   });
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 it('a scrub confirmed with OK whose Seek the server never answers still closes the bar, without moving this member', async (testCtx) => {
@@ -414,16 +362,18 @@ it('a scrub confirmed with OK whose Seek the server never answers still closes t
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   const before = await playerPosition();
-  const lastEmitted = await getGlobalVal('syncPlayManager.sync.lastCommand.emittedAtMs');
+  const lastEmitted = await lastCommandTime();
+  expect(typeof before, 'the position before the scrub was read').toBe('number');
+  expect(typeof lastEmitted, 'the earlier command time was read').toBe('number');
   // The app's Seek request is dropped unsent, once (`SideEffectTask.droppedOnPurpose`), so no
   // group command comes back: the bar must close by its own fallback.
   await failRequests([{ prefix: 'syncPlaySeek', kind: 'http', status: 403, times: 1 }]);
   try {
-    await openTrickPlayBar(heroId);
-    await press(ecp.Key.Ok);
+    await videoPlayer.openScrub(heroId);
+    const sentAt = await videoPlayer.submitScrub();
     // Shorter than the fallback timer: until then nothing may seek this member. A local seek
     // written at once (the old behavior) shows as the bar closing or the node buffering.
-    const sampleUntil = Date.now() + 3000;
+    const sampleUntil = sentAt + 3000;
     while (Date.now() < sampleUntil) {
       const bar = await barVisible();
       const state = await playerState();
@@ -431,34 +381,28 @@ it('a scrub confirmed with OK whose Seek the server never answers still closes t
       expect(state, 'no local seek started').not.toBe('buffering');
       await sleep(250);
     }
-    await waitFor('trickPlayBar.visible', (v) => v === false, {
-      read: barVisible,
+    await see(videoPlayer.scrubIs(heroId, false), {
       timeout: 10000,
       label: 'the trick-play bar closed by the fallback, with no group Seek',
     });
-    await waitFor('state', (s) => s === 'playing', {
-      read: playerState,
+    await see(videoPlayer.playing(heroId), {
       timeout: 15000,
       label: 'playing again after the fallback',
     });
     expect(
-      await getGlobalVal('syncPlayManager.sync.lastCommand.emittedAtMs'),
+      await lastCommandTime(),
       'no group command came, so the Seek was dropped and the rule fired',
     ).toBe(lastEmitted);
-    expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
-    expect(await getGlobalVal('syncPlayManager.groupState'), 'the group still plays').toBe(
-      'Playing',
-    );
+    expect(await syncPlayManager.read('following'), 'still following').toBe(true);
+    expect(await syncPlayManager.read('groupState'), 'the group still plays').toBe('Playing');
     // Three Right presses read about 30 s ahead: the node did not go to the target.
     expect(await playerPosition(), 'the node did not move to the scrub target').toBeLessThan(
       before + 20,
     );
     // The scrub left this member behind the group; the armed check corrects it.
-    await waitFor(
-      'syncPlayManager.sync.playbackDiffMs',
-      (v) => typeof v === 'number' && v >= -500 && v <= 1000,
+    await see(
+      groupDriftIs((v) => typeof v === 'number' && v >= -500 && v <= 1000),
       {
-        read: getGlobalVal,
         timeout: 25000,
         label: "this member back with the group after the scrub's lost Seek",
       },
@@ -475,37 +419,35 @@ it("the remote's Replay key seeks the whole group back, not this Roku alone", as
     );
   const before = await playerPosition();
   expect(before, 'far enough in for a replay to go back').toBeGreaterThan(15);
-  const lastEmitted = await getGlobalVal('syncPlayManager.sync.lastCommand.emittedAtMs');
-  await press(ecp.Key.Replay);
+  const lastEmitted = await lastCommandTime();
+  expect(typeof lastEmitted, 'the earlier command time was read').toBe('number');
   // A replay the group took comes back as the server's Seek, then its Unpause once this member is
   // ready, and the Unpause replaces the Seek in `lastCommand`. So a new Seek counts, and so does a
   // new Unpause that carries a position behind where the replay started; a poll that missed the
   // Seek still sees the one that follows. A seek of this Roku alone brings neither. The command is
   // read whole, so its name, time and position come from one command; ODC lowercases the keys of
   // a record it reads whole.
-  const answer = await waitFor(
-    'syncPlayManager.sync.lastCommand',
-    (c) =>
-      Boolean(c) &&
-      c.emittedatms !== lastEmitted &&
-      (c.command === 'Seek' || c.command === 'Unpause') &&
-      c.positionticks / 10_000_000 < before,
-    {
-      read: getGlobalVal,
-      timeout: 10000,
-      label: 'a group Seek (or the Unpause after it) answering the replay',
-    },
-  );
+  const answer = await pressFor(Key.Replay, {
+    causes: lastCommandIs(
+      (c) =>
+        Boolean(c) &&
+        typeof c.emittedatms === 'number' &&
+        c.emittedatms !== lastEmitted &&
+        (c.command === 'Seek' || c.command === 'Unpause') &&
+        c.positionticks / 10_000_000 < before,
+    ),
+    timeout: 10000,
+    label: 'a group Seek (or the Unpause after it) answering the replay',
+  });
   // Seek and Unpause both carry the group's position: behind where the replay started.
   expect(answer.positionticks / 10_000_000, "the group's position after the replay").toBeLessThan(
     before,
   );
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "playing again after the group's Seek and Unpause",
   });
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 it('a voice fast-forward while following seeks the whole group ahead, not this Roku alone', async (testCtx) => {
@@ -514,22 +456,25 @@ it('a voice fast-forward while following seeks the whole group ahead, not this R
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   const before = await playerPosition();
-  const lastEmitted = await getGlobalVal('syncPlayManager.sync.lastCommand.emittedAtMs');
+  const lastEmitted = await lastCommandTime();
+  expect(typeof before, 'the position before fast-forward was read').toBe('number');
+  expect(typeof lastEmitted, 'the earlier command time was read').toBe('number');
   // The voice "forward" command, as Roku's transport dispatcher delivers it. Outside a group it
   // puts the node in fast-forward; following, it is a seek the group takes, the replay step ahead.
   const answer = await playerCall(heroId, 'forward');
   expect(answer.value?.status, 'the command was taken').toBe('success');
   // As for Replay: the group's Seek, or the Unpause after it, carries a position past where the
   // command was given; a poll that missed the Seek still sees the Unpause.
-  const command = await waitFor(
-    'syncPlayManager.sync.lastCommand',
-    (c) =>
-      Boolean(c) &&
-      c.emittedatms !== lastEmitted &&
-      (c.command === 'Seek' || c.command === 'Unpause') &&
-      c.positionticks / 10_000_000 > before,
+  const command = await see(
+    lastCommandIs(
+      (c) =>
+        Boolean(c) &&
+        typeof c.emittedatms === 'number' &&
+        c.emittedatms !== lastEmitted &&
+        (c.command === 'Seek' || c.command === 'Unpause') &&
+        c.positionticks / 10_000_000 > before,
+    ),
     {
-      read: getGlobalVal,
       timeout: 10000,
       label: 'a group Seek (or the Unpause after it) answering the fast-forward',
     },
@@ -537,12 +482,11 @@ it('a voice fast-forward while following seeks the whole group ahead, not this R
   expect(command.positionticks / 10_000_000, "the group's position after the seek").toBeGreaterThan(
     before,
   );
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "playing again after the group's Seek and Unpause",
   });
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 // A guard against a race, so one pass proves little: two seeks that overlap on the node could
@@ -554,26 +498,27 @@ it('two member Seeks close together, to different targets, leave the group playi
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   const before = await playerPosition();
+  expect(typeof before, 'the position before the Seeks was read').toBe('number');
   const ticksAt = (seconds) => Math.round(seconds * 10_000_000);
   await syncPlay(member, 'Seek', { PositionTicks: ticksAt(before + 30) });
   await sleep(300);
   await syncPlay(member, 'Seek', { PositionTicks: ticksAt(before + 60) });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'the node playing after two close Seeks',
   });
-  await waitFor('syncPlayManager.groupState', (s) => s === 'Playing', {
-    read: getGlobalVal,
+  await see(groupStateIs('Playing'), {
     timeout: 30000,
     label: 'the group playing after two close Seeks',
   });
-  await waitFor('position', (v) => typeof v === 'number' && v > before + 50, {
-    read: playerPosition,
-    timeout: 20000,
-    label: 'this member at the second Seek target',
-  });
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  await see(
+    videoPlayer.positionIs(heroId, (v) => typeof v === 'number' && v > before + 50),
+    {
+      timeout: 20000,
+      label: 'this member at the second Seek target',
+    },
+  );
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 // A play/pause toggle on a node that is buffering for the group's Seek used to write
@@ -584,34 +529,31 @@ it("the remote's play/pause during a group Seek pauses the group and does not we
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   const before = await playerPosition();
+  expect(typeof before, 'the position before the Seek was read').toBe('number');
   try {
     await syncPlay(member, 'Seek', { PositionTicks: Math.round((before + 40) * 10_000_000) });
-    await waitFor('state', (s) => s === 'buffering', {
-      read: playerState,
+    await see(videoPlayer.buffering(heroId), {
       timeout: 10000,
       interval: 100,
       label: "the node buffering on the group's Seek",
     });
     await playerCall(heroId, 'playpause');
-    await waitFor('syncPlayManager.groupState', (s) => s === 'Paused', {
-      read: getGlobalVal,
+    await see(groupStateIs('Paused'), {
       timeout: 15000,
       label: 'the group paused by the toggle pressed during the Seek',
     });
-    await waitFor('state', (s) => s === 'paused', {
-      read: playerState,
+    await see(videoPlayer.paused(heroId), {
       timeout: 15000,
       label: "the node paused at the Seek's landing, not buffering for good",
     });
   } finally {
     await syncPlay(member, 'Unpause').catch(() => {});
   }
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 20000,
     label: "the node playing on the group's Unpause",
   });
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 // A time offset picked in the gear takes effect at the pick, with no Unpause: the manager arms the
@@ -637,15 +579,11 @@ const AHEAD_AT_MOST_MS = 40;
 // `syncPlayPlayback.SKIP_TO_SYNC_MIN_MS`: a reading past it is a resume still settling.
 const SEEK_BAR_MS = 400;
 const pickTimeOffset = (ms) =>
-  odc.setValue({
-    base: 'scene',
-    keyPath: `#${heroId}.#osd.syncPlayPick`,
-    value: { kind: 'timeOffset', value: ms },
-  });
-// Both counts in one read, so a wait compares a pair read together. Each only rises.
+  arrange(`#${heroId}.#osd.syncPlayPick`, { kind: 'timeOffset', value: ms }, { from: 'scene' });
+// Each count only rises. Either one moving answers the pick.
 const pickAnswers = async () => {
-  const done = await getGlobalVal('syncPlayManager.sync.correctionsDone');
-  const settled = await getGlobalVal('syncPlayManager.sync.picksSettled');
+  const done = await syncPlayManager.read('sync.correctionsDone');
+  const settled = await syncPlayManager.read('sync.picksSettled');
   expect(typeof done, 'the correction count was read').toBe('number');
   expect(typeof settled, 'the settled-pick count was read').toBe('number');
   return { done, settled };
@@ -655,15 +593,14 @@ const pickAnswers = async () => {
 async function pickAndWaitForAnswer(ms, { toast = false } = {}) {
   const before = await pickAnswers();
   await pickTimeOffset(ms);
-  expect(
-    await getGlobalVal('user.settings.playbackSyncPlayTimeOffsetMs'),
-    'the pick was saved',
-  ).toBe(ms);
-  const answer = await waitFor(
-    'syncPlayManager.sync.picksSettled',
-    (a) => a.done > before.done || a.settled > before.settled,
+  expect(await playbackTimeOffset(), 'the pick was saved').toBe(ms);
+  const answer = await see(
+    fieldFrom(
+      'syncPlayManager.sync.picksSettled',
+      (a) => a.done > before.done || a.settled > before.settled,
+      pickAnswers,
+    ),
     {
-      read: pickAnswers,
       timeout: 20000,
       label: `the app's answer to the pick of ${ms} ms: a correction run to its resume, or in step`,
     },
@@ -671,11 +608,12 @@ async function pickAndWaitForAnswer(ms, { toast = false } = {}) {
   const corrected = answer.done > before.done;
   // The toast is raised only for a seek a pick caused, so a pick found in step shows none.
   if (toast && corrected)
-    await waitToast('Syncing with the group', {
+    await see(toastSays('Syncing with the group'), {
+      timeout: 15000,
+      interval: 250,
       label: `the toast for the seek after the pick of ${ms} ms`,
     });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: `playing again after the pick of ${ms} ms`,
   });
@@ -686,27 +624,25 @@ it('a time offset picked in the gear corrects the drift at once, without an Unpa
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: 'the node playing before the pick',
   });
-  await waitFor(
-    'syncPlayManager.sync.playbackDiffMs',
-    (v) => typeof v === 'number' && v >= -AHEAD_AT_MOST_MS && v <= SEEK_BAR_MS,
+  await see(
+    groupDriftIs((v) => typeof v === 'number' && v >= -AHEAD_AT_MOST_MS && v <= SEEK_BAR_MS),
     {
-      read: getGlobalVal,
       timeout: 20000,
       label: "this member settled after the group's resume, and not ahead of it",
     },
   );
-  const unpausedAt = await getGlobalVal('syncPlayManager.sync.lastCommand.emittedatms');
-  const slowBefore = await getGlobalVal('syncPlayManager.sync.slowSeeks');
+  const unpausedAt = await syncPlayManager.read('sync.lastCommand.emittedatms');
+  expect(typeof unpausedAt, 'the previous Unpause time was read').toBe('number');
+  const slowBefore = await syncPlayManager.read('sync.slowSeeks');
   expect(typeof slowBefore, 'the slow-seek count was read').toBe('number');
   // A pick's seek that outlasted its budget ends the picks: the group waited for it, and the
   // member corrects by seeking no more until a group Seek lands (`syncPlayPlayer.endSeek`).
   const aPickSeekWasSlow = async () => {
-    const slow = await getGlobalVal('syncPlayManager.sync.slowSeeks');
+    const slow = await syncPlayManager.read('sync.slowSeeks');
     expect(typeof slow, 'the slow-seek count was read after a pick').toBe('number');
     return slow > slowBefore;
   };
@@ -725,35 +661,31 @@ it('a time offset picked in the gear corrects the drift at once, without an Unpa
       // (a hold resumes on time). A reading from before the hold is ahead past the bar, so it
       // cannot pass this wait.
       await pickAndWaitForAnswer(0);
-      await waitFor(
-        'syncPlayManager.sync.playbackDiffMs',
-        (v) => typeof v === 'number' && Math.abs(v) <= PICK_BAR_MS,
-        { read: getGlobalVal, timeout: 20000, label: 'the hold brought the node back in step' },
+      await see(
+        groupDriftIs((v) => typeof v === 'number' && Math.abs(v) <= PICK_BAR_MS),
+        { timeout: 20000, label: 'the hold brought the node back in step' },
       );
     }
   } finally {
     // Only when a failure left it raised: a pick of the value in force still arms a check.
-    if ((await getGlobalVal('user.settings.playbackSyncPlayTimeOffsetMs')) !== 0)
-      await pickTimeOffset(0);
+    if ((await playbackTimeOffset()) !== 0) await pickTimeOffset(0);
   }
   if (heldTheGroup) {
-    await waitFor('syncPlayManager.groupState', (g) => g === 'Playing', {
-      read: getGlobalVal,
+    await see(groupStateIs('Playing'), {
       timeout: 15000,
       label: 'a pick seek ran past its budget and the group waited for this Roku, then played',
     });
-    await waitFor('state', (s) => s === 'playing', {
-      read: playerState,
+    await see(videoPlayer.playing(heroId), {
       timeout: 15000,
       label: 'the node playing after a pick seek ran past its budget and the group waited',
     });
   } else {
     expect(
-      await getGlobalVal('syncPlayManager.sync.lastCommand.emittedatms'),
+      await syncPlayManager.read('sync.lastCommand.emittedatms'),
       'no Unpause came in between: the picks alone settled it',
     ).toBe(unpausedAt);
   }
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 it("next and previous from the remote step the whole group, with one item in this Roku's queue", async (testCtx) => {
@@ -763,44 +695,50 @@ it("next and previous from the remote step the whole group, with one item in thi
     );
   expect(nextId, 'a second movie of ten minutes or more to queue').toBeTruthy();
   await syncPlay(member, 'Queue', { ItemIds: [nextId], Mode: 'Queue' });
-  await waitFor('syncPlayManager.sync.playlistCount', (v) => v === 2, {
-    read: getGlobalVal,
-    timeout: 15000,
-    label: "the second movie in the group's playlist",
-  });
+  await see(
+    fieldIs('syncPlayManager.sync.playlistCount', (v) => v === 2, { from: 'global' }),
+    {
+      timeout: 15000,
+      label: "the second movie in the group's playlist",
+    },
+  );
   // One item locally, whatever the group's playlist holds: the following-episode append and the
   // whole-playlist fetch are both gone while following.
   expect(await localQueueCount(), "this Roku's queue while following").toBe(1);
 
-  const first = await getGlobalVal('syncPlayManager.sync.playingItemId');
+  const first = await syncPlayManager.read('sync.playingItemId');
+  expect(first, 'the first group playlist entry was read').toBeTruthy();
   await playerCall(heroId, 'next');
-  await waitFor('syncPlayManager.sync.playingItemId', (v) => Boolean(v) && v !== first, {
-    read: getGlobalVal,
-    timeout: 20000,
-    label: "the group's NextItem moved its playing item",
-  });
-  expect(await getGlobalVal('syncPlayManager.sync.playingItemIndex'), 'the second item').toBe(1);
-  await waitFor('state', (s) => s === 'playing', {
-    read: readPlayer(nextId),
+  await see(
+    playingEntryIs((v) => Boolean(v) && v !== first),
+    {
+      timeout: 20000,
+      label: "the group's NextItem moved its playing item",
+    },
+  );
+  expect(await syncPlayManager.read('sync.playingItemIndex'), 'the second item').toBe(1);
+  await see(videoPlayer.playing(nextId), {
     timeout: 90000,
     label: 'the second movie playing on this Roku',
   });
   expect(await localQueueCount(), "this Roku's queue after the step").toBe(1);
 
-  const second = await getGlobalVal('syncPlayManager.sync.playingItemId');
+  const second = await syncPlayManager.read('sync.playingItemId');
+  expect(second, 'the second group playlist entry was read').toBeTruthy();
   await playerCall(nextId, 'previous');
-  await waitFor('syncPlayManager.sync.playingItemId', (v) => Boolean(v) && v !== second, {
-    read: getGlobalVal,
-    timeout: 20000,
-    label: "the group's PreviousItem moved its playing item back",
-  });
-  expect(await getGlobalVal('syncPlayManager.sync.playingItemIndex'), 'the first item').toBe(0);
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(
+    playingEntryIs((v) => Boolean(v) && v !== second),
+    {
+      timeout: 20000,
+      label: "the group's PreviousItem moved its playing item back",
+    },
+  );
+  expect(await syncPlayManager.read('sync.playingItemIndex'), 'the first item').toBe(0);
+  await see(videoPlayer.playing(heroId), {
     timeout: 90000,
     label: 'the first movie playing again on this Roku',
   });
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 // A Shuffle pick on this Roku goes to the group (`VideoPlayerView.onSyncPlayPicked`, then
@@ -811,73 +749,63 @@ it("next and previous from the remote step the whole group, with one item in thi
 // pick is written to the OSD's `syncPlayPick`, the field the gear's picker sets. Turned off again,
 // the playlist is back in its order with the first movie first, as the repeat cases below expect.
 const pickShuffle = (mode) =>
-  odc.setValue({
-    base: 'scene',
-    keyPath: `#${heroId}.#osd.syncPlayPick`,
-    value: { kind: 'shuffle', value: mode },
-  });
+  arrange(`#${heroId}.#osd.syncPlayPick`, { kind: 'shuffle', value: mode }, { from: 'scene' });
 it("a Shuffle pick on this Roku shuffles the group's playlist without reloading the item", async (testCtx) => {
   if (!pushAvailable)
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  expect(await getGlobalVal('syncPlayManager.sync.playlistCount'), 'two movies queued').toBe(2);
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  expect(await syncPlayManager.read('sync.playlistCount'), 'two movies queued').toBe(2);
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: 'the node playing before the pick',
   });
-  const playing = await getGlobalVal('syncPlayManager.sync.playingItemId');
-  const loads = await getGlobalVal('syncPlayManager.sync.loadCount');
+  const playing = await syncPlayManager.read('sync.playingItemId');
+  const loads = await syncPlayManager.read('sync.loadCount');
+  expect(playing, 'the group playlist entry before shuffle was read').toBeTruthy();
+  expect(typeof loads, 'the load count before shuffle was read').toBe('number');
   try {
     await pickShuffle('Shuffle');
-    await waitFor('syncPlayManager.sync.shuffleMode', (v) => v === 'Shuffle', {
-      read: getGlobalVal,
-      timeout: 15000,
-      label: "the group's Shuffle reached this Roku",
-    });
-    expect(
-      await getVal('#showPlaybackSettings.isButtonSelected'),
-      'the gear lights while the group shuffles',
-    ).toBe(true);
+    await see(
+      fieldIs('syncPlayManager.sync.shuffleMode', (v) => v === 'Shuffle', { from: 'global' }),
+      {
+        timeout: 15000,
+        label: "the group's Shuffle reached this Roku",
+      },
+    );
+    expect(await videoPlayer.gearSelected(), 'the gear lights while the group shuffles').toBe(true);
     // The update's fetch runs after the mode lands, and a load would follow it: watch a window
     // long enough for both, every sample still on the same item with no load. The node's state is
     // not sampled: a drift correction can hold it for a moment, and that is not a reload.
     const sampleUntil = Date.now() + 3000;
     while (Date.now() < sampleUntil) {
-      expect(await getGlobalVal('syncPlayManager.sync.loadCount'), 'no reload for a reorder').toBe(
-        loads,
-      );
-      expect(await getGlobalVal('syncPlayManager.sync.playingItemId'), 'the same item').toBe(
-        playing,
-      );
+      expect(await syncPlayManager.read('sync.loadCount'), 'no reload for a reorder').toBe(loads);
+      expect(await syncPlayManager.read('sync.playingItemId'), 'the same item').toBe(playing);
       await sleep(250);
     }
   } finally {
     await pickShuffle('Sorted');
   }
-  await waitFor('syncPlayManager.sync.shuffleMode', (v) => v === 'Sorted', {
-    read: getGlobalVal,
-    timeout: 15000,
-    label: "the group's Sorted reached this Roku",
-  });
+  await see(
+    fieldIs('syncPlayManager.sync.shuffleMode', (v) => v === 'Sorted', { from: 'global' }),
+    {
+      timeout: 15000,
+      label: "the group's Sorted reached this Roku",
+    },
+  );
   expect(
-    await getGlobalVal('syncPlayManager.sync.playingItemIndex'),
+    await syncPlayManager.read('sync.playingItemIndex'),
     'the playlist back in its order, the first movie first',
   ).toBe(0);
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: 'the node still playing the same item after both picks',
   });
-  expect(await getGlobalVal('syncPlayManager.sync.loadCount'), 'no reload for either pick').toBe(
-    loads,
+  expect(await syncPlayManager.read('sync.loadCount'), 'no reload for either pick').toBe(loads);
+  expect(await videoPlayer.gearSelected(), 'the gear unlit with shuffle and repeat off').toBe(
+    false,
   );
-  expect(
-    await getVal('#showPlaybackSettings.isButtonSelected'),
-    'the gear unlit with shuffle and repeat off',
-  ).toBe(false);
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
 });
 
 // The group's repeat mode is written onto this Roku's queue (SyncPlayManager.syncGroupModes), so
@@ -889,19 +817,18 @@ it("the group's repeat mode reaches this Roku's queue, and the OSD's steps follo
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  expect(await getGlobalVal('syncPlayManager.sync.playingItemIndex'), 'on the first item').toBe(0);
-  expect(await getVal('#itemBack.isEnabled'), 'no previous at the first item while off').toBe(
+  expect(await syncPlayManager.read('sync.playingItemIndex'), 'on the first item').toBe(0);
+  expect(await videoPlayer.previousEnabled(), 'no previous at the first item while off').toBe(
     false,
   );
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatAll' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatAll', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatAll'), {
     timeout: 15000,
     label: "the group's RepeatAll reached this Roku",
   });
   expect(await localRepeatMode(), "the queue holds the group's mode").toBe('RepeatAll');
   expect(
-    await getVal('#itemBack.isEnabled'),
+    await videoPlayer.previousEnabled(),
     'the first item wraps to the last under RepeatAll',
   ).toBe(true);
 });
@@ -915,11 +842,10 @@ it("a Repeat pick on this Roku sets the group's mode, which comes back onto its 
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   expect(
-    (await managerCall('control', { kind: 'repeat', mode: 'RepeatOne' })).value,
+    (await syncPlayManager.repeat('RepeatOne')).value,
     'the pick was posted to the group',
   ).toBe(true);
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatOne', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatOne'), {
     timeout: 15000,
     label: "the group's RepeatOne reached this Roku",
   });
@@ -935,45 +861,48 @@ it('under RepeatOne a finished item starts over for the group, on the same item'
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  expect(
-    await getGlobalVal('syncPlayManager.sync.repeatMode'),
-    'RepeatOne from the case before',
-  ).toBe('RepeatOne');
+  expect(await syncPlayManager.read('sync.repeatMode'), 'RepeatOne from the case before').toBe(
+    'RepeatOne',
+  );
   const item = await getJson(
     `${session.serverUrl}/Users/${session.userId}/Items/${heroId}`,
     tokenHeader(session.token),
   );
   const durationSeconds = (item?.RunTimeTicks ?? 0) / 10_000_000;
   expect(durationSeconds, 'the movie has a known length').toBeGreaterThan(60);
-  const playingItemId = await getGlobalVal('syncPlayManager.sync.playingItemId');
+  const playingItemId = await syncPlayManager.read('sync.playingItemId');
+  expect(playingItemId, 'the group playlist entry before the restart was read').toBeTruthy();
   // Inside the item: a target at or past the end would be clamped 30 s short by the player.
   await syncPlay(member, 'Seek', {
     PositionTicks: Math.round((durationSeconds - 12) * 10_000_000),
   });
-  await waitFor('position', (v) => typeof v === 'number' && v > durationSeconds - 30, {
-    read: playerPosition,
-    timeout: 30000,
-    label: "this member near the end through the group's Seek",
-  });
+  await see(
+    videoPlayer.positionIs(heroId, (v) => typeof v === 'number' && v > durationSeconds - 30),
+    {
+      timeout: 30000,
+      label: "this member near the end through the group's Seek",
+    },
+  );
   // The restart: the same item, from its start, playing again for the group.
-  await waitFor('position', (v) => typeof v === 'number' && v < durationSeconds - 60 && v < 30, {
-    read: playerPosition,
-    timeout: 90000,
-    label: 'the item playing again from its start',
-  });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(
+    videoPlayer.positionIs(
+      heroId,
+      (v) => typeof v === 'number' && v < durationSeconds - 60 && v < 30,
+    ),
+    {
+      timeout: 90000,
+      label: 'the item playing again from its start',
+    },
+  );
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'playing after the restart',
   });
-  expect(await getGlobalVal('syncPlayManager.sync.playingItemId'), 'the same item').toBe(
-    playingItemId,
-  );
-  expect(await getGlobalVal('syncPlayManager.sync.playingItemIndex'), 'the same index').toBe(0);
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('sync.playingItemId'), 'the same item').toBe(playingItemId);
+  expect(await syncPlayManager.read('sync.playingItemIndex'), 'the same index').toBe(0);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatNone' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatNone', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatNone'), {
     timeout: 15000,
     label: 'repeat off again for the cases after',
   });
@@ -989,62 +918,62 @@ it('a second same-item NextItem right after a RepeatOne restart does not reload 
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatOne' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatOne', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatOne'), {
     timeout: 15000,
     label: "the group's RepeatOne reached this Roku",
   });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'playing before the double step',
   });
-  const playingItemId = await getGlobalVal('syncPlayManager.sync.playingItemId');
-  const loadsBefore = await getGlobalVal('syncPlayManager.sync.loadCount');
-  const unpausedAt = await getGlobalVal('syncPlayManager.sync.lastCommand.emittedatms');
+  const playingItemId = await syncPlayManager.read('sync.playingItemId');
+  const loadsBefore = await syncPlayManager.read('sync.loadCount');
+  const unpausedAt = await syncPlayManager.read('sync.lastCommand.emittedatms');
+  expect(playingItemId, 'the group playlist entry before the restart was read').toBeTruthy();
+  expect(typeof loadsBefore, 'the earlier load count was read').toBe('number');
+  expect(typeof unpausedAt, 'the previous Unpause time was read').toBe('number');
   expect(typeof loadsBefore, 'the manager counts its loads').toBe('number');
   // Two members step the same item. The second step goes out once this member has started loading
   // the first restart: two steps that arrive together are one fetch (the older is superseded), so
   // only a step that finds the load performed can reload it.
   await syncPlay(member, 'NextItem', { PlaylistItemId: playingItemId });
-  await waitFor('syncPlayManager.sync.loadCount', (v) => v > loadsBefore, {
-    read: getGlobalVal,
+  await see(loadedAfter(loadsBefore), {
     timeout: 20000,
     interval: 50,
     label: 'the first restart loading on this Roku',
   });
   await syncPlay(member, 'NextItem', { PlaylistItemId: playingItemId });
   // The group starts again once this member's Ready is accepted: an Unpause newer than the steps.
-  await waitFor(
-    'syncPlayManager.sync.lastCommand.emittedatms',
-    (v) => typeof v === 'number' && v > unpausedAt,
+  await see(
+    fieldIs(
+      'syncPlayManager.sync.lastCommand.emittedatms',
+      (v) => typeof v === 'number' && v > unpausedAt,
+      { from: 'global' },
+    ),
     {
-      read: getGlobalVal,
       timeout: 90000,
       label: "the group's Unpause after the restart",
     },
   );
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'playing after the restart',
   });
-  await waitFor('position', (v) => typeof v === 'number' && v < 30, {
-    read: playerPosition,
-    timeout: 30000,
-    label: 'the item playing from its start',
-  });
+  await see(
+    videoPlayer.positionIs(heroId, (v) => typeof v === 'number' && v < 30),
+    {
+      timeout: 30000,
+      label: 'the item playing from its start',
+    },
+  );
   expect(
-    (await getGlobalVal('syncPlayManager.sync.loadCount')) - loadsBefore,
+    (await syncPlayManager.read('sync.loadCount')) - loadsBefore,
     'the item was loaded once for the two steps',
   ).toBe(1);
-  expect(await getGlobalVal('syncPlayManager.sync.playingItemId'), 'the same item').toBe(
-    playingItemId,
-  );
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('sync.playingItemId'), 'the same item').toBe(playingItemId);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatNone' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatNone', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatNone'), {
     timeout: 15000,
     label: 'repeat off again for the cases after',
   });
@@ -1054,22 +983,20 @@ it('a second same-item NextItem right after a RepeatOne restart does not reload 
 // this Roku has started loading it, so the caller's next request reaches a member mid-load.
 async function restartAndCatchTheLoad() {
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatOne' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatOne', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatOne'), {
     timeout: 15000,
     label: "the group's RepeatOne reached this Roku",
   });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'playing before the restart',
   });
-  const playingItemId = await getGlobalVal('syncPlayManager.sync.playingItemId');
-  const loadsBefore = await getGlobalVal('syncPlayManager.sync.loadCount');
+  const playingItemId = await syncPlayManager.read('sync.playingItemId');
+  const loadsBefore = await syncPlayManager.read('sync.loadCount');
+  expect(playingItemId, 'the group playlist entry before the restart was read').toBeTruthy();
   expect(typeof loadsBefore, 'the manager counts its loads').toBe('number');
   await syncPlay(member, 'NextItem', { PlaylistItemId: playingItemId });
-  await waitFor('syncPlayManager.sync.loadCount', (v) => v > loadsBefore, {
-    read: getGlobalVal,
+  await see(loadedAfter(loadsBefore), {
     timeout: 20000,
     interval: 50,
     label: 'the restart loading on this Roku',
@@ -1078,8 +1005,7 @@ async function restartAndCatchTheLoad() {
 }
 async function repeatOffAgain() {
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatNone' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatNone', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatNone'), {
     timeout: 15000,
     label: 'repeat off again for the cases after',
   });
@@ -1092,58 +1018,46 @@ it("another member's Pause while this Roku loads a restart leaves it paused with
     );
   const { loadsBefore } = await restartAndCatchTheLoad();
   await syncPlay(member, 'Pause');
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Pause', {
-    read: getGlobalVal,
+  await see(lastCommandNamed('Pause'), {
     timeout: 20000,
     label: "the group's Pause reached this Roku during its load",
   });
-  await waitFor('state', (s) => s === 'paused', {
-    read: playerState,
+  await see(videoPlayer.paused(heroId), {
     timeout: 90000,
     label: 'the node paused once the restart loaded',
   });
-  await waitFor('#osd.visible', (v) => v === true, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(heroId, true), {
     timeout: 10000,
     label: "the OSD up on the group's pause",
   });
-  await waitFor('syncPlayManager.groupState', (v) => v === 'Paused', {
-    read: getGlobalVal,
+  await see(groupStateIs('Paused'), {
     timeout: 30000,
     label: "the group paused after this member's Ready",
   });
   await syncPlay(member, 'Unpause');
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Unpause', {
-    read: getGlobalVal,
+  await see(lastCommandNamed('Unpause'), {
     timeout: 20000,
     label: "the group's Unpause reached this Roku",
   });
   // The server's last Pause names a point past where this member stopped, so the Unpause finds it
   // behind and it catches up.
-  await waitFor(
-    'syncPlayManager.sync.playbackDiffMs',
-    (v) => typeof v === 'number' && v >= -150 && v <= 400,
-    {
-      read: getGlobalVal,
-      timeout: 45000,
-      label: 'this member in step with the group after the unpause',
-    },
-  );
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(inSync, {
+    timeout: 45000,
+    label: 'this member in step with the group after the unpause',
+  });
+  await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: "the node playing on the group's unpause",
   });
-  await waitFor('#osd.visible', (v) => v === false, {
-    read: osdVisible,
+  await see(videoPlayer.osdIs(heroId, false), {
     timeout: 10000,
     label: 'the OSD down again after the unpause',
   });
   expect(
-    (await getGlobalVal('syncPlayManager.sync.loadCount')) - loadsBefore,
+    (await syncPlayManager.read('sync.loadCount')) - loadsBefore,
     'the item was loaded once',
   ).toBe(1);
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
   await repeatOffAgain();
 });
 
@@ -1152,56 +1066,50 @@ it("another member's Seek while this Roku loads a restart moves it there with on
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  const seeksBefore = await getGlobalVal('syncPlayManager.sync.groupSeeks');
+  const seeksBefore = await syncPlayManager.read('sync.groupSeeks');
+  expect(typeof seeksBefore, 'the earlier group Seek count was read').toBe('number');
   expect(typeof seeksBefore, 'the manager counts the group Seeks it took').toBe('number');
   const { loadsBefore } = await restartAndCatchTheLoad();
   const target = 120;
   await syncPlay(member, 'Seek', { PositionTicks: target * 10_000_000 });
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Seek', {
-    read: getGlobalVal,
+  await see(lastCommandNamed('Seek'), {
     timeout: 20000,
     interval: 50,
     label: "the group's Seek reached this Roku during its load",
   });
   // The group plays on once this member's Ready at the Seek's point is accepted.
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Unpause', {
-    read: getGlobalVal,
+  await see(lastCommandNamed('Unpause'), {
     timeout: 90000,
     label: "the group's Unpause after the Seek",
   });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'playing after the Seek',
   });
-  await waitFor('position', (v) => typeof v === 'number' && v >= target, {
-    read: playerPosition,
-    timeout: 30000,
-    label: "the node playing from the Seek's target",
-  });
+  await see(
+    videoPlayer.positionIs(heroId, (v) => typeof v === 'number' && v >= target),
+    {
+      timeout: 30000,
+      label: "the node playing from the Seek's target",
+    },
+  );
   expect(await playerPosition(), "near the Seek's target, not past it").toBeLessThan(target + 60);
   // A Ready the server finds off the point is answered with another Seek: one means none was.
   expect(
-    (await getGlobalVal('syncPlayManager.sync.groupSeeks')) - seeksBefore,
+    (await syncPlayManager.read('sync.groupSeeks')) - seeksBefore,
     'group Seeks this member took',
   ).toBe(1);
   expect(
-    (await getGlobalVal('syncPlayManager.sync.loadCount')) - loadsBefore,
+    (await syncPlayManager.read('sync.loadCount')) - loadsBefore,
     'the item was loaded once',
   ).toBe(1);
-  expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+  expect(await syncPlayManager.read('following'), 'still following').toBe(true);
   await repeatOffAgain();
 });
 
 // Opens the OSD gear and returns the number of rows and a reader for a row's title.
 async function openGear() {
-  await waitOsdUp('the OSD up for the gear', { itemId: heroId });
-  await openOsdGearMenu();
-  const rows = await getVal('#optionList.content.getChildCount()');
-  const titles = await getVals(
-    Array.from({ length: rows }, (_, i) => `#optionList.content.${i}.title`),
-  );
-  return { rows, titles };
+  return videoPlayer.openGear(heroId, 'the OSD up for the gear');
 }
 
 // The gear's SyncPlay rows while following, then Leave Group from the gear: the membership ends
@@ -1214,8 +1122,7 @@ it('the gear shows the group rows while following, and its Leave Group leaves wi
     );
   // The group repeats the item, as the REST member set it: the local queue holds that mode.
   await syncPlay(member, 'SetRepeatMode', { Mode: 'RepeatOne' });
-  await waitFor('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatOne', {
-    read: getGlobalVal,
+  await see(repeatModeIs('RepeatOne'), {
     timeout: 15000,
     label: "the group's RepeatOne reached this Roku",
   });
@@ -1237,17 +1144,13 @@ it('the gear shows the group rows while following, and its Leave Group leaves wi
   expect(leaveRow).toBe('Leave Group');
   if (CAPTURE) await captureRawUI('syncPlayGearMenu');
 
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: rows - 1,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    label: 'Leave Group row focused',
+  await syncPlayMenu.focusRow(rows - 1, 'Leave Group row focused', { timeout: 25000 });
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.closed,
+    label: 'the gear menu closed on Leave Group',
+    timeout: 10000,
   });
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('the gear menu closed on Leave Group', { timeout: 10000 });
-  await waitFor('syncPlayManager.inGroup', (v) => v === false, {
-    read: getGlobalVal,
+  await see(inGroupIs(false), {
     timeout: 15000,
     label: "the membership ended on the server's GroupLeft",
   });
@@ -1279,9 +1182,8 @@ it('the gear shows the group rows while following, and its Leave Group leaves wi
  * @returns {Promise<string>} the group's id
  */
 async function freshGroup(name) {
-  await managerCall('leave').catch(() => {});
-  await waitFor('syncPlayManager.inGroup', (v) => v === false, {
-    read: getGlobalVal,
+  await syncPlayManager.leave().catch(() => {});
+  await see(inGroupIs(false), {
     timeout: 20000,
     label: 'the Roku out of the group before',
   });
@@ -1291,9 +1193,8 @@ async function freshGroup(name) {
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
   const id = (await listGroups(member)).find((g) => g.GroupName === name)?.GroupId;
   expect(id, `the member created ${name}`).toBeTruthy();
-  await managerCall('join', id);
-  await waitFor('syncPlayManager.inGroup', (v) => v === true, {
-    read: getGlobalVal,
+  await syncPlayManager.join(id);
+  await see(inGroupIs(true), {
     timeout: 20000,
     label: `the Roku in ${name}`,
   });
@@ -1306,8 +1207,7 @@ const queueHero = () =>
     StartPositionTicks: 0,
   });
 const waitHomeBehindPlayer = (label) =>
-  waitFor('subtype()', (v) => v === 'Home', {
-    read: getActiveVal,
+  see(home.open, {
     timeout: 20000,
     interval: 250,
     label,
@@ -1320,34 +1220,34 @@ it("another member's Stop closes this Roku's player and leaves it in the group, 
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   // The case above leaves the gear menu open over a video that plays on as the viewer's own.
-  await press(ecp.Key.Back);
-  await waitDialogClosed('the gear menu closed', { timeout: 10000 });
-  await stopPlayback();
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    label: 'the gear menu closed',
+    timeout: 10000,
+  });
+  await videoPlayer.stop();
   await waitHomeBehindPlayer("Home, once the viewer's own video is closed");
 
   await freshGroup('RTA stop party');
   await queueHero();
-  await waitMediaPlaying("the group's item", 90000);
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Unpause', {
-    read: getGlobalVal,
+  await videoPlayer.mediaPlaying("the group's item", 90000);
+  await see(lastCommandNamed('Unpause'), {
     timeout: 30000,
     label: "the group's Unpause after this member's first-frame Ready",
   });
-  await waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  await see(videoPlayer.playing(heroId), {
     timeout: 30000,
     label: 'the node playing before the Stop',
   });
 
   await syncPlay(member, 'Stop');
-  await waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === 'Stop', {
-    read: getGlobalVal,
+  await see(lastCommandNamed('Stop'), {
     timeout: 20000,
     label: "the group's Stop reached this Roku",
   });
   await waitHomeBehindPlayer('the player closed on the Stop');
-  expect(await getGlobalVal('syncPlayManager.inGroup'), 'a Stop keeps the membership').toBe(true);
-  expect(await getGlobalVal('syncPlayManager.following'), 'and the follow').toBe(true);
+  expect(await syncPlayManager.read('inGroup'), 'a Stop keeps the membership').toBe(true);
+  expect(await syncPlayManager.read('following'), 'and the follow').toBe(true);
 });
 
 it("a fetch of the group's queue that fails once is tried again, and the item plays", async (testCtx) => {
@@ -1357,25 +1257,24 @@ it("a fetch of the group's queue that fails once is tried again, and the item pl
     );
   await freshGroup('RTA retry party');
   // A player left open would satisfy the playing wait below before this group's item loads.
-  expect(await getActiveVal('subtype()'), 'no player open before the queue').toBe('Home');
-  const loadsBefore = await getGlobalVal('syncPlayManager.sync.loadCount');
+  expect(await home.open.met(), 'Home before the queue').toBe(true);
+  const loadsBefore = await syncPlayManager.read('sync.loadCount');
   expect(typeof loadsBefore, 'the load count was read').toBe('number');
   try {
     await failRequests([{ prefix: 'syncplay-queue-', kind: 'timeout', times: 1 }]);
     await queueHero();
     // The first fetch failed, so a load performed at all is the second try's.
-    await waitFor('syncPlayManager.sync.loadCount', (n) => n > loadsBefore, {
-      read: getGlobalVal,
+    await see(loadedAfter(loadsBefore), {
       timeout: 30000,
       label: "the group's queue loaded on the second try",
     });
-    await waitMediaPlaying("the group's item, loaded on the second try", 90000);
-    expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+    await videoPlayer.mediaPlaying("the group's item, loaded on the second try", 90000);
+    expect(await syncPlayManager.read('following'), 'still following').toBe(true);
   } finally {
     await failRequests([]);
   }
   // Back halts and closes the player, so the next case starts from Home.
-  await stopPlayback();
+  await videoPlayer.stop();
   await waitHomeBehindPlayer('Home, after the retried load is closed');
 });
 
@@ -1385,26 +1284,28 @@ it("a group's queue that cannot be loaded stops this Roku following, so the grou
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   const id = await freshGroup('RTA unloadable party');
-  expect(await getActiveVal('subtype()'), 'no player open before the queue').toBe('Home');
+  expect(await home.open.met(), 'Home before the queue').toBe(true);
   try {
     // An answer with no items: the group's playing item is not in it, which no retry can fix.
     await failRequests([{ prefix: 'syncplay-queue-', kind: 'empty', times: 1 }]);
     await queueHero();
-    await waitFor('syncPlayManager.following', (v) => v === false, {
-      read: getGlobalVal,
-      timeout: 20000,
-      label: 'the Roku no longer following the queue it could not load',
-    });
+    await see(
+      fieldIs('syncPlayManager.following', (v) => v === false, { from: 'global' }),
+      {
+        timeout: 20000,
+        label: 'the Roku no longer following the queue it could not load',
+      },
+    );
   } finally {
     await failRequests([]);
   }
-  expect(await getGlobalVal('syncPlayManager.inGroup'), 'still a member').toBe(true);
+  expect(await syncPlayManager.read('inGroup'), 'still a member').toBe(true);
   // Neither member holds the group now: the REST member ignores waits, and so does a member
   // that stopped following. The server plays on.
   await expect
     .poll(async () => (await serverGroup(id))?.State, { timeout: 15000, interval: 500 })
     .toBe('Playing');
-  expect(await getActiveVal('subtype()'), 'no player opened').toBe('Home');
+  expect(await home.open.met(), 'Home still open').toBe(true);
 });
 
 it('reset() leaves the group on the server, which ends a group this Roku was the last member of', async (testCtx) => {
@@ -1419,9 +1320,9 @@ it('reset() leaves the group on the server, which ends a group this Roku was the
   // group with no member is deleted: still listed means this Roku is in it.
   expect(Boolean(await serverGroup(id)), 'the group lives on with this Roku in it').toBe(true);
   // Sign-out and a server switch call this (`userAuth.bs`).
-  await managerCall('reset');
+  await syncPlayManager.reset();
   await expect
     .poll(async () => Boolean(await serverGroup(id)), { timeout: 15000, interval: 500 })
     .toBe(false);
-  expect(await getGlobalVal('syncPlayManager.inGroup'), 'out of the group locally').toBe(false);
+  expect(await syncPlayManager.read('inGroup'), 'out of the group locally').toBe(false);
 });

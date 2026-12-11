@@ -17,26 +17,19 @@
  * channel to the Roku (https without the companion plugin).
  */
 import { afterAll, afterEach, beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
+import { arrange } from '../lib/arrange.js';
 import { RTA_CONFIG } from '../config.js';
+import { authenticate, authenticateForPush, commandChannelAvailable } from '../lib/jellyfin.js';
+import { home, videoPlayer } from '../lib/screens/index.js';
 import {
-  authenticate,
-  authenticateForPush,
-  commandChannelAvailable,
-  getJson,
-  postJson,
-  tokenHeader,
-} from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
-import {
-  getGlobalVal,
-  press,
-  readPlayer,
-  stopPlayback,
-  waitFor,
-  waitMediaPlaying,
-} from '../lib/steps.js';
+  listGroups,
+  longMovieIds,
+  seekBudget,
+  serverDeviceName,
+  syncPlay,
+  syncPlayManager,
+} from '../lib/syncPlayFixture.js';
+import { fieldFrom, fieldIs, Key, press, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const GROUP_NAME = `RTA correction party ${Date.now()}`;
@@ -66,55 +59,46 @@ let pushAvailable;
 let seedStarted = false;
 let heroId;
 
-const syncPlay = (who, action, body = {}) =>
-  postJson(
-    `${who.serverUrl}/SyncPlay/${action}`,
-    { ...tokenHeader(who.token), 'Content-Type': 'application/json' },
-    body,
-  );
-const listGroups = (who) => getJson(`${who.serverUrl}/SyncPlay/List`, tokenHeader(who.token));
-const managerCall = (funcName, ...funcParams) =>
-  odc.callFunc(
-    { base: 'global', keyPath: 'syncPlayManager', funcName, funcParams },
-    { timeout: 10000 },
-  );
 const setOffset = (value) =>
-  odc.setValue({ base: 'global', keyPath: 'user.settings.playbackSyncPlayTimeOffsetMs', value });
-const player = () => readPlayer(heroId);
-const playerState = () => player()('state');
-const playerPosition = () => player()('position');
+  arrange('user.settings.playbackSyncPlayTimeOffsetMs', value, { from: 'global' });
+const playerState = () => videoPlayer.itemField(heroId, 'state');
+const playerPosition = () => videoPlayer.itemField(heroId, 'position');
 const waitLastCommand = (name) =>
-  waitFor('syncPlayManager.sync.lastCommand.command', (v) => v === name, {
-    read: getGlobalVal,
-    timeout: 15000,
-    label: `the group's ${name} at this member`,
-  });
-const waitDriftInside = () =>
-  waitFor(
-    'syncPlayManager.sync.playbackDiffMs',
-    (v) => typeof v === 'number' && v >= -THRESHOLD_MS && v <= BEHIND_THRESHOLD_MS,
+  see(
+    fieldIs('syncPlayManager.sync.lastCommand.command', (v) => v === name, { from: 'global' }),
     {
-      read: getGlobalVal,
+      timeout: 15000,
+      label: `the group's ${name} at this member`,
+    },
+  );
+const waitDriftInside = () =>
+  see(
+    fieldIs(
+      'syncPlayManager.sync.playbackDiffMs',
+      (v) => typeof v === 'number' && v >= -THRESHOLD_MS && v <= BEHIND_THRESHOLD_MS,
+      { from: 'global' },
+    ),
+    {
       timeout: 20000,
       label: "this member's drift from the group inside the correction thresholds",
     },
   );
-const osdVisible = () => player()('#osd.visible');
+const osdVisible = () => videoPlayer.itemField(heroId, '#osd.visible');
 const waitGroup = (state) =>
-  waitFor('syncPlayManager.groupState', (s) => s === state, {
-    read: getGlobalVal,
-    timeout: 15000,
-    label: `the group ${state}`,
-  });
+  see(
+    fieldIs('syncPlayManager.groupState', (s) => s === state, { from: 'global' }),
+    {
+      timeout: 15000,
+      label: `the group ${state}`,
+    },
+  );
 const waitPaused = () =>
-  waitFor('state', (s) => s === 'paused', {
-    read: playerState,
+  see(videoPlayer.paused(heroId), {
     timeout: 10000,
     label: "the node paused on the group's pause",
   });
 const waitPlaying = () =>
-  waitFor('state', (s) => s === 'playing', {
-    read: playerState,
+  see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: 'the node playing',
   });
@@ -122,13 +106,13 @@ const waitPlaying = () =>
 async function correctionSeekOut() {
   const t0 = Date.now();
   while (Date.now() - t0 < 5000) {
-    const phase = await getGlobalVal('syncPlayManager.sync.trackerPhase');
+    const phase = await syncPlayManager.read('sync.trackerPhase');
     if (phase === 'seeking' || phase === 'landing') return phase;
   }
   return undefined;
 }
 const slowSeeks = async () => {
-  const count = await getGlobalVal('syncPlayManager.sync.slowSeeks');
+  const count = await syncPlayManager.read('sync.slowSeeks');
   expect(typeof count, 'the slow-seek count was read').toBe('number');
   return count;
 };
@@ -136,7 +120,7 @@ const slowSeeks = async () => {
 // landing budget, once. Far under any real seek, so that seek outlasts it.
 const SHORT_SEEK_BUDGET_MS = 200;
 const armSlowSeek = () =>
-  odc.setValue({ base: 'global', keyPath: 'rtaSyncPlaySeekBudgetMs', value: SHORT_SEEK_BUDGET_MS });
+  arrange('rtaSyncPlaySeekBudgetMs', SHORT_SEEK_BUDGET_MS, { from: 'global' });
 // The slow seeks a landed group Seek has answered (`landGroupSeek`). The count starts at zero with
 // the app, which `beforeAll` relaunches.
 let slowSeeksAnswered = 0;
@@ -146,14 +130,20 @@ let slowSeeksAnswered = 0;
  * (`syncPlayPlayer.endSeek`), until a seek lands in time, and only the group can ask for that one.
  */
 async function landGroupSeek() {
-  const before = await getGlobalVal('syncPlayManager.sync.lastCommand.emittedatms');
+  const before = await syncPlayManager.read('sync.lastCommand.emittedatms');
   const at = await playerPosition();
+  expect(typeof before, 'the previous command time was read').toBe('number');
+  expect(typeof at, 'the position before the group seek was read').toBe('number');
   const target = at > 120 ? at - 60 : at + 60;
   await syncPlay(member, 'Seek', { PositionTicks: Math.round(target * 10_000_000) });
-  await waitFor(
-    'syncPlayManager.sync.lastCommand',
-    (c) => c?.command === 'Unpause' && typeof c.emittedatms === 'number' && c.emittedatms > before,
-    { read: getGlobalVal, timeout: 30000, label: "the group's Unpause after its Seek landed here" },
+  await see(
+    fieldIs(
+      'syncPlayManager.sync.lastCommand',
+      (c) =>
+        c?.command === 'Unpause' && typeof c.emittedatms === 'number' && c.emittedatms > before,
+      { from: 'global' },
+    ),
+    { timeout: 30000, label: "the group's Unpause after its Seek landed here" },
   );
   await waitPlaying();
   slowSeeksAnswered = await slowSeeks();
@@ -207,57 +197,48 @@ async function expectBackInStep() {
   await waitDriftInside();
   await waitPlaying();
   const before = await playerPosition();
-  await waitFor('position', (p) => p > before + 1, {
-    read: playerPosition,
-    timeout: 5000,
-    label: 'the node still moving',
-  });
+  expect(typeof before, 'the earlier position was read').toBe('number');
+  await see(
+    videoPlayer.positionIs(heroId, (p) => p > before + 1),
+    {
+      timeout: 5000,
+      label: 'the node still moving',
+    },
+  );
   await waitDriftInside();
   expect(await playerState(), 'the node still playing').toBe('playing');
 }
 
 beforeAll(async () => {
-  session = await authenticateForPush(RTA_CONFIG.server, () =>
-    getGlobalVal('device.serverDeviceName'),
-  );
+  session = await authenticateForPush(RTA_CONFIG.server, serverDeviceName);
   pushAvailable = await commandChannelAvailable(session);
   if (!pushAvailable) return;
   member = await authenticate(RTA_CONFIG.server, { role: 'member' });
-  const query = new URLSearchParams({
-    UserId: session.userId,
-    IncludeItemTypes: 'Movie',
-    Recursive: 'true',
-    SortBy: 'SortName',
-    SortOrder: 'Ascending',
-    Fields: 'RunTimeTicks',
-    Limit: '50',
-  });
-  const data = await getJson(`${session.serverUrl}/Items?${query}`, tokenHeader(session.token));
   // Long enough that the end-of-item case's 30 s jump back is plain to see.
-  const tenMinutesTicks = 10 * 60 * 10_000_000;
-  heroId = (data?.Items ?? []).find((i) => (i.RunTimeTicks ?? 0) >= tenMinutesTicks)?.Id ?? '';
+  [heroId = ''] = await longMovieIds(session);
   expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
   await syncPlay(member, 'Leave').catch(() => {});
   seedStarted = true;
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'syncplay-correction');
+  await home.arrive({ session, locale: LOCALE, label: 'syncplay-correction' });
 
   await syncPlay(member, 'New', { GroupName: GROUP_NAME });
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
   const groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
   expect(groupId, 'the member created the group').toBeTruthy();
-  await managerCall('join', groupId);
-  await waitFor('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, {
-    timeout: 20000,
-    label: 'the Roku in the group',
-  });
+  await syncPlayManager.join(groupId);
+  await see(
+    fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),
+    {
+      timeout: 20000,
+      label: 'the Roku in the group',
+    },
+  );
   await syncPlay(member, 'SetNewQueue', {
     PlayingQueue: [heroId],
     PlayingItemPosition: 0,
     StartPositionTicks: 0,
   });
-  await waitMediaPlaying("the group's item", 90000);
+  await videoPlayer.mediaPlaying("the group's item", 90000);
   await waitLastCommand('Unpause');
   await waitPlaying();
 });
@@ -265,8 +246,8 @@ beforeAll(async () => {
 afterAll(async () => {
   if (seedStarted) {
     await setOffset(0).catch(() => {});
-    await stopPlayback().catch(() => {});
-    await managerCall('leave').catch(() => {});
+    await videoPlayer.stop().catch(() => {});
+    await syncPlayManager.leave().catch(() => {});
   }
   if (member) await syncPlay(member, 'Leave').catch(() => {});
 });
@@ -288,27 +269,31 @@ it('a group pause leaves the drift unknown, and a member ahead of the group land
   await setOffset(AHEAD_OFFSET_MS);
   await syncPlay(member, 'Pause');
   await waitPaused();
-  await waitFor('syncPlayManager.sync.playbackDiffMs', (v) => v === undefined || v === null, {
-    read: getGlobalVal,
-    timeout: 5000,
-    label: 'the drift unknown while the group is paused',
-  });
+  await see(
+    fieldFrom('syncPlayManager.sync.playbackDiffMs', Boolean, syncPlayManager.driftIsUnknown),
+    { timeout: 5000, label: 'the drift unknown while the group is paused' },
+  );
   await syncPlay(member, 'Unpause');
   await waitLastCommand('Unpause');
   // The offset stays until the node plays, so it resumes early by the offset: the comparison
   // places the resume on the clock again at every event, and would resume on time if the offset
   // were taken back before then.
   await waitPlaying();
-  const correctionsBefore = await getGlobalVal('syncPlayManager.sync.correctionsDone');
+  const correctionsBefore = await syncPlayManager.read('sync.correctionsDone');
+  expect(typeof correctionsBefore, 'the previous correction count was read').toBe('number');
   await setOffset(0);
   // The member now sits ahead of the group by the offset. The comparison holds it at its first
   // reading, before a drift that large is ever published, so the case waits for the correction
   // itself and then for the member in step.
-  await waitFor('syncPlayManager.sync.correctionsDone', (v) => v > correctionsBefore, {
-    read: getGlobalVal,
-    timeout: 15000,
-    label: 'the correction for the member ahead of the group, run to its end',
-  });
+  await see(
+    fieldIs('syncPlayManager.sync.correctionsDone', (v) => v > correctionsBefore, {
+      from: 'global',
+    }),
+    {
+      timeout: 15000,
+      label: 'the correction for the member ahead of the group, run to its end',
+    },
+  );
   await expectBackInStep();
 });
 
@@ -335,21 +320,28 @@ async function pauseRound() {
   await waitLastCommand('Unpause');
   await waitPlaying();
   const from = await playerPosition();
-  await waitFor('position', (p) => p > from + 1.5, {
-    read: playerPosition,
-    timeout: 10000,
-    label: 'the node playing on after the round',
-  });
-  await waitFor('syncPlayManager.sync.correctionInFlight', (v) => v === false, {
-    read: getGlobalVal,
-    timeout: 15000,
-    label: 'no correction under way after the round',
-  });
-  await waitFor('syncPlayManager.sync.trackerPhase', (v) => v === 'ready', {
-    read: getGlobalVal,
-    timeout: 10000,
-    label: 'the tracker at rest after the round',
-  });
+  expect(typeof from, 'the earlier position was read').toBe('number');
+  await see(
+    videoPlayer.positionIs(heroId, (p) => p > from + 1.5),
+    {
+      timeout: 10000,
+      label: 'the node playing on after the round',
+    },
+  );
+  await see(
+    fieldIs('syncPlayManager.sync.correctionInFlight', (v) => v === false, { from: 'global' }),
+    {
+      timeout: 15000,
+      label: 'no correction under way after the round',
+    },
+  );
+  await see(
+    fieldIs('syncPlayManager.sync.trackerPhase', (v) => v === 'ready', { from: 'global' }),
+    {
+      timeout: 10000,
+      label: 'the tracker at rest after the round',
+    },
+  );
   await waitPlaying();
   await waitDriftInside();
 }
@@ -360,13 +352,11 @@ it('pause rounds leave this member in step, with no correction', async (testCtx)
   // The round before the count: whatever the last case left (an offset taken back a moment ago) is put
   // right by this Unpause, its seek or its correction.
   await pauseRound();
-  const before = await getGlobalVal('syncPlayManager.sync.correctionsDone');
+  const before = await syncPlayManager.read('sync.correctionsDone');
   expect(typeof before, 'the corrections count is published').toBe('number');
   for (let round = 0; round < PAUSE_ROUNDS; round++) await pauseRound();
-  const drift = await getGlobalVal('syncPlayManager.sync.playbackDiffMs');
-  expect(await getGlobalVal('syncPlayManager.sync.correctionsDone'), 'no correction ran').toBe(
-    before,
-  );
+  const drift = await syncPlayManager.read('sync.playbackDiffMs');
+  expect(await syncPlayManager.read('sync.correctionsDone'), 'no correction ran').toBe(before);
   expect(typeof drift, 'the drift is read').toBe('number');
   expect(Math.abs(drift), 'the drift after the rounds').toBeLessThan(PAUSE_ROUND_DRIFT_MS);
 });
@@ -376,15 +366,18 @@ it("the viewer's Play key during a correction's seek pauses the group at the lan
   // Three rounds: the press can land while the node still reads `playing` or once it buffers.
   for (let round = 0; round < 3; round++) {
     await forceCorrectionSeek();
-    await press(ecp.Key.Play);
+    await videoPlayer.togglePlayback();
     await setOffset(0);
     await waitGroup('Paused');
     await waitPaused();
     expect(await osdVisible(), 'the OSD up, as for any pause on the Play key').toBe(true);
     await expectStaysPaused();
-    expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
-    await press(ecp.Key.Play);
-    await waitGroup('Playing');
+    expect(await syncPlayManager.read('following'), 'still following').toBe(true);
+    await press(Key.Play, {
+      causes: fieldIs('syncPlayManager.groupState', (s) => s === 'Playing', { from: 'global' }),
+      timeout: 15000,
+      label: 'the group Playing',
+    });
     await waitPlaying();
     await waitDriftInside();
   }
@@ -393,7 +386,7 @@ it("the viewer's Play key during a correction's seek pauses the group at the lan
 it("the viewer's Play key during a correction's hold means pause: the group pauses and nothing resumes it", async (testCtx) => {
   skipWithoutPush(testCtx);
   await forceCorrectionHold();
-  await press(ecp.Key.Play);
+  await videoPlayer.togglePlayback();
   await setOffset(0);
   await waitGroup('Paused');
   expect(await osdVisible(), 'the OSD up').toBe(true);
@@ -409,8 +402,7 @@ it("another member's Pause during a correction's hold brings up the OSD", async 
   await forceCorrectionHold();
   await syncPlay(member, 'Pause');
   await setOffset(0);
-  await waitFor('#osd.visible', (v) => v === true, {
-    read: player(),
+  await see(videoPlayer.osdIs(heroId, true), {
     timeout: 5000,
     label: 'the OSD up on the group pause',
   });
@@ -428,8 +420,8 @@ it('a resume that seeks reports no stall, so the group does not wait', async (te
   const sampleFor = async (ms) => {
     const t0 = Date.now();
     while (Date.now() - t0 < ms) {
-      phases.add(await getGlobalVal('syncPlayManager.sync.trackerPhase'));
-      groupStates.add(await getGlobalVal('syncPlayManager.groupState'));
+      phases.add(await syncPlayManager.read('sync.trackerPhase'));
+      groupStates.add(await syncPlayManager.read('groupState'));
     }
   };
   const slowBefore = await slowSeeks();
@@ -464,26 +456,30 @@ it('a resume that seeks reports no stall, so the group does not wait', async (te
 it('a correction seek that outlasts its budget holds the group once, and the member still corrects by a seek of its own after', async (testCtx) => {
   skipWithoutPush(testCtx);
   const slowBefore = await slowSeeks();
-  const readiesBefore = await getGlobalVal('syncPlayManager.sync.readiesSent');
+  const readiesBefore = await syncPlayManager.read('sync.readiesSent');
   expect(typeof readiesBefore, 'the Ready count was read').toBe('number');
   try {
     await armSlowSeek();
     await forceCorrectionSeek();
-    await waitFor('syncPlayManager.sync.slowSeeks', (v) => v > slowBefore, {
-      read: getGlobalVal,
-      timeout: 15000,
-      label: "the correction's seek counted as slow",
-    });
-    expect(await getGlobalVal('rtaSyncPlaySeekBudgetMs'), 'the short budget was used once').toBe(0);
+    await see(
+      fieldIs('syncPlayManager.sync.slowSeeks', (v) => v > slowBefore, { from: 'global' }),
+      {
+        timeout: 15000,
+        label: "the correction's seek counted as slow",
+      },
+    );
+    expect(await seekBudget(), 'the short budget was used once').toBe(0);
     // The group heard of the stall and waited for this member's Ready.
-    await waitFor('syncPlayManager.sync.readiesSent', (v) => v > readiesBefore, {
-      read: getGlobalVal,
-      timeout: 20000,
-      label: "this member's Ready after its slow seek",
-    });
+    await see(
+      fieldIs('syncPlayManager.sync.readiesSent', (v) => v > readiesBefore, { from: 'global' }),
+      {
+        timeout: 20000,
+        label: "this member's Ready after its slow seek",
+      },
+    );
     await waitGroup('Playing');
     await waitPlaying();
-    expect(await getGlobalVal('syncPlayManager.following'), 'still following').toBe(true);
+    expect(await syncPlayManager.read('following'), 'still following').toBe(true);
     // Behind again, and a seek of its own goes out: one slow seek that landed is one sample of
     // what a seek takes here, not a reason to stop seeking (`syncPlayConverge.seeksTooSlow`).
     // A resume can spend its check before the offset is raised, so it is tried again, as
@@ -492,7 +488,7 @@ it('a correction seek that outlasts its budget holds the group once, and the mem
     for (let attempt = 0; attempt < 4 && !sought; attempt++) sought = await resumeBehind();
     expect(sought, 'a correction seek after a slow one').toBeTruthy();
   } finally {
-    await odc.setValue({ base: 'global', keyPath: 'rtaSyncPlaySeekBudgetMs', value: 0 });
+    await arrange('rtaSyncPlaySeekBudgetMs', 0, { from: 'global' });
     await setOffset(0);
   }
   await waitGroup('Playing');
@@ -502,7 +498,8 @@ it('a correction seek that outlasts its budget holds the group once, and the mem
 
 it('a correction whose seek would run off the item is skipped, with no jump back', async (testCtx) => {
   skipWithoutPush(testCtx);
-  const duration = await player()('duration');
+  const duration = await videoPlayer.itemField(heroId, 'duration');
+  expect(duration, 'the item duration was read').toBeGreaterThan(2.5);
   const start = duration - 2.5;
   await syncPlay(member, 'Seek', { PositionTicks: Math.round(start * 10_000_000) });
   await waitLastCommand('Seek');
@@ -521,10 +518,13 @@ it('a correction whose seek would run off the item is skipped, with no jump back
 
 it('a leave leaves the drift unknown', async (testCtx) => {
   skipWithoutPush(testCtx);
-  await managerCall('leave');
-  await waitFor('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === false, {
-    timeout: 10000,
-    label: 'this member out of the group',
-  });
-  expect([undefined, null]).toContain(await getGlobalVal('syncPlayManager.sync.playbackDiffMs'));
+  await syncPlayManager.leave();
+  await see(
+    fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === false, { from: 'scene' }),
+    {
+      timeout: 10000,
+      label: 'this member out of the group',
+    },
+  );
+  expect(await syncPlayManager.driftIsUnknown()).toBe(true);
 });
