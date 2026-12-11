@@ -346,7 +346,7 @@ function api(pathname, opts = {}) {
  */
 function httpsTransport(
   pathname,
-  { method = 'GET', body, token, timeoutMs = REQUEST_TIMEOUT_MS } = {},
+  { method = 'GET', body, token, timeoutMs = REQUEST_TIMEOUT_MS, signal } = {},
 ) {
   const payload = body ? JSON.stringify(body) : null;
   return new Promise((resolve, reject) => {
@@ -354,6 +354,7 @@ function httpsTransport(
       `${API}${pathname}`,
       {
         method,
+        signal,
         // The global agent puts a 5 s socket timeout on every request, which
         // would cut a slow call off before the limit below applies.
         agent: false,
@@ -635,16 +636,18 @@ export async function acquireDeviceLock({
     const mode = tookRef ? 'publisher' : 'observer';
     // Started here rather than on demand: an unbounded hold (watch mode, a long
     // capture matrix) must renew or the lease expires under a live run.
-    const stopRefresh = tookRef ? startRefresh(repo, token, ref, deviceHost, holder) : () => {};
+    const refresh = tookRef ? startRefresh(repo, token, ref, deviceHost, holder) : null;
+    const stopRefresh = refresh?.stop ?? (() => {});
     return {
       held: tookRef,
       mode,
       degraded: false,
       meta: { locked: tookRef, mode, degraded: false, holder, deviceKey: key },
-      // Stopping the heartbeat is part of releasing. Leaving it running would keep
-      // minting tag objects and PATCHing a ref that no longer exists.
       release: async () => {
         stopRefresh();
+        // Drain a sent PATCH before deleting the ref a successor can take.
+        const pendingPatch = refresh?.pendingPatch;
+        if (pendingPatch) await pendingPatch.catch(() => {});
         return releaseRef(repo, token, ref, tookRef);
       },
       stopRefresh,
@@ -711,24 +714,43 @@ async function releaseRef(repo, token, ref, tookRef) {
 /**
  * Keep a lease alive by re-stamping the tag date. Runs for every publisher, not
  * only watch mode. This is what makes DEFAULT_LEASE_MS a lease timeout rather
- * than a cap on run length. Returns a stop function, which `release()` calls.
+ * than a cap on run length.
  * `unref()` so the timer never keeps the process up.
  */
 function startRefresh(repo, token, ref, deviceHost, holder) {
+  let stopped = false;
+  let refreshing = false;
+  let pendingPatch;
   const timer = setInterval(async () => {
+    if (stopped || refreshing) return;
+    refreshing = true;
     try {
       const tagSha = await createHolderTag(repo, token, deviceHost, holder);
-      await api(`/repos/${repo}/git/refs/${ref}`, {
+      if (stopped) return;
+      pendingPatch = api(`/repos/${repo}/git/refs/${ref}`, {
         method: 'PATCH',
         token,
         body: { sha: tagSha, force: true },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
+      await pendingPatch;
     } catch {
       // Best effort; the next acquire's staleness check is the backstop.
+    } finally {
+      pendingPatch = undefined;
+      refreshing = false;
     }
   }, REFRESH_MS);
   timer.unref?.();
-  return () => clearInterval(timer);
+  return {
+    stop: () => {
+      stopped = true;
+      clearInterval(timer);
+    },
+    get pendingPatch() {
+      return pendingPatch;
+    },
+  };
 }
 
 /**

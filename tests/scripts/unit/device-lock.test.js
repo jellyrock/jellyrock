@@ -71,6 +71,12 @@ function fakeGitHub({ refs = new Map(), tags = new Map(), failWith = null } = {}
       refs.delete(pathname.replace('/git/refs/', ''));
       return reply(204, null);
     }
+    if (pathname.startsWith('/git/refs/device-lock/') && method === 'PATCH') {
+      const name = pathname.replace('/git/refs/', '');
+      if (!refs.has(name)) return reply(404, {});
+      refs.set(name, body.sha);
+      return reply(200, { object: { sha: body.sha } });
+    }
     // Tripwire. The module used to poll the Actions API to yield to in-flight CI
     // runs; that was removed once a LAN sweep showed CI runs on its own Roku, so
     // the check only ever blocked a developer from a device CI wasn't using.
@@ -303,6 +309,114 @@ describe('device-lock: releasing the ref', () => {
     expect(RELEASE_TRY_MS).toBeGreaterThan(0);
     expect(RELEASE_TRY_MS).toBeLessThan(REQUEST_TIMEOUT_MS);
     expect(limits).toEqual(Array(3).fill(RELEASE_TRY_MS));
+  });
+});
+
+describe('device-lock: releasing during a heartbeat', () => {
+  const ref = `device-lock/${DEVICE_KEY}`;
+  const deletion = `DELETE /git/refs/${ref}`;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.spyOn(globalThis, 'setInterval');
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  async function startLease() {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const lock = await mod.acquireDeviceLock({ what: 'first holder', deviceHost: DEVICE });
+    const [tick] = setInterval.mock.lastCall;
+    return { gh, lock, tick };
+  }
+
+  async function acquireSuccessor() {
+    const lock = await mod.acquireDeviceLock({ what: 'successor', deviceHost: DEVICE });
+    expect(lock.held).toBe(true);
+  }
+
+  it('releases during tag preparation without letting the heartbeat replace the successor', async () => {
+    const { gh, lock, tick } = await startLease();
+    const preparing = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    mod._internals.setTransport(async (pathname, opts) => {
+      if (pathname.endsWith('/git/tags') && JSON.parse(opts.body.message).what === 'first holder') {
+        preparing.resolve();
+        await resume.promise;
+      }
+      return gh.handler(pathname, opts);
+    });
+
+    const heartbeat = tick();
+    await preparing.promise;
+    expect(await lock.release()).toBe(true);
+    await acquireSuccessor();
+    const successorTag = gh.refs.get(ref);
+    resume.resolve();
+    await heartbeat;
+
+    expect(gh.refs.get(ref)).toBe(successorTag);
+    expect(gh.calls).not.toContain(`PATCH /git/refs/${ref}`);
+  });
+
+  it.each(['success', 'rejection'])(
+    'waits for an in-flight PATCH (%s) before deleting',
+    async (outcome) => {
+      const { gh, lock, tick } = await startLease();
+      const patchStarted = Promise.withResolvers();
+      const settlePatch = Promise.withResolvers();
+      mod._internals.setTransport(async (pathname, opts) => {
+        if (opts.method === 'PATCH') {
+          patchStarted.resolve();
+          await settlePatch.promise;
+        }
+        return gh.handler(pathname, opts);
+      });
+
+      const heartbeat = tick();
+      await patchStarted.promise;
+      const release = lock.release();
+      await new Promise((resolve) => setImmediate(resolve));
+      const callsWhilePending = [...gh.calls];
+      if (outcome === 'rejection') settlePatch.reject(new Error('heartbeat transport timed out'));
+      else settlePatch.resolve();
+      expect(await release).toBe(true);
+      await heartbeat;
+
+      expect(callsWhilePending).not.toContain(deletion);
+      expect(gh.refs.has(ref)).toBe(false);
+      await acquireSuccessor();
+      expect((await mod.readDeviceLock({ deviceHost: DEVICE })).holder.what).toBe('successor');
+    },
+  );
+
+  it('skips a tick while a heartbeat is pending and gives its PATCH a deadline', async () => {
+    const { gh, lock, tick } = await startLease();
+    const patchStarted = Promise.withResolvers();
+    const settlePatch = Promise.withResolvers();
+    const deadline = vi.spyOn(AbortSignal, 'timeout');
+    mod._internals.setTransport(async (pathname, opts) => {
+      if (opts.method === 'PATCH') {
+        patchStarted.resolve(opts.signal);
+        await settlePatch.promise;
+      }
+      return gh.handler(pathname, opts);
+    });
+
+    const heartbeat = tick();
+    const signal = await patchStarted.promise;
+    const callsBeforeTick = [...gh.calls];
+    const nextTick = tick();
+    const callsAfterTick = [...gh.calls];
+    settlePatch.resolve();
+    await Promise.all([heartbeat, nextTick]);
+    await lock.release();
+
+    expect(callsAfterTick).toEqual(callsBeforeTick);
+    expect(deadline).toHaveBeenCalledExactlyOnceWith(mod._internals.REQUEST_TIMEOUT_MS);
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal).toBe(deadline.mock.results[0].value);
   });
 });
 
