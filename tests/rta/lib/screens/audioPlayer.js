@@ -3,15 +3,16 @@
  * then casts the song to the app and waits for the player to open and play. `AudioPlayerView`
  * publishes no `rtaReady`, so readiness is the engine playing (`m.global.audioPlayer.state`).
  */
-import { ecp } from 'roku-test-automation';
 import { stopPlayback } from '../steps.js';
 import { fieldIs, focusIn, Key, press, read, see } from '../verbs.js';
 import { home } from './home.js';
+import { cast } from './playback.js';
 
 const open = fieldIs('subtype()', (v) => v === 'AudioPlayerView');
 // A one-song queue that ends leaves the player for the song's details.
 const ended = fieldIs('subtype()', (v) => v === 'ItemDetails');
 const playing = fieldIs('audioPlayer.state', (v) => v === 'playing', { from: 'global' });
+const paused = fieldIs('audioPlayer.state', (v) => v === 'paused', { from: 'global' });
 const thumb = focusIn('#thumb');
 const positionAtLeast = (seconds) =>
   fieldIs('audioPlayer.position', (v) => Number.isFinite(v) && v >= seconds, { from: 'global' });
@@ -26,12 +27,14 @@ export const audioPlayer = Object.freeze({
   open,
   ended,
   playing,
+  paused,
+  cast,
   thumb,
   positionAtLeast,
   toSeconds,
   async arrive({ session, locale, item, label }) {
     await home.arrive({ session, locale, label });
-    await ecp.sendInput({ params: { contentId: `id=${item.Id}|action=play` } });
+    await cast(item.Id);
     await see(open, { timeout: 30000, interval: 250, label: 'the audio player opened' });
     await see(playing, { timeout: 30000, interval: 250, label: `${item.Name} playing` });
   },

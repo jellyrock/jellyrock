@@ -20,19 +20,13 @@
  *
  * Requires a reachable device + .env (ROKU_IP / ROKU_PASSWORD), same as screens.spec.
  */
-import { beforeAll, it, expect } from 'vitest';
+import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, findEpisodeWithNext } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
-import {
-  waitFor,
-  waitHome,
-  waitDialogClosed,
-  getVal,
-  readPlayer,
-  stopPlayback,
-} from '../lib/steps.js';
+import { clearUserSettings } from '../lib/seed.js';
+import { arrangeVideoSeek, withSyntheticOverlayDialog } from '../lib/arrange.js';
+import { home, overlayDialog, videoPlayer } from '../lib/screens/index.js';
+import { read, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 
@@ -46,6 +40,7 @@ const SECONDS_BEFORE_END = 25;
 
 let session;
 let episode;
+let seedAttempted = false;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
@@ -57,71 +52,64 @@ beforeAll(async () => {
   }
 });
 
-it('the next-episode button stays down while a dialog is open over the player', async () => {
-  const expectedServer = await seedHome(session, LOCALE);
-  await odc.writeRegistry({
-    values: {
-      [session.userId]: { playbackNextUpButtonSeconds: String(NEXT_UP_BUTTON_SECONDS) },
-    },
-  });
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
-  await assertSeedTookEffect(expectedServer, 'playback-notifications');
-  await waitHome();
+afterAll(async () => {
+  if (seedAttempted) await clearUserSettings(session.userId, ['playbackNextUpButtonSeconds']);
+});
 
-  const read = readPlayer(episode.id);
+it('the next-episode button stays down while a dialog is open over the player', async () => {
+  seedAttempted = true;
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'playback-notifications',
+    userSettings: { playbackNextUpButtonSeconds: String(NEXT_UP_BUTTON_SECONDS) },
+  });
+
   try {
-    await ecp.sendInput({ params: { contentId: `id=${episode.id}|action=play` } });
-    await waitFor('state', (v) => v === 'playing', {
+    await videoPlayer.cast(episode.id);
+    await see(videoPlayer.playing(episode.id), {
       timeout: 90000,
       interval: 1000,
       label: `episode playing (${episode.seriesName})`,
-      read,
     });
 
-    await odc.createChild({
-      base: 'scene',
-      keyPath: '',
-      subtype: 'JRDialog',
-      fields: { id: 'jrDialog', title: 'JellyRock RTA', message: 'playback-notifications spec' },
-    });
-    await waitFor('#jrDialog.id', (v) => v === 'jrDialog', {
-      timeout: 10000,
-      label: 'dialog open over the player',
-    });
-    expect(
-      await getVal('#osd.visible'),
-      'the OSD must be down, or it hides the button itself',
-    ).toBe(false);
+    await withSyntheticOverlayDialog(
+      { title: 'JellyRock RTA', message: 'playback-notifications spec' },
+      async () => {
+        await see(overlayDialog.open, { timeout: 10000, label: 'dialog open over the player' });
+        const { visible } = await read({ visible: '#osd.visible' }, { from: 'scene' });
+        expect(visible, 'the OSD must be down, or it hides the button itself').toBe(false);
 
-    // Seek from the SERVER's runtime, not the player's `duration`; see findEpisodeWithNext.
-    const seekTo = episode.runTimeSeconds - SECONDS_BEFORE_END;
-    await odc.setValue({ base: 'scene', keyPath: `#${episode.id}.seek`, value: seekTo });
+        // Seek from the SERVER's runtime, not the player's `duration`; see findEpisodeWithNext.
+        const seekTo = episode.runTimeSeconds - SECONDS_BEFORE_END;
+        await arrangeVideoSeek(episode.id, seekTo);
 
-    // Gate on the player having PLAYED a few seconds inside the window, so the position
-    // observer has run there more than once with the dialog up. Reading the notification
-    // any earlier would pass whether or not the check works.
-    await waitFor('position', (v) => typeof v === 'number' && v >= seekTo + 3, {
-      timeout: 30000,
-      interval: 500,
-      label: 'played into the next-episode window',
-      read,
-    });
-    expect(
-      await read('#nextEpisodeNotification.state'),
-      'the next-episode button came up over an open dialog',
-    ).toBe('hidden');
+        // Gate on the player having played inside the window so the position observer
+        // runs more than once with the dialog up.
+        await see(
+          videoPlayer.positionIs(episode.id, (v) => typeof v === 'number' && v >= seekTo + 3),
+          {
+            timeout: 30000,
+            interval: 500,
+            label: 'played into the next-episode window',
+          },
+        );
+        const { state } = await videoPlayer.read(episode.id, {
+          state: '#nextEpisodeNotification.state',
+        });
+        expect(state, 'the next-episode button came up over an open dialog').toBe('hidden');
+      },
+    );
 
     // Positive control: with the dialog gone the same window shows the button, so the
     // assertion above could have failed.
-    await odc.removeNode({ base: 'scene', keyPath: '#jrDialog' });
-    await waitDialogClosed('dialog removed');
-    await waitFor('#nextEpisodeNotification.state', (v) => v === 'showing', {
+    await see(overlayDialog.closed, { timeout: 10000, label: 'dialog removed' });
+    await see(videoPlayer.nextEpisodeShowing(episode.id), {
       timeout: 8000,
       interval: 500,
       label: 'next-episode button shows once the dialog is closed',
-      read,
     });
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);

@@ -24,6 +24,7 @@ describe('rta-wait-justified', () => {
     valid: [
       // `fieldIs()` is a wait, judged where it is built.
       { code: `fieldIs('#videoTitle.text', nonEmpty)` },
+      { code: `fieldFrom('#videoTitle.text', nonEmpty, reader)` },
 
       // FN: a function keyPath. ODC observes a field; a function call is not one.
       { code: `waitFor('#homeRows.content.getChildCount()', hasChildren)` },
@@ -55,6 +56,10 @@ describe('rta-wait-justified', () => {
     invalid: [
       {
         code: `fieldIs('#neverChecked.text', nonEmpty)`,
+        errors: [{ messageId: 'unverifiedField' }],
+      },
+      {
+        code: `fieldFrom('#neverChecked.text', nonEmpty, reader)`,
         errors: [{ messageId: 'unverifiedField' }],
       },
       {

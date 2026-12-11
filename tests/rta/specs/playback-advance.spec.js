@@ -22,9 +22,10 @@ import {
   setPlaybackPosition,
   tokenHeader,
 } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
-import { waitFor, waitHome, waitOsdUp, readPlayer, stopPlayback } from '../lib/steps.js';
+import { clearUserSettings } from '../lib/seed.js';
+import { arrange, arrangeVideoSeek } from '../lib/arrange.js';
+import { home, videoPlayer } from '../lib/screens/index.js';
+import { fieldIs, read, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 
@@ -40,6 +41,7 @@ const ADVANCE_TIMEOUT_MS = 120000;
 
 let session;
 let episode;
+let seedAttempted = false;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
@@ -55,32 +57,34 @@ beforeAll(async () => {
 // the whole run ends, so every spec after this one would queue the next episode and play a
 // Cinema Mode intro first. Delete the keys (null) so they start from the defaults.
 afterAll(async () => {
-  if (session) {
-    await odc.writeRegistry({
-      values: { [session.userId]: { playbackPlayNextEpisode: null, playbackCinemaMode: null } },
-    });
+  if (seedAttempted) {
+    await clearUserSettings(session.userId, ['playbackPlayNextEpisode', 'playbackCinemaMode']);
   }
 });
 
+const repeatRecorded = (selected) =>
+  fieldIs('#showPlaybackSettings.isButtonSelected', (v) => v === selected, { from: 'scene' });
+
 // Plays the episode with the next one in its queue, and returns once it is playing.
 async function playEpisodeWithNextQueued() {
-  const expectedServer = await seedHome(session, LOCALE);
   // Auto-advance only happens when the queue holds the next episode, and
   // LoadVideoContentTask only queues it when this setting allows. Its default
   // ("webclient") defers to a per-user SERVER setting, which would make the result a
   // fact about the fixture rather than the app, so pin it. rta-run.js restores the
   // whole registry afterwards.
-  await odc.writeRegistry({ values: { [session.userId]: { playbackPlayNextEpisode: 'enabled' } } });
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
-  await assertSeedTookEffect(expectedServer, 'playback-advance');
-  await waitHome();
+  seedAttempted = true;
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'playback-advance',
+    userSettings: { playbackPlayNextEpisode: 'enabled' },
+  });
 
-  await ecp.sendInput({ params: { contentId: `id=${episode.id}|action=play` } });
-  await waitFor('state', (v) => v === 'playing', {
+  await videoPlayer.cast(episode.id);
+  await see(videoPlayer.playing(episode.id), {
     timeout: 90000,
     interval: 1000,
     label: `first episode playing (${episode.seriesName})`,
-    read: readPlayer(episode.id),
   });
 }
 
@@ -89,18 +93,14 @@ async function playEpisodeWithNextQueued() {
 // transport-command mapping is covered by remoteCommand's unit tests, and a REST command needs
 // a command channel to the Roku that an https server without the companion plugin lacks.
 async function sendTransportCommand(command) {
-  await odc.callFunc({
-    keyPath: `#${episode.id}`,
-    funcName: 'handleTransport',
-    funcParams: [{ command }],
-  });
+  await videoPlayer.transport(episode.id, command);
 }
 
 // Seeks to SECONDS_BEFORE_END before the end and returns the position sought. Seek from the
 // SERVER's runtime, not the player's `duration`; see findEpisodeWithNext.
 async function seekNearEnd() {
   const seekTo = episode.runTimeSeconds - SECONDS_BEFORE_END;
-  await odc.setValue({ base: 'scene', keyPath: `#${episode.id}.seek`, value: seekTo });
+  await arrangeVideoSeek(episode.id, seekTo);
   return seekTo;
 }
 
@@ -115,29 +115,26 @@ async function introIdFor(itemId) {
 // Seeds Home with Cinema Mode on and the next episode queued, cold-starts the app so it reads
 // the seed, and returns on Home.
 async function relaunchWithCinemaMode(label) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await odc.writeRegistry({
-    values: {
-      [session.userId]: { playbackPlayNextEpisode: 'enabled', playbackCinemaMode: 'true' },
-    },
+  seedAttempted = true;
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label,
+    userSettings: { playbackPlayNextEpisode: 'enabled', playbackCinemaMode: 'true' },
   });
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
-  await assertSeedTookEffect(expectedServer, label);
-  await waitHome();
 }
 
 it('an episode that ends naturally advances to the next episode', async () => {
   try {
     await playEpisodeWithNextQueued();
     await seekNearEnd();
-    await waitFor('state', (v) => v === 'playing', {
+    await see(videoPlayer.playing(episode.nextId), {
       timeout: ADVANCE_TIMEOUT_MS,
       interval: 2000,
       label: `advanced to the next episode (${episode.nextId})`,
-      read: readPlayer(episode.nextId),
     });
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
@@ -147,29 +144,36 @@ it('an episode that ends naturally advances to the next episode', async () => {
 it('an episode on Repeat One plays again from its start instead of advancing', async () => {
   try {
     await playEpisodeWithNextQueued();
-    await odc.setValue({ base: 'scene', keyPath: '#osd.repeatModePick', value: 'RepeatOne' });
+    await arrange('#osd.repeatModePick', 'RepeatOne', { from: 'scene' });
     // The gear lights once the queue holds the mode (VideoPlayerView.onRepeatModePicked).
-    await waitFor('#showPlaybackSettings.isButtonSelected', (v) => v === true, {
+    await see(repeatRecorded(true), {
       timeout: 10000,
       label: 'Repeat One recorded on the queue',
     });
 
     const seekTo = await seekNearEnd();
     // The seek has landed, so the position can fall below seekTo only through a remount.
-    await waitFor('position', (v) => typeof v === 'number' && v >= seekTo - 1, {
-      timeout: 30000,
-      interval: 1000,
-      label: 'seek landed near the end',
-      read: readPlayer(episode.id),
-    });
-    await waitFor('position', (v) => typeof v === 'number' && v < seekTo - SECONDS_BEFORE_END, {
-      timeout: ADVANCE_TIMEOUT_MS,
-      interval: 2000,
-      label: `played ${episode.id} again from its start`,
-      read: readPlayer(episode.id),
-    });
+    await see(
+      videoPlayer.positionIs(episode.id, (v) => typeof v === 'number' && v >= seekTo - 1),
+      {
+        timeout: 30000,
+        interval: 1000,
+        label: 'seek landed near the end',
+      },
+    );
+    await see(
+      videoPlayer.positionIs(
+        episode.id,
+        (v) => typeof v === 'number' && v < seekTo - SECONDS_BEFORE_END,
+      ),
+      {
+        timeout: ADVANCE_TIMEOUT_MS,
+        interval: 2000,
+        label: `played ${episode.id} again from its start`,
+      },
+    );
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
@@ -179,73 +183,78 @@ it('an episode on Repeat One plays again from its start instead of advancing', a
 it('a remote Next on Repeat One plays the episode again instead of advancing', async () => {
   try {
     await playEpisodeWithNextQueued();
-    await odc.setValue({ base: 'scene', keyPath: '#osd.repeatModePick', value: 'RepeatOne' });
-    await waitFor('#showPlaybackSettings.isButtonSelected', (v) => v === true, {
+    await arrange('#osd.repeatModePick', 'RepeatOne', { from: 'scene' });
+    await see(repeatRecorded(true), {
       timeout: 10000,
       label: 'Repeat One recorded on the queue',
     });
 
     const seekTo = Math.min(60, Math.floor(episode.runTimeSeconds / 2));
-    await odc.setValue({ base: 'scene', keyPath: `#${episode.id}.seek`, value: seekTo });
-    await waitFor('position', (v) => typeof v === 'number' && v >= seekTo - 1, {
-      timeout: 30000,
-      interval: 1000,
-      label: 'seek landed',
-      read: readPlayer(episode.id),
-    });
+    await arrangeVideoSeek(episode.id, seekTo);
+    await see(
+      videoPlayer.positionIs(episode.id, (v) => typeof v === 'number' && v >= seekTo - 1),
+      {
+        timeout: 30000,
+        interval: 1000,
+        label: 'seek landed',
+      },
+    );
 
     await sendTransportCommand('next');
-    await waitFor('position', (v) => typeof v === 'number' && v < seekTo - 15, {
-      timeout: 60000,
-      interval: 1000,
-      label: `${episode.id} played again from its start after a Next`,
-      read: readPlayer(episode.id),
-    });
+    await see(
+      videoPlayer.positionIs(episode.id, (v) => typeof v === 'number' && v < seekTo - 15),
+      {
+        timeout: 60000,
+        interval: 1000,
+        label: `${episode.id} played again from its start after a Next`,
+      },
+    );
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
 // Previous on the first item of a queue on Repeat All wraps to the last (queueRepeat.previousIndex).
 // The queue holds the series' episodes after this one, so the last is not `episode.nextId`.
 it('a remote Previous on Repeat All wraps from the first episode to the last', async (testCtx) => {
-  const queueCallFunc = async (funcName) =>
-    (await odc.callFunc({ base: 'global', keyPath: 'queueManager', funcName })).value;
   try {
     await playEpisodeWithNextQueued();
-    await odc.setValue({ base: 'scene', keyPath: '#osd.repeatModePick', value: 'RepeatAll' });
-    await waitFor('#showPlaybackSettings.isButtonSelected', (v) => v === true, {
+    await arrange('#osd.repeatModePick', 'RepeatAll', { from: 'scene' });
+    await see(repeatRecorded(true), {
       timeout: 10000,
       label: 'Repeat All recorded on the queue',
     });
     // The rest of the series joins the queue after the player loads; with one item queued,
     // Previous on Repeat All wraps to the same item and the case could not tell a wrap.
-    await waitFor('getCount()', (v) => v >= 2, {
-      timeout: 30000,
-      interval: 1000,
-      label: 'next episode queued',
-      read: () => queueCallFunc('getCount'),
-    });
-    expect(await queueCallFunc('getPosition'), 'the case starts on the first episode').toBe(0);
-    const count = await queueCallFunc('getCount');
+    await see(
+      videoPlayer.queueCountIs((v) => v >= 2),
+      {
+        timeout: 30000,
+        interval: 1000,
+        label: 'next episode queued',
+      },
+    );
+    expect(await videoPlayer.queuePosition(), 'the case starts on the first episode').toBe(0);
+    const count = await videoPlayer.queueCount();
     // With two queued, the last is also the next, so a step forward would pass for a wrap.
     if (count < 3) testCtx.skip(`${session.serverUrl} queues ${count} episodes; a wrap needs 3`);
 
     await sendTransportCommand('previous');
-    await waitFor('getPosition()', (v) => v === count - 1, {
-      timeout: 60000,
-      interval: 1000,
-      label: `wrapped to the last of ${count} queued episodes after a Previous`,
-      read: () => queueCallFunc('getPosition'),
-    });
-    await waitFor('state', (v) => v === 'playing', {
+    await see(
+      videoPlayer.queuePositionIs((v) => v === count - 1),
+      {
+        timeout: 60000,
+        interval: 1000,
+        label: `wrapped to the last of ${count} queued episodes after a Previous`,
+      },
+    );
+    await see(videoPlayer.playing(), {
       timeout: ADVANCE_TIMEOUT_MS,
       interval: 2000,
       label: 'the last episode playing',
-      read: readPlayer(),
     });
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
@@ -264,49 +273,54 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
   await relaunchWithCinemaMode('playback-advance cinema mode');
 
   try {
-    await ecp.sendInput({ params: { contentId: `id=${episode.id}|action=play` } });
+    await videoPlayer.cast(episode.id);
     // The player node carries the queue item's id while it plays the intro; its videoId
     // carries the intro's. Both mounts are read by the episode's id.
-    await waitFor('videoId', (v) => v === introId, {
-      timeout: 90000,
-      interval: 1000,
-      label: `intro playing before ${episode.seriesName}`,
-      read: readPlayer(episode.id),
-    });
+    await see(
+      videoPlayer.videoIdIs(episode.id, (v) => v === introId),
+      {
+        timeout: 90000,
+        interval: 1000,
+        label: `intro playing before ${episode.seriesName}`,
+      },
+    );
     // A reload during the intro (a retry, or a track or gear change) loads the intro again,
     // not the episode with the intro's version, which the server refuses. A gear pick is the
     // reload a viewer can make, with a cap too high to change the intro's direct play, and
     // every load answers with a new PlaySessionId.
-    const introSession = await readPlayer(episode.id)('PlaySessionId');
-    await odc.setValue({
-      base: 'scene',
-      keyPath: '#osd.playbackCapsPick',
-      value: { field: 'maxBitrateMbps', value: 120 },
-    });
-    await waitFor('PlaySessionId', (v) => Boolean(v) && v !== introSession, {
-      timeout: 30000,
-      interval: 1000,
-      label: `intro reloaded by a gear pick (${episode.seriesName})`,
-      read: readPlayer(episode.id),
-    });
-    expect(await readPlayer(episode.id)('videoId'), 'the reload loads the intro again').toBe(
-      introId,
+    const { introSession } = await videoPlayer.read(episode.id, { introSession: 'PlaySessionId' });
+    await arrange(
+      '#osd.playbackCapsPick',
+      { field: 'maxBitrateMbps', value: 120 },
+      { from: 'scene' },
     );
-    await waitFor('videoId', (v) => v === episode.id, {
-      timeout: ADVANCE_TIMEOUT_MS,
-      interval: 2000,
-      label: `episode playing after its intro (${episode.seriesName})`,
-      read: readPlayer(episode.id),
-    });
-    await waitOsdUp('osd up on the episode', { itemId: episode.id });
-    const [hasPrevious, hasNext] = await Promise.all([
-      odc.getValue({ base: 'scene', keyPath: '#itemBack.isEnabled' }).then((r) => r.value),
-      odc.getValue({ base: 'scene', keyPath: '#itemNext.isEnabled' }).then((r) => r.value),
-    ]);
+    await see(
+      videoPlayer.playSessionIs(episode.id, (v) => Boolean(v) && v !== introSession),
+      {
+        timeout: 30000,
+        interval: 1000,
+        label: `intro reloaded by a gear pick (${episode.seriesName})`,
+      },
+    );
+    const { videoId } = await videoPlayer.read(episode.id, { videoId: 'videoId' });
+    expect(videoId, 'the reload loads the intro again').toBe(introId);
+    await see(
+      videoPlayer.videoIdIs(episode.id, (v) => v === episode.id),
+      {
+        timeout: ADVANCE_TIMEOUT_MS,
+        interval: 2000,
+        label: `episode playing after its intro (${episode.seriesName})`,
+      },
+    );
+    await videoPlayer.openOsd(episode.id, 'osd up on the episode');
+    const { hasPrevious, hasNext } = await read(
+      { hasPrevious: '#itemBack.isEnabled', hasNext: '#itemNext.isEnabled' },
+      { from: 'scene' },
+    );
     expect(hasPrevious, 'nothing before the episode once its intro slot is gone').toBe(false);
     expect(hasNext, 'the next episode is still queued behind it').toBe(true);
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
@@ -322,47 +336,50 @@ it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no
   await relaunchWithCinemaMode('playback-advance cinema mode repeat one');
 
   try {
-    await ecp.sendInput({ params: { contentId: `id=${episode.id}|action=play` } });
-    await waitFor('videoId', (v) => v === introId, {
-      timeout: 90000,
-      interval: 1000,
-      label: `intro playing before ${episode.seriesName}`,
-      read: readPlayer(episode.id),
-    });
-    await odc.setValue({ base: 'scene', keyPath: '#osd.repeatModePick', value: 'RepeatOne' });
-    await waitFor('#showPlaybackSettings.isButtonSelected', (v) => v === true, {
+    await videoPlayer.cast(episode.id);
+    await see(
+      videoPlayer.videoIdIs(episode.id, (v) => v === introId),
+      {
+        timeout: 90000,
+        interval: 1000,
+        label: `intro playing before ${episode.seriesName}`,
+      },
+    );
+    await arrange('#osd.repeatModePick', 'RepeatOne', { from: 'scene' });
+    await see(repeatRecorded(true), {
       timeout: 10000,
       label: 'Repeat One recorded on the queue',
     });
-    await waitFor('videoId', (v) => v === episode.id, {
-      timeout: ADVANCE_TIMEOUT_MS,
-      interval: 2000,
-      label: `episode playing after its intro (${episode.seriesName})`,
-      read: readPlayer(episode.id),
-    });
-    await odc.setValue({ base: 'scene', keyPath: '#osd.repeatModePick', value: 'RepeatNone' });
-    await waitFor('#showPlaybackSettings.isButtonSelected', (v) => v === false, {
+    await see(
+      videoPlayer.videoIdIs(episode.id, (v) => v === episode.id),
+      {
+        timeout: ADVANCE_TIMEOUT_MS,
+        interval: 2000,
+        label: `episode playing after its intro (${episode.seriesName})`,
+      },
+    );
+    await arrange('#osd.repeatModePick', 'RepeatNone', { from: 'scene' });
+    await see(repeatRecorded(false), {
       timeout: 10000,
       label: 'Repeat off recorded on the queue',
     });
-    await waitOsdUp('osd up on the episode', { itemId: episode.id });
-    const [hasPrevious, hasNext] = await Promise.all([
-      odc.getValue({ base: 'scene', keyPath: '#itemBack.isEnabled' }).then((r) => r.value),
-      odc.getValue({ base: 'scene', keyPath: '#itemNext.isEnabled' }).then((r) => r.value),
-    ]);
+    await videoPlayer.openOsd(episode.id, 'osd up on the episode');
+    const { hasPrevious, hasNext } = await read(
+      { hasPrevious: '#itemBack.isEnabled', hasNext: '#itemNext.isEnabled' },
+      { from: 'scene' },
+    );
     expect(hasPrevious, 'nothing before the episode once its intro slot is gone').toBe(false);
     expect(hasNext, 'the next episode is still queued behind it').toBe(true);
     // The stale slot sits at position 1, so Previous reads false either way. It shows when the
     // episode ends: the queue moves to that copy and replays the episode, never reaching the next.
     await seekNearEnd();
-    await waitFor('state', (v) => v === 'playing', {
+    await see(videoPlayer.playing(episode.nextId), {
       timeout: ADVANCE_TIMEOUT_MS,
       interval: 2000,
       label: `advanced to the next episode, not a second copy (${episode.nextId})`,
-      read: readPlayer(episode.nextId),
     });
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
@@ -383,24 +400,23 @@ it('a resumed launch spends Cinema Mode, so the next episode plays no intro', as
 
   try {
     // The deep link resumes from the saved position, so no intro plays first.
-    await ecp.sendInput({ params: { contentId: `id=${episode.id}|action=play` } });
-    await waitFor('videoId', (v) => v === episode.id, {
-      timeout: 90000,
-      interval: 1000,
-      label: `resumed episode playing with no intro (${episode.seriesName})`,
-      read: readPlayer(episode.id),
-    });
-    await waitFor('videoId', (v) => Boolean(v), {
+    await videoPlayer.cast(episode.id);
+    await see(
+      videoPlayer.videoIdIs(episode.id, (v) => v === episode.id),
+      {
+        timeout: 90000,
+        interval: 1000,
+        label: `resumed episode playing with no intro (${episode.seriesName})`,
+      },
+    );
+    await see(videoPlayer.videoIdIs(episode.nextId, Boolean), {
       timeout: ADVANCE_TIMEOUT_MS,
       interval: 2000,
       label: `next episode loaded (${episode.nextId})`,
-      read: readPlayer(episode.nextId),
     });
-    expect(
-      await readPlayer(episode.nextId)('videoId'),
-      'the next episode plays itself, not a Cinema Mode intro',
-    ).toBe(episode.nextId);
+    const { videoId } = await videoPlayer.read(episode.nextId, { videoId: 'videoId' });
+    expect(videoId, 'the next episode plays itself, not a Cinema Mode intro').toBe(episode.nextId);
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
