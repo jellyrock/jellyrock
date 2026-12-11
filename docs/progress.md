@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-11: test(rta): Migrate SyncPlay specs to screens and verbs
 - 2026-12-11: test(rta): Migrate the remaining plain playback specs
 - 2026-12-10: test(rta): Migrate `playback-start` onto screens and verbs
 - 2026-12-10: test(rta): Migrate `audio-seek` onto screens and verbs
