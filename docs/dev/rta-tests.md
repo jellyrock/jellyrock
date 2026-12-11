@@ -541,7 +541,13 @@ A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/v
 | `type(text, { into, shows })` | Waits for the field's focus, sends the text once, and confirms the field shows it. |
 | `settled(screen)` | Waits for the screen's own readiness signal (content, not images). |
 
-A condition is a value: `focusIn('#itemGrid')`, `homeContent()`, `fieldIs('#videoTitle.text', nonEmpty)`, `focusOn('VideoPlayerView')` or `toast(message)`. `fieldIs` and `read` take `from: 'active'` (the default), `'scene'` or `'global'`. `press` re-sends a key only with `resend: true`, never by default, because a slow screen looks the same as a lost key; use it for a key sent as a navigation ends, which the app can swallow. `fieldIs` is a wait, and `jellyrock-rta/wait-justified` judges it where it is built. `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) sets state the remote cannot reach, such as a server policy the app caches, as `failRequests` does; it never moves focus.
+A condition is a value: `focusIn('#itemGrid')`, `homeContent()`, `fieldIs('#videoTitle.text', nonEmpty)`, `focusOn('VideoPlayerView')` or `toast(message)`. `fieldIs` and `read` take `from: 'active'` (the default), `'scene'` or `'global'`. `press` re-sends a key only with `resend: true`, never by default, because a slow screen looks the same as a lost key; use it for a key sent as a navigation ends, which the app can swallow.
+
+Use `fieldFrom(keyPath, predicate, reader)` when a condition needs a specialized reader, such as the player for an item id or Jellyfin's session endpoint. The reader takes the relative `keyPath`. `jellyrock-rta/wait-justified` judges both `fieldIs` and `fieldFrom` where the condition is built.
+
+Pass pinned registry settings as `userSettings` to `home.arrive()`. It writes them in the Home seed before the cold start. Use `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) for in-memory state the remote cannot reach. It never moves focus. For a synthetic overlay, run assertions inside `withSyntheticOverlayDialog({ title, message }, body)` and check the positive control after the helper removes the fixture.
+
+The five verbs drive the device. Fixture helpers and named conditions are not new verbs.
 
 A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec, and [`audio-seek.spec.js`](../../tests/rta/specs/audio-seek.spec.js) the reference for a player. [`playback-start.spec.js`](../../tests/rta/specs/playback-start.spec.js) is the reference for a playback start (the app's wait, held requests, `for` and `while`). The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
 

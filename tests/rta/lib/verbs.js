@@ -10,7 +10,7 @@
  * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm. It
  * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
- * `focusOn`, `homeContent`, `fieldIs` and `toast`.
+ * `focusOn`, `homeContent`, `fieldIs`, `fieldFrom` and `toast`.
  */
 import { ecp, odc } from 'roku-test-automation';
 import {
@@ -88,12 +88,18 @@ export function fieldIs(keyPath, predicate, { from = 'active' } = {}) {
   if (!reader) {
     throw new TypeError(`fieldIs(): from must be ${FROM_VALUES}, got ${String(from)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
   }
+  // eslint-disable-next-line jellyrock-rta/wait-justified -- classified where fieldIs() is called
+  return fieldFrom(keyPath, predicate, reader);
+}
+
+/** A field checked through a specialized reader that takes the relative keyPath. */
+export function fieldFrom(keyPath, predicate, reader) {
   const label = `${keyPath} as expected`;
   return Object.freeze({
     label,
     met: async () => predicate(await reader(keyPath)),
     wait: (opts = {}) =>
-      // eslint-disable-next-line jellyrock-rta/wait-justified -- classified where fieldIs() is called (see the rule's header)
+      // eslint-disable-next-line jellyrock-rta/wait-justified -- classified where fieldIs() or fieldFrom() is called
       waitFor(keyPath, predicate, { read: reader, ...opts, label: opts.label ?? label }),
   });
 }

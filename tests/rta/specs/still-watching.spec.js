@@ -16,17 +16,10 @@
 import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, findEpisodeWithNext } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
-import {
-  waitFor,
-  waitHome,
-  waitDialogClosed,
-  getVal,
-  readPlayer,
-  press,
-  stopPlayback,
-} from '../lib/steps.js';
+import { clearUserSettings } from '../lib/seed.js';
+import { arrange, arrangeVideoSeek } from '../lib/arrange.js';
+import { home, overlayDialog, videoPlayer } from '../lib/screens/index.js';
+import { Key, press, read, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 
@@ -40,6 +33,7 @@ const PROMPT_TIMEOUT_MS = 45000;
 
 let session;
 let episode;
+let seedAttempted = false;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
@@ -55,45 +49,37 @@ beforeAll(async () => {
 // whole run ends, so every spec after this one would queue the next episode. Delete the key
 // (null) so they start from the default.
 afterAll(async () => {
-  if (session) {
-    await odc.writeRegistry({ values: { [session.userId]: { playbackPlayNextEpisode: null } } });
-  }
+  if (seedAttempted) await clearUserSettings(session.userId, ['playbackPlayNextEpisode']);
 });
 
 /** Play an episode to its end with the hook on, and wait for the prompt over the next one. */
 async function advanceIntoPrompt() {
-  const expectedServer = await seedHome(session, LOCALE);
   // Auto-advance needs the next episode queued; pin the setting that queues it (see
   // playback-advance.spec.js). rta-run.js restores the whole registry afterwards.
-  await odc.writeRegistry({
-    values: { [session.userId]: { playbackPlayNextEpisode: 'enabled' } },
+  seedAttempted = true;
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'still-watching',
+    userSettings: { playbackPlayNextEpisode: 'enabled' },
   });
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
-  await assertSeedTookEffect(expectedServer, 'still-watching');
-  await waitHome();
-  await odc.setValue({ base: 'global', keyPath: 'rtaForceStillWatching', value: true });
+  await arrange('rtaForceStillWatching', true, { from: 'global' });
 
-  await ecp.sendInput({ params: { contentId: `id=${episode.id}|action=play` } });
-  await waitFor('state', (v) => v === 'playing', {
+  await videoPlayer.cast(episode.id);
+  await see(videoPlayer.playing(episode.id), {
     timeout: 90000,
     interval: 1000,
     label: `first episode playing (${episode.seriesName})`,
-    read: readPlayer(episode.id),
   });
   // Seek from the SERVER's runtime, not the player's `duration`; see findEpisodeWithNext.
-  await odc.setValue({
-    base: 'scene',
-    keyPath: `#${episode.id}.seek`,
-    value: episode.runTimeSeconds - SECONDS_BEFORE_END,
-  });
+  await arrangeVideoSeek(episode.id, episode.runTimeSeconds - SECONDS_BEFORE_END);
 
-  await waitFor('state', (v) => v === 'playing', {
+  await see(videoPlayer.playing(episode.nextId), {
     timeout: ADVANCE_TIMEOUT_MS,
     interval: 2000,
     label: `advanced to the next episode (${episode.nextId})`,
-    read: readPlayer(episode.nextId),
   });
-  await waitFor('#jrDialog.id', (v) => v === 'jrDialog', {
+  await see(overlayDialog.open, {
     timeout: 10000,
     label: 'still-watching prompt over the next episode',
   });
@@ -102,16 +88,22 @@ async function advanceIntoPrompt() {
 it('any key answers the prompt and the next episode keeps playing', async () => {
   try {
     await advanceIntoPrompt();
-    expect(await getVal('#jrDialog.subheading'), 'the prompt counts down').toMatch(/\d/);
+    const { subheading } = await read({ subheading: '#jrDialog.subheading' }, { from: 'scene' });
+    expect(subheading, 'the prompt counts down').toMatch(/\d/);
 
     // Down, not OK: any key answers, and the answer is all it does. On a bare player Down
     // would open the OSD.
-    await press(ecp.Key.Down);
-    await waitDialogClosed('a key answered the still-watching prompt');
-    expect(await getVal('#osd.visible'), 'the answering key also opened the OSD').toBe(false);
-    expect(await readPlayer(episode.nextId)('state')).toBe('playing');
+    await press(Key.Down, {
+      causes: overlayDialog.closed,
+      timeout: 10000,
+      label: 'a key answered the still-watching prompt',
+    });
+    const { visible } = await read({ visible: '#osd.visible' }, { from: 'scene' });
+    expect(visible, 'the answering key also opened the OSD').toBe(false);
+    const { state } = await videoPlayer.read(episode.nextId, { state: 'state' });
+    expect(state).toBe('playing');
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);
 
@@ -119,15 +111,15 @@ it('with no answer the video pauses with its OSD up', async () => {
   try {
     await advanceIntoPrompt();
 
-    await waitFor('state', (v) => v === 'paused', {
+    await see(videoPlayer.paused(episode.nextId), {
       timeout: PROMPT_TIMEOUT_MS,
       interval: 1000,
       label: 'no answer paused the next episode',
-      read: readPlayer(episode.nextId),
     });
-    await waitDialogClosed('the unanswered prompt closed');
-    expect(await getVal('#osd.visible'), 'the paused player shows its OSD').toBe(true);
+    await see(overlayDialog.closed, { timeout: 10000, label: 'the unanswered prompt closed' });
+    const { visible } = await read({ visible: '#osd.visible' }, { from: 'scene' });
+    expect(visible, 'the paused player shows its OSD').toBe(true);
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 }, 300000);

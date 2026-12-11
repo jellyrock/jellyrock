@@ -26,11 +26,42 @@ vi.mock('roku-test-automation', () => ({
   },
 }));
 
-const { Key, nonEmpty, focusIn, focusOn, homeContent, fieldIs, press, see, read, type, toast } =
-  await import('./verbs.js');
+const {
+  Key,
+  nonEmpty,
+  focusIn,
+  focusOn,
+  homeContent,
+  fieldIs,
+  fieldFrom,
+  press,
+  see,
+  read,
+  type,
+  toast,
+} = await import('./verbs.js');
+const { overlayDialog } = await import('./screens/overlayDialog.js');
 
 const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
 const FAST = { timeout: 600, interval: 20 };
+
+describe('fieldFrom', () => {
+  it('uses the supplied reader and relative path in met and see', async () => {
+    const reader = vi.fn().mockResolvedValue('playing');
+    const condition = fieldFrom('state', (value) => value === 'playing', reader);
+    await expect(condition.met()).resolves.toBe(true);
+    await expect(see(condition, FAST)).resolves.toBe('playing');
+    expect(reader.mock.calls).toEqual([['state'], ['state']]);
+  });
+
+  it('propagates a failed external request in met and see', async () => {
+    const error = new Error('Session request failed');
+    const reader = vi.fn().mockRejectedValue(error);
+    const condition = fieldFrom('session.PlayState.IsPaused', Boolean, reader);
+    await expect(condition.met()).rejects.toBe(error);
+    await expect(see(condition, FAST)).rejects.toBe(error);
+  });
+});
 
 beforeEach(() => {
   getValues.mockReset().mockResolvedValue({ results: {} });
@@ -41,6 +72,30 @@ beforeEach(() => {
 });
 
 describe('press', () => {
+  it('surfaces a failed overlay preflight without sending Down', async () => {
+    const error = new Error('overlay preflight failed');
+    getValue.mockRejectedValue(error);
+    getValues.mockRejectedValue(error);
+    await expect(press(Key.Down, { causes: overlayDialog.closed, ...FAST })).rejects.toBe(error);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('confirms dialog absence after Down only once a read succeeds', async () => {
+    getValues.mockResolvedValue({ results: { k0: { found: true, value: 'jrDialog' } } });
+    const readsAfterPress = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('overlay confirmation failed'))
+      .mockResolvedValueOnce({ found: false });
+    getValue.mockImplementation((...args) =>
+      sendKeypress.mock.calls.length
+        ? readsAfterPress(...args)
+        : Promise.resolve({ found: true, value: 'jrDialog' }),
+    );
+    await press(Key.Down, { causes: overlayDialog.closed, ...FAST });
+    expect(sendKeypress.mock.calls).toEqual([[Key.Down]]);
+    expect(readsAfterPress).toHaveBeenCalledTimes(2);
+  });
+
   it('throws without causes and sends no key', async () => {
     await expect(press(Key.Ok)).rejects.toThrow(/needs causes/);
     await expect(press(Key.Ok, { causes: {} })).rejects.toThrow(/needs causes/);

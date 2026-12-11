@@ -16,7 +16,7 @@
 // symptom #785 recorded as unattributable, which is why "it works" was ruled out as a
 // justification in the first place.
 //
-// A condition built with `fieldIs()` (tests/rta/lib/verbs.js) is a wait, and is judged
+// A condition built with `fieldIs()` or `fieldFrom()` (tests/rta/lib/verbs.js) is a wait, and is judged
 // here where it is built, with the same keyPath and predicate positions as `waitFor`.
 //
 // WHAT IT CHECKS, AND WHAT IT CANNOT
@@ -596,10 +596,10 @@ export const WAIT_CATEGORIES = Object.freeze({
  */
 export function classifyWait(node) {
   const name = calleeName(node);
-  if ((name !== 'waitFor' && name !== 'fieldIs') || !node.arguments?.length) return null;
+  if (!['waitFor', 'fieldIs', 'fieldFrom'].includes(name) || !node.arguments?.length) return null;
 
   const [keyPathArg, predicateArg] = node.arguments;
-  // `fieldIs(keyPath, predicate, { from })` has no `action`, so its third argument is not read.
+  // The condition builders do not take `action`, so their third argument is not read.
   const options = name === 'waitFor' && node.arguments.length > 2 ? node.arguments[2] : null;
 
   // ACT: the per-tick re-press is the mechanism. Checked first because it holds

@@ -8,6 +8,7 @@
  * `from` roots the keyPath: `'global'` at `m.global`, `'scene'` at the scene, `'active'` (the
  * default) at the active routed view, rooted as `readActive` in `steps.js` does.
  */
+import { randomUUID } from 'node:crypto';
 import { odc } from 'roku-test-automation';
 
 const BASES = {
@@ -24,4 +25,51 @@ export async function arrange(keyPath, value, { from = 'active' } = {}) {
     );
   }
   await odc.setValue({ ...root(keyPath), value });
+}
+
+export function arrangeVideoSeek(itemId, seconds) {
+  return arrange(`#${itemId}.seek`, seconds, { from: 'scene' });
+}
+
+export async function withSyntheticOverlayDialog({ title, message }, body) {
+  if ((await odc.getValue({ base: 'scene', keyPath: '#jrDialog.id' })).found) {
+    throw new Error('Cannot create a synthetic overlay while #jrDialog is open');
+  }
+  const fixtureId = `rta-overlay-${randomUUID()}`;
+  await odc.createChild({
+    base: 'scene',
+    keyPath: '',
+    subtype: 'JRDialog',
+    fields: { id: fixtureId, title, message },
+  });
+  let target = { base: 'scene', keyPath: `#${fixtureId}` };
+  const failures = [];
+  let result;
+  try {
+    // Keep the original node reference even if the app replaces the overlay during the body.
+    const { flatTree } = await odc.storeNodeReferences({ nodeRefKey: fixtureId });
+    const fixture = flatTree.find((node) => node.id === fixtureId);
+    if (!fixture) throw new Error('Cannot find the synthetic overlay after creating it');
+    target = { base: 'nodeRef', nodeRefKey: fixtureId, keyPath: String(fixture.ref) };
+    await odc.setValue({ ...target, keyPath: `${target.keyPath}.id`, value: 'jrDialog' });
+    result = await body();
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await odc.removeNode(target);
+  } catch (error) {
+    failures.push(error);
+  }
+  try {
+    await odc.deleteNodeReferences({ nodeRefKey: fixtureId });
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length) {
+    const [first, ...secondary] = failures;
+    for (const error of secondary) console.error('Synthetic overlay cleanup failed:', error);
+    throw first;
+  }
+  return result;
 }

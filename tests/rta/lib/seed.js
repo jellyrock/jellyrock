@@ -137,9 +137,9 @@ export async function assertSeedTookEffect(expectedServer, label, { landing = nu
 
 /**
  * Seed registry to land logged-in on Home as the demo user, in `locale`, on default settings
- * (defaultSettingsValues). A spec that wants a setting writes it after this seed.
+ * (defaultSettingsValues), with any settings the spec pins applied in the same write.
  */
-export async function seedHome(session, locale) {
+export async function seedHome(session, locale, { userSettings = {} } = {}) {
   await writeSignedInSeed(
     session.userId,
     {
@@ -149,6 +149,7 @@ export async function seedHome(session, locale) {
       globalTranslationLocale: locale,
     },
     {
+      ...userSettings,
       authToken: session.token,
       serverId: session.serverId,
       username: session.username,
@@ -157,6 +158,12 @@ export async function seedHome(session, locale) {
     },
   );
   return session.serverUrl;
+}
+
+export async function clearUserSettings(userId, keys) {
+  await odc.writeRegistry({
+    values: { [userId]: Object.fromEntries(keys.map((key) => [key, null])) },
+  });
 }
 
 /**

@@ -432,6 +432,26 @@ describe('waitDialogClosed', () => {
     getValue.mockReset();
   });
 
+  it('waits for a successful absence response after a rejected read', async () => {
+    getValue
+      .mockRejectedValueOnce(new Error('read failed'))
+      .mockResolvedValueOnce({ found: false });
+    await expect(waitDialogClosed('closed', { timeout: 600 })).resolves.toBeUndefined();
+    expect(getValue).toHaveBeenCalledTimes(2);
+  });
+
+  it('times out on rejected reads and reports the last successful value', async () => {
+    getValue
+      .mockResolvedValueOnce({ found: true, value: 'jrDialog' })
+      .mockRejectedValue(new Error('read failed'));
+    const error = await waitDialogClosed('closed', { timeout: 600 }).catch((failure) => failure);
+    const failedReads = getValue.mock.calls.length - 1;
+    expect(failedReads).toBeGreaterThan(0);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain('last="jrDialog"');
+    expect(error.message).toContain(`${failedReads} read(s) did not complete`);
+  });
+
   it('resolves once the overlay has left the scene', async () => {
     // ODC answers `found: false` for a keyPath it resolved and did not find, which is
     // exactly what a removed overlay looks like on the wire.

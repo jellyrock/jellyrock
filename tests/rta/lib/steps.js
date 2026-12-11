@@ -499,14 +499,16 @@ async function waitForUntimed(
   const attributingRead = ATTRIBUTING_READS.get(read);
   while (Date.now() - start < timeout) {
     if (action) await action().catch(() => actionErrors++);
+    let readFailed = false;
     if (attributingRead) {
       const r = await attributingRead(keyPath);
-      if (r.failed) readErrors++;
-      last = r.value;
+      readFailed = r.failed;
+      if (readFailed) readErrors++;
+      else last = r.value;
     } else {
       last = await read(keyPath);
     }
-    if (predicate(last)) {
+    if (!readFailed && predicate(last)) {
       // The wait PASSED, which is the only moment a vacuous pass can be caught, and the
       // reason this is here rather than beside the throw below. Report-only and awaited:
       // it cannot fail the wait (see `resolution.js`), and letting it run after the
@@ -1027,8 +1029,8 @@ export function walkFocusUntil(key, arrived) {
  * @param {object} [opts]
  * @param {number} [opts.timeout] budget for the overlay to leave the scene
  */
-export async function waitDialogClosed(label, { timeout = 10000 } = {}) {
-  return waitFor('#jrDialog.id', (v) => v === undefined, { label, timeout });
+export async function waitDialogClosed(label, { timeout = 10000, ...opts } = {}) {
+  return waitFor('#jrDialog.id', (v) => v === undefined, { ...opts, label, timeout });
 }
 
 /**

@@ -6,8 +6,29 @@
  * `.test.js` (Vitest, `npm run test:scripts`, no device).
  */
 import fs from 'node:fs';
-import { describe, it, expect } from 'vitest';
-import { settingKeys, UNSAVED_FIELDS, unlistedUserSections } from './seed.js';
+import { describe, it, expect, vi } from 'vitest';
+import { seedHome, settingKeys, UNSAVED_FIELDS, unlistedUserSections } from './seed.js';
+
+const writeRegistry = vi.fn();
+vi.mock('roku-test-automation', () => ({
+  odc: {
+    readRegistry: async () => ({ values: {} }),
+    writeRegistry: (...args) => writeRegistry(...args),
+  },
+}));
+
+it('writes Home settings once, over defaults and under identity fields', async () => {
+  const session = { userId: 'test-user', token: 'test-token' };
+  await seedHome(session, 'en_US', {
+    userSettings: { playbackPlayNextEpisode: 'enabled', authToken: 'override' },
+  });
+  expect(writeRegistry).toHaveBeenCalledTimes(1);
+  expect(writeRegistry.mock.calls[0][0].values['test-user']).toMatchObject({
+    playbackPlayNextEpisode: 'enabled',
+    playbackCinemaMode: null,
+    authToken: 'test-token',
+  });
+});
 
 const XML = fs.readFileSync(
   new URL('../../../components/data/jellyfin/JellyfinUserSettings.xml', import.meta.url),

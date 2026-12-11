@@ -14,7 +14,6 @@
  * `playbackCheckIn.spec.bs` covers that rule; these cases cover the reports reaching the server.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
@@ -24,16 +23,8 @@ import {
   selectSeekTrack,
   tokenHeader,
 } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
-import {
-  getActiveVal,
-  getGlobalVal,
-  press,
-  readPlayer,
-  stopPlayback,
-  waitFor,
-} from '../lib/steps.js';
+import { audioPlayer, home, videoPlayer } from '../lib/screens/index.js';
+import { fieldFrom, Key, press, read, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // The report interval (playbackCheckIn.REPORT_SECONDS, 10 s, paused or playing) plus room for the
@@ -67,20 +58,24 @@ const readSession = async (keyPath) => {
 
 /** The server shows the pause, then a newer check-in arrives while the player stays paused. */
 async function expectPausedCheckIns(what, readPlayerState) {
-  await waitFor('session.PlayState.IsPaused', (v) => v === true, {
-    read: readSession,
-    timeout: 15000,
-    interval: 1000,
-    label: `the server shows the ${what} paused`,
-  });
+  await see(
+    fieldFrom('session.PlayState.IsPaused', (v) => v === true, readSession),
+    {
+      timeout: 15000,
+      interval: 1000,
+      label: `the server shows the ${what} paused`,
+    },
+  );
   const since = Date.parse(await readSession('session.LastPlaybackCheckIn'));
   expect(Number.isNaN(since), 'the session carries a check-in time').toBe(false);
-  await waitFor('session.LastPlaybackCheckIn', (v) => Date.parse(v) > since, {
-    read: readSession,
-    timeout: CHECK_IN_WAIT_MS,
-    interval: 2000,
-    label: `a newer check-in from the paused ${what}`,
-  });
+  await see(
+    fieldFrom('session.LastPlaybackCheckIn', (v) => Date.parse(v) > since, readSession),
+    {
+      timeout: CHECK_IN_WAIT_MS,
+      interval: 2000,
+      label: `a newer check-in from the paused ${what}`,
+    },
+  );
   expect(await readPlayerState(), `the ${what} stayed paused`).toBe('paused');
   expect(await readSession('session.PlayState.IsPaused'), 'the server still shows it paused').toBe(
     true,
@@ -94,75 +89,75 @@ beforeAll(async () => {
   song = selectSeekTrack(await getAudioItems(session), 'mp3', RTA_CONFIG.audioMp3Track);
   expect(song, 'an MP3 the audio-seek cases can play').toBeTruthy();
   songId = song.Id;
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'playback-check-in');
-  deviceId = await getGlobalVal('device.serverDeviceName');
+  await home.arrive({ session, locale: LOCALE, label: 'playback-check-in' });
+  ({ deviceId } = await read({ deviceId: 'device.serverDeviceName' }, { from: 'global' }));
   expect(deviceId, "the app's DeviceId").toBeTruthy();
 });
 
 it('a paused video keeps checking in, and the server keeps it paused', async () => {
-  const read = readPlayer(movie.id);
   try {
-    await ecp.sendInput({ params: { contentId: `id=${movie.id}|action=play` } });
-    await waitFor('state', (v) => v === 'playing', {
-      read,
+    await videoPlayer.cast(movie.id);
+    await see(videoPlayer.playing(movie.id), {
       timeout: 90000,
       interval: 1000,
       label: `${movie.name} playing`,
     });
-    await press(ecp.Key.Play);
-    await waitFor('state', (v) => v === 'paused', {
-      read,
+    await press(Key.Play, {
+      causes: videoPlayer.paused(movie.id),
       timeout: 10000,
       label: `${movie.name} paused by the Play key`,
     });
-    await expectPausedCheckIns('video', () => read('state'));
+    await expectPausedCheckIns(
+      'video',
+      async () => (await videoPlayer.read(movie.id, { state: 'state' })).state,
+    );
   } finally {
-    await stopPlayback();
+    await videoPlayer.stop();
   }
 });
 
 it('a song checks in on the video pace while playing, keeps checking in while paused, and stays paused', async () => {
-  const readState = () => getGlobalVal('audioPlayer.state');
+  const readState = async () =>
+    (await read({ state: 'audioPlayer.state' }, { from: 'global' })).state;
   try {
-    await ecp.sendInput({ params: { contentId: `id=${songId}|action=play` } });
-    await waitFor('subtype()', (v) => v === 'AudioPlayerView', {
-      read: getActiveVal,
+    await audioPlayer.cast(songId);
+    await see(audioPlayer.open, {
       timeout: 30000,
       interval: 250,
       label: 'the audio player opened',
     });
-    await waitFor('audioPlayer.state', (v) => v === 'playing', {
-      read: getGlobalVal,
+    await see(audioPlayer.playing, {
       timeout: 30000,
       interval: 250,
       label: `${song.Name} playing`,
     });
     // A playing song checks in on the video player's pace, which is what keeps its resume point.
     // Counted from a check-in of the song's own: the video case before left one on this session.
-    await waitFor('session.NowPlayingItem.Id', (v) => v === songId, {
-      read: readSession,
-      timeout: 15000,
-      interval: 1000,
-      label: `the server shows ${song.Name} playing`,
-    });
+    await see(
+      fieldFrom('session.NowPlayingItem.Id', (v) => v === songId, readSession),
+      {
+        timeout: 15000,
+        interval: 1000,
+        label: `the server shows ${song.Name} playing`,
+      },
+    );
     const playingSince = Date.parse(await readSession('session.LastPlaybackCheckIn'));
-    await waitFor('session.LastPlaybackCheckIn', (v) => Date.parse(v) > playingSince, {
-      read: readSession,
-      timeout: CHECK_IN_WAIT_MS,
-      interval: 1000,
-      label: `a newer check-in from the playing song`,
-    });
+    await see(
+      fieldFrom('session.LastPlaybackCheckIn', (v) => Date.parse(v) > playingSince, readSession),
+      {
+        timeout: CHECK_IN_WAIT_MS,
+        interval: 1000,
+        label: `a newer check-in from the playing song`,
+      },
+    );
     expect(await readState(), `${song.Name} kept playing`).toBe('playing');
-    await press(ecp.Key.Play);
-    await waitFor('audioPlayer.state', (v) => v === 'paused', {
-      read: getGlobalVal,
+    await press(Key.Play, {
+      causes: audioPlayer.paused,
       timeout: 10000,
       label: `${song.Name} paused by the Play key`,
     });
     await expectPausedCheckIns('song', readState);
   } finally {
-    await stopPlayback();
+    await audioPlayer.stop();
   }
 });

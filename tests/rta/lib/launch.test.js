@@ -204,7 +204,9 @@ describe('RTA_HOOK_FIELDS', () => {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) walk(p);
         else if (e.name.endsWith('.js') && !e.name.endsWith('.test.js')) {
-          for (const m of fs.readFileSync(p, 'utf8').matchAll(/keyPath: '(rta\w+)'/g))
+          for (const m of fs
+            .readFileSync(p, 'utf8')
+            .matchAll(/(?:keyPath: |\barrange\(\s*)'(rta\w+)'/g))
             found.add(m[1]);
         }
       }
