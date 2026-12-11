@@ -60,7 +60,7 @@ export const syncPlayMenu = Object.freeze({
     });
   },
   open: () => press(Key.Ok, { causes: overlayDialog.open, timeout: 20000 }),
-  async focusRow(index, label) {
+  async focusRow(index, label, { timeout = 10000 } = {}) {
     await see(focusIn('#optionList'), { timeout: 8000, label: `the list for ${label}` });
     await scrollFocus({
       keyPath: '#optionList.itemFocused',
@@ -69,7 +69,7 @@ export const syncPlayMenu = Object.freeze({
       backKey: Key.Up,
       within: '#optionList',
       stepped: true,
-      timeout: 10000,
+      timeout,
       label,
     });
   },

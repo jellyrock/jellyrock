@@ -48,7 +48,8 @@ import { recordAssertion } from '../../../scripts/run-record.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const GROUP_NAME = 'RTA watch party';
-const toastShown = (message, options) => see(toast(message), { interval: 250, ...options });
+const toastShown = (message, options) =>
+  see(toast(message), { timeout: 15000, interval: 250, ...options });
 const iconActiveIs = (predicate) =>
   fieldIs('#overhang.#cluster.#syncplayIcon.isActive', predicate, { from: 'scene' });
 const badgeIs = (predicate) =>

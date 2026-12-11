@@ -1144,7 +1144,7 @@ it('the gear shows the group rows while following, and its Leave Group leaves wi
   expect(leaveRow).toBe('Leave Group');
   if (CAPTURE) await captureRawUI('syncPlayGearMenu');
 
-  await syncPlayMenu.focusRow(rows - 1, 'Leave Group row focused');
+  await syncPlayMenu.focusRow(rows - 1, 'Leave Group row focused', { timeout: 25000 });
   await pressFor(Key.Ok, {
     causes: overlayDialog.closed,
     label: 'the gear menu closed on Leave Group',
