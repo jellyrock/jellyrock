@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update lint-staged from v17.6.3 to v17.7.0 ([#1500](https://github.com/jellyrock/jellyrock/pull/1500)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Update brighterscript to v1.0.0 ([#1531](https://github.com/jellyrock/jellyrock/pull/1531)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update js-yaml from v5.5.0 to v5.5.1 ([#1499](https://github.com/jellyrock/jellyrock/pull/1499)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update awalsh128/cache-apt-pkgs-action action to v2 ([#1476](https://github.com/jellyrock/jellyrock/pull/1476)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update actions/setup-node action to v7.2.0 ([#1508](https://github.com/jellyrock/jellyrock/pull/1508), [#1505](https://github.com/jellyrock/jellyrock/pull/1505)) by [@renovate[bot]](https://github.com/apps/renovate)
