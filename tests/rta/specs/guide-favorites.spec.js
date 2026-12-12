@@ -103,6 +103,8 @@ function requireChannels(testCtx) {
     );
 }
 
+const aligned = (edge) => typeof edge === 'number' && edge % 1800 === 0;
+
 /** A cold start, then the Live TV library open on its guide with the focus in it. */
 async function openGuide(label) {
   const expectedServer = await seedHome(session, LOCALE);
@@ -117,6 +119,12 @@ async function openGuide(label) {
     guide.channels((n) => n >= 1),
     { timeout: 30000, label: `${label}: the guide's channels` },
   );
+  const { start } = await read({ start: '#scheduleGrid.contentStartTime' });
+  expect(aligned(start), `${label}: the guide starts on a half hour (start=${start})`).toBe(true);
+  await see(guide.leftEdge(aligned), {
+    timeout: 10000,
+    label: `${label}: the guide's first edge on a half hour`,
+  });
 }
 
 /** Back out of Settings to the library, running onScreenShown on it. */
@@ -169,7 +177,6 @@ it('All filter: a channel favorited while covered moves to the top and the focus
     { timeout: 30000, label: 'the guide after the favorite: the focus keeps its time' },
   );
   // The window the viewer had scrolled to, on a half hour so the time header does not overlap
-  const aligned = (edge) => typeof edge === 'number' && edge % 1800 === 0;
   const keptEdge = aheadEdge - (aheadEdge % 1800);
   await see(
     guide.leftEdge((edge) => aligned(edge) && edge === keptEdge),

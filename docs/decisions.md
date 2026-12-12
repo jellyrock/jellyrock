@@ -3220,6 +3220,16 @@ Known RTA failures are listed in `tests/rta/known-failures.json` as `{ ref, matc
 
 Ruled out: patterns, since a loose one hides a real regression (a label carrying a per-server id gets a stable name instead); a list in prose, which nothing checks; a tag on the followup heading, which can't cover a flake tracked only as an issue and ties the runner to the journal's format; and deriving known failures from nightly history, which says a failure recurs, not why or where it is tracked.
 
+## decision-id: guide-grid-starts-half-hour
+
+**date**: 2026-12-12
+**status**: accepted
+**related-files**: `components/liveTv/schedule.bs`, `source/utils/guidePrograms.bs`
+
+The TV guide's grid starts on a half hour (`guidePrograms.gridStartTime()`: the open time floored to the half hour, less 30 minutes), and the first open sets its own edge to the current half hour in `onChannelsLoaded()`. Roku's `TimeGrid` cannot scroll before `contentStartTime`. With the old start (the open time less 30 minutes), the firmware could put a first open's edge on that start, and a refresh's floored edge then fell before it and stayed there. Considered and ruled out: clamping inside `refocusEdge()`, which leaves an edge off the half hour that overlaps the time header's labels, and hiding the grid until the edge is set, which is not needed since the edge write runs in the same callback as the first content. Filter and search reloads set no edge, since the firmware's choice there is not measured.
+
+The fix stays minimal because the guide is to be replaced by a component of its own (`[fid: custom-tv-guide-component]`): the `TimeGrid` screen gets fixes, not refinement.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

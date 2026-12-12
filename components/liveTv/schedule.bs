@@ -40,7 +40,7 @@ sub init()
   ' which follows the left edge as the user scrolls (onGridScrolled); nothing before
   ' guideWindowStart is shown.
   m.guideWindowStart = CreateObject("roDateTime").AsSeconds()
-  m.scheduleGrid.contentStartTime = m.guideWindowStart - 1800
+  m.scheduleGrid.contentStartTime = guidePrograms.gridStartTime(m.guideWindowStart)
   m.guideLeftEdge = m.guideWindowStart
 
   m.textLoading = translate(translationKeys.LabelLoading)
@@ -296,6 +296,8 @@ sub onChannelsLoaded(event as object)
 
     if hostAllowsLoadFocus() then m.scheduleGrid.setFocus(true)
     if m.EPGLaunchCompleteSignaled = false
+      ' The first open shows the current half hour, an edge the firmware would otherwise pick, and could pick on the grid's start
+      m.scheduleGrid.leftEdgeTargetTime = guidePrograms.floorToHalfHour(CreateObject("roDateTime").AsSeconds())
       m.top.signalBeacon("EPGLaunchComplete")
       m.EPGLaunchCompleteSignaled = true
     end if

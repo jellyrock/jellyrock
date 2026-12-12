@@ -1153,16 +1153,6 @@ History: the deferred-filter path came with `31006879` (#1398), and the early re
 
 Not checked: that a deep link is actually routed while a checklist is open; how often this happens on real devices.
 
-#### The TV guide's first left edge can land off the half hour `[fid: guide-first-edge-off-half-hour]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#init, components/liveTv/schedule.bs#applyRefocus, components/liveTv/schedule.bs#applyRefocusProgram]`
-
-In one device run on 2026-11-30 (Stick 4K, local 12.4 server, while building `5b346b40`), the guide's `leftEdgeTargetTime` read 1796065410 five seconds after the guide opened. That is `contentStartTime` (the guide's creation time minus 30 minutes, set in `Schedule.init()`), 210 s past the half hour, and an edge like that draws the time header's labels over each other, with no refresh involved. Two other first opens the same day read an edge on the half hour (14:00 at 14:06, 1:00 pm at 1:11 pm).
-
-Why not now: it was seen once, and the cause is not known. To close: find when the firmware aligns the first edge, and if it sometimes doesn't, set `contentStartTime` on a half hour in `init()` (`guidePrograms.floorToHalfHour()` exists), then check a first open on a device.
-
-Not checked: whether the reading was taken before the firmware aligned the edge, and what that run's screen showed.
-
-The same edge comes back after a favorites refresh, so the refresh does not always keep the time it promises. On a Stick 4K against a local 12.4 server with the guide fixture (2026-11-30, reviewing PR #1478), `guide-favorites`' All case passed its row and program checks, then timed out on "the left edge keeps its time, on a half hour" with `last=1796090739`: the `contentStartTime` of the guide that case opened, off the half hour. With `schedule.bs` and `guidePrograms.bs` as on `main` at `95b3af14`, run the same way minutes later, it failed at the same check with `last=1796090914`, again that guide's `contentStartTime`. The case passed 2 of 2 at 4:39 pm the same day (`304cdb8a`). Cause found 2026-12-06, and fixed on `fix/test-server-run-findings`: `Schedule.onGridScrolled()` read the edge through `Int()`, which rounds a Double through a 32-bit float, so `refocusEdge()` could floor a half hour early and the grid clamped that to `contentStartTime`. Whether it hit depended on where the edge fell between two float steps. `guidePrograms.gridEdgeSeconds()` now reads it exactly. The first-open reading above is a separate question and stays open.
-
 #### TV guide rows past the schedule's end can say Loading while another row says No schedule information `[fid: guide-rows-loading-past-schedule]` `[captured 2026-11-30]` `[touches: components/liveTv/schedule.bs#updateNoProgramsText]`
 
 On a Stick 4K against the local 12.4 guide fixture (2026-11-30, 8 s after a favorites refresh), the cells past the last program (7 pm) read "Loading…" on rows 1 to 3 while row 0 read "No schedule information". `Schedule.updateNoProgramsText` sets one `channelNoDataText` for the whole grid, so the mixed text suggests the `TimeGrid` shows it per row from some other state. A row that says "Loading…" for data that will never come misleads the viewer.
@@ -1184,16 +1174,6 @@ A library grid cell can keep its placeholder visible under a poster that has loa
 What it costs: the placeholder is declared before the poster in `GridItem.xml`, so an opaque poster hides it, but a poster with transparent areas (an `RGBA` PNG such as the test server's Coffee Run poster) would show it through, and `cellLoad`'s ledger may count the cell as still loading. The store capture's artwork wait stopped trusting the placeholder for this reason (it counts a ready poster with a `uri` as painted).
 
 Why not now: the cause needs a device reproduction and the texture manager's sequence read through, which is its own investigation. Not checked: which sequence leaves it visible; whether `JRRowItem`, which mirrors this state machine, has the same slip; whether a transparent poster shows it on screen. Closes when the cause is named, fixed with a test that fails first, and a cell that reloads its texture ends with the placeholder hidden.
-
-#### After a favorite refresh the guide's left edge resets off the half hour at some times of day, so guide-favorites' All case fails on main `[fid: guide-refresh-left-edge-reset]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: components/liveTv/schedule.bs#refreshChannels, components/liveTv/schedule.bs#applyRefocus, components/liveTv/schedule.bs#focusProgramAt]` `[pinned]`
-
-After a favorite refresh, the guide's left edge does not keep the viewer's window at some times of day: `guide-favorites.spec.js`' All filter case fails on `main` too. Reproduced 2026-12-12 at 20:33 UTC on `52d0390d5` (`main`, no fix, old spec) with `RTA_REQUIRE_LOCK=1 npm run test:rta -- tests/rta/specs/guide-favorites.spec.js -t "All filter"`: "the left edge keeps its time, on a half hour (last=1797105865)". Every run of the case from 20:28 UTC on failed (3 of 3, on three commits); every run from 19:23 to 20:16 passed (6 of 6). The failing edge is off the half hour and about 30 minutes behind the clock (20:00:02, 20:01:51, 20:04:25).
-
-Root cause not confirmed. Ruled out: fix `386c03351` (`fix/guide-focus-under-filter-menu`) and the batch 15 migration (`main` fails the same way); a single flake (3 in a row, values differ). Consistent with it: the final edge looks like a rebuilt grid's own start (`contentStartTime`, open time minus 1800, off the half hour), which the comment in `refreshChannels()` warns about, so the refocus edge write (`applyRefocus()`, `focusProgramAt()`) is likely lost or overwritten by the rebuild in some time window. Not ruled out: that the test's expectation is wrong in one time window (for example, when the program two past now is already on screen, so nothing scrolled). It may share a mechanism with `guide-first-edge-off-half-hour`. History: the kept window and this check came with `82bbff844` (#1495), untouched since.
-
-Options: `trace` (recommended first): add throwaway logging to `refreshChannels()`, `applyRefocus()`, `focusProgramAt()` and `onGridScrolled()` in `components/liveTv/schedule.bs`, run the case on the device inside a failing window, and choose a fix from what it shows. Then fix the cause found and keep the All case as its test.
-
-Not checked: the guide's internal values during a failing refresh (no guide log lines in the console at the test build's level); the fixture programs' lengths; whether the nightly's 05:40 UTC lands in the failing window.
 
 ### source
 
