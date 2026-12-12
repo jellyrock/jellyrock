@@ -276,7 +276,7 @@ sub onChannelsLoaded(event as object)
     m.refocus = invalid
     endChannelsWait()
     m.scheduleGrid.showLoadingDataFeedback = false
-    m.scheduleGrid.setFocus(true)
+    if hostAllowsLoadFocus() then m.scheduleGrid.setFocus(true)
     return
   end if
 
@@ -294,7 +294,7 @@ sub onChannelsLoaded(event as object)
     m.scheduleGrid.showLoadingDataFeedback = false
     endChannelsWait()
 
-    m.scheduleGrid.setFocus(true)
+    if hostAllowsLoadFocus() then m.scheduleGrid.setFocus(true)
     if m.EPGLaunchCompleteSignaled = false
       m.top.signalBeacon("EPGLaunchComplete")
       m.EPGLaunchCompleteSignaled = true
@@ -404,10 +404,16 @@ sub onChannelPageFailed(startIndex as integer)
     m.scheduleGrid.loadingDataText = m.textUnavailable
     m.scheduleGrid.showLoadingDataFeedback = true
     endChannelsWait()
-    m.scheduleGrid.setFocus(true)
+    if hostAllowsLoadFocus() then m.scheduleGrid.setFocus(true)
   end if
   scheduleRetry()
 end sub
+
+' The host owns the rule for when a load may take focus (focusAfterLoad).
+function hostAllowsLoadFocus() as boolean
+  if not isValid(m.top.hostScreen) then return true
+  return m.top.hostScreen.callFunc("loadMayMoveFocus") = true
+end function
 
 ' Arms the retry timer for the earliest failure whose delay is not up yet (a channel page with
 ' none in flight, or a wanted program block with no fetch in flight), or stops it when nothing
