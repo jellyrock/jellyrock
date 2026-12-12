@@ -8,8 +8,15 @@
  * takes the row wherever the screen enters it and walks on. The fields of the row (the cluster,
  * the clock, the status, the user menu) are read from the scene.
  */
-import { openSettingsFromGear, focusOverhangIcon } from '../nav.js';
-import { enterOverhangRow, waitFocused, walkFocusUntil, walkOverhangRowTo } from '../steps.js';
+import { odc } from 'roku-test-automation';
+import { openSettingsFromGear, focusOverhangIcon, overhangSelectedTab } from '../nav.js';
+import {
+  enterOverhangRow,
+  focusIsInOverhangRow,
+  waitFocused,
+  walkFocusUntil,
+  walkOverhangRowTo,
+} from '../steps.js';
 import { fieldIs, focusId, Key, read } from '../verbs.js';
 
 /** Focus is on the overhang icon with id `id`. */
@@ -17,6 +24,17 @@ const onIcon = (id) => focusId(id, { label: `focus on the ${id}` });
 
 export const overhang = Object.freeze({
   onIcon,
+  /** Focus is on an element of the row (an icon, the tab bar or the user menu), wherever the screen enters it. */
+  inRow: Object.freeze({
+    label: 'focus on the overhang row',
+    met: async () =>
+      focusIsInOverhangRow(await odc.getFocusedNode({ includeNode: true }).catch(() => null)),
+    wait: (opts = {}) =>
+      waitFocused(focusIsInOverhangRow, {
+        ...opts,
+        label: opts.label ?? 'focus on the overhang row',
+      }),
+  }),
   // Conditions
   /** The row's status text (the submitted query on Search) satisfies `predicate`. */
   status: (predicate) => fieldIs('#overhang.#status.text', predicate, { from: 'scene' }),
@@ -63,6 +81,8 @@ export const overhang = Object.freeze({
   focusIcon: (id) => focusOverhangIcon(id),
 
   // Reads
+  /** The tab the overhang draws selected, on Home or a library. */
+  selectedTab: () => overhangSelectedTab(),
   /** Whether the icon cluster shows. */
   async clusterShown() {
     return (await read({ shown: '#overhang.#cluster.visible' }, { from: 'scene' })).shown;

@@ -32,6 +32,8 @@ export const libraryGrid = Object.freeze({
   /** From Home, press OK on the library's tile. Returns once the key is sent, not loaded. */
   open: (collectionType, libraryId) => openLibraryByType(collectionType, libraryId),
   settled: ({ label } = {}) => waitGridLoaded(label ?? 'library grid loaded'),
+  /** A library is the active screen (its tab may still be loading; `settled()` waits for that). */
+  shown: fieldIs('subtype()', (v) => v === 'BaseGridView'),
   focused: focusIn('#itemGrid'),
   genreRows: focusIn('#genreList'),
   letterRail: focusIn('#alphaMenu'),
