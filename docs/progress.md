@@ -1898,10 +1898,6 @@ Not checked: on a device, whether the app's `Main` code after `Rooibos_init` run
 
 Closes when the line is gone from every tracked config, the lint text is corrected, and `npm run test:unit` passes. Ships as its own PR from `main`.
 
-#### The stale-budget test for `dialogs.spec.js` hardcodes the sleep count `[fid: rta-sleep-budget-test-hardcoded]` `[captured 2026-10-13]` `[touches: tests/scripts/unit/lint/rta-sleep-budgeted.test.js]` `[ride-along]`
-
-In `tests/scripts/unit/lint/rta-sleep-budgeted.test.js`, the `dialogs.spec.js` case uses `sleep(1)` against a `BUDGETS` entry of 2 in `scripts/lint/eslint-rules/rta-sleep-budgeted.js`. The next budget change breaks it again, as one already did. Derive it as the entry minus one. Checked 2026-10-13.
-
 #### A `crash-report` test runs a real `git worktree add` against the checkout `[fid: crash-report-test-real-worktree-add]` `[captured 2026-10-13]` `[touches: tests/scripts/unit/crash-report.test.js, scripts/crash-report.js#buildAnalysisInWorktree]` `[ride-along]`
 
 The `getOrBuildAnalysis` case with a TTL of 0 in `tests/scripts/unit/crash-report.test.js` reaches `buildAnalysisInWorktree`, which runs `git worktree add --detach` on the real repo with a fake tag; it is expected to fail before registering. A unit test should not run git against the checkout: inject the git runner for that step. Checked in the code 2026-10-13; not run.
