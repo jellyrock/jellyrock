@@ -204,6 +204,10 @@ it('Favorites filter: unfavoriting a channel from its page drops it and the focu
     timeout: 30000,
     label: 'the guide listing the 3 favorites',
   });
+  await see(listDialog.open, {
+    for: 2000,
+    label: 'the reopened Filter menu keeps focus after the guide reloads',
+  });
   await press(Key.Back, { causes: overlayDialog.closed, label: 'Back closed the Filter menu' });
   await press(Key.Down, {
     causes: guide.focused,

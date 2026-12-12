@@ -126,5 +126,6 @@
     <field id="loadState" type="string" value="" />
     <function name="getItemFlatIndex" />
     <function name="loadFilters" />
+    <function name="loadMayMoveFocus" />
   </interface>
 </component>
