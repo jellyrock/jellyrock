@@ -28,7 +28,7 @@ import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { deepLink } from '../lib/launch.js';
 import { failRequests, heldRequests } from '../lib/failRequests.js';
-import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
+import { fieldIs, focusIn, Key, press, read, see } from '../lib/verbs.js';
 import { appWait, home, search } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -202,7 +202,9 @@ it("a late search answer does not stop the library grid's spinner or take its fo
   // app field reports that a delivery did not happen, so this out-waits it.
   await see(sceneLoading, { for: 3000, label: "the grid's own spinner still up" });
   // Nor may they take the focus: the keys would go to a list nobody can see.
-  expect(await search.results.met(), 'focus is not in the covered search screen').toBe(false);
+  expect(await focusIn('#searchSelect').met(), 'focus is not in the covered search screen').toBe(
+    false,
+  );
 
   // The covered screen kept its place: Back returns to the results with the list focused.
   await press(Key.Back, {
@@ -211,7 +213,7 @@ it("a late search answer does not stop the library grid's spinner or take its fo
     interval: 250,
     label: 'back on the search',
   });
-  await see(search.results, {
+  await see(focusIn('#searchSelect'), {
     timeout: 10000,
     interval: 250,
     label: 'the results list has the focus again',
