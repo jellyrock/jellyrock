@@ -8,7 +8,7 @@
 import { odc } from 'roku-test-automation';
 import { overhangSelectedTab, overhangTabIds, selectLibraryTab } from '../nav.js';
 import { press, waitFocused } from '../steps.js';
-import { focusOn, Key, read } from '../verbs.js';
+import { fieldIs, focusOn, Key, read } from '../verbs.js';
 
 const inBar = focusOn('JRTabBar');
 const isInBar = (focus) => focus?.node?.subtype === 'JRTabBar';
@@ -25,6 +25,8 @@ export const libraryTabs = Object.freeze({
     });
     return { selectedTabId, currentView, drawn: await overhangSelectedTab() };
   },
+  /** The screen's tab in force (`selectedTabId`, which holds until the next tab press). */
+  selected: (predicate) => fieldIs('selectedTabId', predicate),
   select: (tabId) => selectLibraryTab(tabId),
   /**
    * Up until focus is in the tab bar, only while focus is readable and not already there. It

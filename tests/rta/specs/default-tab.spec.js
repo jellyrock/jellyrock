@@ -13,7 +13,6 @@
  * (`RTA_SERVER_URL`), never the shared public demo, and put the old value back.
  */
 import { afterAll, beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG, isPrivateServer } from '../config.js';
 import {
   authenticate,
@@ -25,24 +24,19 @@ import {
 } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect, heldDefaultTab } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { navLibraryByType, openLibraryByType, waitPageMenu } from '../lib/nav.js';
 import {
-  enterOverhangRow,
-  getActiveVal,
-  getVal,
-  press,
-  scrollFocus,
-  waitDialogClosed,
-  waitFocused,
-  waitFor,
-  waitHome,
-  walkOverhangRowTo,
-} from '../lib/steps.js';
+  home,
+  libraryGrid,
+  libraryTabs,
+  listDialog,
+  overhang,
+  overlayDialog,
+} from '../lib/screens/index.js';
+import { Key, press, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const PRIVATE = isPrivateServer(RTA_CONFIG.server);
 const NOT_PRIVATE = 'writes a web pick to the server: set RTA_SERVER_URL to a server of your own';
-const atSettingsIcon = (f) => f?.node?.id === 'settingsIcon';
 
 let session;
 let libraries;
@@ -85,73 +79,56 @@ async function openFresh(label, collectionType, libraryId) {
   // seedHome clears every display.* key: the Roku keeps no pick.
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, label);
-  await waitHome();
-  await navLibraryByType(collectionType, libraryId);
+  await home.settled();
+  await libraryGrid.arrive({ collectionType, libraryId });
 }
 
 /** A cold start keeping the registry as it is, then the library opened again. */
 async function reopen(collectionType, libraryId) {
   await hardRelaunch();
-  await waitHome();
-  await navLibraryByType(collectionType, libraryId);
+  await home.settled();
+  await libraryGrid.arrive({ collectionType, libraryId });
 }
 
-const selectedTab = () => getActiveVal('selectedTabId');
-
-/** The text of each row of the list dialog on show. */
-async function dialogRows() {
-  const count = await getVal('#optionList.content.getChildCount()');
-  const rows = [];
-  for (let i = 0; i < count; i++) rows.push(await getVal(`#optionList.content.${i}.title`));
-  return rows;
-}
+const selectedTab = async () => (await libraryTabs.state()).selectedTabId;
 
 /** Up into the overhang, along to the gear, open its menu: the menu's rows. */
 async function openGearMenu(label) {
-  await enterOverhangRow(label);
-  await walkOverhangRowTo('settingsIcon', { label: `the gear on ${label}` });
-  await press(ecp.Key.Ok);
-  await waitPageMenu();
-  return dialogRows();
-}
-
-/** Focus row `index` of the list on show and press OK. */
-async function pickRow(index, label) {
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: index,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    read: getVal,
-    stepped: true,
-    within: '#optionList',
-    label,
-  });
-  await press(ecp.Key.Ok);
+  await overhang.toIcon('settingsIcon', label, { walkLabel: `the gear on ${label}` });
+  await press(Key.Ok, { causes: listDialog.pageMenu, label: `the page menu on ${label}` });
+  return listDialog.rows();
 }
 
 /** From the gear menu: open the Default tab list and return its rows. */
 async function openDefaultTabList(menuRows) {
   const row = menuRows.findIndex((r) => r.startsWith('Default tab'));
   expect(row, 'the menu has a Default tab row').toBeGreaterThan(-1);
-  await pickRow(row, 'the Default tab row');
+  await listDialog.focusRow(row, 'the Default tab row');
   // The list replaces the menu: wait for its own first row, which names a tab's source.
   const isFirstOption = (t) =>
     typeof t === 'string' && (t.startsWith('Default (') || t.startsWith('Web client setting ('));
-  await waitFor('#optionList.content.0.title', isFirstOption, {
-    label: 'the Default tab list',
+  await press(Key.Ok, {
+    causes: listDialog.firstRow(isFirstOption),
     timeout: 10000,
+    label: 'the Default tab list',
   });
-  return dialogRows();
+  return listDialog.rows();
 }
 
 /** In the Default tab list on show: pick the row titled `title`. */
 async function pickDefaultTab(rows, title) {
   const index = rows.indexOf(title);
   expect(rows, `the list offers ${title}`).toContain(title);
-  await pickRow(index, `the ${title} row`);
-  await waitDialogClosed(`the ${title} pick closed the list`);
-  await waitFocused(atSettingsIcon, { timeout: 8000, interval: 250, label: 'the gear again' });
+  await listDialog.focusRow(index, `the ${title} row`);
+  await press(Key.Ok, {
+    causes: overlayDialog.closed,
+    label: `the ${title} pick closed the list`,
+  });
+  await see(overhang.onIcon('settingsIcon'), {
+    timeout: 8000,
+    interval: 250,
+    label: 'the gear again',
+  });
 }
 
 it('with no pick anywhere a movie library opens on Movies, and the gear sets and clears a Roku pick', async (testCtx) => {
@@ -166,10 +143,7 @@ it('with no pick anywhere a movie library opens on Movies, and the gear sets and
   expect(menu, 'the row names the tab in force alone').toContain('Default tab (Movies)');
   let rows = await openDefaultTabList(menu);
   expect(rows[0], 'the first option says where the tab comes from').toBe('Default (Movies)');
-  expect(
-    await getVal('#optionList.content.0.isSelected'),
-    'no Roku pick: the first is in force',
-  ).toBe(true);
+  expect(await listDialog.rowSelected(0), 'no Roku pick: the first is in force').toBe(true);
 
   await pickDefaultTab(rows, 'Genres');
   expect(await heldDefaultTab(moviesId), 'the pick is kept for the library').toBe('genres');
@@ -221,12 +195,11 @@ it("Live TV follows the web client's livetv pick", async (testCtx) => {
   const expectedServer = await seedHome(session, LOCALE);
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'default tab live tv');
-  await waitHome();
+  await home.settled();
   // The guide loads no grid run, so wait on the tab rather than a loaded grid.
-  await openLibraryByType('livetv', liveTvId);
-  await waitFor('selectedTabId', (t) => t === 'guide', {
-    label: 'Live TV opened on the guide',
-    timeout: 20000,
-    read: getActiveVal,
-  });
+  await libraryGrid.open('livetv', liveTvId);
+  await see(
+    libraryTabs.selected((t) => t === 'guide'),
+    { timeout: 20000, label: 'Live TV opened on the guide' },
+  );
 });

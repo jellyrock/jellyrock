@@ -13,14 +13,13 @@
  * on device against a slow local server.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { openLibraryByType } from '../lib/nav.js';
-import { failRequests } from '../lib/failRequests.js';
-import { getActiveVal, getGlobalVal, getVal, press, waitFor, waitHome } from '../lib/steps.js';
+import { failRequests, heldRequests } from '../lib/failRequests.js';
+import { appWait, home, libraryGrid } from '../lib/screens/index.js';
+import { Key, press, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // Far longer than the spec waits for the slot to come back, so only a stop can free it.
@@ -44,24 +43,6 @@ async function freshApp() {
   await assertSeedTookEffect(expectedServer, 'slow-library');
 }
 
-function waitHeld(count, label) {
-  return waitFor('rtaHeldRequests', (v) => v === count, {
-    read: getGlobalVal,
-    timeout: 10000,
-    interval: 250,
-    label,
-  });
-}
-
-function waitLoadState(state, label, timeout = 20000) {
-  return waitFor('loadState', (v) => v === state, {
-    read: getActiveVal,
-    timeout,
-    interval: 250,
-    label,
-  });
-}
-
 it('backing out of a slow first page frees its pool slot and its spinner', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   await freshApp();
@@ -69,17 +50,24 @@ it('backing out of a slow first page frees its pool slot and its spinner', async
     { prefix: 'itemQuery_usersItems', kind: 'slow', ms: HELD_PAGE_MS, times: 1 },
   ]);
 
-  await openLibraryByType('movies', moviesId);
+  await libraryGrid.open('movies', moviesId);
   // On a slot, its answer held. Backing out any sooner can stop the grid before it sends
   // the page (measured on device), leaving nothing on a slot and proving nothing.
-  await waitHeld(1, 'the first page is on a pool slot');
-  await press(ecp.Key.Back);
-
+  await see(heldRequests(1), {
+    timeout: 10000,
+    interval: 250,
+    label: 'the first page is on a pool slot',
+  });
   // Given back long before the hold would have let it go.
-  await waitHeld(0, 'the slot was given back on Back');
-  await waitHome();
+  await press(Key.Back, {
+    causes: heldRequests(0),
+    timeout: 10000,
+    interval: 250,
+    label: 'the slot was given back on Back',
+  });
+  await home.settled();
   // The grid owned the spinner; closing it mid-load must not leave it over Home.
-  expect(await getVal('isLoading'), 'spinner hidden after Back').toBe(false);
+  expect((await appWait.sceneLoading()).loading, 'spinner hidden after Back').toBe(false);
 });
 
 it('a slow first page says so while it waits, and loads', async (testCtx) => {
@@ -89,21 +77,27 @@ it('a slow first page says so while it waits, and loads', async (testCtx) => {
     { prefix: 'itemQuery_usersItems', kind: 'slow', ms: SLOW_FIRST_PAGE_MS, times: 1 },
   ]);
 
-  await openLibraryByType('movies', moviesId);
-  await waitFor('loadingText', (v) => v === STILL_LOADING, {
-    timeout: 15000,
-    interval: 500,
-    label: '"Still loading" after the first stage',
-  });
-  await waitFor('loadingText', (v) => v === SERVER_SLOW, {
-    timeout: 30000,
-    interval: 500,
-    label: 'the server is slow, after the second stage',
-  });
+  await libraryGrid.open('movies', moviesId);
+  await see(
+    appWait.sceneText((v) => v === STILL_LOADING),
+    { timeout: 15000, interval: 500, label: '"Still loading" after the first stage' },
+  );
+  await see(
+    appWait.sceneText((v) => v === SERVER_SLOW),
+    {
+      timeout: 30000,
+      interval: 500,
+      label: 'the server is slow, after the second stage',
+    },
+  );
 
   // Past the wait an ordinary request gets, so this is the grid page's own limit at work.
-  await waitLoadState('loaded', 'the slow first page loaded', 20000);
-  expect(await getActiveVal('#itemGrid.content.getChildCount()')).toBeGreaterThan(0);
-  expect(await getVal('isLoading')).toBe(false);
-  expect(await getVal('loadingText')).toBe('');
+  await see(
+    libraryGrid.loadState((v) => v === 'loaded'),
+    { timeout: 20000, interval: 250, label: 'the slow first page loaded' },
+  );
+  expect((await libraryGrid.state()).count).toBeGreaterThan(0);
+  const { loading, text } = await appWait.sceneLoading();
+  expect(loading).toBe(false);
+  expect(text).toBe('');
 });

@@ -18,22 +18,14 @@
  * too closely for a rule set in between.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { openLibraryByType, waitPageMenu } from '../lib/nav.js';
+import { arrange } from '../lib/arrange.js';
 import { failRequests } from '../lib/failRequests.js';
-import {
-  getActiveVal,
-  getVal,
-  press,
-  waitDialogClosed,
-  waitFor,
-  waitFocusInside,
-  walkFocusInto,
-} from '../lib/steps.js';
+import { itemDetails, libraryGrid, listDialog, overlayDialog } from '../lib/screens/index.js';
+import { Key, press, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const PAGE_SIZE = 4;
@@ -53,133 +45,136 @@ async function freshApp() {
   await assertSeedTookEffect(expectedServer, 'fail-requests');
 }
 
-function waitLoadState(state, label) {
-  return waitFor('loadState', (v) => v === state, {
-    read: getActiveVal,
-    timeout: 20000,
-    interval: 250,
-    label,
-  });
-}
-
 it('a failed first page shows Try again, keeps focus on it, and pressing it loads the grid', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   await freshApp();
 
   await failRequests([{ prefix: 'itemQuery_usersItems', kind: 'timeout', times: 1 }]);
-  await openLibraryByType('movies', moviesId);
+  await libraryGrid.open('movies', moviesId);
 
-  await waitLoadState('failed', 'grid showed its failure state');
-  await waitFocusInside('#retryButton', { label: 'Try again focused' });
-  expect(await getActiveVal('#loadFailed.visible')).toBe(true);
-  expect(await getActiveVal('#emptyText.visible')).toBe(false);
+  await see(
+    libraryGrid.loadState((v) => v === 'failed'),
+    { timeout: 20000, interval: 250, label: 'grid showed its failure state' },
+  );
+  await see(libraryGrid.retry, { label: 'Try again focused' });
+  const failed = await libraryGrid.failure();
+  expect(failed.shown).toBe(true);
+  expect(failed.emptyShown).toBe(false);
 
   // Closing the page menu without a change hands focus back to what the grid shows:
   // Try again, not the empty grid behind it.
-  await press(ecp.Key.Option);
-  await waitPageMenu('the page menu over the failed grid');
-  await press(ecp.Key.Back);
-  await waitDialogClosed('Back closed the page menu');
-  await waitFocusInside('#retryButton', { label: 'Try again focused after the page menu' });
+  await press(Key.Option, {
+    causes: listDialog.pageMenu,
+    label: 'the page menu over the failed grid',
+  });
+  await press(Key.Back, { causes: overlayDialog.closed, label: 'Back closed the page menu' });
+  await see(libraryGrid.retry, { label: 'Try again focused after the page menu' });
 
   // Out to the alpha menu and back lands on Try again too.
-  await press(ecp.Key.Left);
-  await waitFocusInside('#alphaMenu', { label: 'alpha menu focused' });
-  await press(ecp.Key.Right);
-  await waitFocusInside('#retryButton', { label: 'Try again focused after the alpha menu' });
+  await press(Key.Left, { causes: libraryGrid.letterRail, label: 'alpha menu focused' });
+  await press(Key.Right, {
+    causes: libraryGrid.retry,
+    label: 'Try again focused after the alpha menu',
+  });
 
   // The rule is spent, so this reload reaches the server.
-  await press(ecp.Key.Ok);
-  await waitLoadState('loaded', 'grid loaded after Try again');
-  expect(await getActiveVal('#itemGrid.content.getChildCount()')).toBeGreaterThan(0);
-  expect(await getActiveVal('#loadFailed.visible')).toBe(false);
+  await press(Key.Ok, {
+    causes: libraryGrid.loadState((v) => v === 'loaded'),
+    timeout: 20000,
+    interval: 250,
+    label: 'grid loaded after Try again',
+  });
+  const { count } = await libraryGrid.state();
+  expect(count).toBeGreaterThan(0);
+  expect((await libraryGrid.failure()).shown).toBe(false);
 });
 
 it('the "#" filter with its first query failing shows the failure state', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   await freshApp();
-  await openLibraryByType('movies', moviesId);
-  await waitLoadState('loaded', 'grid loaded');
+  await libraryGrid.open('movies', moviesId);
+  await see(
+    libraryGrid.loadState((v) => v === 'loaded'),
+    { timeout: 20000, interval: 250, label: 'grid loaded' },
+  );
 
   // The alpha menu opens on "#". Fail only its first query: the second would answer, and
   // the task used to append that answer to the failed first one.
-  await waitFocusInside('#alphaMenu', { action: walkFocusInto(ecp.Key.Left, '#alphaMenu') });
+  await libraryGrid.toLetterRail('the letter rail');
   await failRequests([{ prefix: 'itemQuery_usersItems', kind: 'timeout', times: 1 }]);
-  await press(ecp.Key.Ok);
-
-  await waitLoadState('failed', '"#" load showed its failure state');
-  expect(await getActiveVal('#loadFailed.visible')).toBe(true);
+  await press(Key.Ok, {
+    causes: libraryGrid.loadState((v) => v === 'failed'),
+    timeout: 20000,
+    interval: 250,
+    label: '"#" load showed its failure state',
+  });
+  expect((await libraryGrid.failure()).shown).toBe(true);
 });
 
 it('a failed later page keeps the grid, says so, and moving through the grid asks again', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   await freshApp();
-  await odc.setValue({ base: 'global', keyPath: 'rtaGridPageSize', value: PAGE_SIZE });
+  await arrange('rtaGridPageSize', PAGE_SIZE, { from: 'global' });
   await failRequests([{ prefix: 'itemQuery_usersItems', kind: 'timeout', times: 1, after: 1 }]);
 
-  await openLibraryByType('movies', moviesId);
-  await waitLoadState('loaded', 'first page loaded');
-  await waitFor('#toast.message', (v) => v === MORE_ITEMS_FAILED, {
-    read: getVal,
+  await libraryGrid.open('movies', moviesId);
+  await see(
+    libraryGrid.loadState((v) => v === 'loaded'),
+    { timeout: 20000, interval: 250, label: 'first page loaded' },
+  );
+  await see(toast(MORE_ITEMS_FAILED), {
     timeout: 20000,
     interval: 250,
     label: 'later-page failure toast',
   });
-  const total = await getActiveVal('#itemGrid.content.getChildCount()');
-  expect(total).toBe(PAGE_SIZE);
-  expect(await getActiveVal('loadState')).toBe('loaded');
+  const { count, loadState } = await libraryGrid.state();
+  expect(count).toBe(PAGE_SIZE);
+  expect(loadState).toBe('loaded');
 
   // Any focus move in the grid's last rows asks for the next page; the rule is spent.
-  await waitFocusInside('#itemGrid', { label: 'grid focused' });
-  await press(ecp.Key.Right);
-  await waitFor(
-    '#itemGrid.content.getChildCount()',
-    (n) => typeof n === 'number' && n > PAGE_SIZE,
-    {
-      read: getActiveVal,
-      timeout: 20000,
-      interval: 250,
-      label: 'grid loaded past the failed page',
-    },
-  );
+  await see(libraryGrid.focused, { label: 'grid focused' });
+  await press(Key.Right, {
+    causes: libraryGrid.childCount((n) => typeof n === 'number' && n > PAGE_SIZE),
+    timeout: 20000,
+    interval: 250,
+    label: 'grid loaded past the failed page',
+  });
 });
 
 it('coming back to the grid asks again for a page that failed', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   await freshApp();
-  await odc.setValue({ base: 'global', keyPath: 'rtaGridPageSize', value: PAGE_SIZE });
+  await arrange('rtaGridPageSize', PAGE_SIZE, { from: 'global' });
   await failRequests([{ prefix: 'itemQuery_usersItems', kind: 'timeout', times: 1, after: 1 }]);
 
-  await openLibraryByType('movies', moviesId);
-  await waitLoadState('loaded', 'first page loaded');
-  await waitFor('#toast.message', (v) => v === MORE_ITEMS_FAILED, {
-    read: getVal,
+  await libraryGrid.open('movies', moviesId);
+  await see(
+    libraryGrid.loadState((v) => v === 'loaded'),
+    { timeout: 20000, interval: 250, label: 'first page loaded' },
+  );
+  await see(toast(MORE_ITEMS_FAILED), {
     timeout: 20000,
     interval: 250,
     label: 'later-page failure toast',
   });
-  expect(await getActiveVal('#itemGrid.content.getChildCount()')).toBe(PAGE_SIZE);
+  expect((await libraryGrid.state()).count).toBe(PAGE_SIZE);
 
   // Open the focused tile and come back without moving through the grid, so the return is the
   // only thing that can ask for the failed page. Two things ask on it: the view's resume
   // (loadMoreIfShort, gridPaging.shouldLoadMore) and the grid reporting its focused item again as focus lands
   // back in it. This pins the outcome; a return with focus elsewhere (the alpha menu) cannot
   // be staged from here, which is why the rule itself is unit-tested.
-  await waitFocusInside('#itemGrid', { label: 'grid focused' });
-  await press(ecp.Key.Ok);
-  await waitFor('#videoTitle.text', (t) => typeof t === 'string' && t.length > 0, {
-    read: getActiveVal,
+  await see(libraryGrid.focused, { label: 'grid focused' });
+  await press(Key.Ok, {
+    causes: itemDetails.title,
     timeout: 20000,
     interval: 250,
     label: 'details opened',
   });
-  await press(ecp.Key.Back);
-  await waitFocusInside('#itemGrid', { label: 'back on the grid' });
-  await waitFor(
-    '#itemGrid.content.getChildCount()',
-    (n) => typeof n === 'number' && n > PAGE_SIZE,
+  await press(Key.Back, { causes: libraryGrid.focused, label: 'back on the grid' });
+  await see(
+    libraryGrid.childCount((n) => typeof n === 'number' && n > PAGE_SIZE),
     {
-      read: getActiveVal,
       timeout: 20000,
       interval: 250,
       label: 'grid loaded past the failed page on return',

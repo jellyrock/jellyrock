@@ -35,11 +35,15 @@ export const libraryGrid = Object.freeze({
   /** A library is the active screen (its tab may still be loading; `settled()` waits for that). */
   shown: fieldIs('subtype()', (v) => v === 'BaseGridView'),
   focused: focusIn('#itemGrid'),
+  /** Focus is on the failure state's Try again. */
+  retry: focusIn('#retryButton'),
   genreRows: focusIn('#genreList'),
   letterRail: focusIn('#alphaMenu'),
   guide: focusIn('#scheduleGrid'),
   itemFocused: (predicate) => fieldIs('#itemGrid.itemFocused', predicate),
   loadState: (predicate) => fieldIs('loadState', predicate),
+  /** The "Loading more" note at the grid's foot shows (`true`) or is hidden (`false`). */
+  loadingMore: (predicate) => fieldIs('#loadingMore.isShown', predicate),
   /** The layout's presentation panel shows (`true`) or is gone (`false`). */
   presentation: (predicate) => fieldIs('#presentationInfo.visible', predicate),
   parent: (predicate) => fieldIs('parentItem.id', predicate),
@@ -185,6 +189,8 @@ export const libraryGrid = Object.freeze({
     const found = await read(fields);
     return Object.keys(fields).map((name) => String(found[name]).replace(/-/g, '').toLowerCase());
   },
+  /** Whether the failure state shows, and whether the empty label does, in one batch. */
+  failure: () => read({ shown: '#loadFailed.visible', emptyShown: '#emptyText.visible' }),
   /** The empty-state label: whether it shows and what it says. */
   empty: () => read({ visible: '#emptyText.visible', text: '#emptyText.text' }),
   /** The grid's and the genre rows' opacity: a music Genres tab draws its genres in the grid. */
