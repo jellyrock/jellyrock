@@ -31,6 +31,8 @@ const {
   nonEmpty,
   focusIn,
   focusOn,
+  focusId,
+  focusText,
   homeContent,
   fieldIs,
   fieldFrom,
@@ -582,5 +584,64 @@ describe('focusOn', () => {
     await expect(see(focusOn('VideoPlayerView'), { timeout: 60, interval: 20 })).rejects.toThrow(
       /focus on a VideoPlayerView/,
     );
+  });
+});
+
+describe('focusId', () => {
+  it('arrives on the node with that id and not on another', async () => {
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { id: 'settingsIcon' } });
+    await expect(focusId('settingsIcon').met()).resolves.toBe(true);
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { id: 'searchIcon' } });
+    await expect(focusId('settingsIcon').met()).resolves.toBe(false);
+  });
+
+  it('is not met when focus cannot be read', async () => {
+    getFocusedNode.mockRejectedValue(new Error('no focus'));
+    await expect(focusId('settingsIcon').met()).resolves.toBe(false);
+  });
+
+  it('names itself by default and by label, and times out with that name', async () => {
+    expect(focusId('settingsIcon').label).toBe('focus on #settingsIcon');
+    expect(focusId('settingsIcon', { label: 'the gear' }).label).toBe('the gear');
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { id: 'other' } });
+    await expect(see(focusId('settingsIcon'), { timeout: 60, interval: 20 })).rejects.toThrow(
+      /focus on #settingsIcon/,
+    );
+  });
+
+  it('exposes arrived over a focus read', () => {
+    expect(focusId('a').arrived({ node: { id: 'a' } })).toBe(true);
+    expect(focusId('a').arrived({ node: { id: 'b' } })).toBe(false);
+    expect(focusId('a').arrived(null)).toBe(false);
+  });
+});
+
+describe('focusText', () => {
+  it('arrives on the node with that text and not on another', async () => {
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { text: 'Play' } });
+    await expect(focusText('Play').met()).resolves.toBe(true);
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: { text: 'Cancel' } });
+    await expect(focusText('Play').met()).resolves.toBe(false);
+  });
+
+  it('with within, refuses a matching text outside the container', async () => {
+    getFocusedNode.mockResolvedValue({
+      keyPath: 'scene.#jrDialog.#buttonRow.1',
+      node: { text: 'Play' },
+    });
+    await expect(focusText('Play', { within: 'jrDialog' }).met()).resolves.toBe(true);
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.#buttons.0', node: { text: 'Play' } });
+    await expect(focusText('Play', { within: 'jrDialog' }).met()).resolves.toBe(false);
+  });
+
+  it('never arrives for an empty or non-string text', async () => {
+    getFocusedNode.mockResolvedValue({ keyPath: 'scene.x', node: {} });
+    for (const text of [undefined, null, '', 7]) {
+      await expect(focusText(text).met()).resolves.toBe(false);
+    }
+  });
+
+  it('names itself by default', () => {
+    expect(focusText('Play').label).toBe('focus on the "Play" button');
   });
 });

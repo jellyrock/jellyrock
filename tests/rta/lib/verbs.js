@@ -11,7 +11,7 @@
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
  * `press(key, { keeps })` takes one a key must leave alone. It
  * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
- * `focusOn`, `homeContent`, `fieldIs`, `fieldFrom` and `toast`.
+ * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom` and `toast`.
  */
 import { ecp, odc } from 'roku-test-automation';
 import {
@@ -64,6 +64,39 @@ export function focusOn(subtype) {
     met: async () => (await readFocus())?.node?.subtype === subtype,
     wait: (opts = {}) =>
       waitFocused((f) => f.node?.subtype === subtype, { ...opts, label: opts.label ?? label }),
+  });
+}
+
+/**
+ * The focused node's `id` is `id`. `arrived` is the same test as a predicate over a focus
+ * read, for a walk that presses until focus gets there.
+ */
+export function focusId(id, { label = `focus on #${id}` } = {}) {
+  const arrived = (focus) => focus?.node?.id === id;
+  return Object.freeze({
+    label,
+    arrived,
+    met: async () => arrived(await readFocus()),
+    wait: (opts = {}) => waitFocused(arrived, { ...opts, label: opts.label ?? label }),
+  });
+}
+
+/**
+ * The focused node's `text` is `text`: a button, by the label read off the screen. `within`
+ * (a container id) also requires focus to be inside that container. A `text` that is not a
+ * non-empty string never arrives, since an unread label is `undefined`, which any node with no
+ * text equals.
+ */
+export function focusText(text, { within, label = `focus on the "${text}" button` } = {}) {
+  const arrived = (focus) =>
+    nonEmpty(text) &&
+    focus?.node?.text === text &&
+    (within === undefined || focusIsInside(focus?.keyPath, within));
+  return Object.freeze({
+    label,
+    arrived,
+    met: async () => arrived(await readFocus()),
+    wait: (opts = {}) => waitFocused(arrived, { ...opts, label: opts.label ?? label }),
   });
 }
 

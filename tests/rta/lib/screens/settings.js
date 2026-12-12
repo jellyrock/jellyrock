@@ -2,12 +2,19 @@
  * The Settings screen. Its version label is the arrival signal: it reads "v" and the version
  * once the screen is up.
  */
-import { waitSettingsScreen } from '../nav.js';
-import { read } from '../verbs.js';
+import { odc } from 'roku-test-automation';
+import { navSettings, waitSettingsScreen } from '../nav.js';
+import { fieldIs, focusIn, read } from '../verbs.js';
 
 const label = 'the Settings screen';
 
 export const settings = Object.freeze({
+  /** Focus is inside the settings menu. */
+  menu: focusIn('#settingsMenu'),
+  /** The path above the menu (the group opened, "" at the top) satisfies `predicate`. */
+  path: (predicate) => fieldIs('#path.text', predicate),
+  /** From Home: the gear, through to the Settings screen settled. */
+  arrive: () => navSettings(),
   open: Object.freeze({
     label,
     async met() {
@@ -21,4 +28,12 @@ export const settings = Object.freeze({
     const { text } = await read({ text: '#versionLabel.text' }, { from: 'scene' });
     return text;
   },
+  /**
+   * What Settings does after a theme or language change (`performSettingsExit` calls
+   * `SceneManager.reloadHome`). A call, not a walk to the Theme setting: the reload under test
+   * starts at that call, and a theme changed by a test would restyle every later spec in the
+   * run, since the runner restores the registry only when the run ends.
+   */
+  reloadHomeAsAfterThemeChange: () =>
+    odc.callFunc({ base: 'global', keyPath: 'sceneManager', funcName: 'reloadHome' }),
 });

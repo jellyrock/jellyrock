@@ -453,6 +453,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   '#kbd.keyGrid.keyFocused',
   '#trickplayCarousel.isVisible',
   '#userRow',
+  // `Settings.LoadMenu` writes the path label from the menu levels each time a menu loads (a
+  // group opened, or Back to the parent) and nothing else writes it, so it holds until the next
+  // load. Terminal. Read against the app source 2026-12-12.
+  '#path.text',
   '#versionLabel.text',
   '#videoTitle.text',
   // Roku's `Video.state` on the global AudioPlayer engine (m.global.audioPlayer). Two targets:

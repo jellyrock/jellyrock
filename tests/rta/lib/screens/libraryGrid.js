@@ -7,6 +7,8 @@
  * its last value while the grid is not focused, so gate on `focused` first.
  * The one-shot reads (`state()`, `ids()` and the rest) take one batch each.
  */
+import { odc } from 'roku-test-automation';
+import { invalidateLaunch } from '../launch.js';
 import {
   focusGridTile,
   navLibraryByType,
@@ -18,6 +20,7 @@ import {
   getActiveVal,
   getVal,
   getVals,
+  press as sendKey,
   resendUntilFocusInside,
   scrollFocus,
   waitFocusInside,
@@ -102,6 +105,31 @@ export const libraryGrid = Object.freeze({
       label,
       timeout,
     }),
+
+  /**
+   * Close the open library through the router's own close call, so it stays the active view with
+   * its `onDestroy` run and no navigation in flight: the state a Back leaves for a turn, with no
+   * race to land in it. Nothing a viewer does leaves the app here, so the relaunch is marked.
+   */
+  async closeInPlace() {
+    invalidateLaunch('the test closes the library while it is still active');
+    await odc.callFunc({
+      base: 'global',
+      keyPath: 'activeRoutedView',
+      funcName: 'beforeViewClose',
+    });
+  },
+  /**
+   * Back, then three Options with no wait between: the Options reach the scene in the gap where
+   * the library is torn down and Home is not yet the active view. The keys go unconfirmed on
+   * purpose, since a wait between them would close the gap the case races.
+   */
+  async backThenOptionsInTheGap() {
+    await sendKey(Key.Back);
+    await sendKey(Key.Option);
+    await sendKey(Key.Option);
+    await sendKey(Key.Option);
+  },
 
   /** The grid's column count and cell size, in one batch. */
   async shape() {

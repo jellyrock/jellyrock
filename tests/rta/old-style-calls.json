@@ -17,7 +17,6 @@
   "tests/rta/specs/leaks.spec.js": 8,
   "tests/rta/specs/library-tab-link.spec.js": 49,
   "tests/rta/specs/overhang-clock.spec.js": 11,
-  "tests/rta/specs/overhang-cluster.spec.js": 240,
   "tests/rta/specs/overhang-ink.spec.js": 12,
   "tests/rta/specs/quick-connect.spec.js": 36,
   "tests/rta/specs/screen-load-waits.spec.js": 26,
