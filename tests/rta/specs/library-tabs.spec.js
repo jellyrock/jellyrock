@@ -28,6 +28,7 @@ import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { Key, press, read, see, settled } from '../lib/verbs.js';
 import {
+  guide,
   headerStrip,
   home,
   itemDetails,
@@ -460,9 +461,9 @@ it("Up from the TV guide's first channel reaches the tabs, and Channels opens", 
   if (!(channels >= 2)) testCtx.skip(`server has ${channels} Live TV channel(s), and this needs 2`);
   await openLibrary('library tabs guide', 'livetv', 'guide');
 
-  await see(libraryGrid.guide, { label: 'focus in the guide', timeout: 20000 });
+  await see(guide.focused, { label: 'focus in the guide', timeout: 20000 });
   await see(
-    libraryGrid.guideChannels((n) => n >= 2),
+    guide.channels((n) => n >= 2),
     { label: 'the guide has its channels', timeout: 20000 },
   );
   expect(await libraryTabs.state()).toEqual({
@@ -473,7 +474,7 @@ it("Up from the TV guide's first channel reaches the tabs, and Channels opens", 
 
   // Up on the first row leaves the grid. The grid's own default wraps to the last channel.
   await libraryTabs.focusBar("the tab bar from the guide's first channel");
-  expect((await libraryGrid.guideChannel()).channel, 'the guide did not wrap').toBe(0);
+  expect((await guide.focusedChannel()).channel, 'the guide did not wrap').toBe(0);
 
   // Down returns to the guide, where it was. It takes two Downs: the header strip sits between
   // the tabs and the guide, so the first lands in the strip and the second reaches the guide.
@@ -483,11 +484,11 @@ it("Up from the TV guide's first channel reaches the tabs, and Channels opens", 
     timeout: 8000,
   });
   await press(Key.Down, {
-    causes: libraryGrid.guide,
+    causes: guide.focused,
     label: 'Down from the strip returns to the guide',
     timeout: 8000,
   });
-  expect((await libraryGrid.guideChannel()).channel, 'the guide kept its row').toBe(0);
+  expect((await guide.focusedChannel()).channel, 'the guide kept its row').toBe(0);
 
   await libraryTabs.select('channels');
   await settled(libraryGrid, { label: 'the Channels tab' });

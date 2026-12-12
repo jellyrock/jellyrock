@@ -14,22 +14,13 @@
  * (RTA_SERVER_URL / RTA_SERVER_USER / RTA_SERVER_PASS).
  */
 import { beforeAll, expect, it } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { navLibraryByType, navLibraryGrid, pressGridTile } from '../lib/nav.js';
-import { failRequests } from '../lib/failRequests.js';
-import {
-  getActiveVal,
-  getActiveVals,
-  getGlobalVal,
-  getVal,
-  press,
-  waitFor,
-  waitHome,
-} from '../lib/steps.js';
+import { failRequests, heldRequests } from '../lib/failRequests.js';
+import { appWait, guide, home, itemDetails, libraryGrid } from '../lib/screens/index.js';
+import { Key, press, read, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // The details screen's item fetch (ItemDetailsMetaData) and the guide's channel page
@@ -60,81 +51,78 @@ async function freshApp(label, landing = null) {
   await assertSeedTookEffect(expectedServer, label, { landing: seeded });
 }
 
-function waitHeld(count, label) {
-  return waitFor('rtaHeldRequests', (v) => v === count, {
-    read: getGlobalVal,
-    timeout: 10000,
-    interval: 250,
-    label,
-  });
-}
-
-function waitActive(subtype, label) {
-  return waitFor('subtype()', (v) => v === subtype, {
-    read: getActiveVal,
-    timeout: 15000,
-    interval: 250,
-    label,
-  });
-}
-
-function waitSpinner(visible, label) {
-  return waitFor('#spinner.visible', (v) => v === visible, {
-    timeout: 5000,
-    interval: 250,
-    label,
-  });
-}
-
 /** The spinner is up over `subtype`, which is on show and takes keys. */
 async function expectLiveUnderSpinner(subtype) {
-  const [view, visible] = await getActiveVals(['subtype()', 'visible']);
+  const { view, visible } = await read({ view: 'subtype()', visible: 'visible' });
+  const { spinner, remoteDisabled } = await appWait.shell();
   expect(view).toBe(subtype);
   expect(visible, 'the screen stays on show while it loads').toBe(true);
-  expect(await getVal('#spinner.visible'), 'the spinner is up while it loads').toBe(true);
-  expect(await getVal('isRemoteDisabled'), 'the remote is live while it loads').toBe(false);
+  expect(spinner, 'the spinner is up while it loads').toBe(true);
+  expect(remoteDisabled, 'the remote is live while it loads').toBe(false);
 }
 
 /** Open the first movie's details with its item fetch held for `ms`. */
 async function openDetailsHeld(ms) {
   await freshApp('screen-load-waits details');
-  await navLibraryGrid({ libraries });
+  await libraryGrid.arrive({
+    collectionType: 'movies',
+    libraryId: libraryIdFor(libraries, 'movies'),
+  });
   await failRequests([{ prefix: DETAILS_READ, kind: 'slow', ms, times: 1 }]);
-  await pressGridTile(0);
-  await waitActive('ItemDetails', 'details opened');
-  await waitHeld(1, 'the details item fetch is on a pool slot');
+  await libraryGrid.pressTile(0);
+  await see(itemDetails.shown, { timeout: 15000, interval: 250, label: 'details opened' });
+  await see(heldRequests(1), {
+    timeout: 10000,
+    interval: 250,
+    label: 'the details item fetch is on a pool slot',
+  });
 }
 
 it('details: Back mid-load leaves the screen, and the spinner goes with it', async () => {
   await openDetailsHeld(HELD_MS);
   await expectLiveUnderSpinner('ItemDetails');
 
-  await press(ecp.Key.Back);
-  await waitActive('BaseGridView', 'back on the grid');
-  await waitSpinner(false, 'no spinner over the grid once details closed');
-  expect(await getVal('isRemoteDisabled')).toBe(false);
+  await press(Key.Back, {
+    causes: libraryGrid.shown,
+    timeout: 15000,
+    interval: 250,
+    label: 'back on the grid',
+  });
+  await see(appWait.spinnerGone, {
+    timeout: 5000,
+    interval: 250,
+    label: 'no spinner over the grid once details closed',
+  });
+  expect((await appWait.shell()).remoteDisabled).toBe(false);
 });
 
 it('details: keys pressed while it loads do no harm, and the item lands', async () => {
   await openDetailsHeld(BRIEF_MS);
   await expectLiveUnderSpinner('ItemDetails');
 
-  await press(ecp.Key.Down);
-  await press(ecp.Key.Ok);
-  await waitFor('#videoTitle.text', (t) => typeof t === 'string' && t.length > 0, {
-    label: 'the details title once the item arrives',
+  await itemDetails.keysWhileLoading();
+  await see(itemDetails.title, {
     timeout: BRIEF_MS + 10000,
+    label: 'the details title once the item arrives',
   });
-  await waitSpinner(false, 'the spinner gone with the item');
-  expect(await getActiveVal('subtype()'), 'still on details').toBe('ItemDetails');
+  await see(appWait.spinnerGone, {
+    timeout: 5000,
+    interval: 250,
+    label: 'the spinner gone with the item',
+  });
+  expect((await read({ view: 'subtype()' })).view, 'still on details').toBe('ItemDetails');
 });
 
 /** Open the Live TV library on its guide view with the first channel page held for `ms`. */
 async function openGuideHeld(ms) {
   await freshApp('screen-load-waits guide', { libraryId: liveTvId, view: 'guide' });
   await failRequests([{ prefix: GUIDE_READ, kind: 'slow', ms, times: 1 }]);
-  await navLibraryByType('livetv', liveTvId);
-  await waitHeld(1, 'the first channel page is on a pool slot');
+  await libraryGrid.arrive({ collectionType: 'livetv', libraryId: liveTvId });
+  await see(heldRequests(1), {
+    timeout: 10000,
+    interval: 250,
+    label: 'the first channel page is on a pool slot',
+  });
 }
 
 it('guide: Back mid-load leaves the library, and the spinner goes with it', async (testCtx) => {
@@ -142,10 +130,19 @@ it('guide: Back mid-load leaves the library, and the spinner goes with it', asyn
   await openGuideHeld(HELD_MS);
   await expectLiveUnderSpinner('BaseGridView');
 
-  await press(ecp.Key.Back);
-  await waitHome();
-  await waitSpinner(false, 'no spinner over Home once the guide closed');
-  expect(await getVal('isRemoteDisabled')).toBe(false);
+  await press(Key.Back, {
+    causes: home.open,
+    timeout: 15000,
+    interval: 250,
+    label: 'back on Home',
+  });
+  await home.settled();
+  await see(appWait.spinnerGone, {
+    timeout: 5000,
+    interval: 250,
+    label: 'no spinner over Home once the guide closed',
+  });
+  expect((await appWait.shell()).remoteDisabled).toBe(false);
 });
 
 it('guide: the channels land and take the spinner with them', async (testCtx) => {
@@ -153,10 +150,13 @@ it('guide: the channels land and take the spinner with them', async (testCtx) =>
   await openGuideHeld(BRIEF_MS);
   await expectLiveUnderSpinner('BaseGridView');
 
-  await waitFor('#scheduleGrid.content.getChildCount()', (n) => n > 0, {
-    read: getActiveVal,
-    label: 'the guide channels once the page arrives',
-    timeout: BRIEF_MS + 10000,
+  await see(
+    guide.channels((n) => n > 0),
+    { timeout: BRIEF_MS + 10000, label: 'the guide channels once the page arrives' },
+  );
+  await see(appWait.spinnerGone, {
+    timeout: 5000,
+    interval: 250,
+    label: 'the spinner gone with the channels',
   });
-  await waitSpinner(false, 'the spinner gone with the channels');
 });

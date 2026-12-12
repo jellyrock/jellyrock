@@ -304,11 +304,12 @@ export async function activeScreenHasPageMenu() {
  * OK on the gear, which already holds focus, through to the Settings screen. On a screen with
  * page settings (Home, a library) the gear opens its menu first, and All settings is the last
  * row: Up from the first row wraps to it. `pageMenu` says which to expect; left out, the
- * screen is asked (activeScreenHasPageMenu).
+ * screen is asked (activeScreenHasPageMenu). `key` is the key that opens the menu, OK on the
+ * gear by default; Option from a screen's content opens the same menu (`onOptionsKey`).
  */
-export async function openSettingsFromGear({ pageMenu } = {}) {
+export async function openSettingsFromGear({ pageMenu, key = ecp.Key.Ok } = {}) {
   const hasMenu = pageMenu ?? (await activeScreenHasPageMenu());
-  await press(ecp.Key.Ok);
+  await press(key);
   if (hasMenu) {
     const rows = await waitPageMenu('the gear menu');
     await press(ecp.Key.Up);

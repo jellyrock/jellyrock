@@ -13,7 +13,7 @@ import {
   navMovieDetails,
   navSeriesDetails,
 } from '../nav.js';
-import { waitFocused, waitSettled, walkFocusInto } from '../steps.js';
+import { press as sendKey, waitFocused, waitSettled, walkFocusInto } from '../steps.js';
 import { fieldIs, focusIn, Key, nonEmpty, read, see } from '../verbs.js';
 
 const buttons = focusIn('#buttons');
@@ -24,6 +24,18 @@ const ARRIVALS = { movie: navMovieDetails, series: navSeriesDetails, song: navAu
 export const itemDetails = Object.freeze({
   buttons,
   title,
+  /** The details screen is the active view. */
+  shown: fieldIs('subtype()', (v) => v === 'ItemDetails'),
+  /** A channel's page, focus on its Watch button. */
+  channelPage: focusIn('#watchChannelButton'),
+  /**
+   * Down then OK with no wait, while the item is still loading: the case proves keys sent then
+   * do no harm, so nothing they could cause is waited on.
+   */
+  async keysWhileLoading() {
+    await sendKey(Key.Down);
+    await sendKey(Key.Ok);
+  },
   async arrive({ kind, ctx }) {
     const nav = ARRIVALS[kind];
     if (!nav) {
