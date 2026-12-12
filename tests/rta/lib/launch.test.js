@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getFocusedNode: vi.fn(),
   hardRelaunch: vi.fn(),
   backToHome: vi.fn(),
+  focusHomeRow: vi.fn(),
   selectHomeTab: vi.fn(),
   getActiveVal: vi.fn(),
   getActiveVals: vi.fn(),
@@ -24,10 +25,10 @@ vi.mock('./seed.js', () => ({ assertSeedTookEffect: mocks.assertSeedTookEffect }
 vi.mock('./registry.js', () => ({ readRegistryValues: async () => ({}) }));
 vi.mock('./nav.js', () => ({
   backToHome: mocks.backToHome,
+  focusHomeRow: mocks.focusHomeRow,
   selectHomeTab: mocks.selectHomeTab,
 }));
 vi.mock('./steps.js', () => ({
-  walkHomeToFirstRow: vi.fn(),
   press: vi.fn(),
   waitFocused: vi.fn(),
   resendUntilFocused: vi.fn(),
@@ -74,11 +75,38 @@ describe('startFrom', () => {
     expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
   });
 
+  it('reuses Home from column one', async () => {
+    await startFrom(opts);
+    position = [0, 1];
+    mocks.focusHomeRow.mockImplementation(async (row) => {
+      position = [row, 0];
+    });
+
+    await startFrom(opts);
+
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
+    expect(opts.seed).toHaveBeenCalledTimes(1);
+    expect(mocks.focusHomeRow).toHaveBeenCalledExactlyOnceWith(0, opts.label);
+    expect(position).toEqual([0, 0]);
+  });
+
   it('restarts if selecting Home leaves Favorites selected', async () => {
     await startFrom(opts);
     tab = 'favorites';
     await startFrom(opts);
     expect(mocks.selectHomeTab).toHaveBeenCalledExactlyOnceWith('home');
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reseeds and relaunches when the warm Home walk fails', async () => {
+    await startFrom(opts);
+    position = [0, 1];
+    mocks.focusHomeRow.mockRejectedValueOnce(new Error('Home walk failed'));
+
+    await startFrom(opts);
+
+    expect(mocks.focusHomeRow).toHaveBeenCalledExactlyOnceWith(0, opts.label);
+    expect(opts.seed).toHaveBeenCalledTimes(2);
     expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
   });
 
@@ -89,6 +117,7 @@ describe('startFrom', () => {
     });
     await expect(startFrom({ ...opts, key: 'other' })).rejects.toThrow('row 0 col 0');
     expect(mocks.selectHomeTab).not.toHaveBeenCalled();
+    expect(mocks.focusHomeRow).not.toHaveBeenCalled();
     expect(mocks.assertSeedTookEffect).toHaveBeenCalledTimes(2);
     await startFrom(opts);
     expect(mocks.backToHome).not.toHaveBeenCalled();
