@@ -15,10 +15,12 @@ const mocks = vi.hoisted(() => ({
   getActiveVal: vi.fn(),
   getActiveVals: vi.fn(),
   assertSeedTookEffect: vi.fn(),
+  sendInput: vi.fn(),
 }));
 
 vi.mock('roku-test-automation', () => ({
   odc: { getValues: mocks.getValues, getFocusedNode: mocks.getFocusedNode },
+  ecp: { sendInput: mocks.sendInput, Key: { Down: 'Down' } },
 }));
 vi.mock('./driver.js', () => ({ hardRelaunch: mocks.hardRelaunch }));
 vi.mock('./seed.js', () => ({ assertSeedTookEffect: mocks.assertSeedTookEffect }));
@@ -28,7 +30,9 @@ vi.mock('./nav.js', () => ({
   focusHomeRow: mocks.focusHomeRow,
   selectHomeTab: mocks.selectHomeTab,
 }));
-vi.mock('./steps.js', () => ({
+// `verbs.js` (for `deepLink`'s refusal) reads more of `steps.js` than `startFrom` does.
+vi.mock('./steps.js', async (importOriginal) => ({
+  ...(await importOriginal()),
   press: vi.fn(),
   waitFocused: vi.fn(),
   resendUntilFocused: vi.fn(),
@@ -36,7 +40,7 @@ vi.mock('./steps.js', () => ({
   getActiveVals: mocks.getActiveVals,
 }));
 
-const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS } = await import('./launch.js');
+const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS, deepLink } = await import('./launch.js');
 
 describe('startFrom', () => {
   let startFrom;
@@ -139,6 +143,46 @@ const current = (over = {}) => ({
   hooks: { rtaGridPageSize: null },
   now,
   ...over,
+});
+
+describe('deepLink', () => {
+  const effect = (held) => {
+    const met = vi.fn(async () => held());
+    return {
+      label: 'the grid opened',
+      met,
+      wait: vi.fn(async () => undefined),
+    };
+  };
+
+  beforeEach(() => {
+    mocks.sendInput.mockReset();
+  });
+
+  it('refuses an effect that already holds, and sends nothing', async () => {
+    const causes = effect(() => true);
+    await expect(deepLink('abc', { causes })).rejects.toThrow(/already held before the deep link/);
+    expect(mocks.sendInput).not.toHaveBeenCalled();
+    expect(causes.wait).not.toHaveBeenCalled();
+  });
+
+  it('sends the link once and returns when the effect is met', async () => {
+    const causes = effect(() => false);
+    await deepLink('abc', { causes, timeout: 5000, label: 'the grid' });
+    expect(mocks.sendInput).toHaveBeenCalledTimes(1);
+    expect(mocks.sendInput).toHaveBeenCalledWith({ params: { contentId: 'abc' } });
+    expect(causes.wait).toHaveBeenCalledWith({
+      timeout: 5000,
+      interval: undefined,
+      label: 'the grid',
+    });
+  });
+
+  it('refuses a missing causes, and sends nothing', async () => {
+    await expect(deepLink('abc')).rejects.toThrow(TypeError);
+    await expect(deepLink('abc', { causes: {} })).rejects.toThrow(/needs causes/);
+    expect(mocks.sendInput).not.toHaveBeenCalled();
+  });
 });
 
 describe('reuseVerdict', () => {

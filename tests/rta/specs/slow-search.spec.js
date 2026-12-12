@@ -22,34 +22,18 @@
  * queries are one character, so typing starts exactly one live search.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import {
-  openSearchKeyboard,
-  SKELETON_TYPE,
-  submitSearchFromKeyboard,
-  waitSearchResults,
-} from '../lib/nav.js';
-import { failRequests } from '../lib/failRequests.js';
-import {
-  getActiveVal,
-  getActiveVals,
-  getGlobalVal,
-  getVal,
-  press,
-  sleep,
-  waitFocused,
-  waitFor,
-  waitHome,
-} from '../lib/steps.js';
+import { deepLink } from '../lib/launch.js';
+import { failRequests, heldRequests } from '../lib/failRequests.js';
+import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
+import { appWait, home, search } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // The one read per search the `slow` rules hold: the search's Movie read, which every search sends.
 const SLOW_READ = 'searchItemsMovie';
-const STILL_LOADING = 'Still loading…';
 // The first stage (loadingStages.STILL_LOADING_MS), and the latest the text may show when it
 // counts from the search's start: the stage plus polling and ODC latency.
 const STILL_LOADING_MS = 8000;
@@ -78,22 +62,18 @@ async function freshApp() {
 }
 
 function waitHeld(count, label, timeout = 10000) {
-  return waitFor('rtaHeldRequests', (v) => v === count, {
-    read: getGlobalVal,
-    timeout,
-    interval: 250,
-    label,
-  });
+  return see(heldRequests(count), { timeout, interval: 250, label });
 }
 
+/** The routed view in front is a `subtype`. */
+const active = (subtype) => fieldIs('subtype()', (v) => v === subtype);
+
 function waitActive(subtype, label) {
-  return waitFor('subtype()', (v) => v === subtype, {
-    read: getActiveVal,
-    timeout: 15000,
-    interval: 250,
-    label,
-  });
+  return see(active(subtype), { timeout: 15000, interval: 250, label });
 }
+
+const spinnerUp = fieldIs('#spinner.visible', (v) => v === true, { from: 'scene' });
+const sceneLoading = fieldIs('isLoading', (v) => v === true, { from: 'scene' });
 
 /**
  * Type `text` into the focused search keyboard, wait for its live search to reach a pool slot,
@@ -101,9 +81,9 @@ function waitActive(subtype, label) {
  * how many requests were already held, so the counts stay exact.
  */
 async function typeThenSubmit(text, heldBefore = 0) {
-  await ecp.sendText(text);
+  await search.typeQuery(text);
   await waitHeld(heldBefore + 1, 'the live search is on a pool slot');
-  await submitSearchFromKeyboard();
+  await search.submit();
   await waitHeld(heldBefore + 2, 'the submitted search is on a pool slot');
 }
 
@@ -111,82 +91,90 @@ async function typeThenSubmit(text, heldBefore = 0) {
  * Submit a search whose answer is held, then cover the search screen with a runtime deep link
  * (ECP `/input?contentId=…`, deeplink.spec.js) while it still loads. Its rows are skeleton
  * tiles until it answers (SearchScreen.runFullSearch), so a deep link is the way a viewer can
- * open another screen over a search in flight. Returns the time the submit landed, the latest
- * the search's wait can have begun.
+ * open another screen over a search in flight. `first` is the link's effect (`causes`) and its
+ * wait options: the first thing the caller waits for. Returns the time the submit landed, the
+ * latest the search's wait can have begun.
  */
-async function coverSearchWhileItLoads(rules, contentId) {
+async function coverSearchWhileItLoads(rules, contentId, first) {
   await freshApp();
-  await openSearchKeyboard();
+  await search.openKeyboard();
   await failRequests(rules);
   await typeThenSubmit('e');
   const startedAt = Date.now();
-  await ecp.sendInput({ params: { contentId } });
+  await deepLink(contentId, first);
   return startedAt;
 }
 
 it('a slow search says it is still loading, and the text goes with its results', async () => {
   await freshApp();
-  await openSearchKeyboard();
+  await search.openKeyboard();
   await failRequests([{ prefix: SLOW_READ, kind: 'slow', ms: 11000, times: 2 }]);
   await typeThenSubmit(RTA_CONFIG.searchQuery);
 
-  await waitFor('#loadingStageText.text', (v) => v === STILL_LOADING, {
+  await see(appWait.stillLoading, {
     timeout: 15000,
     interval: 500,
     label: '"Still loading" under the spinner',
   });
-  await waitSearchResults({ label: 'the slow search results' });
-  await waitFor('#spinner.visible', (v) => v === false, {
+  await search.waitResults({ label: 'the slow search results' });
+  await see(appWait.spinnerGone, {
     timeout: 5000,
     interval: 250,
     label: 'the spinner gone with the results',
   });
-  expect(await getVal('#loadingStageText.visible')).toBe(false);
+  expect((await read({ visible: '#loadingStageText.visible' }, { from: 'scene' })).visible).toBe(
+    false,
+  );
 });
 
 it('a slow search shows a skeleton row for each read, then its results', async () => {
   await freshApp();
-  await openSearchKeyboard();
+  await search.openKeyboard();
   await failRequests([{ prefix: SLOW_READ, kind: 'slow', ms: 11000, times: 2 }]);
   await typeThenSubmit(RTA_CONFIG.searchQuery);
 
   // SearchScreen.runFullSearch: one titled row per read (searchOutcome.rowTypes), each a
   // loading tile, until the held read answers. Movies come first in the result order.
-  const [firstTile, firstTitle, skeletonRows] = await getActiveVals([
-    '#searchSelect.content.0.0.type',
-    '#searchSelect.content.0.title',
-    '#searchSelect.content.getChildCount()',
-  ]);
-  expect(firstTile, 'a skeleton tile while the search is held').toBe(SKELETON_TYPE);
+  const { firstTile, firstTitle, skeletonRows } = await read({
+    firstTile: '#searchSelect.content.0.0.type',
+    firstTitle: '#searchSelect.content.0.title',
+    skeletonRows: '#searchSelect.content.getChildCount()',
+  });
+  expect(firstTile, 'a skeleton tile while the search is held').toBe(search.skeletonType);
   expect(firstTitle, 'the first row is titled').toBe('Movies');
   // 15 row types read with Live TV access, 14 without (searchOutcome.spec.bs pins the list).
   expect(skeletonRows, 'a row for each read').toBeGreaterThanOrEqual(14);
 
   // OK on a skeleton tile goes nowhere: it is not a result.
-  await press(ecp.Key.Ok);
-  const rows = await waitSearchResults({ label: 'the slow search results' });
+  await press(Key.Ok, { keeps: search.collapsed, label: 'OK on a skeleton tile went nowhere' });
+  const rows = await search.waitResults({ label: 'the slow search results' });
   expect(rows, 'only the types that found something keep a row').toBeLessThan(skeletonRows);
-  const [view, expanded] = await getActiveVals(['subtype()', 'isExpanded']);
+  const { view, expanded } = await read({ view: 'subtype()', expanded: 'isExpanded' });
   expect(view, 'still on the search screen').toBe('SearchScreen');
   expect(expanded, 'the OK did not reopen the keyboard either').toBe(false);
 });
 
 it('Back mid-search takes the spinner with the screen', async () => {
   await freshApp();
-  await openSearchKeyboard();
+  await search.openKeyboard();
   // Far longer than the spec waits, so only leaving the screen can take the spinner down.
   await failRequests([{ prefix: SLOW_READ, kind: 'slow', ms: 90000, times: 2 }]);
   await typeThenSubmit(RTA_CONFIG.searchQuery);
-  expect(await getVal('#spinner.visible'), 'spinner up while the search waits').toBe(true);
+  expect(
+    (await read({ spinner: '#spinner.visible' }, { from: 'scene' })).spinner,
+    'spinner up while the search waits',
+  ).toBe(true);
 
-  await press(ecp.Key.Back);
-  await waitHome();
-  await waitFor('#spinner.visible', (v) => v === false, {
+  await press(Key.Back, { causes: home.open });
+  await home.settled();
+  await see(appWait.spinnerGone, {
     timeout: 5000,
     interval: 250,
     label: 'no spinner over Home once search closed',
   });
-  expect(await getVal('#loadingStageText.visible')).toBe(false);
+  expect((await read({ visible: '#loadingStageText.visible' }, { from: 'scene' })).visible).toBe(
+    false,
+  );
 });
 
 it("a late search answer does not stop the library grid's spinner or take its focus", async () => {
@@ -199,26 +187,31 @@ it("a late search answer does not stop the library grid's spinner or take its fo
       { prefix: 'itemQuery_', kind: 'slow', ms: 25000, times: 1 },
     ],
     moviesLibraryId,
+    {
+      causes: active('BaseGridView'),
+      timeout: 15000,
+      interval: 250,
+      label: 'the library grid opened over the search',
+    },
   );
-  await waitActive('BaseGridView', 'the library grid opened over the search');
   await waitHeld(3, "the grid's items are on a slot too");
   await waitHeld(1, 'both searches answered while the grid still waits', 15000);
 
   // Timer window, proving a non-event: the search's results reach its (hidden) screen a few
   // round trips after this answer, and must not end the details spinner when they do. No
   // app field reports that a delivery did not happen, so this out-waits it.
-  await sleep(3000);
-  expect(await getVal('isLoading'), "the grid's own spinner still up").toBe(true);
+  await see(sceneLoading, { for: 3000, label: "the grid's own spinner still up" });
   // Nor may they take the focus: the keys would go to a list nobody can see.
-  const focused = await odc.getFocusedNode({ includeNode: true });
-  expect(focused.keyPath, 'focus is not in the covered search screen').not.toContain(
-    'searchSelect',
-  );
+  expect(await search.results.met(), 'focus is not in the covered search screen').toBe(false);
 
   // The covered screen kept its place: Back returns to the results with the list focused.
-  await press(ecp.Key.Back);
-  await waitActive('SearchScreen', 'back on the search');
-  await waitFocused((f) => String(f.keyPath).includes('searchSelect'), {
+  await press(Key.Back, {
+    causes: active('SearchScreen'),
+    timeout: 15000,
+    interval: 250,
+    label: 'back on the search',
+  });
+  await see(search.results, {
     timeout: 10000,
     interval: 250,
     label: 'the results list has the focus again',
@@ -234,28 +227,38 @@ it('returning to a search that is still loading shows its spinner, counted from 
       { prefix: 'itemMetaData', kind: 'slow', ms: 4000, times: 1 },
     ],
     heroId,
+    {
+      causes: heldRequests(3),
+      timeout: 10000,
+      interval: 250,
+      label: "the deep link's item fetch is on a slot too",
+    },
   );
-  await waitHeld(3, "the deep link's item fetch is on a slot too");
   await waitHeld(2, 'the item answered; the searches still wait');
   await waitActive('ItemDetails', 'details opened over the search');
   // Details can become active before the router accepts Back.
-  await waitFor('__router.routerState.type', (type) => type === 'NavigationEnd', {
-    label: 'navigation to details ended',
+  await see(
+    fieldIs('__router.routerState.type', (type) => type === 'NavigationEnd', { from: 'scene' }),
+    { label: 'navigation to details ended' },
+  );
+  await press(Key.Back, {
+    causes: active('SearchScreen'),
+    timeout: 15000,
+    interval: 250,
+    label: 'back on the search that is still loading',
   });
-  await press(ecp.Key.Back);
-  await waitActive('SearchScreen', 'back on the search that is still loading');
   const returnedMs = Date.now() - startedAt;
   // The journey this test depends on: without it, restart and continue look alike.
   expect(returnedMs, 'return late enough to tell the two clocks apart').toBeGreaterThan(
     STILL_LOADING_LATEST_MS - STILL_LOADING_MS,
   );
 
-  await waitFor('#spinner.visible', (v) => v === true, {
+  await see(spinnerUp, {
     timeout: 5000,
     interval: 250,
     label: "the search's spinner back with its screen",
   });
-  await waitFor('#loadingStageText.text', (v) => v === STILL_LOADING, {
+  await see(appWait.stillLoading, {
     timeout: 15000,
     interval: 250,
     label: '"Still loading" for the search',

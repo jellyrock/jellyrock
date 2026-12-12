@@ -11,14 +11,12 @@
  * RTA_PROGRAMS_QUERY for another).
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { readSearchReadLimit, resolveProgramsQuery } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { openSearchKeyboard, waitSearchResults } from '../lib/nav.js';
-import { getActiveVal } from '../lib/steps.js';
+import { search } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const QUERY = resolveProgramsQuery();
@@ -56,24 +54,15 @@ it('lists only the guide programs that match the search', async (testCtx) => {
   const expectedServer = await seedHome(session, LOCALE);
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'search-programs');
-  await openSearchKeyboard();
-  await ecp.sendText(QUERY);
+  await search.openKeyboard();
+  await search.typeQuery(QUERY);
 
   // Rows build as the search answers; wait for the programs row by its title.
-  const rowIndex = await waitSearchResults({ label: `search results for "${QUERY}"` }).then(
-    async (rows) => {
-      for (let i = 0; i < rows; i++) {
-        if ((await getActiveVal(`#searchSelect.content.${i}.title`)) === PROGRAMS_ROW) return i;
-      }
-      return -1;
-    },
-  );
+  const rows = await search.waitResults({ label: `search results for "${QUERY}"` });
+  const rowIndex = (await search.rows(rows)).findIndex((row) => row.title === PROGRAMS_ROW);
   expect(rowIndex, `a "${PROGRAMS_ROW}" row`).toBeGreaterThan(-1);
 
-  const count = await getActiveVal(`#searchSelect.content.${rowIndex}.getChildCount()`);
-  const titles = [];
-  for (let j = 0; j < count; j++)
-    titles.push(await getActiveVal(`#searchSelect.content.${rowIndex}.${j}.title`));
+  const titles = await search.rowTitles(rowIndex);
   for (const t of titles)
     expect(String(t).toLowerCase(), 'every program matches').toContain(QUERY.toLowerCase());
   expect([...titles].sort(), 'exactly the matching programs').toEqual([...expected].sort());

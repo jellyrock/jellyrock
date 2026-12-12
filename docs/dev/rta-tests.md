@@ -539,7 +539,7 @@ A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/v
 | `press(key, { keeps })` | Sends a key whose correct effect is that nothing changes, then checks the condition on every tick across a window and fails the moment it breaks. Refuses a condition that does not hold before the press. Takes exactly one of `causes` and `keeps`. `for: ms` sets the window; it defaults to `STEPPED_DROP_WAIT_MS` in `steps.js`. It combines with `times`, `interval` and `label`, never with `resend`, `while` or `timeout`. |
 | `see(condition)` | Waits for the condition. The one wait a spec calls. `for: ms` checks the condition on every tick across the window and fails the moment it breaks (a non-event). `while: condition` checks an invariant on every tick while it waits. |
 | `read({ name: keyPath })` | Reads several fields in one round trip and returns them by name. |
-| `type(text, { into, shows })` | Waits for the field's focus, sends the text once, and confirms the field shows it. |
+| `type(text, { into, shows })` | Waits for the field's focus, reads the field, sends the text once, and confirms the field shows the text it held before plus the typed text. A fresh field and a letter added to a query already typed are the same case. |
 | `settled(screen)` | Waits for the screen's own readiness signal (content, not images). |
 
 A condition is a value: `focusIn('#itemGrid')`, `homeContent()`, `fieldIs('#videoTitle.text', nonEmpty)`, `focusOn('VideoPlayerView')` or `toast(message)`. `fieldIs` and `read` take `from: 'active'` (the default), `'scene'` or `'global'`. `press` re-sends a key only with `resend: true`, never by default, because a slow screen looks the same as a lost key; use it for a key sent as a navigation ends, which the app can swallow.
@@ -550,9 +550,11 @@ Use `fieldFrom(keyPath, predicate, reader)` when a condition needs a specialized
 
 Pass pinned registry settings as `userSettings` to `home.arrive()`. It writes them in the Home seed before the cold start. Use `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) for in-memory state the remote cannot reach. It never moves focus. For a synthetic overlay, run assertions inside `withSyntheticOverlayDialog({ title, message }, body)` and check the positive control after the helper removes the fixture.
 
+Open a place the way a viewer reaches it from outside the app with `deepLink(contentId, { causes })` from [`lib/launch.js`](../../tests/rta/lib/launch.js), which sends the runtime deep link (ECP `/input`) once and waits for `causes`. It refuses an effect that already holds, as `press` does, and never re-sends.
+
 The five verbs drive the device. Fixture helpers and named conditions are not new verbs.
 
-A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec, and [`audio-seek.spec.js`](../../tests/rta/specs/audio-seek.spec.js) the reference for a player. [`playback-start.spec.js`](../../tests/rta/specs/playback-start.spec.js) is the reference for a playback start (the app's wait, held requests, `for` and `while`). The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
+A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec, and [`audio-seek.spec.js`](../../tests/rta/specs/audio-seek.spec.js) the reference for a player. [`playback-start.spec.js`](../../tests/rta/specs/playback-start.spec.js) is the reference for a playback start (the app's wait, held requests, `for` and `while`). [`search-navigation.spec.js`](../../tests/rta/specs/search-navigation.spec.js) is the reference for typing (`search.typeQuery`) and [`slow-search.spec.js`](../../tests/rta/specs/slow-search.spec.js) for `deepLink`. The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
 
 Each spec has an allowance of old-style references in `tests/rta/old-style-calls.json`, and a new spec's is 0. `npm run lint:js` fails a spec above or below its entry. `npm run rta:old-style` prints them, and `npm run rta:old-style -- --lower` lowers them after a migration and never raises one.
 

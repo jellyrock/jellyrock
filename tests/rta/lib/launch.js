@@ -16,6 +16,7 @@ import { backToHome, focusHomeRow, selectHomeTab } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
 import { waitFocused, resendUntilFocused, press, getActiveVal, getActiveVals } from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
+import { refuseIfHeld } from './verbs.js';
 import {
   crossesHourBoundary,
   recordTiming,
@@ -237,4 +238,23 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
   await assertSeedTookEffect(expectedServer, label, { landing });
   await assertHomeStart(label);
   last = { key, ...(await readCurrent()), at: new Date().toISOString() };
+}
+
+/**
+ * Open a place by a runtime deep link (ECP `/input`, with `contentId`): the Roku equivalent of
+ * opening an address. It is how a test reaches a place a viewer reaches from outside the app,
+ * so it lives with the other ways a test starts somewhere. Refuses an effect that already
+ * holds, sends the link once, and returns when `causes` is met. It never re-sends.
+ *
+ * @param {string} contentId the item or library the link opens
+ * @param {object} opts
+ * @param {{label: string, met: Function, wait: Function}} opts.causes the effect the link brings about
+ */
+export async function deepLink(contentId, { causes, timeout, interval, label } = {}) {
+  if (typeof causes?.wait !== 'function' || typeof causes?.met !== 'function') {
+    throw new TypeError('deepLink() needs causes: the condition this link should bring about');
+  }
+  await refuseIfHeld('deepLink', causes, 'the deep link', 'the link');
+  await ecp.sendInput({ params: { contentId } });
+  return causes.wait({ timeout, interval, label });
 }
