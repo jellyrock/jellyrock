@@ -8,7 +8,8 @@
  * `jellyrock-rta/spec-uses-verbs` holds each spec to its allowance.
  *
  * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
- * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm. It
+ * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
+ * `press(key, { keeps })` takes one a key must leave alone. It
  * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
  * `focusOn`, `homeContent`, `fieldIs`, `fieldFrom` and `toast`.
  */
@@ -24,6 +25,7 @@ import {
   press as sendKey,
   resendWhileFocusAt,
   sleep,
+  STEPPED_DROP_WAIT_MS,
   waitFocusInHomeContent,
   waitFocusInside,
   waitFocused,
@@ -124,13 +126,42 @@ const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'f
  *
  * `while` is an invariant condition checked on every tick of the wait, as in `see(…, { while })`.
  * It cannot combine with `resend`.
+ *
+ * `keeps` is for a key whose correct effect is that nothing changes (a Right at the last chip,
+ * OK on the tab already selected). It takes the condition that must hold before the press and
+ * on every tick of a window after the send (or after the `times` burst), by the same check as
+ * `see(…, { for })`, so a break fails as `condition-broke`. `for` sets the window in
+ * milliseconds and defaults to `STEPPED_DROP_WAIT_MS`, the one recorded bound on how long a
+ * key takes to show. A dropped key looks the same as an ignored one, so a later step that
+ * proves the key arrived is preferred where one exists. Pass exactly one of `causes` and
+ * `keeps`; `keeps` combines with `times`, `interval` and `label`, never with `resend`,
+ * `while` or `timeout`.
  */
 export async function press(
   key,
-  { causes, resend = false, times = 1, timeout, interval, label, while: invariant } = {},
+  {
+    causes,
+    keeps,
+    for: holdMs,
+    resend = false,
+    times = 1,
+    timeout,
+    interval,
+    label,
+    while: invariant,
+  } = {},
 ) {
-  if (!isCondition(causes)) {
+  if (causes !== undefined && keeps !== undefined) {
+    throw new TypeError('press() takes exactly one of causes and keeps, not both'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (keeps === undefined && holdMs !== undefined) {
+    throw new TypeError('press(): for belongs to keeps; a causes wait takes timeout'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (keeps === undefined && !isCondition(causes)) {
     throw new TypeError('press() needs causes: the condition this key should bring about'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (keeps !== undefined && !isCondition(keeps)) {
+    throw new TypeError('press(): keeps must be a condition'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
   if (!Number.isInteger(times) || times < 1) {
     throw new TypeError(`press(): times must be a whole number of 1 or more, got ${String(times)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
@@ -140,6 +171,9 @@ export async function press(
   }
   if (invariant !== undefined && resend) {
     throw new TypeError('press(): resend cannot be combined with while'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (keeps !== undefined) {
+    return pressKeeping(key, keeps, { holdMs, resend, times, timeout, invariant, interval, label });
   }
   const focusBefore = await readFocus();
   if (await causes.met()) {
@@ -153,6 +187,27 @@ export async function press(
   const action = resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
   if (invariant !== undefined) return see(causes, { while: invariant, timeout, interval, label });
   return causes.wait({ timeout, interval, label, action });
+}
+
+async function pressKeeping(
+  key,
+  keeps,
+  { holdMs = STEPPED_DROP_WAIT_MS, resend, times, timeout, invariant, interval, label },
+) {
+  if (resend || invariant !== undefined || timeout !== undefined) {
+    throw new TypeError('press(): keeps cannot be combined with resend, while or timeout'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (!Number.isInteger(holdMs) || holdMs < 1) {
+    throw new TypeError(`press(): for must be a whole number of 1 or more, got ${String(holdMs)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
+  if (!(await keeps.met())) {
+    // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+    throw new Error(
+      `press(${key}): "${keeps.label}" did not hold before the press, so it cannot show the key left it alone. Nothing was sent.`,
+    );
+  }
+  for (let i = 0; i < times; i++) await sendKey(key);
+  return seeHolding(keeps, holdMs, { interval, label });
 }
 
 /**

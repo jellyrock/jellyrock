@@ -12,7 +12,6 @@
  * on a server without the library it needs.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
@@ -27,39 +26,19 @@ import { seedHome, seedLibraryLanding, heldDefaultTab } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
+import { Key, press, read, see, settled } from '../lib/verbs.js';
 import {
-  focusDetailButton,
-  focusGridTile,
-  navLibraryByType,
-  overhangSelectedTab,
-  applyLibrarySort,
-  applyLibraryFilter,
-  listDialogRows,
-  returnToLibraryGrid,
-  waitPageMenu,
-  overhangTabIds,
-  pressGridTile,
-  selectHomeTab,
-  selectLibraryTab,
-  waitGridLoaded,
-} from '../lib/nav.js';
-import {
-  getActiveVal,
-  getActiveVals,
-  getVals,
-  press,
-  resendUntilFocusInside,
-  scrollFocus,
-  waitFocused,
-  waitDialogClosed,
-  waitFocusInside,
-  waitFor,
-  waitHome,
-} from '../lib/steps.js';
+  headerStrip,
+  home,
+  itemDetails,
+  libraryGrid,
+  libraryTabs,
+  listDialog,
+  overlayDialog,
+} from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const GRID_READ = 'itemQuery_usersItems';
-const inTabBar = (f) => f?.node?.subtype === 'JRTabBar';
 
 let session;
 let libraries;
@@ -87,8 +66,8 @@ async function startAtHome(label, libraryId, view) {
 async function openLibrary(label, collectionType, view) {
   const libraryId = libraryIdFor(libraries, collectionType);
   await startAtHome(label, libraryId, view);
-  await waitHome();
-  await navLibraryByType(collectionType, libraryId);
+  await settled(home);
+  await libraryGrid.arrive({ collectionType, libraryId });
   return libraryId;
 }
 
@@ -104,15 +83,8 @@ async function favoriteCount(libraryId, itemType) {
 
 /** What the app holds for a library's display settings (its registry keys, in memory). */
 async function displaySettings(libraryId) {
-  const all = (await odc.getValue({ base: 'global', keyPath: 'user.settings.displaySettings' }))
-    ?.value;
+  const { all } = await read({ all: 'user.settings.displaySettings' }, { from: 'global' });
   return all?.[libraryId] ?? {};
-}
-
-/** The screen's tab and view, and what the overhang draws, in one batch. */
-async function tabState() {
-  const [selectedTabId, currentView] = await getActiveVals(['selectedTabId', 'currentView']);
-  return { selectedTabId, currentView, drawn: await overhangSelectedTab() };
 }
 
 for (const [collectionType, contentTab, savedTab] of [
@@ -124,19 +96,21 @@ for (const [collectionType, contentTab, savedTab] of [
       testCtx.skip(`server has no "${collectionType}" library`);
     await openLibrary(`library tabs ${collectionType}`, collectionType, savedTab);
 
-    const ids = await overhangTabIds();
+    const ids = await libraryTabs.ids();
     expect(ids.slice(0, 2), 'the content tab, then Favorites').toEqual([contentTab, 'favorites']);
     expect(ids, 'the saved tab is offered').toContain(savedTab);
     expect(ids.indexOf(savedTab), 'and is not the first tab').toBeGreaterThan(0);
-    expect(await tabState(), 'the screen and the overhang agree on the saved tab').toEqual({
-      selectedTabId: savedTab,
-      currentView: savedTab,
-      drawn: savedTab,
-    });
-    const [slotWidth, titleVisible] = await getVals([
-      '#overhang.#tabBar.slotWidth',
-      '#overhang.#title.visible',
-    ]);
+    expect(await libraryTabs.state(), 'the screen and the overhang agree on the saved tab').toEqual(
+      {
+        selectedTabId: savedTab,
+        currentView: savedTab,
+        drawn: savedTab,
+      },
+    );
+    const { slotWidth, titleVisible } = await read(
+      { slotWidth: '#overhang.#tabBar.slotWidth', titleVisible: '#overhang.#title.visible' },
+      { from: 'scene' },
+    );
     expect(slotWidth, 'the strip has a slot to scroll in').toBeGreaterThan(0);
     expect(titleVisible, 'the tabs replace the title').toBe(false);
   });
@@ -147,11 +121,11 @@ it('a library opened after Home used its own tabs still shows its own tab select
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await startAtHome('library tabs after home tabs', libraryId, 'genres');
   // The bar last drew Home's selection, and "favorites" is a library tab id too.
-  await selectHomeTab('favorites');
-  await selectHomeTab('home');
-  await navLibraryByType('movies', libraryId);
+  await home.selectTab('favorites');
+  await home.selectTab('home');
+  await libraryGrid.arrive({ collectionType: 'movies', libraryId });
 
-  expect(await tabState()).toEqual({
+  expect(await libraryTabs.state()).toEqual({
     selectedTabId: 'genres',
     currentView: 'genres',
     drawn: 'genres',
@@ -163,11 +137,11 @@ it('a tab press shows the tab with focus on the content, and later loads keep th
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await openLibrary('library tabs press', 'movies', 'movies');
 
-  await selectLibraryTab('studios');
+  await libraryTabs.select('studios');
   // At the press, before the load lands: the old grid is emptied in the same step.
-  await waitFocusInside('#itemGrid', { label: 'focus on the content at the press', timeout: 8000 });
-  await waitGridLoaded('the Studios tab');
-  expect(await tabState()).toEqual({
+  await see(libraryGrid.focused, { label: 'focus on the content at the press', timeout: 8000 });
+  await settled(libraryGrid, { label: 'the Studios tab' });
+  expect(await libraryTabs.state()).toEqual({
     selectedTabId: 'studios',
     currentView: 'studios',
     drawn: 'studios',
@@ -177,33 +151,33 @@ it('a tab press shows the tab with focus on the content, and later loads keep th
   );
 
   // OK on the tab already selected does nothing: no reload, and focus stays in the bar.
-  await waitFocused(inTabBar, {
-    timeout: 8000,
-    interval: 400,
-    action: async () => {
-      const f = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-      if (f?.node && !inTabBar(f)) await press(ecp.Key.Up);
-    },
-    label: 'the tab bar from the Studios grid',
+  await libraryTabs.focusBar('the tab bar from the Studios grid');
+  await press(Key.Ok, {
+    keeps: libraryGrid.loadState((v) => v === 'loaded'),
+    label: 'OK on the tab already selected reloads nothing',
   });
-  await press(ecp.Key.Ok);
-  await returnToLibraryGrid('OK on the tab already selected');
-  expect(await getActiveVal('loadState'), 'the same tab again reloads nothing').toBe('loaded');
+  await press(Key.Down, {
+    causes: headerStrip.inStrip,
+    label: 'the header strip, Down from the row (OK on the tab already selected)',
+    timeout: 8000,
+  });
+  await press(Key.Down, {
+    causes: libraryGrid.focused,
+    label: 'the grid, Down from the strip (OK on the tab already selected)',
+  });
+  expect((await libraryGrid.state()).loadState, 'the same tab again reloads nothing').toBe(
+    'loaded',
+  );
 
   // A letter on the rail reloads the grid: the tab stays.
-  await waitFocusInside('#alphaMenu', {
-    label: 'the letter rail',
-    timeout: 10000,
-    action: resendUntilFocusInside(ecp.Key.Left, '#alphaMenu'),
-  });
-  await press(ecp.Key.Ok);
-  await waitFor('#itemGrid.content.getChildCount()', (n) => typeof n === 'number', {
-    label: 'the grid reloaded for the letter',
+  await libraryGrid.toLetterRail('the letter rail');
+  await press(Key.Ok, {
+    causes: headerStrip.narrowedBy((t) => /^Filtered by: \S+$/.test(t ?? '')),
+    label: 'the strip saying the letter narrows the tab',
     timeout: 20000,
-    read: getActiveVal,
   });
-  await waitGridLoaded('the Studios tab under a letter');
-  expect(await tabState(), 'after a letter').toEqual({
+  await settled(libraryGrid, { label: 'the Studios tab under a letter' });
+  expect(await libraryTabs.state(), 'after a letter').toEqual({
     selectedTabId: 'studios',
     currentView: 'studios',
     drawn: 'studios',
@@ -211,19 +185,23 @@ it('a tab press shows the tab with focus on the content, and later loads keep th
 
   // Replay from the rail goes to the grid's first item, or stays put when the letter
   // matched nothing: the letter and the tab stay either way.
-  const underLetter = await getActiveVal('#itemGrid.content.getChildCount()');
-  const stateUnderLetter = await getActiveVal('loadState');
-  await press(ecp.Key.Replay);
-  await waitFocusInside(underLetter > 0 ? '#itemGrid' : '#alphaMenu', {
-    label: underLetter > 0 ? 'Replay moved focus to the grid' : 'Replay left an empty tab alone',
-    timeout: 8000,
-  });
-  expect(await getActiveVal('loadState'), 'Replay reloads nothing').toBe(stateUnderLetter);
-  expect(
-    await getActiveVal('#itemGrid.content.getChildCount()'),
-    'the letter is still in force',
-  ).toBe(underLetter);
-  expect(await tabState(), 'after Replay').toEqual({
+  const { count: underLetter, loadState: stateUnderLetter } = await libraryGrid.state();
+  if (underLetter > 0) {
+    await press(Key.Replay, {
+      causes: libraryGrid.focused,
+      label: 'Replay moved focus to the grid',
+      timeout: 8000,
+    });
+  } else {
+    await press(Key.Replay, {
+      keeps: libraryGrid.letterRail,
+      label: 'Replay left an empty tab alone',
+    });
+  }
+  const afterReplay = await libraryGrid.state();
+  expect(afterReplay.loadState, 'Replay reloads nothing').toBe(stateUnderLetter);
+  expect(afterReplay.count, 'the letter is still in force').toBe(underLetter);
+  expect(await libraryTabs.state(), 'after Replay').toEqual({
     selectedTabId: 'studios',
     currentView: 'studios',
     drawn: 'studios',
@@ -232,15 +210,8 @@ it('a tab press shows the tab with focus on the content, and later loads keep th
 
 /** Each shown chip drawn with its resting border: none paints itself focused. */
 async function chipsAtRest(label) {
-  const [sortShown, sortDrawn, sortRest, filterShown, filterDrawn, filterRest] =
-    await getActiveVals([
-      '#headerStrip.#sortChip.visible',
-      '#headerStrip.#sortChip.#buttonBorder.blendColor',
-      '#headerStrip.#sortChip.border',
-      '#headerStrip.#filterChip.visible',
-      '#headerStrip.#filterChip.#buttonBorder.blendColor',
-      '#headerStrip.#filterChip.border',
-    ]);
+  const { sortShown, sortDrawn, sortRest, filterShown, filterDrawn, filterRest } =
+    await headerStrip.chips();
   const shown = [];
   if (sortShown) shown.push(['Sort', sortDrawn, sortRest]);
   if (filterShown) shown.push(['Filter', filterDrawn, filterRest]);
@@ -255,18 +226,18 @@ it('the Genres and Studios tabs focus their content, and no chip stays drawn foc
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await openLibrary('library tabs genres focus', 'movies', 'movies');
-  await waitGridLoaded('the Movies tab');
+  await settled(libraryGrid, { label: 'the Movies tab' });
 
   // The walk to the tab bar passes through the header strip, so a chip was the last thing
   // focused on this screen before the press: the state that left one painted focused.
-  await selectLibraryTab('genres');
-  await waitGridLoaded('the Genres tab');
-  await waitFocusInside('#genreList', { label: 'focus on the genre rows', timeout: 8000 });
+  await libraryTabs.select('genres');
+  await settled(libraryGrid, { label: 'the Genres tab' });
+  await see(libraryGrid.genreRows, { label: 'focus on the genre rows', timeout: 8000 });
   await chipsAtRest('after the Genres tab loads');
 
-  await selectLibraryTab('studios');
-  await waitGridLoaded('the Studios tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the Studios grid', timeout: 8000 });
+  await libraryTabs.select('studios');
+  await settled(libraryGrid, { label: 'the Studios tab' });
+  await see(libraryGrid.focused, { label: 'focus on the Studios grid', timeout: 8000 });
   await chipsAtRest('after the Studios tab loads');
 });
 
@@ -308,25 +279,22 @@ for (const { collectionType, tabs, shape, favoritesView, favoritesQuery } of [
     expect(typeof favorites, 'the server answered with a count').toBe('number');
     await openLibrary(`library tabs ${collectionType}`, collectionType);
 
-    expect(await overhangTabIds()).toEqual(tabs);
-    expect(await tabState(), 'it opens on its first tab').toEqual({
+    expect(await libraryTabs.ids()).toEqual(tabs);
+    expect(await libraryTabs.state(), 'it opens on its first tab').toEqual({
       selectedTabId: tabs[0],
       currentView: tabs[0],
       drawn: tabs[0],
     });
-    expect(await getActiveVal('gridShape'), 'the shape of its art').toBe(shape);
+    expect((await libraryGrid.state()).shape, 'the shape of its art').toBe(shape);
 
-    await selectLibraryTab('favorites');
-    await waitGridLoaded(`the ${collectionType} Favorites tab`);
-    expect(await tabState(), 'a tab of its own, drawn as its content view').toEqual({
+    await libraryTabs.select('favorites');
+    await settled(libraryGrid, { label: `the ${collectionType} Favorites tab` });
+    expect(await libraryTabs.state(), 'a tab of its own, drawn as its content view').toEqual({
       selectedTabId: 'favorites',
       currentView: favoritesView,
       drawn: 'favorites',
     });
-    const [count, shapeOnFavorites] = await getActiveVals([
-      '#itemGrid.content.getChildCount()',
-      'gridShape',
-    ]);
+    const { count, shape: shapeOnFavorites } = await libraryGrid.state();
     // A grid page holds 100.
     expect(count, 'the favorites the server holds for this list').toBe(Math.min(favorites, 100));
     expect(shapeOnFavorites, 'Favorites keeps the shape').toBe(shape);
@@ -339,18 +307,18 @@ it("the Favorites tab shows the content tab's favorites and draws as that tab", 
   const favorites = await favoriteCount(libraryId, 'Movie');
   await openLibrary('library tabs favorites', 'movies', 'movies');
 
-  await selectLibraryTab('favorites');
-  await waitGridLoaded('the Favorites tab');
-  expect(await tabState(), 'a tab of its own, drawn as the Movies view').toEqual({
+  await libraryTabs.select('favorites');
+  await settled(libraryGrid, { label: 'the Favorites tab' });
+  expect(await libraryTabs.state(), 'a tab of its own, drawn as the Movies view').toEqual({
     selectedTabId: 'favorites',
     currentView: 'movies',
     drawn: 'favorites',
   });
-  const [count, emptyVisible, emptyText] = await getActiveVals([
-    '#itemGrid.content.getChildCount()',
-    '#emptyText.visible',
-    '#emptyText.text',
-  ]);
+  const { count, emptyVisible, emptyText } = await read({
+    count: '#itemGrid.content.getChildCount()',
+    emptyVisible: '#emptyText.visible',
+    emptyText: '#emptyText.text',
+  });
   // A grid page holds 100.
   expect(count, 'the favorites the server holds for this library').toBe(Math.min(favorites, 100));
   if (favorites === 0) {
@@ -368,29 +336,20 @@ it('an empty Favorites tab says so, and Up from it returns to the tabs', async (
   // Whatever the server holds, this tab's load comes back empty.
   await failRequests([{ prefix: GRID_READ, kind: 'empty', times: 1 }]);
 
-  await selectLibraryTab('favorites');
-  await waitFor('loadState', (v) => v === 'empty', {
-    label: 'the Favorites tab empty',
-    timeout: 20000,
-    read: getActiveVal,
-  });
-  const [emptyVisible, emptyText] = await getActiveVals(['#emptyText.visible', '#emptyText.text']);
+  await libraryTabs.select('favorites');
+  await see(
+    libraryGrid.loadState((v) => v === 'empty'),
+    { label: 'the Favorites tab empty', timeout: 20000 },
+  );
+  const { visible: emptyVisible, text: emptyText } = await libraryGrid.empty();
   expect(emptyVisible).toBe(true);
   expect(emptyText).toBe('No favorites yet');
 
   // Nothing to focus in the grid: Up still leaves it, or Back would be the only way out.
-  await waitFocused(inTabBar, {
-    timeout: 8000,
-    interval: 400,
-    action: async () => {
-      const f = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-      if (f?.node && !inTabBar(f)) await press(ecp.Key.Up);
-    },
-    label: 'the tab bar from the empty Favorites tab',
-  });
-  await selectLibraryTab('movies');
-  await waitGridLoaded('the Movies tab again');
-  expect(await getActiveVal('#emptyText.visible'), 'the movies are back').toBe(false);
+  await libraryTabs.focusBar('the tab bar from the empty Favorites tab');
+  await libraryTabs.select('movies');
+  await settled(libraryGrid, { label: 'the Movies tab again' });
+  expect((await libraryGrid.empty()).visible, 'the movies are back').toBe(false);
 });
 
 for (const [collectionType, folderTab, what] of [
@@ -405,39 +364,33 @@ for (const [collectionType, folderTab, what] of [
       collectionType,
       folderTab,
     );
-    if ((await getActiveVal('#itemGrid.content.getChildCount()')) < 1)
+    if ((await libraryGrid.state()).count < 1)
       testCtx.skip(`the library lists nothing on its "${folderTab}" tab`);
 
-    await pressGridTile(0);
-    await waitFor(
-      'parentItem.id',
-      (id) => typeof id === 'string' && id !== '' && id !== libraryId,
-      {
-        label: 'the folder opened',
-        timeout: 20000,
-        read: getActiveVal,
-      },
+    await libraryGrid.pressTile(0);
+    await see(
+      libraryGrid.parent((id) => typeof id === 'string' && id !== '' && id !== libraryId),
+      { label: 'the folder opened', timeout: 20000 },
     );
-    await waitGridLoaded('the folder');
-    const [name, overhangTabs] = await getActiveVals(['parentItem.title', 'overhangTabs']);
+    await settled(libraryGrid, { label: 'the folder' });
+    const { title: name, tabs: overhangTabs } = await libraryGrid.folder();
     expect(typeof name === 'string' && name !== '', 'the folder has a name').toBe(true);
     expect(overhangTabs, 'a folder declares no tabs').toEqual([]);
-    expect(await overhangTabIds(), 'and the overhang shows none').toEqual([]);
-    const [titleVisible, title] = await getVals([
-      '#overhang.#title.visible',
-      '#overhang.#title.text',
-    ]);
+    expect(await libraryTabs.ids(), 'and the overhang shows none').toEqual([]);
+    const { titleVisible, title } = await read(
+      { titleVisible: '#overhang.#title.visible', title: '#overhang.#title.text' },
+      { from: 'scene' },
+    );
     expect(titleVisible, 'the title shows').toBe(true);
     expect(title.startsWith(name), `the title names the folder (${title})`).toBe(true);
 
     // Back to the library: its tabs again, on the tab the folder was opened from.
-    await press(ecp.Key.Back);
-    await waitFor('parentItem.id', (id) => id === libraryId, {
+    await press(Key.Back, {
+      causes: libraryGrid.parent((id) => id === libraryId),
       label: 'the library again',
       timeout: 20000,
-      read: getActiveVal,
     });
-    expect(await tabState()).toEqual({
+    expect(await libraryTabs.state()).toEqual({
       selectedTabId: folderTab,
       currentView: folderTab,
       drawn: folderTab,
@@ -461,50 +414,35 @@ for (const [collectionType, itemType] of [
       );
     }
     await openLibrary(`library tabs genre folder ${collectionType}`, collectionType, 'genres');
-    await waitGridLoaded('the Genres tab');
-    await waitFocusInside('#genreList', { label: 'focus in the genre rows', timeout: 20000 });
+    await settled(libraryGrid, { label: 'the Genres tab' });
+    await see(libraryGrid.genreRows, { label: 'focus in the genre rows', timeout: 20000 });
 
     // The row to open: the first whose genre is big enough, found by what the app drew.
-    const rowCount = await getActiveVal('#genreList.content.getChildCount()');
-    expect(rowCount >= 1, `the Genres tab drew rows (${rowCount})`).toBe(true);
-    const rowTitles = await getActiveVals(
-      Array.from({ length: rowCount }, (_, r) => `#genreList.content.${r}.title`),
-    );
+    const rowTitles = await libraryGrid.genreRowTitles();
+    expect(rowTitles.length >= 1, `the Genres tab drew rows (${rowTitles.length})`).toBe(true);
     const row = rowTitles.findIndex((t) => big.includes(t));
     if (row < 0) {
       throw new Error(`no drawn genre row is one of the big genres (${JSON.stringify(rowTitles)})`);
     }
     const genre = rowTitles[row];
 
-    await scrollFocus({
-      keyPath: '#genreList.rowItemFocused',
-      target: row,
-      forwardKey: ecp.Key.Down,
-      backKey: ecp.Key.Up,
-      select: (v) => (Array.isArray(v) ? v[0] : undefined),
-      read: getActiveVal,
-      label: `the "${genre}" genre row`,
-    });
+    await libraryGrid.genreRowTo(row, `the "${genre}" genre row`);
     // The tile is the row's first cell: its node title is what the folder will be named.
-    const [tileTitle, tileType] = await getActiveVals([
-      `#genreList.content.${row}.0.title`,
-      `#genreList.content.${row}.0.type`,
-    ]);
+    const { title: tileTitle, type: tileType } = await libraryGrid.genreTile(row);
     expect(tileType, 'the first cell is the View All tile').toBe('Genre');
     expect(tileTitle, 'the tile keeps the genre name as its title').toBe(genre);
 
-    await press(ecp.Key.Ok);
-    await waitFor(
-      'parentItem.id',
-      (id) => typeof id === 'string' && id !== '' && id !== libraryId,
-      { label: 'the genre folder opened', timeout: 20000, read: getActiveVal },
+    await press(Key.Ok, {
+      causes: libraryGrid.parent((id) => typeof id === 'string' && id !== '' && id !== libraryId),
+      label: 'the genre folder opened',
+      timeout: 20000,
+    });
+    await settled(libraryGrid, { label: 'the genre folder' });
+    expect((await libraryGrid.folder()).title, 'the folder is named for the genre').toBe(genre);
+    const { titleVisible, title } = await read(
+      { titleVisible: '#overhang.#title.visible', title: '#overhang.#title.text' },
+      { from: 'scene' },
     );
-    await waitGridLoaded('the genre folder');
-    expect(await getActiveVal('parentItem.title'), 'the folder is named for the genre').toBe(genre);
-    const [titleVisible, title] = await getVals([
-      '#overhang.#title.visible',
-      '#overhang.#title.text',
-    ]);
     expect(titleVisible, 'the title shows').toBe(true);
     expect(title.startsWith(genre), `the title starts with the genre (${title})`).toBe(true);
     expect(title.startsWith('View All'), `the title is not the tile's wording (${title})`).toBe(
@@ -522,51 +460,40 @@ it("Up from the TV guide's first channel reaches the tabs, and Channels opens", 
   if (!(channels >= 2)) testCtx.skip(`server has ${channels} Live TV channel(s), and this needs 2`);
   await openLibrary('library tabs guide', 'livetv', 'guide');
 
-  await waitFocusInside('#scheduleGrid', { label: 'focus in the guide', timeout: 20000 });
-  await waitFor('#scheduleGrid.content.getChildCount()', (n) => n >= 2, {
-    label: 'the guide has its channels',
-    timeout: 20000,
-    read: getActiveVal,
-  });
-  expect(await tabState()).toEqual({
+  await see(libraryGrid.guide, { label: 'focus in the guide', timeout: 20000 });
+  await see(
+    libraryGrid.guideChannels((n) => n >= 2),
+    { label: 'the guide has its channels', timeout: 20000 },
+  );
+  expect(await libraryTabs.state()).toEqual({
     selectedTabId: 'guide',
     currentView: 'guide',
     drawn: 'guide',
   });
 
   // Up on the first row leaves the grid. The grid's own default wraps to the last channel.
-  await waitFocused(inTabBar, {
-    timeout: 8000,
-    interval: 400,
-    action: async () => {
-      const f = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-      if (f?.node && !inTabBar(f)) await press(ecp.Key.Up);
-    },
-    label: "the tab bar from the guide's first channel",
-  });
-  expect(await getActiveVal('#scheduleGrid.channelFocused'), 'the guide did not wrap').toBe(0);
+  await libraryTabs.focusBar("the tab bar from the guide's first channel");
+  expect((await libraryGrid.guideChannel()).channel, 'the guide did not wrap').toBe(0);
 
   // Down returns to the guide, where it was. It takes two Downs: the header strip sits between
   // the tabs and the guide, so the first lands in the strip and the second reaches the guide.
-  await press(ecp.Key.Down);
-  await waitFocusInside('#headerStrip', {
+  await press(Key.Down, {
+    causes: headerStrip.inStrip,
     label: 'Down from the tabs reaches the strip',
     timeout: 8000,
   });
-  await press(ecp.Key.Down);
-  await waitFocusInside('#scheduleGrid', {
+  await press(Key.Down, {
+    causes: libraryGrid.guide,
     label: 'Down from the strip returns to the guide',
     timeout: 8000,
   });
-  expect(await getActiveVal('#scheduleGrid.channelFocused'), 'the guide kept its row').toBe(0);
+  expect((await libraryGrid.guideChannel()).channel, 'the guide kept its row').toBe(0);
 
-  await selectLibraryTab('channels');
-  await waitGridLoaded('the Channels tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the channels', timeout: 8000 });
-  expect(await getActiveVal('#itemGrid.content.getChildCount()'), 'the channels').toBe(
-    Math.min(channels, 100),
-  );
-  expect(await tabState()).toEqual({
+  await libraryTabs.select('channels');
+  await settled(libraryGrid, { label: 'the Channels tab' });
+  await see(libraryGrid.focused, { label: 'focus on the channels', timeout: 8000 });
+  expect((await libraryGrid.state()).count, 'the channels').toBe(Math.min(channels, 100));
+  expect(await libraryTabs.state()).toEqual({
     selectedTabId: 'channels',
     currentView: 'channels',
     drawn: 'channels',
@@ -577,32 +504,30 @@ it('Star opens the page menu, with no Sort or Filter in it, and a sort picked fr
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await openLibrary('library tabs star and sort chip', 'movies', 'movies');
-  await selectLibraryTab('studios');
-  await waitGridLoaded('the Studios tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the Studios grid', timeout: 8000 });
+  await libraryTabs.select('studios');
+  await settled(libraryGrid, { label: 'the Studios tab' });
+  await see(libraryGrid.focused, { label: 'focus on the Studios grid', timeout: 8000 });
 
   // Star does what the settings icon does: this page's menu
-  await press(ecp.Key.Option);
-  await waitPageMenu('the page menu, from Star');
-  const rows = await listDialogRows();
+  await press(Key.Option, { causes: listDialog.pageMenu, label: 'the page menu, from Star' });
+  const rows = await listDialog.rows();
   expect(rows.at(-1), 'the menu ends with All settings').toBe('All settings');
   expect(
     rows.some((row) => row.startsWith('Sort') || row.startsWith('Filter')),
     'Sort and Filter are on the strip, not in the menu',
   ).toBe(false);
-  await press(ecp.Key.Back);
-  await waitDialogClosed('Back closed the page menu');
-  await waitFocusInside('#itemGrid', { label: 'the grid after the menu closed', timeout: 20000 });
+  await press(Key.Back, { causes: overlayDialog.closed, label: 'Back closed the page menu' });
+  await see(libraryGrid.focused, { label: 'the grid after the menu closed', timeout: 20000 });
 
   // The second row of the Sort list is a sort not in force.
-  await applyLibrarySort(1);
+  await headerStrip.applySort(1);
 
   const saved = await displaySettings(libraryId);
   expect(typeof saved.sort_studios, 'the sort is saved for the Studios tab').toBe('string');
   expect(saved.sort_studios, 'in the stored form').toMatch(/^.+:(asc|desc)$/);
   expect(saved.sort_studios.startsWith('SortName:'), 'and is the one picked').toBe(false);
   expect(saved.sort_movies, 'no other tab took it').toBeUndefined();
-  expect(await tabState(), 'a sort change keeps the tab').toEqual({
+  expect(await libraryTabs.state(), 'a sort change keeps the tab').toEqual({
     selectedTabId: 'studios',
     currentView: 'studios',
     drawn: 'studios',
@@ -614,8 +539,8 @@ it('Star opens the page menu, with no Sort or Filter in it, and a sort picked fr
  * category's name in lowercase (an associative array does not promise a key's case).
  */
 async function sessionFilters() {
-  const entries =
-    (await odc.getValue({ base: 'global', keyPath: 'user.libraryFilters' }))?.value ?? {};
+  const { filters } = await read({ filters: 'user.libraryFilters' }, { from: 'global' });
+  const entries = filters ?? {};
   return Object.fromEntries(
     Object.entries(entries).map(([entry, categories]) => [
       entry,
@@ -630,17 +555,17 @@ it('each tab keeps its own sort, across a tab switch and a restart', async (test
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await openLibrary('library tabs sort per tab', 'movies', 'studios');
-  await waitGridLoaded('the Studios tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the Studios grid', timeout: 8000 });
-  await applyLibrarySort(1);
+  await settled(libraryGrid, { label: 'the Studios tab' });
+  await see(libraryGrid.focused, { label: 'focus on the Studios grid', timeout: 8000 });
+  await headerStrip.applySort(1);
   const studiosSort = (await displaySettings(libraryId)).sort_studios;
   expect(studiosSort, 'the Studios tab has a sort of its own').toMatch(/^.+:(asc|desc)$/);
 
   // A tab press resets nothing: Movies has no saved sort, and Studios keeps its own.
-  await selectLibraryTab('movies');
-  await waitGridLoaded('the Movies tab');
-  await selectLibraryTab('studios');
-  await waitGridLoaded('the Studios tab again');
+  await libraryTabs.select('movies');
+  await settled(libraryGrid, { label: 'the Movies tab' });
+  await libraryTabs.select('studios');
+  await settled(libraryGrid, { label: 'the Studios tab again' });
   let saved = await displaySettings(libraryId);
   expect(saved.sort_studios, 'kept across the tab switch').toBe(studiosSort);
   expect(saved.sort_movies, 'and never copied to Movies').toBeUndefined();
@@ -648,7 +573,7 @@ it('each tab keeps its own sort, across a tab switch and a restart', async (test
   // The sort is in the registry, so a cold start reads it back.
   invalidateLaunch('the persistence check restarts the app');
   await hardRelaunch();
-  await waitHome();
+  await settled(home);
   saved = await displaySettings(libraryId);
   expect(saved.sort_studios, 'kept across a restart').toBe(studiosSort);
 });
@@ -657,14 +582,12 @@ it('a filter lasts for the session, per tab, and a restart clears it', async (te
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await openLibrary('library tabs session filters', 'movies', 'movies');
-  await waitGridLoaded('the Movies tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the Movies grid', timeout: 8000 });
+  await settled(libraryGrid, { label: 'the Movies tab' });
+  await see(libraryGrid.focused, { label: 'focus on the Movies grid', timeout: 8000 });
   expect(await sessionFilters(), 'a session starts with no filters').toEqual({});
 
-  await applyLibraryFilter('Status', 'Unplayed');
-  expect(await getActiveVal('#headerStrip.#filterChip.text'), 'the chip counts it').toBe(
-    'Filter: 1',
-  );
+  await headerStrip.applyFilter('Status', 'Unplayed');
+  expect(await headerStrip.text('filter'), 'the chip counts it').toBe('Filter: 1');
   const key = `${libraryId}/movies`;
   const picked = { [key]: { status: ['Unplayed'] } };
   expect(await sessionFilters(), 'kept for the Movies tab').toEqual(picked);
@@ -673,23 +596,23 @@ it('a filter lasts for the session, per tab, and a restart clears it', async (te
   );
 
   // Another tab has its own (none), and coming back finds the Movies tab's still in force.
-  await selectLibraryTab('studios');
-  await waitGridLoaded('the Studios tab');
-  await selectLibraryTab('movies');
-  await waitGridLoaded('the Movies tab again');
+  await libraryTabs.select('studios');
+  await settled(libraryGrid, { label: 'the Studios tab' });
+  await libraryTabs.select('movies');
+  await settled(libraryGrid, { label: 'the Movies tab again' });
   expect(await sessionFilters(), 'kept across the tab switch, and only for Movies').toEqual(picked);
 
   // Leaving the library and opening it again is the same session.
-  await press(ecp.Key.Back);
-  await waitHome();
-  await navLibraryByType('movies', libraryId);
-  await waitGridLoaded('the library opened again');
+  await press(Key.Back, { causes: home.open, label: 'Home, Back from the library' });
+  await settled(home);
+  await libraryGrid.arrive({ collectionType: 'movies', libraryId });
+  await settled(libraryGrid, { label: 'the library opened again' });
   expect(await sessionFilters(), 'kept across leaving the library').toEqual(picked);
 
   // A restart is a new session.
   invalidateLaunch('the session filter check restarts the app');
   await hardRelaunch();
-  await waitHome();
+  await settled(home);
   expect(await sessionFilters(), 'cleared by a restart').toEqual({});
 });
 
@@ -697,55 +620,41 @@ it('Replay goes to the first item from deep in the grid, and changes nothing els
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await openLibrary('library tabs replay', 'movies', 'movies');
-  await waitGridLoaded('the Movies tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the Movies grid', timeout: 8000 });
-  const count = await getActiveVal('#itemGrid.content.getChildCount()');
+  await settled(libraryGrid, { label: 'the Movies tab' });
+  await see(libraryGrid.focused, { label: 'focus on the Movies grid', timeout: 8000 });
+  const { count } = await libraryGrid.state();
   if (!(count > 6)) testCtx.skip(`the library holds ${count} movie(s): no second row to leave`);
 
-  await focusGridTile(3);
-  await press(ecp.Key.Replay);
-  await waitFor('#itemGrid.itemFocused', (n) => n === 0, {
+  await libraryGrid.focusTile(3);
+  await press(Key.Replay, {
+    causes: libraryGrid.itemFocused((n) => n === 0),
     label: 'Replay back on the first item',
     timeout: 8000,
-    read: getActiveVal,
   });
-  expect(await getActiveVal('loadState'), 'Replay reloads nothing').toBe('loaded');
-  expect(await getActiveVal('#itemGrid.content.getChildCount()'), 'the same items').toBe(count);
-  await waitFocusInside('#itemGrid', { label: 'focus still on the grid', timeout: 8000 });
+  const afterReplay = await libraryGrid.state();
+  expect(afterReplay.loadState, 'Replay reloads nothing').toBe('loaded');
+  expect(afterReplay.count, 'the same items').toBe(count);
+  await see(libraryGrid.focused, { label: 'focus still on the grid', timeout: 8000 });
 
   // From the letter rail too: a row down, into the rail, and Replay returns to item 0.
-  await press(ecp.Key.Down);
-  const rowDown = await waitFor('#itemGrid.itemFocused', (n) => n > 0, {
+  const rowDown = await press(Key.Down, {
+    causes: libraryGrid.itemFocused((n) => n > 0),
     label: 'a row below the first',
     timeout: 8000,
-    read: getActiveVal,
   });
   expect(rowDown, 'the grid left its first item').toBeGreaterThan(0);
-  await waitFocusInside('#alphaMenu', {
-    label: 'the letter rail',
-    timeout: 10000,
-    action: resendUntilFocusInside(ecp.Key.Left, '#alphaMenu'),
-  });
-  await press(ecp.Key.Replay);
-  await waitFocusInside('#itemGrid', { label: 'Replay moved focus to the grid', timeout: 8000 });
-  await waitFor('#itemGrid.itemFocused', (n) => n === 0, {
-    label: 'Replay from the rail back on the first item',
+  await libraryGrid.toLetterRail('the letter rail');
+  await press(Key.Replay, {
+    causes: libraryGrid.focused,
+    label: 'Replay moved focus to the grid',
     timeout: 8000,
-    read: getActiveVal,
   });
-  expect(await getActiveVal('loadState'), 'and reloads nothing').toBe('loaded');
-});
-
-/** The item ids in the open grid, in order, as the app holds them (lowercase, no dashes). */
-async function gridIds() {
-  const count = await getActiveVal('#itemGrid.content.getChildCount()');
-  expect(typeof count, 'the grid reported how many tiles it holds').toBe('number');
-  if (count === 0) return [];
-  const ids = await getActiveVals(
-    Array.from({ length: count }, (_, i) => `#itemGrid.content.${i}.id`),
+  await see(
+    libraryGrid.itemFocused((n) => n === 0),
+    { label: 'Replay from the rail back on the first item', timeout: 8000 },
   );
-  return ids.map((id) => String(id).replace(/-/g, '').toLowerCase());
-}
+  expect((await libraryGrid.state()).loadState, 'and reloads nothing').toBe('loaded');
+});
 
 it('an item unfavorited from its details leaves the Favorites tab on Back', async (testCtx) => {
   const libraryId = libraryIdFor(libraries, 'movies');
@@ -768,31 +677,36 @@ it('an item unfavorited from its details leaves the Favorites tab on Back', asyn
     if (!wasFavorite) await setFavorite(session, first.Id, true);
     await openLibrary('library tabs unfavorite on details', 'movies', 'movies');
     invalidateLaunch('the test changes favorites on the server');
-    await selectLibraryTab('favorites');
-    await waitGridLoaded('the Favorites tab');
-    const before = await gridIds();
+    await libraryTabs.select('favorites');
+    await settled(libraryGrid, { label: 'the Favorites tab' });
+    const before = await libraryGrid.ids();
     expect(before, 'the favorited movie is on the Favorites tab').toContain(target);
 
-    await pressGridTile(before.indexOf(target));
-    await waitFor('#favoriteButton.isButtonSelected', (v) => v === true, {
-      label: 'details open on the favorited movie',
-      timeout: 20000,
-      read: getActiveVal,
-    });
+    await libraryGrid.pressTile(before.indexOf(target));
+    await see(
+      itemDetails.favorite((v) => v === true),
+      { label: 'details open on the favorited movie', timeout: 20000 },
+    );
     // The details screen's own button: ItemDetails.toggleFavorite() builds the request.
-    await focusDetailButton('favoriteButton');
-    await press(ecp.Key.Ok);
+    await itemDetails.focusButton('favoriteButton');
     // The button changes only once the server has answered, so the unfavorite has landed.
-    await waitFor('#favoriteButton.isButtonSelected', (v) => v === false, {
+    await press(Key.Ok, {
+      causes: itemDetails.favorite((v) => v === false),
       label: 'the heart cleared',
       timeout: 20000,
-      read: getActiveVal,
     });
-    await press(ecp.Key.Back);
-    await waitFocusInside('#itemGrid', { label: 'the Favorites grid after Back', timeout: 20000 });
-    await waitGridLoaded('the Favorites tab after Back');
-    expect(await gridIds(), 'the unfavorited movie left the Favorites tab').not.toContain(target);
-    expect((await tabState()).selectedTabId, 'and the tab is still Favorites').toBe('favorites');
+    await press(Key.Back, {
+      causes: libraryGrid.focused,
+      label: 'the Favorites grid after Back',
+      timeout: 20000,
+    });
+    await settled(libraryGrid, { label: 'the Favorites tab after Back' });
+    expect(await libraryGrid.ids(), 'the unfavorited movie left the Favorites tab').not.toContain(
+      target,
+    );
+    expect((await libraryTabs.state()).selectedTabId, 'and the tab is still Favorites').toBe(
+      'favorites',
+    );
   } finally {
     await setFavorite(session, first.Id, wasFavorite);
   }
@@ -817,42 +731,34 @@ it('a letter no music genre starts with leaves the Genres tab drawing its grid',
   if (free < 0) testCtx.skip('every letter starts a music genre');
 
   await openLibrary('music genres letter', 'music', 'genres');
-  await waitGridLoaded('the music Genres tab');
-  await waitFocusInside('#itemGrid', { label: 'focus on the genres grid', timeout: 20000 });
-  await press(ecp.Key.Left);
-  await waitFocusInside('#alphaMenu', { label: 'the letter rail', timeout: 10000 });
-  await scrollFocus({
-    keyPath: '#alphaMenu.itemFocused',
-    target: free + 1,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    read: getActiveVal,
-    stepped: true,
-    within: '#alphaMenu',
-    label: 'a letter no genre starts with',
+  await settled(libraryGrid, { label: 'the music Genres tab' });
+  await see(libraryGrid.focused, { label: 'focus on the genres grid', timeout: 20000 });
+  await press(Key.Left, {
+    causes: libraryGrid.letterRail,
+    label: 'the letter rail',
+    timeout: 10000,
   });
-  await press(ecp.Key.Ok);
-  await waitFor('loadState', (v) => v === 'empty', {
-    read: getActiveVal,
-    timeout: 20000,
+  await libraryGrid.railTo(free + 1, 'a letter no genre starts with');
+  await press(Key.Ok, {
+    causes: libraryGrid.loadState((v) => v === 'empty'),
     label: 'no genre under the letter',
+    timeout: 20000,
   });
   expect(
-    await getActiveVals(['#itemGrid.opacity', '#genreList.opacity']),
+    await libraryGrid.opacities(),
     'a music library draws genres in its grid, empty or not',
-  ).toEqual([1, 0]);
+  ).toEqual({ grid: 1, genres: 0 });
 
   // The same letter again turns it off, and the genres are back on show.
-  await press(ecp.Key.Ok);
-  await waitFor('loadState', (v) => v === 'loaded', {
-    read: getActiveVal,
-    timeout: 20000,
+  await press(Key.Ok, {
+    causes: libraryGrid.loadState((v) => v === 'loaded'),
     label: 'every genre again',
+    timeout: 20000,
   });
-  const [count, gridOpacity] = await getActiveVals([
-    '#itemGrid.content.getChildCount()',
-    '#itemGrid.opacity',
-  ]);
+  const { count, gridOpacity } = await read({
+    count: '#itemGrid.content.getChildCount()',
+    gridOpacity: '#itemGrid.opacity',
+  });
   expect(count, 'the genres are loaded').toBeGreaterThan(0);
   expect(gridOpacity, 'and drawn').toBe(1);
 });

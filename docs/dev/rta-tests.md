@@ -536,12 +536,15 @@ A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/v
 | Verb | What it does |
 |---|---|
 | `press(key, { causes })` | Sends the key, waits for the condition, and re-sends only with `resend: true`, while focus is still where it started. Refuses a condition that already holds. `times: n` sends a burst of one key and confirms the end state once; it never combines with `resend`. `while: condition` checks an invariant on every tick of the wait, and never combines with `resend`. |
+| `press(key, { keeps })` | Sends a key whose correct effect is that nothing changes, then checks the condition on every tick across a window and fails the moment it breaks. Refuses a condition that does not hold before the press. Takes exactly one of `causes` and `keeps`. `for: ms` sets the window; it defaults to `STEPPED_DROP_WAIT_MS` in `steps.js`. It combines with `times`, `interval` and `label`, never with `resend`, `while` or `timeout`. |
 | `see(condition)` | Waits for the condition. The one wait a spec calls. `for: ms` checks the condition on every tick across the window and fails the moment it breaks (a non-event). `while: condition` checks an invariant on every tick while it waits. |
 | `read({ name: keyPath })` | Reads several fields in one round trip and returns them by name. |
 | `type(text, { into, shows })` | Waits for the field's focus, sends the text once, and confirms the field shows it. |
 | `settled(screen)` | Waits for the screen's own readiness signal (content, not images). |
 
 A condition is a value: `focusIn('#itemGrid')`, `homeContent()`, `fieldIs('#videoTitle.text', nonEmpty)`, `focusOn('VideoPlayerView')` or `toast(message)`. `fieldIs` and `read` take `from: 'active'` (the default), `'scene'` or `'global'`. `press` re-sends a key only with `resend: true`, never by default, because a slow screen looks the same as a lost key; use it for a key sent as a navigation ends, which the app can swallow.
+
+Use `keeps` for a key that should leave things as they are, such as a Right at the last chip or OK on the tab already selected. Reading straight after the send passes before the key has landed, so the window is what makes the check mean something. Its limit: a dropped key looks the same as an ignored one, so where a later step proves the key arrived, prefer that step.
 
 Use `fieldFrom(keyPath, predicate, reader)` when a condition needs a specialized reader, such as the player for an item id or Jellyfin's session endpoint. The reader takes the relative `keyPath`. `jellyrock-rta/wait-justified` judges both `fieldIs` and `fieldFrom` where the condition is built.
 

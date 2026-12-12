@@ -43,6 +43,7 @@ describe('rta-wait-justified', () => {
       // SETTLE: a keyPath verified non-pulsing. The allowlist is what makes this pass.
       { code: `waitFor('#osd.visible', (v) => v === true, { timeout: 8000 })` },
       { code: `waitFor('loadState', (v) => v === 'loaded')` },
+      { code: `fieldIs('#optionList.content.0.isChecked', (v) => v === true)` },
 
       // A no-interpolation template literal is still a static string.
       { code: 'waitFor(`#osd.visible`, (v) => v === false)' },

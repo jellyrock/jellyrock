@@ -41,6 +41,7 @@ const {
   toast,
 } = await import('./verbs.js');
 const { overlayDialog } = await import('./screens/overlayDialog.js');
+const { STEPPED_DROP_WAIT_MS } = await import('./steps.js');
 
 const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
 const FAST = { timeout: 600, interval: 20 };
@@ -207,6 +208,98 @@ describe('press with times', () => {
       press(Key.Right, { times: 3, causes: focusIn('#buttons'), ...FAST }),
     ).rejects.toThrow(/already held/);
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
+describe('press with keeps', () => {
+  const held = (state) => flag('the strip stays', state);
+
+  it('sends the key, holds the condition across the window, then returns', async () => {
+    const state = { value: true };
+    await press(Key.Right, { keeps: held(state), for: 120, interval: 20 });
+    expect(sendKeypress.mock.calls).toEqual([['Right']]);
+  });
+
+  it('fails with condition-broke when the condition breaks mid-window', async () => {
+    const state = { value: true };
+    sendKeypress.mockImplementation(async () => {
+      setTimeout(() => {
+        state.value = false;
+      }, 60);
+    });
+    await expect(press(Key.Right, { keeps: held(state), for: 400, interval: 20 })).rejects.toThrow(
+      /stopped holding/,
+    );
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a condition that does not hold before the press and sends nothing', async () => {
+    const state = { value: false };
+    await expect(press(Key.Right, { keeps: held(state), for: 100 })).rejects.toThrow(
+      /"the strip stays" did not hold before the press/,
+    );
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('needs exactly one of causes and keeps, and sends nothing', async () => {
+    const state = { value: true };
+    await expect(
+      press(Key.Right, { keeps: held(state), causes: focusIn('#buttons') }),
+    ).rejects.toThrow(/exactly one of causes and keeps/);
+    await expect(press(Key.Right, {})).rejects.toThrow(/needs causes/);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['resend', { resend: true }],
+    ['while', { while: { label: 'x', met: async () => true, wait: async () => undefined } }],
+    ['timeout', { timeout: 100 }],
+  ])('throws on keeps with %s and sends nothing', async (_name, extra) => {
+    const state = { value: true };
+    await expect(press(Key.Right, { keeps: held(state), ...extra })).rejects.toThrow(
+      /keeps cannot be combined/,
+    );
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 1.5, -1, '2'])('throws on for: %j and sends nothing', async (window) => {
+    const state = { value: true };
+    await expect(press(Key.Right, { keeps: held(state), for: window })).rejects.toThrow(TypeError);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('throws on for without keeps and sends nothing', async () => {
+    focusedAt('scene.#itemGrid.0');
+    await expect(press(Key.Right, { causes: focusIn('#buttons'), for: 100 })).rejects.toThrow(
+      /for belongs to keeps/,
+    );
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('defaults the window to STEPPED_DROP_WAIT_MS', async () => {
+    const state = { value: true };
+    const started = Date.now();
+    await press(Key.Right, { keeps: held(state), interval: 200 });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(STEPPED_DROP_WAIT_MS - 50);
+  });
+
+  it('sends the whole burst before the window starts', async () => {
+    const state = { value: true };
+    const sentAtRead = [];
+    const watched = Object.freeze({
+      label: 'watched',
+      met: async () => {
+        sentAtRead.push(sendKeypress.mock.calls.length);
+        return true;
+      },
+      wait: async () => undefined,
+    });
+    await press(Key.Right, { times: 3, keeps: watched, for: 60, interval: 20 });
+    expect(sendKeypress).toHaveBeenCalledTimes(3);
+    // The first read is the refusal check before any key; the window reads follow the burst.
+    expect(sentAtRead[0]).toBe(0);
+    expect(sentAtRead.slice(1).every((n) => n === 3)).toBe(true);
+    expect(state.value).toBe(true);
   });
 });
 
