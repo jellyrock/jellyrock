@@ -175,16 +175,8 @@ async function openSettingsFromGrid() {
  */
 async function chooseModeAndBackToGear(mode) {
   await settings.pickRadio(['User Interface', 'General'], 'uiShowBackdrop', mode);
-  await press(Key.Back, { causes: settings.menu, label: 'the menu after the pick' });
-  await press(Key.Back, {
-    causes: settings.path((t) => typeof t === 'string' && t !== '' && !t.includes(' / ')),
-    label: 'back in the User Interface group',
-  });
-  await press(Key.Back, {
-    causes: settings.path((t) => t === ''),
-    label: 'back at the top menu',
-  });
-  await see(settings.menu, { label: 'the top menu' });
+  await settings.backFromRadio();
+  await settings.backToTop();
   await press(Key.Back, {
     causes: overhang.onIcon('settingsIcon'),
     timeout: 15000,
