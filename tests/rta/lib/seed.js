@@ -315,7 +315,10 @@ export async function heldDefaultTab(libraryId) {
  * otherwise (`seedHome` clears both). `clearSort` deletes the tab's saved sort
  * (`display.<libraryId>.sort_<view>`) in a second write, so the tab opens on its default sort.
  *
- * @param {{layout?: string, columns?: number, titles?: boolean, clearSort?: boolean}} [options]
+ * `sort` seeds the tab's sort (`display.<libraryId>.sort_<view>`) and `extra` any further keys of
+ * the user's section, both in the same write as the rest.
+ *
+ * @param {{layout?: string, columns?: number, titles?: boolean, clearSort?: boolean, sort?: string, extra?: Object<string, string>}} [options]
  * @returns {Promise<{libraryId: string, view: string}|null>} what was written, for
  *   `assertSeedTookEffect`'s `landing` option; `null` when nothing was.
  */
@@ -323,13 +326,15 @@ export async function seedLibraryLanding(
   session,
   libraryId,
   view,
-  { layout, columns, titles, clearSort } = {},
+  { layout, columns, titles, clearSort, sort, extra } = {},
 ) {
   if (!libraryId || !view) return null;
   const keys = { [`display.${libraryId}.defaultTab`]: view };
   if (layout) keys[`display.${libraryId}.layout_${view}`] = layout;
+  if (sort) keys[`display.${libraryId}.sort_${view}`] = sort;
   if (columns !== undefined) keys[`display.${libraryId}.columns_${view}`] = String(columns);
   if (titles !== undefined) keys.itemGridShowTitles = titles ? 'true' : 'false';
+  Object.assign(keys, extra);
   await odc.writeRegistry({ values: { [session.userId]: keys } });
   // A second write, as a null value deletes the key: the tab then opens on its default sort.
   if (clearSort) {

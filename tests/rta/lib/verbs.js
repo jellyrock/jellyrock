@@ -36,6 +36,9 @@ import { focusIsInHomeContent } from './home-list.js';
 
 export const Key = ecp.Key;
 
+/** The window `press(key, { keeps })` holds by default, for a spec that holds one by `see({ for })`. */
+export { STEPPED_DROP_WAIT_MS };
+
 export const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
 
 const readFocus = () => odc.getFocusedNode({ includeNode: true }).catch(() => null);
