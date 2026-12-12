@@ -3,8 +3,8 @@
  * navigates Home to the library of a collection type and lands focus on a tile. The grid has no
  * readiness ledger, so readiness is its own `loadState`, read by `waitGridLoaded()`.
  *
- * The conditions that take a predicate read a field of the active view: `itemFocused` and
- * `loadState` keep their last value while the list is not focused, so gate on `focused` first.
+ * The conditions that take a predicate read a field of the active view: `itemFocused` keeps
+ * its last value while the grid is not focused, so gate on `focused` first.
  * The one-shot reads (`state()`, `ids()` and the rest) take one batch each.
  */
 import { focusGridTile, navLibraryByType, pressGridTile, waitGridLoaded } from '../nav.js';
@@ -22,8 +22,9 @@ export const libraryGrid = Object.freeze({
   loadState: (predicate) => fieldIs('loadState', predicate),
   parent: (predicate) => fieldIs('parentItem.id', predicate),
   childCount: (predicate) => fieldIs('#itemGrid.content.getChildCount()', predicate),
-  /** How many channels the TV guide holds. */
+  /** How many rows the Genres tab holds. */
   genreChildren: (predicate) => fieldIs('#genreList.content.getChildCount()', predicate),
+  /** How many channels the TV guide holds. */
   guideChannels: (predicate) => fieldIs('#scheduleGrid.content.getChildCount()', predicate),
 
   /** Walk to tile `index` of the open grid. */
