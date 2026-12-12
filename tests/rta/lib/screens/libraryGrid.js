@@ -39,7 +39,6 @@ export const libraryGrid = Object.freeze({
   retry: focusIn('#retryButton'),
   genreRows: focusIn('#genreList'),
   letterRail: focusIn('#alphaMenu'),
-  guide: focusIn('#scheduleGrid'),
   itemFocused: (predicate) => fieldIs('#itemGrid.itemFocused', predicate),
   loadState: (predicate) => fieldIs('loadState', predicate),
   /** The "Loading more" note at the grid's foot shows (`true`) or is hidden (`false`). */
@@ -50,8 +49,6 @@ export const libraryGrid = Object.freeze({
   childCount: (predicate) => fieldIs('#itemGrid.content.getChildCount()', predicate),
   /** How many rows the Genres tab holds. */
   genreChildren: (predicate) => fieldIs('#genreList.content.getChildCount()', predicate),
-  /** How many channels the TV guide holds. */
-  guideChannels: (predicate) => fieldIs('#scheduleGrid.content.getChildCount()', predicate),
 
   /** Walk to tile `index` of the open grid. */
   focusTile: (index) => focusGridTile(index),
@@ -210,6 +207,4 @@ export const libraryGrid = Object.freeze({
   /** The first cell of a genre row: its title and its node type. */
   genreTile: (row) =>
     read({ title: `#genreList.content.${row}.0.title`, type: `#genreList.content.${row}.0.type` }),
-  /** The row the TV guide has focused. */
-  guideChannel: () => read({ channel: '#scheduleGrid.channelFocused' }),
 });

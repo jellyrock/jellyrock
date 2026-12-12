@@ -1,4 +1,5 @@
 export { home } from './home.js';
+export { guide } from './guide.js';
 export { libraryGrid } from './libraryGrid.js';
 export { libraryTabs } from './libraryTabs.js';
 export { headerStrip } from './headerStrip.js';

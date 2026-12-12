@@ -22,7 +22,6 @@
  * It skips on a server with no Live TV library or fewer than 4 channels.
  */
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { MIN_CHANNELS } from '../lib/fixture-contract.js';
 import {
@@ -35,26 +34,18 @@ import {
 } from '../lib/jellyfin.js';
 import { assertSeedTookEffect, seedHome, seedLibraryLanding } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { Key, press as pressCausing, see } from '../lib/verbs.js';
-import { libraryGrid, listDialog, overlayDialog } from '../lib/screens/index.js';
+import { arrange } from '../lib/arrange.js';
 import {
-  activeScreenHasPageMenu,
-  focusDetailButton,
-  focusLibraryChip,
-  navLibraryByType,
-  waitGridLoaded,
-  waitPageMenu,
-  waitSettingsScreen,
-} from '../lib/nav.js';
-import {
-  getActiveVal,
-  getActiveVals,
-  getVal,
-  press,
-  waitFocusInside,
-  waitFor,
-  waitHome,
-} from '../lib/steps.js';
+  guide,
+  headerStrip,
+  home,
+  itemDetails,
+  libraryGrid,
+  listDialog,
+  overlayDialog,
+  settings,
+} from '../lib/screens/index.js';
+import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
 
 const LOCALE = 'en_US';
 
@@ -118,192 +109,84 @@ async function openGuide(label) {
   const landing = await seedLibraryLanding(session, libraryId, 'guide');
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, label, { landing });
-  await waitHome();
-  await navLibraryByType('livetv', libraryId);
-  await waitGridLoaded(label);
-  await waitFocusInside('#scheduleGrid', { label: `${label}: focus in the guide`, timeout: 30000 });
-  await waitFor('#scheduleGrid.content.getChildCount()', (n) => n >= 1, {
-    label: `${label}: the guide's channels`,
-    timeout: 30000,
-    read: getActiveVal,
-  });
-}
-
-/** The ids of the channels in the guide, in row order. */
-async function guideIds() {
-  const count = (await getActiveVal('#scheduleGrid.content.getChildCount()')) ?? 0;
-  const ids = [];
-  for (let row = 0; row < count; row++)
-    ids.push(await getActiveVal(`#scheduleGrid.content.${row}.id`));
-  return ids;
-}
-
-const focusedRow = () => getActiveVal('#scheduleGrid.channelFocused');
-
-/** Down (or Up) in the guide until its focused channel row is `target`. */
-async function focusGuideRow(target) {
-  await waitFor('#scheduleGrid.channelFocused', (n) => n === target, {
-    label: `the guide on row ${target}`,
-    timeout: 15000,
-    interval: 600,
-    read: getActiveVal,
-    action: async () => {
-      const row = await focusedRow();
-      if (typeof row !== 'number' || row === target) return;
-      await press(row < target ? ecp.Key.Down : ecp.Key.Up);
-    },
-  });
-}
-
-/** Open Settings over the library, which runs onScreenHidden on it. */
-async function coverWithSettings() {
-  await press(ecp.Key.Option);
-  if (await activeScreenHasPageMenu()) {
-    // The gear's menu first: All settings is its last row, which Up from the first row wraps to
-    const rows = await waitPageMenu('the guide page menu');
-    await press(ecp.Key.Up);
-    await waitFor('#optionList.itemFocused', (n) => n === rows - 1, {
-      label: 'All settings, the last row',
-      timeout: 8000,
-    });
-    await press(ecp.Key.Ok);
-  }
-  await waitSettingsScreen();
+  await home.settled();
+  await libraryGrid.arrive({ collectionType: 'livetv', libraryId });
+  await libraryGrid.settled({ label });
+  await see(guide.focused, { timeout: 30000, label: `${label}: focus in the guide` });
+  await see(
+    guide.channels((n) => n >= 1),
+    { timeout: 30000, label: `${label}: the guide's channels` },
+  );
 }
 
 /** Back out of Settings to the library, running onScreenShown on it. */
 async function uncover() {
-  await press(ecp.Key.Back);
-  await waitFocusInside('#scheduleGrid', {
-    label: 'the guide, back from Settings',
+  await press(Key.Back, {
+    causes: guide.focused,
     timeout: 20000,
+    label: 'the guide, back from Settings',
   });
-}
-
-/** The start, in seconds, of the program the guide's focus is on; undefined until it has one. */
-async function focusedProgramStart() {
-  const [row, index] = await getActiveVals([
-    '#scheduleGrid.channelFocused',
-    '#scheduleGrid.programFocused',
-  ]);
-  if (typeof row !== 'number' || typeof index !== 'number' || row < 0 || index < 0)
-    return undefined;
-  return getActiveVal(`#scheduleGrid.content.${row}.${index}.PlayStart`);
-}
-
-/** The start and length, in seconds, of each program in a guide row, in order. */
-async function rowPrograms(row) {
-  const count = (await getActiveVal(`#scheduleGrid.content.${row}.getChildCount()`)) ?? 0;
-  const programs = [];
-  for (let index = 0; index < count; index++) {
-    const [start, length] = await getActiveVals([
-      `#scheduleGrid.content.${row}.${index}.PlayStart`,
-      `#scheduleGrid.content.${row}.${index}.PlayDuration`,
-    ]);
-    programs.push({ start, length });
-  }
-  return programs;
-}
-
-/**
- * Right in the guide until the focus is `count` programs past the one on now in its row.
- * The target is counted from the row itself, because the server's guide fixture holds
- * programs only for the hours after it was set up, so a fixed offset from the clock can
- * fall past its end.
- */
-async function focusProgramsPastNow(count = 2) {
-  const row = await focusedRow();
-  const programs = await rowPrograms(row);
-  const now = Math.floor(Date.now() / 1000);
-  const nowIndex = programs.findIndex(
-    ({ start, length }) =>
-      typeof start === 'number' &&
-      typeof length === 'number' &&
-      start <= now &&
-      now < start + length,
-  );
-  if (nowIndex < 0 || nowIndex + count >= programs.length)
-    throw new Error(
-      `the guide fixture has no program ${count} past now; run epg-fixture.sh up again`,
-    );
-  const target = nowIndex + count;
-  const programIndex = () => getActiveVal('#scheduleGrid.programFocused');
-  await waitFor(
-    '#scheduleGrid.programFocused',
-    (index) => typeof index === 'number' && index >= target,
-    {
-      label: `the guide on the program ${count} past now`,
-      timeout: 30000,
-      interval: 600,
-      read: programIndex,
-      action: async () => {
-        const index = await programIndex();
-        if (typeof index !== 'number' || index < target) await press(ecp.Key.Right);
-      },
-    },
-  );
-  return focusedProgramStart();
 }
 
 /** Bumps the scene's `favoritesVersion` by one, which is what a toggle on a screen above does. */
 async function bumpFavoritesVersion() {
-  const { value } = await odc.getValue({ base: 'scene', keyPath: 'favoritesVersion' });
-  await odc.setValue({ base: 'scene', keyPath: 'favoritesVersion', value: value + 1 });
+  const { version } = await read({ version: 'favoritesVersion' }, { from: 'scene' });
+  await arrange('favoritesVersion', version + 1, { from: 'scene' });
 }
-/**
- * Waits for the refreshed guide's focus to settle on `row`. The refocus jumps only once the
- * rebuilt list has arrived, so the ids read after it are the refreshed list.
- */
-const waitFocusRow = (row, label) =>
-  waitFor('#scheduleGrid.channelFocused', (n) => n === row, {
-    label,
-    timeout: 30000,
-    read: getActiveVal,
-  });
 
 it('All filter: a channel favorited while covered moves to the top and the focus follows its channel', async (testCtx) => {
   requireChannels(testCtx);
   await clearFavorites();
   await openGuide('guide favorites all');
-  const before = await guideIds();
+  const before = await guide.ids();
   expect(before.length, 'the guide lists the channels').toBeGreaterThanOrEqual(MIN_CHANNELS);
   const [, , third, fourth] = before;
 
-  await focusGuideRow(2);
+  await guide.toRow(2, 'the guide on row 2');
   // Two programs past now, so a refresh that went back to now would show
-  const aheadStart = await focusProgramsPastNow();
-  const aheadEdge = await getActiveVal('#scheduleGrid.leftEdgeTargetTime');
-  await coverWithSettings();
+  const aheadStart = await guide.toProgramsPastNow();
+  const { edge: aheadEdge } = await read({ edge: '#scheduleGrid.leftEdgeTargetTime' });
+  await settings.openWithOptions();
   await favorite(fourth, true);
   await bumpFavoritesVersion();
   await uncover();
 
   const expected = [fourth, ...before.filter((id) => id !== fourth)];
-  await waitFocusRow(3, 'the guide after the favorite: the focus follows its channel to row 3');
-  const ids = await guideIds();
+  await see(
+    guide.channel((n) => n === 3),
+    {
+      timeout: 30000,
+      label: 'the guide after the favorite: the focus follows its channel to row 3',
+    },
+  );
+  const ids = await guide.ids();
+  const { channel: focusedRow } = await guide.focusedChannel();
   expect(ids, 'the favorited channel first').toEqual(expected);
-  expect(ids[await focusedRow()], 'the focus is on the channel it was on').toBe(third);
-  expect(await focusedRow(), 'not row 0, not row 2').toBe(3);
-  await waitFor('#scheduleGrid.programFocused', (start) => start === aheadStart, {
-    label: 'the guide after the favorite: the focus keeps its time',
-    timeout: 30000,
-    read: focusedProgramStart,
-  });
+  expect(ids[focusedRow], 'the focus is on the channel it was on').toBe(third);
+  expect(focusedRow, 'not row 0, not row 2').toBe(3);
+  await see(
+    guide.programStart((start) => start === aheadStart),
+    { timeout: 30000, label: 'the guide after the favorite: the focus keeps its time' },
+  );
   // The window the viewer had scrolled to, on a half hour so the time header does not overlap
   const aligned = (edge) => typeof edge === 'number' && edge % 1800 === 0;
   const keptEdge = aheadEdge - (aheadEdge % 1800);
-  await waitFor('#scheduleGrid.leftEdgeTargetTime', (edge) => aligned(edge) && edge === keptEdge, {
-    label: 'the guide after the favorite: the left edge keeps its time, on a half hour',
-    timeout: 30000,
-  });
-  // The strip names the program the guide has focused
-  const programTitle = await getActiveVal(
-    `#scheduleGrid.content.${await focusedRow()}.${await getActiveVal('#scheduleGrid.programFocused')}.title`,
+  await see(
+    guide.leftEdge((edge) => aligned(edge) && edge === keptEdge),
+    {
+      timeout: 30000,
+      label: 'the guide after the favorite: the left edge keeps its time, on a half hour',
+    },
   );
-  await waitFor('#headerStrip.#title.text', (title) => title === programTitle, {
-    label: 'the guide after the favorite: the header strip names the focused program',
-    timeout: 30000,
-  });
+  // The strip names the program the guide has focused
+  const programTitle = await guide.focusedProgramTitle();
+  await see(
+    headerStrip.title((title) => title === programTitle),
+    {
+      timeout: 30000,
+      label: 'the guide after the favorite: the header strip names the focused program',
+    },
+  );
 });
 
 it('Favorites filter: unfavoriting a channel from its page drops it and the focus clamps to the row it was on', async (testCtx) => {
@@ -315,11 +198,10 @@ it('Favorites filter: unfavoriting a channel from its page drops it and the focu
 
   // The guide's Filter chip: Favorites is its one row, a toggle. OK applies the filter and
   // reopens the menu, which keeps focus after the guide reloads, and Back closes it
-  await focusLibraryChip('filter');
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#optionList', { label: 'the Filter menu', timeout: 8000 });
-  await pressCausing(Key.Ok, {
-    causes: libraryGrid.guideChannels((n) => n === 3),
+  await headerStrip.focusChip('filter');
+  await press(Key.Ok, { causes: listDialog.open, timeout: 8000, label: 'the Filter menu' });
+  await press(Key.Ok, {
+    causes: guide.channels((n) => n === 3),
     timeout: 30000,
     label: 'the guide listing the 3 favorites',
   });
@@ -327,46 +209,49 @@ it('Favorites filter: unfavoriting a channel from its page drops it and the focu
     for: 2000,
     label: 'the reopened Filter menu keeps focus after the guide reloads',
   });
-  await pressCausing(Key.Back, {
-    causes: overlayDialog.closed,
-    label: 'Back closed the Filter menu',
-  });
-  await waitFocusInside('#scheduleGrid', {
-    label: 'the guide, back from the chip',
+  await press(Key.Back, { causes: overlayDialog.closed, label: 'Back closed the Filter menu' });
+  await press(Key.Down, {
+    causes: guide.focused,
+    resend: true,
     timeout: 15000,
-    action: () => press(ecp.Key.Down),
+    label: 'the guide, back from the chip',
   });
-  const favorites = await guideIds();
+  const favorites = await guide.ids();
   expect(new Set(favorites), 'the guide lists the three favorites').toEqual(
     new Set([first, second, third]),
   );
 
-  await focusGuideRow(2);
+  await guide.toRow(2, 'the guide on row 2');
   const focusedId = favorites[2];
-  const versionBefore = await getVal('favoritesVersion');
+  const { version: versionBefore } = await read({ version: 'favoritesVersion' }, { from: 'scene' });
 
   // OK on a program moves focus to the details pane, whose View Channel opens the channel's page
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#viewChannelButton', { label: 'View Channel', timeout: 15000 });
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#watchChannelButton', { label: "the channel's page", timeout: 20000 });
-  await focusDetailButton('favoriteButton');
-  await press(ecp.Key.Ok);
-  await waitFor('favoritesVersion', (v) => v > versionBefore, {
-    label: "the app's own favorite toggle bumping favoritesVersion",
-    timeout: 30000,
-  });
-  await press(ecp.Key.Back);
-  await waitFocusInside('#scheduleGrid', {
-    label: 'the guide, back from the page',
+  await press(Key.Ok, { causes: guide.viewChannel, timeout: 15000, label: 'View Channel' });
+  await press(Key.Ok, {
+    causes: itemDetails.channelPage,
     timeout: 20000,
+    label: "the channel's page",
+  });
+  await itemDetails.focusButton('favoriteButton');
+  await press(Key.Ok, {
+    causes: fieldIs('favoritesVersion', (v) => v > versionBefore, { from: 'scene' }),
+    timeout: 30000,
+    label: "the app's own favorite toggle bumping favoritesVersion",
+  });
+  await press(Key.Back, {
+    causes: guide.focused,
+    timeout: 20000,
+    label: 'the guide, back from the page',
   });
 
   const remaining = favorites.filter((id) => id !== focusedId);
-  await waitFocusRow(1, 'the guide after the unfavorite: the focus clamped to row 1');
-  expect(await guideIds(), 'the two favorites left').toEqual(remaining);
-  expect(
-    await getActiveVal('#detailsPane.#favorite.visible'),
-    'the badge matches the channel',
-  ).toBe(true);
+  await see(
+    guide.channel((n) => n === 1),
+    {
+      timeout: 30000,
+      label: 'the guide after the unfavorite: the focus clamped to row 1',
+    },
+  );
+  expect(await guide.ids(), 'the two favorites left').toEqual(remaining);
+  expect((await guide.favoriteBadge()).shown, 'the badge matches the channel').toBe(true);
 });

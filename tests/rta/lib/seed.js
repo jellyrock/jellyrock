@@ -390,3 +390,22 @@ export async function forgetUnlistedUsers(session) {
   if (doomed.length) await odc.deleteRegistrySections({ sections: doomed });
   return doomed;
 }
+
+/**
+ * The entry for `settingName` in settings.json, the same file the app builds its Settings
+ * menu from: `{ title, options, ... }`, or `undefined` when no entry has that name.
+ */
+export function readSettingEntry(settingName) {
+  const tree = JSON.parse(
+    fs.readFileSync(new URL('../../../settings/settings.json', import.meta.url), 'utf8'),
+  );
+  const find = (nodes) => {
+    for (const node of nodes) {
+      if (node.settingName === settingName) return node;
+      const found = node.children ? find(node.children) : undefined;
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return find(tree);
+}

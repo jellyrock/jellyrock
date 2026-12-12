@@ -5,6 +5,7 @@
 import { odc } from 'roku-test-automation';
 import {
   navSettings,
+  openSettingsFromGear,
   pickSettingsRadioOption,
   settingsMenuTitles,
   waitSettingsMenuHas,
@@ -26,6 +27,11 @@ export const settings = Object.freeze({
   path,
   /** From Home: the gear, through to the Settings screen settled. */
   arrive: () => navSettings(),
+  /**
+   * From a screen's content, Option through to the Settings screen: the screen's page menu
+   * first when it has one, then All settings.
+   */
+  openWithOptions: () => openSettingsFromGear({ key: Key.Option }),
   /** From the menu, open each group, open the setting and press OK on `optionId`; returns its index. */
   pickRadio: (groups, settingName, optionId) =>
     pickSettingsRadioOption(groups, settingName, optionId),
