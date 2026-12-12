@@ -13,44 +13,24 @@
  * reads what the list holds before asserting on it rather than naming a title.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
 import { seedHome } from '../lib/seed.js';
 import { startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { captureRawUI } from '../capture.js';
-import {
-  openSearchKeyboard,
-  SKELETON_TYPE,
-  submitSearchFromKeyboard,
-  typeAndWaitForHints,
-  waitSearchResults,
-} from '../lib/nav.js';
-import {
-  getActiveVal,
-  getVal,
-  hasChildren,
-  press,
-  sleep,
-  waitFocused,
-  waitFocusInside,
-  waitFor,
-  walkFocusUntil,
-} from '../lib/steps.js';
+import { focusIn, Key, press, read, see } from '../lib/verbs.js';
+import { overhang, search } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const LIST = '#suggestions.#list';
 // RTA_CAPTURE=1 also saves the overlay's states to out/rta-captures/ for review.
 const CAPTURE = process.env.RTA_CAPTURE === '1';
 // Longer than a router navigation to Settings takes: a probe on 2026-11-21 saw Settings on screen
 // within 4 s of the key, so 5 s leaves a second of margin.
 const NAVIGATION_WINDOW_MS = 5000;
 
-const atList = (f) => f?.node?.id === 'list';
-const atResults = (f) => f?.node?.id === 'searchSelect';
-const atClear = (f) => f?.node?.id === 'clearButton';
-const atSearchIcon = (f) => f?.node?.id === 'searchIcon';
+const atSearchIcon = overhang.onIcon('searchIcon');
+const hasChildren = (n) => typeof n === 'number' && n > 0;
 
 let session;
 
@@ -65,39 +45,35 @@ async function freshSearch() {
     expectedServer: session.serverUrl,
     label: 'search-navigation',
   });
-  await openSearchKeyboard();
+  await search.openKeyboard();
 }
 
 /** Types the query, waits for its results, and submits it from the keyboard. */
 async function submitTypedQuery() {
-  await ecp.sendText(RTA_CONFIG.searchQuery);
-  await waitSearchResults({ label: `results for "${RTA_CONFIG.searchQuery}"` });
-  await submitSearchFromKeyboard();
+  await search.typeQuery(RTA_CONFIG.searchQuery);
+  await search.waitResults({ label: `results for "${RTA_CONFIG.searchQuery}"` });
+  await search.submit();
 }
 
-/** Left from the keyboard's left edge, where focus starts (Q), into the suggestion list. */
-async function enterSuggestions() {
-  await waitFocused(atList, {
-    timeout: 8000,
-    interval: 350,
-    action: walkFocusUntil(ecp.Key.Left, atList),
-    label: 'the suggestion list',
-  });
+/** Reads the picked suggestion's text, and checks one was read. */
+async function pickedSuggestion(index) {
+  const picked = await search.suggestions.description(index);
+  expect(typeof picked === 'string' && picked !== '', 'the picked suggestion read').toBe(true);
+  return picked;
 }
 
 it('Down past the last suggestion lands on the results', async () => {
   await freshSearch();
-  await typeAndWaitForHints();
-  await enterSuggestions();
+  await search.typeForHints();
+  await search.toSuggestions();
 
-  await waitFocused(atResults, {
+  await search.downTo(search.results, {
     timeout: 15000,
-    interval: 350,
-    action: walkFocusUntil(ecp.Key.Down, atResults),
     label: 'the results, below the last suggestion',
   });
-  expect(await getActiveVal('isExpanded'), 'the overlay closed').toBe(false);
-  expect(await getActiveVal('query'), 'the typed query was submitted').toBe(RTA_CONFIG.searchQuery);
+  const { expanded, query } = await read({ expanded: 'isExpanded', query: 'query' });
+  expect(expanded, 'the overlay closed').toBe(false);
+  expect(query, 'the typed query was submitted').toBe(RTA_CONFIG.searchQuery);
 });
 
 it('in recent mode, Down from the last entry reaches Clear History', async () => {
@@ -106,63 +82,61 @@ it('in recent mode, Down from the last entry reaches Clear History', async () =>
   await submitTypedQuery();
   // Back to Home, which hands focus back to the overhang search icon it was opened from;
   // OK on it reopens search with nothing typed, so the list shows recent searches.
-  await press(ecp.Key.Back);
-  await waitFocused(atSearchIcon, {
+  await press(Key.Back, {
+    causes: atSearchIcon,
     timeout: 15000,
     interval: 250,
     label: 'the search icon on Home',
   });
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#kbd', { label: 'search reopened on the keyboard', timeout: 15000 });
-  const entries = await getActiveVal(`${LIST}.content.getChildCount()`);
-  expect(entries, 'recent searches listed').toBeGreaterThan(0);
-
-  await enterSuggestions();
-  await waitFocused(atClear, {
+  await press(Key.Ok, {
+    causes: search.keyboard,
     timeout: 15000,
-    interval: 350,
-    action: walkFocusUntil(ecp.Key.Down, atClear),
+    label: 'search reopened on the keyboard',
+  });
+  expect(await search.suggestionTotal(), 'recent searches listed').toBeGreaterThan(0);
+
+  await search.toSuggestions();
+  await search.downTo(search.clearHistory, {
+    timeout: 15000,
     label: 'Clear History, below the last recent search',
   });
 });
 
 it('Up from the results returns to the suggestion that was picked', async () => {
   await freshSearch();
-  await typeAndWaitForHints();
-  await enterSuggestions();
-  await press(ecp.Key.Down);
-  await waitFor('#suggestions.#list.itemFocused', (v) => v === 1, {
-    read: getActiveVal,
+  await search.typeForHints();
+  await search.toSuggestions();
+  await press(Key.Down, {
+    causes: search.suggestionFocused(1),
     timeout: 5000,
     interval: 250,
     label: 'the second suggestion focused',
   });
-  const picked = await getActiveVal(`${LIST}.content.1.description`);
-  expect(typeof picked === 'string' && picked !== '', 'the picked suggestion read').toBe(true);
+  const picked = await pickedSuggestion(1);
 
-  await press(ecp.Key.Ok);
-  await waitFocused(atResults, {
+  await press(Key.Ok, {
+    causes: search.results,
     timeout: 15000,
     interval: 350,
     label: 'the results after the pick',
   });
-  await waitSearchResults({ label: `results for "${picked}"` });
+  await search.waitResults({ label: `results for "${picked}"` });
 
-  await press(ecp.Key.Up);
-  await waitFocused(atList, { timeout: 8000, interval: 250, label: 'back in the suggestion list' });
-  const index = await getActiveVal(`${LIST}.itemFocused`);
-  expect(
-    await getActiveVal(`${LIST}.content.${index}.description`),
-    'on the picked suggestion',
-  ).toBe(picked);
+  await press(Key.Up, {
+    causes: search.suggestions,
+    timeout: 8000,
+    interval: 250,
+    label: 'back in the suggestion list',
+  });
+  const index = await search.suggestionIndex();
+  expect(await search.suggestions.description(index), 'on the picked suggestion').toBe(picked);
 });
 
 it('Up from the results returns to the keyboard when the keyboard was left', async () => {
   await freshSearch();
   // Leaves through the keyboard: Down off its bottom row.
   await submitTypedQuery();
-  await press(ecp.Key.Up);
-  await waitFocusInside('#kbd', { label: 'back on the keyboard', timeout: 8000 });
+  await press(Key.Up, { causes: search.keyboard, timeout: 8000, label: 'back on the keyboard' });
 });
 
 it('picking a suggestion before any results arrive stays on the results', async () => {
@@ -170,46 +144,55 @@ it('picking a suggestion before any results arrive stays on the results', async 
   // Hold the full search so the list shows only skeleton rows when the pick lands. The pick's
   // OK must not travel on to the screen, where OK with no results reopens the overlay.
   await failRequests([{ prefix: 'searchItems', kind: 'slow', ms: 15000 }]);
-  await typeAndWaitForHints();
-  expect(
-    await getActiveVal('#searchSelect.content.0.0.type'),
-    'skeleton rows, no results yet',
-  ).toBe(SKELETON_TYPE);
-  await enterSuggestions();
-  await press(ecp.Key.Ok);
-  await waitFocused(atResults, {
+  await search.typeForHints();
+  expect(await search.firstTileType(), 'skeleton rows, no results yet').toBe(search.skeletonType);
+  await search.toSuggestions();
+  await press(Key.Ok, {
+    causes: search.results,
     timeout: 5000,
     interval: 250,
     label: 'the results after the pick',
   });
-  expect(await getActiveVal('isExpanded'), 'the overlay stayed closed').toBe(false);
+  expect(await search.isExpanded(), 'the overlay stayed closed').toBe(false);
 });
 
 /** Submits a search, goes Home and reopens search, so the list shows recent searches. */
 async function reopenOnRecentSearches() {
   await submitTypedQuery();
-  await press(ecp.Key.Back);
-  await waitFocused(atSearchIcon, {
+  await press(Key.Back, {
+    causes: atSearchIcon,
     timeout: 15000,
     interval: 250,
     label: 'the search icon on Home',
   });
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#kbd', { label: 'search reopened on the keyboard', timeout: 15000 });
+  await press(Key.Ok, {
+    causes: search.keyboard,
+    timeout: 15000,
+    label: 'search reopened on the keyboard',
+  });
 }
 
-// The keyboard's top row by keyFocused (searchKeyboardRows.rows): Space, A to G, Backspace, Clear.
-const TOP_ROW = [' ', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'backspace', 'clear'];
+// The keyboard's top row ends: Space on the left, Clear on the right (searchKeyboardRows.rows).
 const TOP_LEFT = ' ';
 const TOP_RIGHT = 'clear';
 
 const keyIs = (want, label) =>
-  waitFor('#kbd.keyGrid.keyFocused', (v) => v === want, {
-    read: getActiveVal,
-    timeout: 5000,
-    interval: 250,
-    label,
-  });
+  see(search.keyFocused(want), { timeout: 5000, interval: 250, label });
+
+/**
+ * Reads a confirm dialog's two buttons and checks both were read and differ. showConfirmDialog
+ * opens on the safe button (Cancel, #buttonRow.0); the action is to its right.
+ */
+async function confirmLabels() {
+  const { cancelLabel, actionLabel } = await read(
+    { cancelLabel: '#buttonRow.0.text', actionLabel: '#buttonRow.1.text' },
+    { from: 'scene' },
+  );
+  expect(cancelLabel, 'dialog labels readable').toBeTruthy();
+  expect(actionLabel, 'dialog labels readable and distinct').toBeTruthy();
+  expect(actionLabel).not.toBe(cancelLabel);
+  return actionLabel;
+}
 
 /**
  * From the suggestion column in recent mode: walk to Clear History, press OK and answer its
@@ -218,252 +201,259 @@ const keyIs = (want, label) =>
  * and focus ends on the keyboard; cancelled, focus returns to Clear History.
  */
 async function clearHistory(answer = 'confirm') {
-  await waitFocused(atClear, {
-    timeout: 15000,
-    interval: 350,
-    action: walkFocusUntil(ecp.Key.Down, atClear),
-    label: 'Clear History',
+  await search.downTo(search.clearHistory, { timeout: 15000, label: 'Clear History' });
+  await press(Key.Ok, {
+    causes: focusIn('#jrDialog'),
+    timeout: 8000,
+    label: 'the Clear History confirm dialog',
   });
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#jrDialog', { label: 'the Clear History confirm dialog', timeout: 8000 });
-  const cancelLabel = await getVal('#buttonRow.0.text');
-  const clearLabel = await getVal('#buttonRow.1.text');
-  expect(cancelLabel, 'dialog labels readable').toBeTruthy();
-  expect(clearLabel, 'dialog labels readable and distinct').toBeTruthy();
-  expect(clearLabel).not.toBe(cancelLabel);
+  const clearLabel = await confirmLabels();
   if (answer === 'cancel') {
-    await press(ecp.Key.Ok);
-    await waitFocused(atClear, { timeout: 8000, label: 'Clear History after Cancel' });
+    await press(Key.Ok, {
+      causes: search.clearHistory,
+      timeout: 8000,
+      label: 'Clear History after Cancel',
+    });
     return;
   }
-  await press(ecp.Key.Right);
-  await waitFocused((f) => f?.node?.text === clearLabel, {
+  await press(Key.Right, {
+    causes: search.dialogButton(clearLabel),
     timeout: 5000,
     label: "the dialog's Clear History focused",
   });
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#kbd', { label: 'the keyboard after Clear History', timeout: 8000 });
+  await press(Key.Ok, {
+    causes: search.keyboard,
+    timeout: 8000,
+    label: 'the keyboard after Clear History',
+  });
 }
 
 it('Clear History empties the list and moves focus to the keyboard', async () => {
   await freshSearch();
   await reopenOnRecentSearches();
-  await enterSuggestions();
+  await search.toSuggestions();
   await clearHistory();
-  expect(await getActiveVal('#suggestions.#list.content.getChildCount()'), 'history cleared').toBe(
-    0,
-  );
-  expect(await getActiveVal('#suggestions.#sectionLabel.text'), 'no header over nothing').toBe('');
+  const { count, header } = await read({
+    count: '#suggestions.#list.content.getChildCount()',
+    header: '#suggestions.#sectionLabel.text',
+  });
+  expect(count, 'history cleared').toBe(0);
+  expect(header, 'no header over nothing').toBe('');
   if (CAPTURE) await captureRawUI('searchHistoryCleared');
 
   // With the column empty, the horizontal loop is the keyboard alone: Left on the left edge
   // goes round to the right edge of the same row.
-  await waitFor('#kbd.keyGrid.keyFocused', (v) => v === TOP_LEFT, {
-    read: getActiveVal,
-    timeout: 15000,
-    interval: 350,
-    // Off the top row, Up; on it, Left until Space. A key read that lags a press costs one
-    // extra press at most: Left past Space wraps to Clear on this empty column and walks on.
-    action: async () => {
-      const key = await getActiveVal('#kbd.keyGrid.keyFocused');
-      if (typeof key !== 'string' || key === TOP_LEFT) return;
-      await press(TOP_ROW.includes(key) ? ecp.Key.Left : ecp.Key.Up);
-    },
-    label: "Space, the top row's left edge",
+  await search.toSpace();
+  await press(Key.Left, {
+    causes: search.keyFocused(TOP_RIGHT),
+    timeout: 5000,
+    interval: 250,
+    label: 'Clear, round the keyboard from Space',
   });
-  await press(ecp.Key.Left);
-  await keyIs(TOP_RIGHT, 'Clear, round the keyboard from Space');
 });
 
 it('the first keystroke replaces the recent searches; no header until hints arrive', async () => {
   await freshSearch();
   await reopenOnRecentSearches();
-  expect(
-    await getActiveVal('#suggestions.#list.content.getChildCount()'),
-    'recent listed',
-  ).toBeGreaterThan(0);
+  expect(await search.suggestionTotal(), 'recent listed').toBeGreaterThan(0);
   // Hold the hints so the moment between the keystroke and their arrival can be read.
   await failRequests([{ prefix: 'searchHints', kind: 'slow', ms: 15000 }]);
-  await ecp.sendText('e');
-  await waitFor('#suggestions.#list.content.getChildCount()', (v) => v === 0, {
-    read: getActiveVal,
-    timeout: 5000,
-    interval: 250,
-    label: 'the recent searches gone on the first keystroke',
-  });
-  expect(await getActiveVal('#suggestions.#sectionLabel.text'), 'no header while waiting').toBe('');
+  await search.typeQuery('e');
+  await see(
+    search.suggestionCount((v) => v === 0),
+    {
+      timeout: 5000,
+      interval: 250,
+      label: 'the recent searches gone on the first keystroke',
+    },
+  );
+  expect(await search.sectionLabel(), 'no header while waiting').toBe('');
   if (CAPTURE) await captureRawUI('searchAwaitingHints');
 });
 
 it('the overlay loops horizontally: suggestions, keyboard, suggestions', async () => {
   await freshSearch();
-  await typeAndWaitForHints();
+  await search.typeForHints();
   await keyIs('A', 'the keyboard opens on A');
   if (CAPTURE) await captureRawUI('searchHints');
-  await enterSuggestions();
-  await press(ecp.Key.Left);
-  await keyIs(TOP_RIGHT, 'Left from the suggestions lands on the right edge, same row');
-  await press(ecp.Key.Right);
-  await waitFocused(atList, {
+  await search.toSuggestions();
+  await press(Key.Left, {
+    causes: search.keyFocused(TOP_RIGHT),
+    timeout: 5000,
+    interval: 250,
+    label: 'Left from the suggestions lands on the right edge, same row',
+  });
+  await press(Key.Right, {
+    causes: search.suggestions,
     timeout: 5000,
     interval: 250,
     label: 'Right from Clear reaches the suggestions',
   });
-  await press(ecp.Key.Right);
-  await keyIs(TOP_LEFT, 'Right from the suggestions lands on the left edge, same row');
+  await press(Key.Right, {
+    causes: search.keyFocused(TOP_LEFT),
+    timeout: 5000,
+    interval: 250,
+    label: 'Right from the suggestions lands on the left edge, same row',
+  });
 });
 
 it('removing the last recent search with Options moves focus to the keyboard', async () => {
   await freshSearch();
   // Exactly one recent search: clear the history, then submit one.
   await reopenOnRecentSearches();
-  await enterSuggestions();
+  await search.toSuggestions();
   await clearHistory();
   await reopenOnRecentSearches();
-  expect(
-    await getActiveVal('#suggestions.#list.content.getChildCount()'),
-    'one recent search',
-  ).toBe(1);
+  expect(await search.suggestionTotal(), 'one recent search').toBe(1);
 
-  await enterSuggestions();
-  await press(ecp.Key.Option);
+  await search.toSuggestions();
   // showConfirmDialog opens on the safe button (Cancel, #buttonRow.0); Remove is to its right.
-  await waitFocusInside('#jrDialog', { label: 'the remove confirm dialog', timeout: 8000 });
-  const cancelLabel = await getVal('#buttonRow.0.text');
-  const removeLabel = await getVal('#buttonRow.1.text');
-  expect(cancelLabel, 'dialog labels readable').toBeTruthy();
-  expect(removeLabel, 'dialog labels readable and distinct').toBeTruthy();
-  expect(removeLabel).not.toBe(cancelLabel);
-  await press(ecp.Key.Right);
-  await waitFocused((f) => f?.node?.text === removeLabel, {
+  await press(Key.Option, {
+    causes: focusIn('#jrDialog'),
+    timeout: 8000,
+    label: 'the remove confirm dialog',
+  });
+  const removeLabel = await confirmLabels();
+  await press(Key.Right, {
+    causes: search.dialogButton(removeLabel),
     timeout: 5000,
     label: 'Remove focused',
   });
-  await press(ecp.Key.Ok);
 
   // The dialog hands focus back to its opener, the list, which is now empty; focus has to
   // end on the keyboard, not on that empty list.
-  await waitFocusInside('#kbd', {
-    label: 'the keyboard after removing the last entry',
+  await press(Key.Ok, {
+    causes: search.keyboard,
     timeout: 8000,
+    label: 'the keyboard after removing the last entry',
   });
-  expect(await getActiveVal('#suggestions.#list.content.getChildCount()'), 'history empty').toBe(0);
+  expect(await search.suggestionTotal(), 'history empty').toBe(0);
 });
 
 it('Cancel on the Clear History dialog keeps the recent searches', async () => {
   await freshSearch();
   await reopenOnRecentSearches();
-  const before = await getActiveVal('#suggestions.#list.content.getChildCount()');
+  const before = await search.suggestionTotal();
   expect(before, 'recent listed').toBeGreaterThan(0);
-  await enterSuggestions();
+  await search.toSuggestions();
   await clearHistory('cancel');
-  expect(await getActiveVal('#suggestions.#list.content.getChildCount()'), 'history kept').toBe(
-    before,
-  );
+  expect(await search.suggestionTotal(), 'history kept').toBe(before);
 });
 
 it('Options on a suggestion opens nothing, even one that is also a recent search', async () => {
   await freshSearch();
-  await typeAndWaitForHints();
-  await enterSuggestions();
-  const picked = await getActiveVal(`${LIST}.content.0.description`);
-  expect(typeof picked === 'string' && picked !== '', 'the picked suggestion read').toBe(true);
+  await search.typeForHints();
+  await search.toSuggestions();
+  const picked = await pickedSuggestion(0);
 
   // Picking it saves it as a recent search; Up from the results reopens the column on the
   // picked row, now a suggestion whose value is also in the history.
-  await press(ecp.Key.Ok);
-  await waitFocused(atResults, {
+  await press(Key.Ok, {
+    causes: search.results,
     timeout: 15000,
     interval: 350,
     label: 'the results after the pick',
   });
-  await waitSearchResults({ label: `results for "${picked}"` });
-  await press(ecp.Key.Up);
-  await waitFocused(atList, { timeout: 8000, interval: 250, label: 'back in the suggestion list' });
-  const index = await getActiveVal(`${LIST}.itemFocused`);
-  expect(await getActiveVal(`${LIST}.content.${index}.description`), 'on the picked row').toBe(
-    picked,
-  );
+  await search.waitResults({ label: `results for "${picked}"` });
+  await press(Key.Up, {
+    causes: search.suggestions,
+    timeout: 8000,
+    interval: 250,
+    label: 'back in the suggestion list',
+  });
+  const index = await search.suggestionIndex();
+  expect(await search.suggestions.description(index), 'on the picked row').toBe(picked);
 
-  await press(ecp.Key.Option);
+  await press(Key.Option, { keeps: search.suggestions, label: 'Options left the column alone' });
   // A dialog would take focus, and Left would then move between its buttons. Left reaching
   // the keyboard shows the Option press opened no dialog. It does not show the press went
   // nowhere: an unhandled Option reaches the scene, which navigates to Settings several turns
   // of the event loop later, after the gate below passes. Settings is a router navigation with
   // no field to observe, so the check waits out a window (a non-event) and reads the active view.
-  await press(ecp.Key.Left);
-  await waitFocusInside('#kbd', { label: 'the keyboard, with no dialog open', timeout: 8000 });
-  await sleep(NAVIGATION_WINDOW_MS);
-  expect(await getActiveVal('subtype()'), 'still on the search screen').toBe('SearchScreen');
+  await press(Key.Left, {
+    causes: search.keyboard,
+    timeout: 8000,
+    label: 'the keyboard, with no dialog open',
+  });
+  await see(search.open, { for: NAVIGATION_WINDOW_MS, label: 'still on the search screen' });
 });
 
 it('shows five hints, but four recent searches beside Clear History', async () => {
   await freshSearch();
   await reopenOnRecentSearches();
-  expect(await getActiveVal('#suggestions.#clearButton.visible'), 'Clear History shown').toBe(true);
-  expect(await getActiveVal('#suggestions.#list.numRows'), 'four rows above Clear History').toBe(4);
-  await typeAndWaitForHints();
-  expect(
-    await getActiveVal('#suggestions.#clearButton.visible'),
-    'no Clear History for hints',
-  ).toBe(false);
-  expect(await getActiveVal('#suggestions.#list.numRows'), 'five rows for hints').toBe(5);
+  const recent = await read({
+    clear: '#suggestions.#clearButton.visible',
+    rows: '#suggestions.#list.numRows',
+  });
+  expect(recent.clear, 'Clear History shown').toBe(true);
+  expect(recent.rows, 'four rows above Clear History').toBe(4);
+  await search.typeForHints();
+  const hints = await read({
+    clear: '#suggestions.#clearButton.visible',
+    rows: '#suggestions.#list.numRows',
+  });
+  expect(hints.clear, 'no Clear History for hints').toBe(false);
+  expect(hints.rows, 'five rows for hints').toBe(5);
 });
 
 it('Up from the results returns to the last suggestion left by Down', async () => {
   await freshSearch();
-  await typeAndWaitForHints();
-  await enterSuggestions();
-  const count = await getActiveVal('#suggestions.#list.content.getChildCount()');
+  await search.typeForHints();
+  await search.toSuggestions();
+  const count = await search.suggestionTotal();
   expect(count, 'more hints than rows, so the list scrolls').toBeGreaterThan(5);
   // Down through every hint and off the end, which submits and lands on the results.
-  await waitFocused(atResults, {
+  await search.downTo(search.results, {
     timeout: 20000,
-    interval: 350,
-    action: walkFocusUntil(ecp.Key.Down, atResults),
     label: 'the results, below the last suggestion',
   });
-  await press(ecp.Key.Up);
-  await waitFocused(atList, { timeout: 8000, interval: 250, label: 'back in the suggestion list' });
-  expect(
-    await getActiveVal('#suggestions.#list.itemFocused'),
-    'on the last suggestion, as left',
-  ).toBe(count - 1);
+  await press(Key.Up, {
+    causes: search.suggestions,
+    timeout: 8000,
+    interval: 250,
+    label: 'back in the suggestion list',
+  });
+  expect(await search.suggestionIndex(), 'on the last suggestion, as left').toBe(count - 1);
 });
 
 it('counts the suggestions, following focus, when they scroll', async () => {
   await freshSearch();
-  await typeAndWaitForHints();
-  const count = await getActiveVal('#suggestions.#list.content.getChildCount()');
+  await search.typeForHints();
+  const count = await search.suggestionTotal();
   expect(count, 'more hints than rows').toBeGreaterThan(5);
-  expect(await getActiveVal('#suggestions.#counter.visible'), 'counter shown').toBe(true);
-  expect(await getActiveVal('#suggestions.#counter.text'), 'first row before entering').toBe(
-    `1 of ${count}`,
-  );
+  const counter = await read({
+    visible: '#suggestions.#counter.visible',
+    text: '#suggestions.#counter.text',
+  });
+  expect(counter.visible, 'counter shown').toBe(true);
+  expect(counter.text, 'first row before entering').toBe(`1 of ${count}`);
   if (CAPTURE) await captureRawUI('searchHintsCounter');
-  await enterSuggestions();
-  await press(ecp.Key.Down);
-  await waitFor('#suggestions.#list.itemFocused', (v) => v === 1, {
-    read: getActiveVal,
+  await search.toSuggestions();
+  await press(Key.Down, {
+    causes: search.suggestionFocused(1),
     timeout: 5000,
     interval: 250,
     label: 'the second suggestion focused',
   });
-  expect(await getActiveVal('#suggestions.#counter.text'), 'follows focus').toBe(`2 of ${count}`);
+  expect((await read({ text: '#suggestions.#counter.text' })).text, 'follows focus').toBe(
+    `2 of ${count}`,
+  );
   if (CAPTURE) await captureRawUI('searchHintsFocused');
 });
 
 it('counts the suggestions when they all fit', async () => {
   await freshSearch();
   const query = RTA_CONFIG.sparseHintsQuery;
-  await typeAndWaitForHints(query);
-  const count = await getActiveVal('#suggestions.#list.content.getChildCount()');
+  await search.typeForHints(query);
+  const count = await search.suggestionTotal();
   expect(count, `hints for "${query}"`).toBeGreaterThan(0);
   expect(count, 'every hint fits in the five rows').toBeLessThanOrEqual(5);
-  expect(await getActiveVal('#suggestions.#counter.visible'), 'counter shown').toBe(true);
-  expect(await getActiveVal('#suggestions.#counter.text'), 'first row before entering').toBe(
-    `1 of ${count}`,
-  );
+  const counter = await read({
+    visible: '#suggestions.#counter.visible',
+    text: '#suggestions.#counter.text',
+  });
+  expect(counter.visible, 'counter shown').toBe(true);
+  expect(counter.text, 'first row before entering').toBe(`1 of ${count}`);
 });
 
 it('new hints typed after a visit to the column start at the first row', async () => {
@@ -471,73 +461,70 @@ it('new hints typed after a visit to the column start at the first row', async (
   // query's hints counted from the old row ("3 of 8" with focus on the keyboard) and Left
   // into the column landed there.
   await freshSearch();
-  await typeAndWaitForHints();
-  await enterSuggestions();
-  await press(ecp.Key.Down);
-  await waitFor('#suggestions.#list.itemFocused', (v) => v === 1, {
-    read: getActiveVal,
+  await search.typeForHints();
+  await search.toSuggestions();
+  await press(Key.Down, {
+    causes: search.suggestionFocused(1),
     timeout: 5000,
     interval: 250,
     label: 'the second suggestion focused',
   });
-  await press(ecp.Key.Right);
-  await waitFocusInside('#kbd', { label: 'back on the keyboard', timeout: 8000 });
+  await press(Key.Right, { causes: search.keyboard, timeout: 8000, label: 'back on the keyboard' });
 
-  await ecp.sendText('l');
-  await waitFor(
-    '#suggestions.#counter.text',
-    (v) => typeof v === 'string' && v.startsWith('1 of '),
+  await search.typeQuery('l');
+  await see(
+    search.counter((v) => typeof v === 'string' && v.startsWith('1 of ')),
     {
-      read: getActiveVal,
       timeout: 20000,
       interval: 250,
       label: 'the new hints counted from the first row',
     },
   );
-  const count = await getActiveVal('#suggestions.#list.content.getChildCount()');
+  const count = await search.suggestionTotal();
   expect(count, 'hints for the longer query').toBeGreaterThan(0);
-  expect(await getActiveVal('#suggestions.#counter.text'), 'the whole list counted').toBe(
+  expect((await read({ text: '#suggestions.#counter.text' })).text, 'the whole list counted').toBe(
     `1 of ${count}`,
   );
   // An unfocused list applies the jump only when focus enters it, so entering is the check.
-  await enterSuggestions();
-  expect(await getActiveVal('#suggestions.#list.itemFocused'), 'landed on the first row').toBe(0);
+  await search.toSuggestions();
+  expect(await search.suggestionIndex(), 'landed on the first row').toBe(0);
 });
 
 it('picking a recent search fills the column with its hints', async () => {
   await freshSearch();
   await reopenOnRecentSearches();
-  await enterSuggestions();
-  const picked = await getActiveVal('#suggestions.#list.content.0.description');
+  await search.toSuggestions();
+  const picked = await search.suggestions.description(0);
   expect(typeof picked === 'string' && picked !== '', 'a recent search to pick').toBe(true);
-  await press(ecp.Key.Ok);
-  await waitFocused(atResults, {
+  await press(Key.Ok, {
+    causes: search.results,
     timeout: 15000,
     interval: 350,
     label: 'the results after the pick',
   });
   // The pick changed the query, so the column turns to that term's hints, as when typed.
-  await waitFor('#suggestions.#list.content.getChildCount()', hasChildren, {
-    read: getActiveVal,
+  await see(search.suggestionCount(hasChildren), {
     timeout: 20000,
     label: `hints for the picked "${picked}"`,
   });
-  await press(ecp.Key.Up);
-  await waitFocused(atList, { timeout: 8000, interval: 250, label: 'back in the suggestion list' });
-  expect(await getActiveVal('#suggestions.#sectionLabel.text'), 'the hints header').toBe(
-    'Suggestions',
-  );
+  await press(Key.Up, {
+    causes: search.suggestions,
+    timeout: 8000,
+    interval: 250,
+    label: 'back in the suggestion list',
+  });
+  expect(await search.sectionLabel(), 'the hints header').toBe('Suggestions');
 });
 
 it('keeps the help text hidden while a submitted search loads', async () => {
   await freshSearch();
   // Hold every search read, so the spinner is up for the whole check.
   await failRequests([{ prefix: 'searchItems', kind: 'slow', ms: 15000 }]);
-  await ecp.sendText(RTA_CONFIG.searchQuery);
-  await submitSearchFromKeyboard();
-  expect(await getVal('#spinner.visible'), 'the spinner is up: the search is loading').toBe(true);
-  expect(await getActiveVal('#SearchHelpText.visible'), 'help text hidden under the spinner').toBe(
-    false,
-  );
+  await search.typeQuery(RTA_CONFIG.searchQuery);
+  await search.submit();
+  const { spinner } = await read({ spinner: '#spinner.visible' }, { from: 'scene' });
+  expect(spinner, 'the spinner is up: the search is loading').toBe(true);
+  const { help } = await read({ help: '#SearchHelpText.visible' });
+  expect(help, 'help text hidden under the spinner').toBe(false);
   if (CAPTURE) await captureRawUI('searchLoadingAfterSubmit');
 });

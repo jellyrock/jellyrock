@@ -44,6 +44,7 @@ describe('rta-wait-justified', () => {
       { code: `waitFor('#osd.visible', (v) => v === true, { timeout: 8000 })` },
       { code: `waitFor('loadState', (v) => v === 'loaded')` },
       { code: `fieldIs('#optionList.content.0.isChecked', (v) => v === true)` },
+      { code: `fieldIs('isLoading', (v) => v === true, { from: 'scene' })` },
 
       // A no-interpolation template literal is still a static string.
       { code: 'waitFor(`#osd.visible`, (v) => v === false)' },

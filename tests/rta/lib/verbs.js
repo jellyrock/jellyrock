@@ -179,17 +179,27 @@ export async function press(
     return pressKeeping(key, keeps, { holdMs, resend, times, timeout, invariant, interval, label });
   }
   const focusBefore = await readFocus();
-  if (await causes.met()) {
-    // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
-    throw new Error(
-      `press(${key}): "${causes.label}" already held before the press, so it cannot confirm the key. Nothing was sent.`,
-    );
-  }
+  await refuseIfHeld(`press(${key})`, causes, 'the press', 'the key');
   for (let i = 0; i < times; i++) await sendKey(key);
   const before = focusBefore?.keyPath;
   const action = resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
   if (invariant !== undefined) return see(causes, { while: invariant, timeout, interval, label });
   return causes.wait({ timeout, interval, label, action });
+}
+
+/**
+ * Refuse an action whose effect already holds, since it could not confirm the action. For lib
+ * modules whose action confirms an effect (`deepLink`); specs use `press`. `action` names the
+ * caller in the message, `moment` is what the effect held before ("the press") and `noun` is
+ * what it cannot confirm ("the key").
+ */
+export async function refuseIfHeld(action, causes, moment, noun) {
+  if (await causes.met()) {
+    // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause: nothing was sent
+    throw new Error(
+      `${action}: "${causes.label}" already held before ${moment}, so it cannot confirm ${noun}. Nothing was sent.`,
+    );
+  }
 }
 
 async function pressKeeping(
@@ -316,20 +326,25 @@ export async function read(fields, { from = 'active' } = {}) {
 
 /**
  * Type `text` into a focused field and confirm the field shows it. Waits for `into` (a
- * focus condition), sends the text once, then waits for `shows` (a keyPath) to equal it.
- * Typed text holds until the next key, so the state is terminal, not a pulse.
+ * focus condition), reads the field (`shows`, a keyPath) once, sends the text once, then waits
+ * for the field to read the text it showed before plus `text`. A fresh field (before is `''`)
+ * and a letter added to a query already typed are the same case, and a field that already
+ * showed `text` cannot pass the wait. Typed text holds until the next key, so the state is
+ * terminal, not a pulse.
  */
 export async function type(text, { into, shows, timeout, label } = {}) {
   if (!isCondition(into) || typeof shows !== 'string') {
     throw new TypeError('type() needs into (a focus condition) and shows (a keyPath)'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no text was sent
   }
   await see(into);
+  const shown = await getActiveVal(shows);
+  const expected = `${typeof shown === 'string' ? shown : ''}${text}`;
   await ecp.sendText(text);
   // eslint-disable-next-line jellyrock-rta/wait-justified -- text typed into a field holds until the next key, so the state is terminal, not a pulse
-  return waitFor(shows, (v) => v === text, {
+  return waitFor(shows, (v) => v === expected, {
     read: getActiveVal,
     timeout,
-    label: label ?? `${shows} shows "${text}"`,
+    label: label ?? `${shows} shows "${expected}"`,
   });
 }
 

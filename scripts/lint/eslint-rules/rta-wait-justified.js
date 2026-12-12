@@ -375,6 +375,13 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // the end of the load, seconds apart, so none is a pulse. Read against the app source
   // 2026-09-25, all three write sites.
   'loadingText',
+  // The scene's own wait flag. Written by `startLoadingSpinner` / `stopLoadingSpinner`
+  // (source/utils/misc.bs), by `JRScene` around a deep-link resolve (`startDeepLinkResolve`,
+  // `cancelDeepLinkResolve`, `onDeepLinkResolved`) and by `loginRouter`'s bootstrap. Each write
+  // is the start or the end of a load, so `true` holds for the load's length (seconds) and
+  // `false` until the next one: neither is a pulse. Read against the app source 2026-12-11,
+  // every write site.
+  'isLoading',
   // The scene's spinner and the stage text under it. Both are written only by
   // `JRScene.showLoadingStage`, when a wait starts or ends, the active view changes, or a stage
   // comes due (8 s, 30 s). Each value holds until the next of those, seconds apart, so

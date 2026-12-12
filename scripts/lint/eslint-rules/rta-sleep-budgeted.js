@@ -93,9 +93,6 @@ export const BUDGETS = new Map([
   // periodic refresh. Ungateable by construction: the only signal would be the very
   // thing being disproven.
   ['tests/rta/specs/deeplink.spec.js', 2],
-  // Options on a search suggestion must not reach the scene and open Settings; a router
-  // navigation exposes no field, so the check out-waits one and reads the active view.
-  ['tests/rta/specs/search-navigation.spec.js', 1],
   // Sign-in must land on Home and stay there: a replay would move on from Home a moment later.
   ['tests/rta/specs/sign-in-landing.spec.js', 1],
   // A sign-in step canceled with Back must not act on its answer once it lands; no app field
@@ -107,9 +104,6 @@ export const BUDGETS = new Map([
   // A guarded route requested while signed out must leave the user picker where it is; no app
   // field reports a navigation that was refused.
   ['tests/rta/specs/user-select-empty.spec.js', 1],
-  // A search answer delivered to a hidden screen must not end the details spinner; no app
-  // field reports a delivery that did not happen.
-  ['tests/rta/specs/slow-search.spec.js', 1],
   // Keys an audio seek ignores must change nothing; no app field reports a key that did not act.
   ['tests/rta/specs/in-screen-action-waits.spec.js', 1],
 

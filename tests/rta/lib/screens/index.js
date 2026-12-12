@@ -11,3 +11,4 @@ export { videoPlayer } from './videoPlayer.js';
 export { overlayDialog } from './overlayDialog.js';
 export { syncPlayMenu } from './syncPlayMenu.js';
 export { overhang } from './overhang.js';
+export { search } from './search.js';

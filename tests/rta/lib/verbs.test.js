@@ -396,6 +396,38 @@ describe('type', () => {
     expect(sendText).toHaveBeenCalledTimes(1);
     expect(sendText).toHaveBeenCalledWith('abc');
   });
+
+  it('appends to text the field already shows, sending the letter once', async () => {
+    let sent = false;
+    getFocusedNode.mockImplementation(async () => ({ keyPath: 'scene.#keyboard.0' }));
+    sendText.mockImplementation(async () => {
+      sent = true;
+    });
+    getValue.mockImplementation(async () => ({ found: true, value: sent ? 'abc' : 'ab' }));
+    await type('c', { into: focusIn('#keyboard'), shows: '#k.text', timeout: 600 });
+    expect(sendText).toHaveBeenCalledTimes(1);
+    expect(sendText).toHaveBeenCalledWith('c');
+  });
+
+  it('does not end the wait on a field that already shows the typed text', async () => {
+    let sent = false;
+    let landed = false;
+    getFocusedNode.mockImplementation(async () => ({ keyPath: 'scene.#keyboard.0' }));
+    sendText.mockImplementation(async () => {
+      sent = true;
+      setTimeout(() => {
+        landed = true;
+      }, 150);
+    });
+    getValue.mockImplementation(async () => ({
+      found: true,
+      value: landed ? 'cc' : 'c',
+    }));
+    const started = Date.now();
+    await type('c', { into: focusIn('#keyboard'), shows: '#k.text', timeout: 1000 });
+    expect(sent).toBe(true);
+    expect(Date.now() - started, 'waited for the second c').toBeGreaterThanOrEqual(140);
+  });
 });
 
 describe('fieldIs', () => {

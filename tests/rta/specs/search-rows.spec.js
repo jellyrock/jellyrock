@@ -16,14 +16,12 @@
  * server has no recordings.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { readSearchReadLimit } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { openSearchKeyboard, waitSearchResults } from '../lib/nav.js';
-import { getActiveVals } from '../lib/steps.js';
+import { search } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const QUERY = RTA_CONFIG.searchQuery;
@@ -71,21 +69,14 @@ function searchedRows() {
     const expectedServer = await seedHome(session, LOCALE);
     await hardRelaunch();
     await assertSeedTookEffect(expectedServer, 'search-rows');
-    await openSearchKeyboard();
-    await ecp.sendText(QUERY);
-    const rows = await waitSearchResults({
+    await search.openKeyboard();
+    await search.typeQuery(QUERY);
+    const rows = await search.waitResults({
       label: `search results for "${QUERY}"`,
       timeout: 30000,
     });
-    const keyPaths = [];
-    for (let i = 0; i < rows; i++)
-      keyPaths.push(
-        `#searchSelect.content.${i}.title`,
-        `#searchSelect.content.${i}.getChildCount()`,
-      );
-    const values = await getActiveVals(keyPaths);
     const itemCounts = {};
-    for (let i = 0; i < rows; i++) itemCounts[values[2 * i]] = values[2 * i + 1];
+    for (const { title, count } of await search.rows(rows)) itemCounts[title] = count;
     return itemCounts;
   })();
   return searched;
