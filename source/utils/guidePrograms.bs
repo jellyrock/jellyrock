@@ -379,6 +379,13 @@ namespace guidePrograms
     return seconds - (seconds mod 1800)
   end function
 
+  ' The grid's `contentStartTime` for a guide opened at `openTime`: half an hour before the open
+  ' time's half hour, so an edge `refocusEdge()` floors never falls before it (the grid cannot
+  ' scroll before its start).
+  function gridStartTime(openTime as integer) as integer
+    return floorToHalfHour(openTime) - 1800
+  end function
+
   ' The index of the program in `programs` that covers `time` (PlayStart <= time < PlayStart +
   ' PlayDuration), or -1 when none does.
   '

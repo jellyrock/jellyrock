@@ -369,6 +369,24 @@ namespace tests
       m.assertEqual(guidePrograms.refocusEdge(1800500, 1800500, 1802000), 1801800)
     end function
 
+    @it("starts the grid half an hour before the open time's half hour")
+    function _()
+      m.assertEqual(guidePrograms.gridStartTime(1800500), 1798200)
+      m.assertEqual(guidePrograms.gridStartTime(1800000), 1798200)
+      m.assertEqual(guidePrograms.gridStartTime(1801799), 1798200)
+    end function
+
+    @it("lets a refocus keep a first edge on the grid's start")
+    function _()
+      start = guidePrograms.gridStartTime(1800500)
+      m.assertEqual(guidePrograms.refocusEdge(start, 1800500, 1801000), start)
+    end function
+
+    @it("starts the measured guide on the half hour")
+    function _()
+      m.assertEqual(guidePrograms.gridStartTime("1797114765".toInt()), "1797112800".toInt())
+    end function
+
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("gridEdgeSeconds()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
