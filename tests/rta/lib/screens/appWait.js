@@ -13,6 +13,13 @@ export const appWait = Object.freeze({
   holdsRemote: focusIn('#appWaitHost'),
   spinnerGone: fieldIs('#spinner.visible', (v) => v === false, { from: 'scene' }),
   stillLoading: fieldIs('#loadingStageText.text', (v) => v === STILL_LOADING, { from: 'scene' }),
+  /**
+   * The text over the scene's own spinner (`JRScene`'s `loadingText`), which a screen's load
+   * stages write. It is not `stillLoading`'s `#loadingStageText`.
+   */
+  sceneText: (predicate) => fieldIs('loadingText', predicate, { from: 'scene' }),
+  /** Whether the scene's own spinner is up, and its text, in one batch. */
+  sceneLoading: () => read({ loading: 'isLoading', text: 'loadingText' }, { from: 'scene' }),
   /** How many waits `AppWaitHost` holds open now, in one read. */
   async openWaitCount() {
     return Object.keys((await getVal('#appWaitHost.openWaits')) ?? {}).length;

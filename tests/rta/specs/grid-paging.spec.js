@@ -9,15 +9,15 @@
  * against a large local library.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { PAGE_SIZE } from '../lib/fixture-contract.js';
-import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { openLibraryByType } from '../lib/nav.js';
+import { arrange } from '../lib/arrange.js';
 import { failRequests } from '../lib/failRequests.js';
-import { getActiveVal, waitFor } from '../lib/steps.js';
+import { libraryGrid } from '../lib/screens/index.js';
+import { see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const SLOW_PAGE_MS = 5000;
@@ -41,24 +41,13 @@ async function movieCount() {
   const url =
     `${RTA_CONFIG.server.url}/Items?userId=${session.userId}&ParentId=${moviesId}` +
     '&Recursive=true&IncludeItemTypes=Movie&Limit=0';
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `MediaBrowser Client="JellyRock-RTA", Device="rta", DeviceId="${session.deviceId}", Version="1", Token="${session.token}"`,
-    },
-  });
-  return (await res.json()).TotalRecordCount;
+  return (await getJson(url, tokenHeader(session.token))).TotalRecordCount;
 }
 
 function waitChildCount(predicate, label) {
-  return waitFor(
-    '#itemGrid.content.getChildCount()',
-    (n) => typeof n === 'number' && predicate(n),
-    {
-      read: getActiveVal,
-      timeout: 30000,
-      interval: 250,
-      label,
-    },
+  return see(
+    libraryGrid.childCount((n) => typeof n === 'number' && predicate(n)),
+    { timeout: 30000, interval: 250, label },
   );
 }
 
@@ -67,38 +56,42 @@ it('pages a small library to its end, the total counted on the first page only',
   const total = await movieCount();
   if (total <= PAGE_SIZE * 2) testCtx.skip(`needs more than ${PAGE_SIZE * 2} movies, has ${total}`);
   await freshApp();
-  await odc.setValue({ base: 'global', keyPath: 'rtaGridPageSize', value: PAGE_SIZE });
+  await arrange('rtaGridPageSize', PAGE_SIZE, { from: 'global' });
 
   // A small library fits in one screen of runway, so every page loads without a key press.
   // Pages after the first ask without a count, and their reply's total is only the page's
   // size: had the grid taken it, it would stop after page 2.
-  await openLibraryByType('movies', moviesId);
+  await libraryGrid.open('movies', moviesId);
   await waitChildCount((n) => n === total, 'grid loaded every movie');
 });
 
 it('says "Loading more" while the next page is slow, and hides it when the page lands', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   await freshApp();
-  await odc.setValue({ base: 'global', keyPath: 'rtaGridPageSize', value: PAGE_SIZE });
+  await arrange('rtaGridPageSize', PAGE_SIZE, { from: 'global' });
   // Page 2, slowed: page 1 fills only the first row, so focus is already on the last loaded row.
   await failRequests([
     { prefix: 'itemQuery_usersItems', kind: 'slow', ms: SLOW_PAGE_MS, times: 1, after: 1 },
   ]);
 
-  await openLibraryByType('movies', moviesId);
-  await waitFor('#loadingMore.isShown', (v) => v === true, {
-    read: getActiveVal,
-    timeout: 20000,
-    interval: 250,
-    label: '"Loading more" shown while page 2 is slow',
-  });
-  expect(await getActiveVal('#itemGrid.content.getChildCount()')).toBe(PAGE_SIZE);
+  await libraryGrid.open('movies', moviesId);
+  await see(
+    libraryGrid.loadingMore((v) => v === true),
+    {
+      timeout: 20000,
+      interval: 250,
+      label: '"Loading more" shown while page 2 is slow',
+    },
+  );
+  expect((await libraryGrid.state()).count).toBe(PAGE_SIZE);
 
   await waitChildCount((n) => n > PAGE_SIZE, 'page 2 landed');
-  await waitFor('#loadingMore.isShown', (v) => v === false, {
-    read: getActiveVal,
-    timeout: 20000,
-    interval: 250,
-    label: '"Loading more" hidden once the page landed',
-  });
+  await see(
+    libraryGrid.loadingMore((v) => v === false),
+    {
+      timeout: 20000,
+      interval: 250,
+      label: '"Loading more" hidden once the page landed',
+    },
+  );
 });
