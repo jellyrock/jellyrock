@@ -7,6 +7,7 @@ import { seedHome, assertSeedTookEffect } from '../seed.js';
 import { hardRelaunch } from '../driver.js';
 import { focusIsInHomeContent } from '../home-list.js';
 import {
+  focusHomeLibraryTile,
   focusHomeRow,
   navSearchReturn,
   openLibraryByType,
@@ -61,6 +62,8 @@ export const home = Object.freeze({
   row: homeRow,
   /** Walk focus to the row at `index` in Home's rows; `sectionId` names it in a failure. */
   focusRow: (index, sectionId) => focusHomeRow(index, sectionId),
+  /** Walk Home's rows to the library's tile; returns `{ list, tile }`. */
+  focusLibraryTile: (collectionType, libraryId) => focusHomeLibraryTile(collectionType, libraryId),
   /** The key path of the active list, for reads of its own fields. */
   listId: () => homeListId(),
   /** From Search back to Home. Home reloads its selected tab on every return. */

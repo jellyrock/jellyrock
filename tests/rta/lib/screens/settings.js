@@ -5,6 +5,7 @@
 import { odc } from 'roku-test-automation';
 import {
   navSettings,
+  pickSettingsRadioOption,
   settingsMenuTitles,
   waitSettingsMenuHas,
   waitSettingsScreen,
@@ -21,6 +22,9 @@ export const settings = Object.freeze({
   path: (predicate) => fieldIs('#path.text', predicate),
   /** From Home: the gear, through to the Settings screen settled. */
   arrive: () => navSettings(),
+  /** From the menu, open each group, open the setting and press OK on `optionId`; returns its index. */
+  pickRadio: (groups, settingName, optionId) =>
+    pickSettingsRadioOption(groups, settingName, optionId),
   /** Walk the menu to the entry titled `title`. */
   walkTo: (title) => walkSettingsMenuTo(title),
   /** The titles of the menu now showing, in order. */

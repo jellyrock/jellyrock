@@ -164,7 +164,7 @@ That is why a walk is a guarded loop, not a counted run of presses: a fixed numb
 
 **Two properties make a walk safe, and both live in `walkFocusInto`.** It presses only while focus is not yet inside the target, so arriving stops it before it can press into whatever the target opens. And its containment test goes through `focusIsInside`, never a substring match. Its unit tests gate both.
 
-**A walk costs a tick per press.** A site that used to teleport has to budget for the presses instead of keeping the timeout an instant `focusNode` was happy with (the description sites in `dialogs.spec.js` use 8 s for this reason). A converted site that kept its old timeout is the shape that goes flaky on the slower device.
+**A walk costs a tick per press.** A site that used to teleport has to budget for the presses instead of keeping the timeout an instant `focusNode` was happy with (`itemDetails.focusDescription()` uses 8 s for this reason). A converted site that kept its old timeout is the shape that goes flaky on the slower device.
 
 ## Why the ODC transport config is left unset
 

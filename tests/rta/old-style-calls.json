@@ -1,9 +1,7 @@
 {
-  "tests/rta/specs/backdrop-mode.spec.js": 71,
   "tests/rta/specs/cell-load.spec.js": 9,
   "tests/rta/specs/deeplink.spec.js": 54,
   "tests/rta/specs/default-tab.spec.js": 26,
-  "tests/rta/specs/dialogs.spec.js": 49,
   "tests/rta/specs/fail-requests.spec.js": 56,
   "tests/rta/specs/gaa-thread-scope.spec.js": 4,
   "tests/rta/specs/grid-paging.spec.js": 11,
