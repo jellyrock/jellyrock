@@ -1408,13 +1408,18 @@ sub focusContent()
   end if
 end sub
 
-' A load's first result arrived. It moves focus only when the user is not somewhere it must
+' Whether a load's first result may move focus. It may not when the user is somewhere it must
 ' not be taken from: another screen (the view is suspended), the overhang row (they went
 ' up to the tabs while it loaded), the header strip (they changed the sort or a filter from
 ' a chip), or an open dialog, where moving it loses their place and their next OK is dropped
-' or commits the wrong entry. On the alpha menu it stays there.
+' or commits the wrong entry. The TV guide asks here too.
+function loadMayMoveFocus() as boolean
+  return m.isShown and not isOverlayDialogFocused() and not isOverhangRowFocused() and not m.headerStrip.isInFocusChain()
+end function
+
+' A load's first result arrived. On the alpha menu focus stays there.
 sub focusAfterLoad()
-  if not m.isShown or isOverlayDialogFocused() or isOverhangRowFocused() or m.headerStrip.isInFocusChain() then return
+  if not loadMayMoveFocus() then return
   if m.top.isAlphaActive
     m.alphaMenu.setFocus(true)
   else

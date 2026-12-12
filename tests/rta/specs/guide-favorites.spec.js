@@ -35,6 +35,8 @@ import {
 } from '../lib/jellyfin.js';
 import { assertSeedTookEffect, seedHome, seedLibraryLanding } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
+import { Key, press as pressCausing, see } from '../lib/verbs.js';
+import { libraryGrid, listDialog, overlayDialog } from '../lib/screens/index.js';
 import {
   activeScreenHasPageMenu,
   focusDetailButton,
@@ -311,16 +313,23 @@ it('Favorites filter: unfavoriting a channel from its page drops it and the focu
   for (const id of [first, second, third]) await favorite(id, true);
   await openGuide('guide favorites filter');
 
-  // The guide's Filter chip: Favorites is its one row, and Back closes the menu
+  // The guide's Filter chip: Favorites is its one row, a toggle. OK applies the filter and
+  // reopens the menu, which keeps focus after the guide reloads, and Back closes it
   await focusLibraryChip('filter');
   await press(ecp.Key.Ok);
   await waitFocusInside('#optionList', { label: 'the Filter menu', timeout: 8000 });
-  await press(ecp.Key.Ok);
-  await press(ecp.Key.Back);
-  await waitFor('#scheduleGrid.content.getChildCount()', (n) => n === 3, {
-    label: 'the guide listing the 3 favorites',
+  await pressCausing(Key.Ok, {
+    causes: libraryGrid.guideChannels((n) => n === 3),
     timeout: 30000,
-    read: getActiveVal,
+    label: 'the guide listing the 3 favorites',
+  });
+  await see(listDialog.open, {
+    for: 2000,
+    label: 'the reopened Filter menu keeps focus after the guide reloads',
+  });
+  await pressCausing(Key.Back, {
+    causes: overlayDialog.closed,
+    label: 'Back closed the Filter menu',
   });
   await waitFocusInside('#scheduleGrid', {
     label: 'the guide, back from the chip',
