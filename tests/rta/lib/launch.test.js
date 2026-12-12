@@ -16,11 +16,16 @@ const mocks = vi.hoisted(() => ({
   getActiveVals: vi.fn(),
   assertSeedTookEffect: vi.fn(),
   sendInput: vi.fn(),
+  sendLaunchChannel: vi.fn(),
 }));
 
 vi.mock('roku-test-automation', () => ({
   odc: { getValues: mocks.getValues, getFocusedNode: mocks.getFocusedNode },
-  ecp: { sendInput: mocks.sendInput, Key: { Down: 'Down' } },
+  ecp: {
+    sendInput: mocks.sendInput,
+    sendLaunchChannel: mocks.sendLaunchChannel,
+    Key: { Down: 'Down' },
+  },
 }));
 vi.mock('./driver.js', () => ({ hardRelaunch: mocks.hardRelaunch }));
 vi.mock('./seed.js', () => ({ assertSeedTookEffect: mocks.assertSeedTookEffect }));
@@ -40,7 +45,8 @@ vi.mock('./steps.js', async (importOriginal) => ({
   getActiveVals: mocks.getActiveVals,
 }));
 
-const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS, deepLink } = await import('./launch.js');
+const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS, deepLink, launchLink } =
+  await import('./launch.js');
 
 describe('startFrom', () => {
   let startFrom;
@@ -182,6 +188,52 @@ describe('deepLink', () => {
     await expect(deepLink('abc')).rejects.toThrow(TypeError);
     await expect(deepLink('abc', { causes: {} })).rejects.toThrow(/needs causes/);
     expect(mocks.sendInput).not.toHaveBeenCalled();
+  });
+});
+
+describe('launchLink', () => {
+  const effect = (held) => {
+    const met = vi.fn(async () => held());
+    return {
+      label: 'the toast showed',
+      met,
+      wait: vi.fn(async () => undefined),
+    };
+  };
+
+  beforeEach(() => {
+    mocks.sendLaunchChannel.mockReset();
+  });
+
+  it('refuses an effect that already holds, and sends nothing', async () => {
+    const causes = effect(() => true);
+    await expect(launchLink({ contentId: 'abc' }, { causes })).rejects.toThrow(
+      /already held before the launch/,
+    );
+    expect(mocks.sendLaunchChannel).not.toHaveBeenCalled();
+    expect(causes.wait).not.toHaveBeenCalled();
+  });
+
+  it('sends the launch once and returns when the effect is met', async () => {
+    const causes = effect(() => false);
+    await launchLink({ contentId: 'abc', mediaType: 'movie' }, { causes, timeout: 5000 });
+    expect(mocks.sendLaunchChannel).toHaveBeenCalledTimes(1);
+    expect(mocks.sendLaunchChannel).toHaveBeenCalledWith({
+      channelId: 'dev',
+      params: { contentId: 'abc', mediaType: 'movie' },
+      verifyLaunch: false,
+    });
+    expect(causes.wait).toHaveBeenCalledWith({
+      timeout: 5000,
+      interval: undefined,
+      label: undefined,
+    });
+  });
+
+  it('refuses a missing causes, and sends nothing', async () => {
+    await expect(launchLink({ contentId: 'abc' })).rejects.toThrow(TypeError);
+    await expect(launchLink({ contentId: 'abc' }, { causes: {} })).rejects.toThrow(/needs causes/);
+    expect(mocks.sendLaunchChannel).not.toHaveBeenCalled();
   });
 });
 

@@ -93,17 +93,6 @@ export const BUDGETS = new Map([
   // periodic refresh. Ungateable by construction: the only signal would be the very
   // thing being disproven.
   ['tests/rta/specs/deeplink.spec.js', 2],
-  // Sign-in must land on Home and stay there: a replay would move on from Home a moment later.
-  ['tests/rta/specs/sign-in-landing.spec.js', 1],
-  // A sign-in step canceled with Back must not act on its answer once it lands; no app field
-  // reports an answer that was dropped. One per step: password (before the token and after the
-  // session), user pick, server connect, server switch.
-  ['tests/rta/specs/sign-in-waits.spec.js', 5],
-  // The same for a Quick Connect code request canceled with Back.
-  ['tests/rta/specs/quick-connect.spec.js', 1],
-  // A guarded route requested while signed out must leave the user picker where it is; no app
-  // field reports a navigation that was refused.
-  ['tests/rta/specs/user-select-empty.spec.js', 1],
   // Keys an audio seek ignores must change nothing; no app field reports a key that did not act.
   ['tests/rta/specs/in-screen-action-waits.spec.js', 1],
 

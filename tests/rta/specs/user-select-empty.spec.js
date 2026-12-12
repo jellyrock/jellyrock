@@ -13,20 +13,10 @@
 import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, quickConnectEnabled } from '../lib/jellyfin.js';
-import { seedServerSelect, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
+import { arrange, requestRoute } from '../lib/arrange.js';
 import { failRequests } from '../lib/failRequests.js';
-import { waitForSignInScreen } from '../lib/nav.js';
-import {
-  getActiveVal,
-  getActiveVals,
-  press,
-  sleep,
-  waitFor,
-  waitFocused,
-  waitFocusInside,
-  walkFocusUntil,
-} from '../lib/steps.js';
+import { serverPicker, signIn, userPicker } from '../lib/screens/index.js';
+import { Key, press, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // locale/custom/en_US.json ButtonSignIn and MessageNoUsersToShow.
@@ -44,36 +34,24 @@ beforeAll(async () => {
   qcAvailable = await quickConnectEnabled(session);
 });
 
-/** The focused node's id is `id`. */
-const focusedId = (id) => (f) => f?.node?.id === id;
-
 /**
  * Submit the saved demo server from the server picker with the user list emptied, and wait
  * for the user picker. `beforeSubmit` runs on the server picker, after the relaunch, for rules
  * that live in app memory.
  */
 async function submitServerWithNoUsers(beforeSubmit = async () => {}) {
-  const expectedServer = await seedServerSelect(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'user-select-empty');
-  await waitFor('subtype()', (v) => v === 'SetServerScreen', {
-    read: getActiveVal,
-    label: 'the server picker',
-    timeout: 30000,
-  });
-  await waitFocusInside('#serverPicker', {
-    label: 'the saved server focused',
-    timeout: 15000,
-    interval: 300,
-  });
+  await serverPicker.arrive({ session, locale: LOCALE, label: 'user-select-empty' });
   // OK on the saved server fills the address and moves to Submit.
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#buttons', { label: 'Submit focused', timeout: 5000, interval: 250 });
-  await odc.setValue({ base: 'global', keyPath: 'rtaEmptyUserList', value: true });
+  await press(Key.Ok, {
+    causes: serverPicker.submit,
+    label: 'Submit focused',
+    timeout: 5000,
+    interval: 250,
+  });
+  await arrange('rtaEmptyUserList', true, { from: 'global' });
   await beforeSubmit();
-  await press(ecp.Key.Ok);
-  await waitFor('subtype()', (v) => v === 'UserSelect', {
-    read: getActiveVal,
+  await press(Key.Ok, {
+    causes: userPicker.open,
     label: 'the user picker, not the sign-in screen',
     timeout: 30000,
   });
@@ -83,17 +61,12 @@ it('a server with no users lands on the user picker with Quick Connect focused',
   if (!qcAvailable) testCtx.skip('server reports Quick Connect disabled');
   await submitServerWithNoUsers();
 
-  await waitFocused(focusedId('quickConnect'), {
+  await see(userPicker.quickConnect, {
     label: 'Quick Connect focused on arrival',
     timeout: 10000,
     interval: 300,
   });
-  const [heading, message, messageShown, rowShown] = await getActiveVals([
-    '#selectUserLabel.text',
-    '#emptyMessage.text',
-    '#emptyMessage.visible',
-    '#userRow.visible',
-  ]);
+  const { heading, message, messageShown, rowShown } = await userPicker.emptyList();
   expect(heading).toBe(HEADING);
   expect(message).toBe(EMPTY_MESSAGE);
   expect(messageShown).toBe(true);
@@ -101,15 +74,9 @@ it('a server with no users lands on the user picker with Quick Connect focused',
 
   // A guarded route requested while signed out (a stray) is refused: the viewer stays on the
   // picker, with Quick Connect, rather than being sent to the sign-in screen.
-  await odc.callFunc({
-    base: 'scene',
-    keyPath: '',
-    funcName: 'routerNavigate',
-    funcParams: ['/search'],
-  });
-  await sleep(STRAY_HOLD_MS);
-  expect(await getActiveVal('subtype()')).toBe('UserSelect');
-  await waitFocused(focusedId('quickConnect'), {
+  await requestRoute('/search');
+  await see(userPicker.open, { for: STRAY_HOLD_MS, label: 'the user picker after the stray' });
+  await see(userPicker.quickConnect, {
     label: 'Quick Connect still focused after the refused stray',
     timeout: 5000,
     interval: 300,
@@ -117,29 +84,21 @@ it('a server with no users lands on the user picker with Quick Connect focused',
 
   // Up has nothing to go to. Had it left the buttons for the empty row, Right would move
   // inside the row and never reach Manual Login.
-  await press(ecp.Key.Up);
-  await waitFocused(focusedId('manualLoginButton'), {
-    label: 'Manual Login reached with Right after Up',
-    timeout: 8000,
-    interval: 400,
-    action: walkFocusUntil(ecp.Key.Right, focusedId('manualLoginButton')),
-  });
+  await press(Key.Up, { keeps: userPicker.quickConnect });
+  await userPicker.walkRightTo(userPicker.manualLogin, 'Manual Login reached with Right after Up');
 
   // Back from sign-in returns to the picker, where Quick Connect is; it no longer forgets
   // the server.
-  await press(ecp.Key.Ok);
-  await waitForSignInScreen();
-  await press(ecp.Key.Back);
-  await waitFor('subtype()', (v) => v === 'UserSelect', {
-    read: getActiveVal,
+  await press(Key.Ok, { causes: signIn.open, label: 'the sign-in screen', timeout: 15000 });
+  await press(Key.Back, {
+    causes: userPicker.open,
     label: 'Back from sign-in returns to the user picker',
     timeout: 15000,
   });
 
   // Back from the picker changes server.
-  await press(ecp.Key.Back);
-  await waitFor('subtype()', (v) => v === 'SetServerScreen', {
-    read: getActiveVal,
+  await press(Key.Back, {
+    causes: serverPicker.open,
     label: 'Back from the user picker returns to the server picker',
     timeout: 15000,
   });
@@ -154,13 +113,12 @@ it('Quick Connect turned off moves focus to Manual Login, not to nothing', async
     failRequests([{ prefix: 'quickConnectEnabled', kind: 'empty' }]),
   );
 
-  await waitFocused(focusedId('manualLoginButton'), {
+  await see(userPicker.manualLogin, {
     label: 'Manual Login focused once Quick Connect is removed',
     timeout: 10000,
     interval: 300,
   });
-  expect(await getActiveVal('#quickConnect.id')).toBeUndefined();
+  expect(await userPicker.quickConnectId()).toBeUndefined();
   // Focus is usable: OK opens sign-in.
-  await press(ecp.Key.Ok);
-  await waitForSignInScreen();
+  await press(Key.Ok, { causes: signIn.open, label: 'the sign-in screen', timeout: 15000 });
 }, 180000);

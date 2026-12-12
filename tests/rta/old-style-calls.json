@@ -18,18 +18,14 @@
   "tests/rta/specs/library-tab-link.spec.js": 49,
   "tests/rta/specs/overhang-clock.spec.js": 11,
   "tests/rta/specs/overhang-ink.spec.js": 12,
-  "tests/rta/specs/quick-connect.spec.js": 36,
   "tests/rta/specs/screen-load-waits.spec.js": 26,
   "tests/rta/specs/screens.spec.js": 1,
   "tests/rta/specs/settings-reach-screen.spec.js": 46,
-  "tests/rta/specs/sign-in-landing.spec.js": 35,
-  "tests/rta/specs/sign-in-waits.spec.js": 89,
   "tests/rta/specs/slow-library.spec.js": 15,
   "tests/rta/specs/subtitle-search-failure.spec.js": 8,
   "tests/rta/specs/tab-strip.spec.js": 28,
   "tests/rta/specs/task-ledger-bench.spec.js": 3,
   "tests/rta/specs/task-ledger-screen-cost.spec.js": 6,
   "tests/rta/specs/task-thread-peak.spec.js": 12,
-  "tests/rta/specs/theme.spec.js": 36,
-  "tests/rta/specs/user-select-empty.spec.js": 38
+  "tests/rta/specs/theme.spec.js": 36
 }

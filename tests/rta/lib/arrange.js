@@ -27,6 +27,19 @@ export async function arrange(keyPath, value, { from = 'active' } = {}) {
   await odc.setValue({ ...root(keyPath), value });
 }
 
+/**
+ * Ask the scene to open the route `path`, as `JRScene.routerNavigate` does for the main-thread
+ * callers that request one: the seam no remote key reaches. It never moves focus.
+ */
+export async function requestRoute(path) {
+  await odc.callFunc({
+    base: 'scene',
+    keyPath: '',
+    funcName: 'routerNavigate',
+    funcParams: [path],
+  });
+}
+
 export function arrangeVideoSeek(itemId, seconds) {
   return arrange(`#${itemId}.seek`, seconds, { from: 'scene' });
 }
