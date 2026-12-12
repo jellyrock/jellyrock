@@ -12,16 +12,9 @@ import { odc, ecp } from 'roku-test-automation';
 import { hardRelaunch } from './driver.js';
 import { assertSeedTookEffect } from './seed.js';
 import { readRegistryValues } from './registry.js';
-import { backToHome, selectHomeTab } from './nav.js';
+import { backToHome, focusHomeRow, selectHomeTab } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
-import {
-  waitFocused,
-  resendUntilFocused,
-  press,
-  walkHomeToFirstRow,
-  getActiveVal,
-  getActiveVals,
-} from './steps.js';
+import { waitFocused, resendUntilFocused, press, getActiveVal, getActiveVals } from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
 import {
   crossesHourBoundary,
@@ -224,7 +217,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
         if ((await getActiveVal('selectedTabId')) === 'favorites') {
           await selectHomeTab('home');
         }
-        await walkHomeToFirstRow();
+        await focusHomeRow(0, label);
         await assertHomeStart(label);
       });
       const putBack = restore.map((r) => `${r.section}/${r.key}`);
