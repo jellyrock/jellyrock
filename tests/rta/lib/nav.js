@@ -14,14 +14,13 @@
  * store orchestrator after nav, so the functional test for osd stays free of
  * ffmpeg/backdrop logic.
  */
-import fs from 'node:fs';
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { libraryIdFor, recentSearchTerms } from './jellyfin.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { focusIsInHomeContent } from './home-list.js';
-import { seedSearchHistory } from './seed.js';
+import { readSettingEntry, seedSearchHistory } from './seed.js';
 import {
   press,
   getVal,
@@ -320,25 +319,6 @@ export async function openSettingsFromGear({ pageMenu } = {}) {
     await press(ecp.Key.Ok);
   }
   await waitSettingsScreen();
-}
-
-/**
- * The entry for `settingName` in settings.json, the same file the app builds its Settings
- * menu from: `{ title, options, ... }`, or `undefined` when no entry has that name.
- */
-export function readSettingEntry(settingName) {
-  const tree = JSON.parse(
-    fs.readFileSync(new URL('../../../settings/settings.json', import.meta.url), 'utf8'),
-  );
-  const find = (nodes) => {
-    for (const node of nodes) {
-      if (node.settingName === settingName) return node;
-      const found = node.children ? find(node.children) : undefined;
-      if (found) return found;
-    }
-    return undefined;
-  };
-  return find(tree);
 }
 
 /**

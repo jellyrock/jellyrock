@@ -14,7 +14,6 @@
  * the whole registry only at the end of the run, and a theme left behind would restyle every
  * later spec.
  */
-import fs from 'node:fs';
 import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
@@ -22,6 +21,7 @@ import {
   seedHome,
   assertSeedTookEffect,
   clearUserSettings,
+  readSettingEntry,
   userSettingValues,
 } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -46,24 +46,8 @@ const THEME_KEYS = ['uiTheme', ...Object.keys(COLOR_KEYS)];
 /** A color no preset in settings.json uses, so a preset and a custom value can never agree by chance. */
 const CUSTOM_PRIMARY = '123ABC';
 
-/** The entry for `name` in settings.json: it reads the file the app builds its menu from. */
-function settingEntry(name) {
-  const tree = JSON.parse(
-    fs.readFileSync(new URL('../../../settings/settings.json', import.meta.url), 'utf8'),
-  );
-  const find = (nodes) => {
-    for (const node of nodes) {
-      if (node.settingName === name) return node;
-      const found = node.children ? find(node.children) : undefined;
-      if (found) return found;
-    }
-    return undefined;
-  };
-  return find(tree);
-}
-
 /** The uiTheme options from settings.json, the same file the app reads its presets from. */
-const THEME_OPTIONS = settingEntry('uiTheme').options;
+const THEME_OPTIONS = readSettingEntry('uiTheme').options;
 const presetOf = (id) => THEME_OPTIONS.find((o) => o.id === id).presetValues;
 
 let session;

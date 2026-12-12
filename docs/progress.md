@@ -2203,10 +2203,6 @@ Goal: the fixture server takes a Jellyfin version, 10.7 to latest. The open-sour
 Scope beyond the fixture: 24/7 instances per version on the home server, on their own ports, renewed daily for the 48-hour guide, with CI's per-job server untouched; fixture CI that proves a Jellyfin image bump and merges a passing patch or minor, with the home server's pin following and a major left to a person; then retire the local version-line servers. No network storage in any test path. Not now: it spans two other repositories and needs a design pass first; the open design questions go in the project's PLAN.
 NOTE: test-fixture-every-server-version is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
 
-#### The theme spec copies nav.js's settings.json lookup `[fid: rta-theme-setting-entry-copy]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: tests/rta/specs/theme.spec.js, tests/rta/lib/nav.js#readSettingEntry, tests/rta/lib/seed.js]` `[ride-along]`
-
-`theme.spec.js` holds `settingEntry()`, a copy of `readSettingEntry()` in `tests/rta/lib/nav.js`: both read `settings/settings.json` and find a setting by name. Batch 13 made the copy because a migrated spec may not import `nav.js`, and the two can drift. Found in the batch 13 review (`rta-standard-way`, 2026-12-12). Close it by moving `readSettingEntry()` into `tests/rta/lib/seed.js`, the setup module that already reads the app's settings files and that specs may import, having `nav.js` import it from there and deleting the spec's copy, then running `theme.spec.js` on the device.
-
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
