@@ -40,15 +40,15 @@
  */
 import fs from 'node:fs';
 import { afterAll, beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { readFavoriteTypes } from '../lib/fixture-contract.js';
 import { authenticate, favoriteItemTypes, getLibraries } from '../lib/jellyfin.js';
 import { seedHome } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
-import { focusHomeRow, navSearchReturn, selectHomeTab } from '../lib/nav.js';
-import { getGlobalVal, homeRow, press, waitHome, waitHomeRows } from '../lib/steps.js';
+import { arrange } from '../lib/arrange.js';
+import { home } from '../lib/screens/index.js';
+import { Key, press, read, see, settled } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
 import { FAVORITES_FIXTURE } from '../screens.js';
 
@@ -92,16 +92,13 @@ async function freshApp() {
   await startFrom({
     key: 'home-built-in-layout',
     seed: async () => {
-      await seedHome(session, LOCALE);
       // The demo's layout can change. Use the built-in layout for these cases.
-      await odc.writeRegistry({
-        values: { [session.userId]: { uiHomeUseWebArrangement: 'false' } },
-      });
+      await seedHome(session, LOCALE, { userSettings: { uiHomeUseWebArrangement: 'false' } });
     },
     expectedServer: session.serverUrl,
     label: 'home-failure',
   });
-  await waitHome();
+  await settled(home);
   const layout = await readHomeLayout();
   if (
     !layout.includes('resume') ||
@@ -115,10 +112,11 @@ async function freshApp() {
 
 /** The Home section types the app holds in memory, one per slot. */
 async function readHomeLayout() {
-  const sections = [];
-  for (let i = 0; i < HOME_SLOT_COUNT; i++)
-    sections.push(await getGlobalVal(`user.settings.homeSection${i}`));
-  return sections;
+  const fields = Object.fromEntries(
+    Array.from({ length: HOME_SLOT_COUNT }, (_, i) => [`s${i}`, `user.settings.homeSection${i}`]),
+  );
+  const found = await read(fields, { from: 'global' });
+  return Object.keys(fields).map((name) => found[name]);
 }
 
 /** A row that has loaded real items: more than a lone placeholder. */
@@ -131,16 +129,16 @@ const latestRows = (snap) => snap.rows.filter((r) => r.sectionId?.startsWith('la
 
 /** Go to Favorites, set `rules`, and come back: the Home tab's first load runs with them. */
 async function firstLoadWith(rules) {
-  await selectHomeTab('favorites');
+  await home.selectTab('favorites');
   await failRequests(rules);
-  await selectHomeTab('home');
+  await home.selectTab('home');
 }
 
 /**
  * Home has settled: no row is still showing a spinner. Every section has answered or failed, so
  * the rows have stopped being removed and inserted, and no failure was left spinning.
  */
-const settled = (snap) => snap.rows.every((r) => r.firstType !== 'Loading' || r.loadFailed);
+const rowsSettled = (snap) => snap.rows.every((r) => r.firstType !== 'Loading' || r.loadFailed);
 
 /**
  * Focus the row with `sectionId` and press OK on its failed tile, capturing it first if asked.
@@ -148,64 +146,87 @@ const settled = (snap) => snap.rows.every((r) => r.firstType !== 'Loading' || r.
  * Waits for Home to settle before choosing the row: until every section has answered, rows
  * above can still be removed (an empty section) and the index would point at the wrong row.
  */
-async function pressOkOnFailedRow(sectionId, captureName) {
-  const snap = await waitHomeRows((s) => settled(s) && isFailedTile(homeRow(s, sectionId)), {
-    label: `Home settled with ${sectionId} showing its failed tile`,
-  });
+async function pressOkOnFailedRow(sectionId, captureName, { causes, timeout } = {}) {
+  const snap = await see(
+    home.rows((s) => rowsSettled(s) && isFailedTile(home.row(s, sectionId))),
+    {
+      label: `Home settled with ${sectionId} showing its failed tile`,
+    },
+  );
   const index = snap.rows.findIndex((r) => r.sectionId === sectionId);
   expect(index).toBeGreaterThan(-1);
-  await focusHomeRow(index, sectionId);
+  await home.focusRow(index, sectionId);
   if (CAPTURE && captureName) await captureRawUI(captureName);
-  await press(ecp.Key.Ok);
+  return press(Key.Ok, {
+    causes:
+      causes ??
+      home.rows(
+        (s) => !isFailedTile(home.row(s, sectionId)),
+        `${sectionId} left its failed tile after OK`,
+      ),
+    timeout,
+  });
 }
 
 it('a section that fails on first load shows the failed tile, and OK loads it', async () => {
   await freshApp();
   await firstLoadWith([{ prefix: 'continue', kind: 'timeout', times: 1 }]);
 
-  await waitHomeRows((s) => isFailedTile(homeRow(s, 'resume')), {
-    label: 'Continue Watching showed its failed tile',
-  });
+  await see(
+    home.rows((s) => isFailedTile(home.row(s, 'resume'))),
+    {
+      label: 'Continue Watching showed its failed tile',
+    },
+  );
 
   // The rule is spent, so this load reaches the server.
   await pressOkOnFailedRow('resume', 'homeRowFailedWide');
-  await waitHomeRows((s) => hasItems(homeRow(s, 'resume')), {
-    label: 'Continue Watching loaded after OK',
-  });
+  await see(
+    home.rows((s) => hasItems(home.row(s, 'resume'))),
+    {
+      label: 'Continue Watching loaded after OK',
+    },
+  );
 });
 
 it('a section that fails on a refresh keeps its items', async () => {
   await freshApp();
-  const loaded = await waitHomeRows(
-    (s) => hasItems(homeRow(s, 'resume')) && s.results.resume?.status === 'ok',
+  const loaded = await see(
+    home.rows((s) => hasItems(home.row(s, 'resume')) && s.results.resume?.status === 'ok'),
     { label: 'Continue Watching loaded' },
   );
-  const before = { items: homeRow(loaded, 'resume').items, count: loaded.results.resume.count };
+  const before = { items: home.row(loaded, 'resume').items, count: loaded.results.resume.count };
 
   await failRequests([{ prefix: 'continue', kind: 'timeout', times: 1 }]);
   // Home refreshes every section on every return to it.
-  await navSearchReturn();
+  await home.returnFromSearch();
 
-  const after = await waitHomeRows((s) => (s.results.resume?.count ?? 0) > before.count, {
-    label: "Continue Watching's refresh finished",
-  });
+  const after = await see(
+    home.rows((s) => (s.results.resume?.count ?? 0) > before.count),
+    {
+      label: "Continue Watching's refresh finished",
+    },
+  );
   expect(after.results.resume.status).toBe('failed');
-  expect(homeRow(after, 'resume')?.items).toBe(before.items);
-  expect(homeRow(after, 'resume')?.loadFailed).toBe(false);
+  expect(home.row(after, 'resume')?.items).toBe(before.items);
+  expect(home.row(after, 'resume')?.loadFailed).toBe(false);
 });
 
 it('the libraries failing on first load show My Media failed, and OK builds Recently Added', async () => {
   await freshApp();
   await firstLoadWith([{ prefix: 'libraries', kind: 'timeout', times: 1 }]);
 
-  const failed = await waitHomeRows((s) => isFailedTile(homeRow(s, 'library')), {
-    label: 'My Media showed its failed tile',
-  });
+  const failed = await see(
+    home.rows((s) => isFailedTile(home.row(s, 'library'))),
+    {
+      label: 'My Media showed its failed tile',
+    },
+  );
   expect(latestRows(failed)).toEqual([]);
 
   await pressOkOnFailedRow('library', 'homeRowFailedLibrary');
-  await waitHomeRows(
-    (s) => hasItems(homeRow(s, 'library')) && latestRows(s).some((r) => hasItems(r)),
+  await see(
+    home.rows((s) => hasItems(home.row(s, 'library')) && latestRows(s).some((r) => hasItems(r))),
     { label: 'My Media and the Recently Added rows loaded after OK' },
   );
 });
@@ -218,23 +239,24 @@ it('the libraries failing with no My Media row show one Recently Added row, and 
   const sections = await readHomeLayout();
   for (let i = 0; i < HOME_SLOT_COUNT; i++) {
     if (LIBRARY_SECTION_TYPES.includes(sections[i])) {
-      await odc.setValue({
-        base: 'global',
-        keyPath: `user.settings.homeSection${i}`,
-        value: 'none',
-      });
+      await arrange(`user.settings.homeSection${i}`, 'none', { from: 'global' });
     }
   }
 
   await firstLoadWith([{ prefix: 'libraries', kind: 'timeout', times: 1 }]);
-  const failed = await waitHomeRows((s) => isFailedTile(homeRow(s, 'latestStandIn')), {
-    label: 'the Recently Added stand-in showed its failed tile',
-  });
-  expect(homeRow(failed, 'library')).toBeUndefined();
+  const failed = await see(
+    home.rows((s) => isFailedTile(home.row(s, 'latestStandIn'))),
+    {
+      label: 'the Recently Added stand-in showed its failed tile',
+    },
+  );
+  expect(home.row(failed, 'library')).toBeUndefined();
 
   await pressOkOnFailedRow('latestStandIn', 'homeRowFailedStandIn');
-  await waitHomeRows(
-    (s) => homeRow(s, 'latestStandIn') === undefined && latestRows(s).some((r) => hasItems(r)),
+  await see(
+    home.rows(
+      (s) => home.row(s, 'latestStandIn') === undefined && latestRows(s).some((r) => hasItems(r)),
+    ),
     { label: 'the Recently Added rows replaced the stand-in after OK' },
   );
 });
@@ -244,16 +266,22 @@ it('a Recently Added row that fails on first load shows the failed tile, not a s
   // The first latest-media request the run sends is the first row's.
   await firstLoadWith([{ prefix: 'latestRow-', kind: 'http', status: 500, times: 1 }]);
 
-  const snap = await waitHomeRows((s) => settled(s) && latestRows(s).some(isFailedTile), {
-    label: 'Home settled with a Recently Added row showing its failed tile',
-  });
+  const snap = await see(
+    home.rows((s) => rowsSettled(s) && latestRows(s).some(isFailedTile)),
+    {
+      label: 'Home settled with a Recently Added row showing its failed tile',
+    },
+  );
   expect(latestRows(snap).filter(isFailedTile)).toHaveLength(1);
 });
 
 async function recentlyAddedFixture() {
-  const snap = await waitHomeRows((s) => s.results.library !== undefined && settled(s), {
-    label: 'Home settled after the libraries answered',
-  });
+  const snap = await see(
+    home.rows((s) => s.results.library !== undefined && rowsSettled(s)),
+    {
+      label: 'Home settled after the libraries answered',
+    },
+  );
   expect(snap.results.library.status, 'Recently Added fixture: libraries must load').toBe('ok');
   const populated = latestRows(snap).filter(hasItems);
   if (populated.length === 0)
@@ -269,9 +297,12 @@ it('OK on a failed Recently Added row shows the spinner at once and loads it, ev
   const failedId = populated[0].sectionId;
   const prefix = latestRequestPrefix(failedId);
   await firstLoadWith([{ prefix, kind: 'http', status: 500, times: 1 }]);
-  await waitHomeRows((s) => settled(s) && isFailedTile(homeRow(s, failedId)), {
-    label: `Home settled with ${failedId} showing its failed tile`,
-  });
+  await see(
+    home.rows((s) => rowsSettled(s) && isFailedTile(home.row(s, failedId))),
+    {
+      label: `Home settled with ${failedId} showing its failed tile`,
+    },
+  );
 
   // The libraries fail again, so only a direct retry can reload the row; its answer is held
   // for 3 s so the spinner is there to see. Before, the tile never changed.
@@ -279,14 +310,19 @@ it('OK on a failed Recently Added row shows the spinner at once and loads it, ev
     { prefix: 'libraries', kind: 'timeout', times: 1 },
     { prefix, kind: 'slow', ms: 3000, times: 1 },
   ]);
-  await pressOkOnFailedRow(failedId, 'homeRowRetryingLatest');
-  await waitHomeRows((s) => isSpinning(homeRow(s, failedId)), {
-    label: `${failedId} showed the spinner after OK`,
+  await pressOkOnFailedRow(failedId, 'homeRowRetryingLatest', {
+    causes: home.rows(
+      (s) => isSpinning(home.row(s, failedId)),
+      `${failedId} showed the spinner after OK`,
+    ),
     timeout: 2500,
   });
-  await waitHomeRows((s) => hasItems(homeRow(s, failedId)), {
-    label: `${failedId} loaded after OK`,
-  });
+  await see(
+    home.rows((s) => hasItems(home.row(s, failedId))),
+    {
+      label: `${failedId} loaded after OK`,
+    },
+  );
 });
 
 it('OK on a failed Recently Added row while the rest are still loading spins it, then loads it when the run ends', async () => {
@@ -317,17 +353,21 @@ it('OK on a failed Recently Added row while the rest are still loading spins it,
     s.rows
       .filter((r) => !r.sectionId?.startsWith('latest_'))
       .every((r) => r.firstType !== 'Loading' || r.loadFailed);
-  const snap = await waitHomeRows(
-    (s) => notLatestSettled(s) && isFailedTile(homeRow(s, failedId)) && isSpinning(otherRow(s)),
+  const snap = await see(
+    home.rows(
+      (s) => notLatestSettled(s) && isFailedTile(home.row(s, failedId)) && isSpinning(otherRow(s)),
+    ),
     { label: `${failedId} failed while ${otherId} is still loading` },
   );
   const index = snap.rows.findIndex((r) => r.sectionId === failedId);
   expect(index).toBeGreaterThan(-1);
 
-  await focusHomeRow(index, failedId);
-  await press(ecp.Key.Ok);
-  const spinning = await waitHomeRows((s) => isSpinning(homeRow(s, failedId)), {
-    label: `${failedId} showed the spinner after OK`,
+  await home.focusRow(index, failedId);
+  const spinning = await press(Key.Ok, {
+    causes: home.rows(
+      (s) => isSpinning(home.row(s, failedId)),
+      `${failedId} showed the spinner after OK`,
+    ),
     timeout: 2500,
   });
   // The run it waits on must still be going, or this is not the case under test.
@@ -335,10 +375,13 @@ it('OK on a failed Recently Added row while the rest are still loading spins it,
 
   // The held answer is already on its way; anything after it goes at full speed.
   await failRequests([]);
-  await waitHomeRows((s) => hasItems(homeRow(s, failedId)), {
-    label: `${failedId} loaded after the run ended`,
-    timeout: 30000,
-  });
+  await see(
+    home.rows((s) => hasItems(home.row(s, failedId))),
+    {
+      label: `${failedId} loaded after the run ended`,
+      timeout: 30000,
+    },
+  );
 });
 
 /**
@@ -364,10 +407,10 @@ it('Favorites: the items load failing on first load shows one Favorites row, and
   await freshApp();
   // The Favorites tab's first load runs when the tab is selected, so the rule is set before.
   await failRequests([{ prefix: 'favorites', kind: 'timeout', times: 1 }]);
-  await selectHomeTab('favorites');
+  await home.selectTab('favorites');
 
-  const failed = await waitHomeRows(
-    (s) => settled(s) && isFailedTile(homeRow(s, 'favoritesStandIn')),
+  const failed = await see(
+    home.rows((s) => rowsSettled(s) && isFailedTile(home.row(s, 'favoritesStandIn'))),
     { label: 'Favorites settled with the stand-in showing its failed tile' },
   );
   // No type's row is left over: at most People, which has its own request.
@@ -376,8 +419,10 @@ it('Favorites: the items load failing on first load shows one Favorites row, and
   ]);
 
   await pressOkOnFailedRow('favoritesStandIn', 'favoritesFailedStandIn');
-  await waitHomeRows(
-    (s) => homeRow(s, 'favoritesStandIn') === undefined && hasItems(homeRow(s, favType)),
+  await see(
+    home.rows(
+      (s) => home.row(s, 'favoritesStandIn') === undefined && hasItems(home.row(s, favType)),
+    ),
     { label: `the ${favType} row replaced the stand-in after OK` },
   );
 });
@@ -386,24 +431,29 @@ it('Favorites: People failing alone shows its failed tile while the other rows l
   const favType = await favoriteRowType();
   await freshApp();
   await failRequests([{ prefix: 'favoritePeople', kind: 'timeout', times: 1 }]);
-  await selectHomeTab('favorites');
+  await home.selectTab('favorites');
 
-  await waitHomeRows(
-    (s) =>
-      settled(s) &&
-      isFailedTile(homeRow(s, 'Person')) &&
-      hasItems(homeRow(s, favType)) &&
-      s.results.favoritePeople?.status === 'failed',
+  await see(
+    home.rows(
+      (s) =>
+        rowsSettled(s) &&
+        isFailedTile(home.row(s, 'Person')) &&
+        hasItems(home.row(s, favType)) &&
+        s.results.favoritePeople?.status === 'failed',
+    ),
     { label: `People showed its failed tile and ${favType} loaded` },
   );
 
   await pressOkOnFailedRow('Person', 'favoritesFailedPeople');
-  const after = await waitHomeRows((s) => (s.results.favoritePeople?.count ?? 0) > 1, {
-    label: "People's retry finished",
-  });
+  const after = await see(
+    home.rows((s) => (s.results.favoritePeople?.count ?? 0) > 1),
+    {
+      label: "People's retry finished",
+    },
+  );
   expect(after.results.favoritePeople.status).toBe('ok');
   // An answered People load fills the row or, with no favorite people, removes it.
-  const people = homeRow(after, 'Person');
+  const people = home.row(after, 'Person');
   expect(people === undefined || hasItems(people)).toBe(true);
 });
 
@@ -417,50 +467,65 @@ it('Favorites: OK on People while the items load is still running does not send 
     { prefix: 'favoritePeople', kind: 'http', status: 500, times: 1 },
     { prefix: 'favorites', kind: 'slow', ms: 11000, times: 2 },
   ]);
-  await selectHomeTab('favorites');
+  await home.selectTab('favorites');
 
-  const snap = await waitHomeRows(
-    (s) => isFailedTile(homeRow(s, 'Person')) && isSpinning(homeRow(s, favType)),
+  const snap = await see(
+    home.rows((s) => isFailedTile(home.row(s, 'Person')) && isSpinning(home.row(s, favType))),
     { label: 'People failed while the items load is still running' },
   );
   const index = snap.rows.findIndex((r) => r.sectionId === 'Person');
   expect(index).toBeGreaterThan(-1);
-  await focusHomeRow(index, 'Person');
-  await press(ecp.Key.Ok);
-
-  await waitHomeRows((s) => (s.results.favoritePeople?.count ?? 0) > 1, {
-    label: "People's retry finished",
+  await home.focusRow(index, 'Person');
+  await press(Key.Ok, {
+    causes: home.rows(
+      (s) => !isFailedTile(home.row(s, 'Person')),
+      'People left its failed tile after OK',
+    ),
   });
+
+  await see(
+    home.rows((s) => (s.results.favoritePeople?.count ?? 0) > 1),
+    {
+      label: "People's retry finished",
+    },
+  );
   // Before, OK restarted the items load as well: stopping its Task left the first request on
   // its pool slot, and a second one went out beside it. 0 would mean the first had already
   // answered, so the case under test was not reached.
-  expect(await getGlobalVal('rtaHeldRequests')).toBe(1);
+  const { held } = await read({ held: 'rtaHeldRequests' }, { from: 'global' });
+  expect(held).toBe(1);
 
   // The held answer is already on its way; anything after it goes at full speed.
   await failRequests([]);
-  const after = await waitHomeRows((s) => hasItems(homeRow(s, favType)), {
-    label: `the ${favType} row loaded from the first items request`,
-  });
+  const after = await see(
+    home.rows((s) => hasItems(home.row(s, favType))),
+    {
+      label: `the ${favType} row loaded from the first items request`,
+    },
+  );
   expect(after.results.favorites.count).toBe(1);
 });
 
 it('Favorites: the items load failing on a refresh keeps the rows', async () => {
   const favType = await favoriteRowType();
   await freshApp();
-  await selectHomeTab('favorites');
-  const loaded = await waitHomeRows(
-    (s) => hasItems(homeRow(s, favType)) && s.results.favorites?.status === 'ok',
+  await home.selectTab('favorites');
+  const loaded = await see(
+    home.rows((s) => hasItems(home.row(s, favType)) && s.results.favorites?.status === 'ok'),
     { label: 'Favorites loaded' },
   );
   const before = { rows: loaded.rows, count: loaded.results.favorites.count };
 
   await failRequests([{ prefix: 'favorites', kind: 'timeout', times: 1 }]);
   // Home reloads the selected tab on every return to it.
-  await navSearchReturn();
+  await home.returnFromSearch();
 
-  const after = await waitHomeRows((s) => (s.results.favorites?.count ?? 0) > before.count, {
-    label: "Favorites' refresh finished",
-  });
+  const after = await see(
+    home.rows((s) => (s.results.favorites?.count ?? 0) > before.count),
+    {
+      label: "Favorites' refresh finished",
+    },
+  );
   expect(after.results.favorites.status).toBe('failed');
   expect(after.rows).toEqual(before.rows);
 });

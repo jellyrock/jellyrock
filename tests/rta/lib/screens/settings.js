@@ -3,7 +3,13 @@
  * once the screen is up.
  */
 import { odc } from 'roku-test-automation';
-import { navSettings, waitSettingsScreen } from '../nav.js';
+import {
+  navSettings,
+  settingsMenuTitles,
+  waitSettingsMenuHas,
+  waitSettingsScreen,
+  walkSettingsMenuTo,
+} from '../nav.js';
 import { fieldIs, focusIn, read } from '../verbs.js';
 
 const label = 'the Settings screen';
@@ -15,6 +21,20 @@ export const settings = Object.freeze({
   path: (predicate) => fieldIs('#path.text', predicate),
   /** From Home: the gear, through to the Settings screen settled. */
   arrive: () => navSettings(),
+  /** Walk the menu to the entry titled `title`. */
+  walkTo: (title) => walkSettingsMenuTo(title),
+  /** The titles of the menu now showing, in order. */
+  titles: () => settingsMenuTitles(),
+  /** The menu now showing lists `title`. */
+  menuHas(title, label = `the settings menu lists "${title}"`) {
+    return Object.freeze({
+      label,
+      async met() {
+        return (await settingsMenuTitles()).includes(title);
+      },
+      wait: (opts = {}) => waitSettingsMenuHas(title, opts.label ?? label),
+    });
+  },
   open: Object.freeze({
     label,
     async met() {

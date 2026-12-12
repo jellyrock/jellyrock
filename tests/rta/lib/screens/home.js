@@ -6,8 +6,24 @@
 import { seedHome, assertSeedTookEffect } from '../seed.js';
 import { hardRelaunch } from '../driver.js';
 import { focusIsInHomeContent } from '../home-list.js';
-import { openLibraryByType, selectHomeTab, startPlayback } from '../nav.js';
-import { focusIsInside, press, resendUntilFocused, waitFocused, waitHome } from '../steps.js';
+import {
+  focusHomeRow,
+  navSearchReturn,
+  openLibraryByType,
+  selectHomeTab,
+  startPlayback,
+} from '../nav.js';
+import {
+  focusIsInside,
+  homeListId,
+  homeRow,
+  press,
+  readHomeRows,
+  resendUntilFocused,
+  waitFocused,
+  waitHome,
+  waitHomeRows,
+} from '../steps.js';
 import { fieldIs, homeContent, Key } from '../verbs.js';
 
 function screenBehindPlayer(focus) {
@@ -27,6 +43,28 @@ export const home = Object.freeze({
   open: fieldIs('subtype()', (value) => value === 'Home'),
   playHeroMovie: startPlayback,
   content: homeContent(),
+  /**
+   * Home's rows (`readHomeRows`) satisfy `predicate`. `see` and `press({ causes })` return the
+   * snapshot that satisfied it.
+   */
+  rows(predicate, label = "Home's rows as expected") {
+    return Object.freeze({
+      label,
+      async met() {
+        const snap = await readHomeRows().catch(() => undefined);
+        return snap !== undefined && predicate(snap);
+      },
+      wait: (opts = {}) => waitHomeRows(predicate, { ...opts, label: opts.label ?? label }),
+    });
+  },
+  /** The row with `sectionId` in a `rows` snapshot, or undefined. */
+  row: homeRow,
+  /** Walk focus to the row at `index` in Home's rows; `sectionId` names it in a failure. */
+  focusRow: (index, sectionId) => focusHomeRow(index, sectionId),
+  /** The key path of the active list, for reads of its own fields. */
+  listId: () => homeListId(),
+  /** From Search back to Home. Home reloads its selected tab on every return. */
+  returnFromSearch: () => navSearchReturn(),
   /** Walk to the tab bar and select Home's `home` or `favorites` tab. */
   selectTab: (tabId) => selectHomeTab(tabId),
   /** Wait for focus after a player exit so a Back from Home cannot open the exit dialog. */

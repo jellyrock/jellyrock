@@ -8,39 +8,15 @@
  * Every case starts from the user's default settings (seedHome resets them).
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { captureRawUI } from '../capture.js';
-import {
-  navSettings,
-  selectHomeTab,
-  settingsMenuTitles,
-  waitPageMenu,
-  waitSettingsMenuHas,
-  walkSettingsMenuTo,
-} from '../lib/nav.js';
-import {
-  getActiveVal,
-  getActiveVals,
-  getVal,
-  getVals,
-  homeListId,
-  press,
-  scrollFocus,
-  waitDialogClosed,
-  waitFor,
-  waitFocusInHomeContent,
-  waitFocused,
-  waitHome,
-  walkOverhangRowTo,
-} from '../lib/steps.js';
+import { arrange } from '../lib/arrange.js';
+import { home, listDialog, overhang, overlayDialog, settings } from '../lib/screens/index.js';
+import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
 
 const CAPTURE = process.env.RTA_CAPTURE === '1';
 const LOCALE = RTA_CONFIG.languages[0];
-const atSettingsIcon = (f) => f?.node?.id === 'settingsIcon';
 
 let session;
 
@@ -48,60 +24,33 @@ beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
 });
 
-async function launchHome(label) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label);
-  await waitHome();
-}
-
-/** The text of each row of the list dialog on show. */
-async function dialogRows() {
-  const count = await getVal('#optionList.content.getChildCount()');
-  const rows = [];
-  for (let i = 0; i < count; i++) rows.push(await getVal(`#optionList.content.${i}.title`));
-  return rows;
-}
-
 /** The gear on Home, then OK: Home's menu. */
 async function openHomeMenu(label) {
-  await walkOverhangRowTo('settingsIcon', { label: `the gear on ${label}` });
-  await press(ecp.Key.Ok);
-  await waitPageMenu(label);
+  await overhang.walkTo('settingsIcon', `the gear on ${label}`);
+  await press(Key.Ok, { causes: listDialog.pageMenu });
 }
 
 /** In Home's open menu: row `menuRow`, then row `listRow` of a list whose first row reads `firstRow`. */
 async function pick(label, menuRow, firstRow, listRow) {
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: menuRow,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    label: `${label}: the menu row`,
-  });
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === firstRow, {
-    label: `${label}: the list`,
-    timeout: 10000,
-  });
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: listRow,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    label: `${label}: the list row`,
-  });
-  await press(ecp.Key.Ok);
-  await waitDialogClosed(label);
+  await listDialog.walkTo(menuRow, `${label}: the menu row`);
+  await press(Key.Ok, { causes: listDialog.firstRow((t) => t === firstRow), timeout: 10000 });
+  await listDialog.walkTo(listRow, `${label}: the list row`);
+  await press(Key.Ok, { causes: overlayDialog.closed });
 }
 
 const readSetting = async (name) =>
-  (await odc.getValue({ base: 'global', keyPath: `user.settings.${name}` })).value;
+  (await read({ value: `user.settings.${name}` }, { from: 'global' })).value;
+
+/** In Home's open menu: back from a list, onto the menu, whose first row no list shows. */
+const backToMenu = () =>
+  press(Key.Back, {
+    causes: listDialog.firstRow((t) => typeof t === 'string' && t.startsWith('Row Layout (')),
+  });
 
 it("Home's gear lists Home's settings with their values, then All settings; Favorites lists Row Layout", async () => {
-  await launchHome('the Home menu');
+  await home.arrive({ session, locale: LOCALE, label: 'the Home menu' });
   await openHomeMenu('Home');
-  expect(await dialogRows(), 'the Home tab menu, at the default settings').toEqual([
+  expect(await listDialog.rows(), 'the Home tab menu, at the default settings').toEqual([
     'Row Layout (Full Width)',
     'Episode Images Next Up (Web client)',
     'Max Items per Row (32)',
@@ -110,20 +59,18 @@ it("Home's gear lists Home's settings with their values, then All settings; Favo
     'All settings',
   ]);
   // Each row wears its glyph in the gutter, as the player's settings menu does
-  const icons = await getVals([0, 1, 2, 3, 4, 5].map((i) => `#optionList.content.${i}.icon`));
+  const icons = await listDialog.icons(6);
   ['rowLayout_', 'episodeImages_', 'rowSize_', 'maxDays_', 'rewatching_', 'settings_menu_'].forEach(
     (glyph, i) => expect(icons[i], `row ${i}'s glyph`).toContain(glyph),
   );
   if (CAPTURE) await captureRawUI('homeMenu');
-  await press(ecp.Key.Back);
-  await waitDialogClosed('the Home menu closed');
-  await waitFocused(atSettingsIcon, { timeout: 8000, interval: 250, label: 'back on the gear' });
-  await press(ecp.Key.Down);
-  await waitFocusInHomeContent({ label: "Home's rows again, below the row" });
+  await press(Key.Back, { causes: overlayDialog.closed });
+  await see(overhang.onIcon('settingsIcon'), { timeout: 8000, label: 'back on the gear' });
+  await press(Key.Down, { causes: home.content });
 
-  await selectHomeTab('favorites');
+  await home.selectTab('favorites');
   await openHomeMenu('the Favorites tab');
-  expect(await dialogRows(), 'the Favorites tab menu').toEqual([
+  expect(await listDialog.rows(), 'the Favorites tab menu').toEqual([
     'Row Layout (Full Width)',
     'All settings',
   ]);
@@ -131,69 +78,55 @@ it("Home's gear lists Home's settings with their values, then All settings; Favo
 });
 
 it("Row Layout picked from Home's menu lays the rows out again in place and saves it", async () => {
-  await launchHome('Row Layout from the menu');
-  const list = await homeListId();
-  expect((await getActiveVals([`${list}.translation`]))[0], 'full width to begin with').toEqual([
-    0, 126,
-  ]);
+  await home.arrive({ session, locale: LOCALE, label: 'Row Layout from the menu' });
+  const list = await home.listId();
+  const { translation: before } = await read({ translation: `${list}.translation` });
+  expect(before, 'full width to begin with').toEqual([0, 126]);
 
   await openHomeMenu('Home');
   await pick('Row Layout: Original', 0, 'Original', 0);
 
-  const [translation, focusXOffset] = await getActiveVals([
-    `${list}.translation`,
-    `${list}.focusXOffset`,
-  ]);
+  const { translation, focusXOffset } = await read({
+    translation: `${list}.translation`,
+    focusXOffset: `${list}.focusXOffset`,
+  });
   expect(translation, 'the rows moved in from the edge, under the tabs').toEqual([96, 126]);
   expect(focusXOffset, 'and the focus offset follows').toEqual([]);
   expect(await readSetting('uiRowLayout'), 'saved as Settings saves it').toBe('original');
 });
 
 it("Max Days Next Up picked from Home's menu is saved and reloads Home's rows", async (testCtx) => {
-  await launchHome('Max Days from the menu');
-  const list = await homeListId();
+  await home.arrive({ session, locale: LOCALE, label: 'Max Days from the menu' });
+  const list = await home.listId();
   const markPath = `${list}.content.0.0.title`;
-  const [firstTitle] = await getActiveVals([markPath]);
+  const { firstTitle } = await read({ firstTitle: markPath });
   if (typeof firstTitle !== 'string') testCtx.skip("Home's first row has no item to mark");
   // A reload gives every cell a new item node, so a mark on this one says whether it happened
-  await odc.setValue({ base: 'global', keyPath: `activeRoutedView.${markPath}`, value: 'rta-old' });
+  await arrange(markPath, 'rta-old');
 
   await openHomeMenu('Home');
   await pick('Max Days Next Up: 30 days', 3, 'No limit', 3);
 
   expect(await readSetting('uiDetailsMaxDaysNextUp'), 'saved as an integer').toBe(30);
   // eslint-disable-next-line jellyrock-rta/wait-justified -- DYN: Home's list id is a run-time value (homeListId). The row's first item is replaced by the reload's appendChildren and holds until the next load, so a poll cannot miss it.
-  await waitFor(markPath, (t) => typeof t === 'string' && t !== 'rta-old', {
-    read: getActiveVal,
-    label: "Home's rows reloaded",
-    timeout: 20000,
-  });
+  const reloaded = fieldIs(markPath, (t) => typeof t === 'string' && t !== 'rta-old');
+  await see(reloaded, { label: "Home's rows reloaded", timeout: 20000 });
 
   await openHomeMenu('Home again');
-  expect((await dialogRows())[3], 'the menu names the new value').toBe(
+  expect((await listDialog.rows())[3], 'the menu names the new value').toBe(
     'Max Days Next Up (30 days)',
   );
 });
 
 /** In Home's open menu: open row `menuRow`'s list, wait for its first row, and return its rows. */
 async function openList(label, menuRow, firstRow) {
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: menuRow,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    label: `${label}: the menu row`,
-  });
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === firstRow, {
-    label: `${label}: the list`,
-    timeout: 10000,
-  });
-  return dialogRows();
+  await listDialog.walkTo(menuRow, `${label}: the menu row`);
+  await press(Key.Ok, { causes: listDialog.firstRow((t) => t === firstRow), timeout: 10000 });
+  return listDialog.rows();
 }
 
 it("each of Home's lists offers its setting's choices, the one in force focused", async () => {
-  await launchHome('the Home lists');
+  await home.arrive({ session, locale: LOCALE, label: 'the Home lists' });
   await openHomeMenu('Home');
 
   expect(await openList('Row Layout', 0, 'Original'), 'Row Layout').toEqual([
@@ -201,8 +134,7 @@ it("each of Home's lists offers its setting's choices, the one in force focused"
     'Full Width',
   ]);
   if (CAPTURE) await captureRawUI('homeRowLayoutList');
-  await press(ecp.Key.Back);
-  await waitPageMenu('the menu again');
+  await backToMenu();
 
   expect(await openList('Episode Images', 1, 'Use Web Client Setting'), 'Episode Images').toEqual([
     'Use Web Client Setting',
@@ -210,8 +142,7 @@ it("each of Home's lists offers its setting's choices, the one in force focused"
     'Use Show Image',
   ]);
   if (CAPTURE) await captureRawUI('homeEpisodeImagesList');
-  await press(ecp.Key.Back);
-  await waitPageMenu('the menu again');
+  await backToMenu();
 
   expect(await openList('Max Items per Row', 2, '8'), 'Max Items per Row').toEqual([
     '8',
@@ -222,10 +153,9 @@ it("each of Home's lists offers its setting's choices, the one in force focused"
     '64',
     '100',
   ]);
-  expect(await getVal('#optionList.itemFocused'), 'the default, 32, in focus').toBe(3);
+  expect((await listDialog.state()).focused, 'the default, 32, in focus').toBe(3);
   if (CAPTURE) await captureRawUI('homeRowSizeList');
-  await press(ecp.Key.Back);
-  await waitPageMenu('the menu again');
+  await backToMenu();
 
   expect(await openList('Max Days Next Up', 3, 'No limit'), 'Max Days Next Up').toEqual([
     'No limit',
@@ -238,8 +168,7 @@ it("each of Home's lists offers its setting's choices, the one in force focused"
     '365 days',
   ]);
   if (CAPTURE) await captureRawUI('homeMaxDaysList');
-  await press(ecp.Key.Back);
-  await waitPageMenu('the menu again');
+  await backToMenu();
 
   expect(await openList('Rewatching Next Up', 4, 'Disabled'), 'Rewatching Next Up').toEqual([
     'Disabled',
@@ -248,16 +177,22 @@ it("each of Home's lists offers its setting's choices, the one in force focused"
 });
 
 it("Settings holds Home's settings in User Interface's Home group", async () => {
-  await launchHome('the Home group in Settings');
-  await navSettings();
-  await walkSettingsMenuTo('User Interface');
-  await press(ecp.Key.Right);
-  await waitSettingsMenuHas('Home', 'the User Interface group');
-  await walkSettingsMenuTo('Home');
-  await press(ecp.Key.Right);
-  await waitSettingsMenuHas('Row Layout', 'the Home group');
+  await home.arrive({ session, locale: LOCALE, label: 'the Home group in Settings' });
+  await settings.arrive();
+  await settings.walkTo('User Interface');
+  const { path: atTop } = await read({ path: '#path.text' });
+  await press(Key.Right, {
+    causes: settings.path((t) => typeof t === 'string' && t !== atTop),
+  });
+  await see(settings.menuHas('Home'), { label: 'the User Interface group' });
+  await settings.walkTo('Home');
+  const { path: inGroup } = await read({ path: '#path.text' });
+  await press(Key.Right, {
+    causes: settings.path((t) => typeof t === 'string' && t !== inGroup),
+  });
+  await see(settings.menuHas('Row Layout'), { label: 'the Home group' });
   if (CAPTURE) await captureRawUI('settingsHomeGroup');
-  expect(await settingsMenuTitles(), 'the Home group').toEqual([
+  expect(await settings.titles(), 'the Home group').toEqual([
     'Episode Images Next Up',
     'Max Days Next Up',
     'Max Items per Row',
