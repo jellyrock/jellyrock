@@ -196,7 +196,8 @@ it('Favorites filter: unfavoriting a channel from its page drops it and the focu
   for (const id of [first, second, third]) await favorite(id, true);
   await openGuide('guide favorites filter');
 
-  // The guide's Filter chip: Favorites is its one row, and Back closes the menu
+  // The guide's Filter chip: Favorites is its one row, a toggle. OK applies the filter and
+  // reopens the menu, which keeps focus after the guide reloads, and Back closes it
   await headerStrip.focusChip('filter');
   await press(Key.Ok, { causes: listDialog.open, timeout: 8000, label: 'the Filter menu' });
   await press(Key.Ok, {
