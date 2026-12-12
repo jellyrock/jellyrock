@@ -12,7 +12,7 @@ import { beforeAll, it, expect } from 'vitest';
 import { odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { PAGE_SIZE } from '../lib/fixture-contract.js';
-import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { openLibraryByType } from '../lib/nav.js';
@@ -41,12 +41,7 @@ async function movieCount() {
   const url =
     `${RTA_CONFIG.server.url}/Items?userId=${session.userId}&ParentId=${moviesId}` +
     '&Recursive=true&IncludeItemTypes=Movie&Limit=0';
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `MediaBrowser Client="JellyRock-RTA", Device="rta", DeviceId="${session.deviceId}", Version="1", Token="${session.token}"`,
-    },
-  });
-  return (await res.json()).TotalRecordCount;
+  return (await getJson(url, tokenHeader(session.token))).TotalRecordCount;
 }
 
 function waitChildCount(predicate, label) {
