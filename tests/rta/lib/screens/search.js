@@ -10,6 +10,7 @@
  */
 import { RTA_CONFIG } from '../../config.js';
 import {
+  navSearch,
   openSearchKeyboard,
   SKELETON_TYPE,
   submitSearchFromKeyboard,
@@ -89,6 +90,8 @@ export const search = Object.freeze({
   skeletonType: SKELETON_TYPE,
 
   // Actions
+  /** From Home: type `query` (the configured search query by default), submit, and wait for the results to settle. */
+  arrive: ({ query } = {}) => navSearch({ query }),
   /** From Home: the search icon, OK, then wait for the keyboard to hold focus. */
   openKeyboard: () => openSearchKeyboard(),
   /** Type `text` into the keyboard and confirm the query shows the old text plus `text`. */

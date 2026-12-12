@@ -37,20 +37,9 @@ import {
   clearUserSettings,
   userSettingValues,
 } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
-import { navSeriesDetails, navMovieDetails, focusDetailButton } from '../lib/nav.js';
-import {
-  waitFor,
-  waitDialogClosed,
-  waitFocused,
-  waitFocusInside,
-  walkFocusInto,
-  getVal,
-  getActiveVals,
-  press,
-} from '../lib/steps.js';
-import { home, videoPlayer, listDialog, overlayDialog } from '../lib/screens/index.js';
-import { Key, press as pressFor, see, read, fieldIs, focusIn, focusId } from '../lib/verbs.js';
+import { hardRelaunch } from '../lib/driver.js';
+import { home, videoPlayer, listDialog, overlayDialog, itemDetails } from '../lib/screens/index.js';
+import { Key, press, see, read, fieldIs, focusIn, focusId, focusText } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
 
 const CAPTURE = process.env.RTA_CAPTURE === '1';
@@ -155,12 +144,12 @@ async function pausedOsd(userSettings = null, itemId = heroId) {
   // stream that never opened as an OSD timeout.
   await videoPlayer.mediaPlaying('osd dialogs');
   await videoPlayer.openOsd(itemId, 'osd visible');
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: videoPlayer.osdIs(itemId, false),
     timeout: 8000,
     label: 'osd hidden',
   });
-  await pressFor(Key.Play, {
+  await press(Key.Play, {
     causes: videoPlayer.osdIs(itemId, true),
     timeout: 15000,
     interval: 500,
@@ -228,52 +217,48 @@ it('series watched button opens the standard confirm dialog; back cancels it', a
   const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'tvshows'), 'shows');
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'series watched dialog', { landing });
-  await navSeriesDetails({ libraries });
+  await itemDetails.arrive({ kind: 'series', ctx: { libraries } });
 
   // The group walk, the identity gate and the pressed-on capture all live in
   // `focusDetailButton`, shared because `navSubtitlePanel` needs the identical
   // walk, and a second copy of a walk whose whole point is a subtle async-index
   // bug is how that bug comes back. Its doc comment carries the reasoning.
-  const { pressedOn, pressedIndex, wantedIndex } = await focusDetailButton('watchedButton');
-  await press(ecp.Key.Ok);
+  const { pressedOn, pressedIndex, wantedIndex } = await itemDetails.focusButton('watchedButton');
 
   // The JRDialog overlay mounts on the scene with two TextButtons under the panel.
   // #buttonRow is a child id (recursive findNode), not a field, so don't chain it off #jrDialog.
-  await waitFor('#buttonRow.getChildCount()', (n) => n === 2, {
-    label: 'confirm dialog button row',
+  await press(Key.Ok, {
+    causes: overlayDialog.buttons(2, {
+      // No confirm appeared. `onWatchedButtonPressed` opens one for ANY `item.type =
+      // "Series"`, so there are only two ways here: the press did not land on
+      // `watchedButton`, or this detail is not a Series and `toggleWatched()` ran
+      // silently. Both produce an identical dump, and a Movie detail has a
+      // `#watchedButton` too, so read the TYPE, which separates them outright.
+      // `#extrasGrid` carries it (`ItemDetails` sets `m.extrasGrid.type` from `item.type`),
+      // scoped to the active view because every ItemDetails has one.
+      observed: async () => {
+        const { type, id, title } = await itemDetails.identity();
+        return {
+          detailType: type,
+          detailId: id,
+          detailTitle: title,
+          pressedOnId: pressedOn?.node?.id,
+          pressedOnSubtype: pressedOn?.node?.subtype,
+          pressedIndex,
+          wantedIndex,
+        };
+      },
+    }),
     timeout: 10000,
-    // No confirm appeared. `onWatchedButtonPressed` opens one for ANY `item.type =
-    // "Series"`, so there are only two ways here: the press did not land on
-    // `watchedButton`, or this detail is not a Series and `toggleWatched()` ran
-    // silently. Both produce an identical dump, and a Movie detail has a
-    // `#watchedButton` too, so read the TYPE, which separates them outright.
-    // `#extrasGrid` carries it (`ItemDetails` sets `m.extrasGrid.type` from `item.type`),
-    // scoped to the active view because every ItemDetails has one.
-    observed: async () => {
-      const [type, parentId, title] = await getActiveVals([
-        '#extrasGrid.type',
-        '#extrasGrid.parentId',
-        '#videoTitle.text',
-      ]);
-      return {
-        detailType: type,
-        detailId: parentId,
-        detailTitle: title,
-        pressedOnId: pressedOn?.node?.id,
-        pressedOnSubtype: pressedOn?.node?.subtype,
-        pressedIndex,
-        wantedIndex,
-      };
-    },
+    label: 'confirm dialog button row',
   });
 
   if (CAPTURE) await captureRawUI('confirmDialog');
 
   // Identify the buttons by their rendered labels rather than hardcoding the
   // translated strings. ODC can read a field off an indexed child, but not call a
-  // method on one, so focus is asserted via the focused NODE (waitFocused).
-  const cancelLabel = await getVal('#buttonRow.0.text');
-  const confirmLabel = await getVal('#buttonRow.1.text');
+  // method on one, so focus is asserted via the focused NODE (focusText).
+  const { cancel: cancelLabel, confirm: confirmLabel } = await overlayDialog.buttonLabels();
 
   // Both labels asserted READ, and asserted DIFFERENT, before anything is compared to
   // them, otherwise every wait below is vacuous. An absent read answers `undefined`, and
@@ -296,28 +281,28 @@ it('series watched button opens the standard confirm dialog; back cancels it', a
   );
 
   // showConfirmDialog focuses the SAFE side first
-  await waitFocused((f) => f.node?.text === cancelLabel, {
-    label: 'cancel focused on open',
-    timeout: 5000,
-  });
+  await see(focusText(cancelLabel), { label: 'cancel focused on open', timeout: 5000 });
 
   // Focus WRAPS at the ends, matching JRButtonGroup (the app's other horizontal
   // button row). Two Rights on a two-button dialog must land back on Cancel; a
   // dialog that dead-ends at the last button would stay on the confirm side.
-  await press(ecp.Key.Right);
-  await waitFocused((f) => f.node?.text === confirmLabel, {
+  await press(Key.Right, {
+    causes: focusText(confirmLabel),
     label: 'confirm focused after right',
     timeout: 5000,
   });
-  await press(ecp.Key.Right);
-  await waitFocused((f) => f.node?.text === cancelLabel, {
+  await press(Key.Right, {
+    causes: focusText(cancelLabel),
     label: 'focus wrapped back to cancel',
     timeout: 5000,
   });
 
   // Back cancels: the overlay removes itself from the scene
-  await press(ecp.Key.Back);
-  await waitDialogClosed('confirm dialog dismissed', { timeout: 10000 });
+  await press(Key.Back, {
+    causes: overlayDialog.closed,
+    label: 'confirm dialog dismissed',
+    timeout: 10000,
+  });
 
   // Focus is restored to the opener, asserted as a POSITIVE signal, which is also what
   // makes the wait honest. A poll for "focus is no longer on the dialog" would be
@@ -325,13 +310,13 @@ it('series watched button opens the standard confirm dialog; back cancels it', a
   // is meant to catch; waiting for focus to arrive back in the detail button group can
   // only pass by the restoration actually happening, and fails as a diagnosed timeout
   // naming this step when it does not.
-  await waitFocusInside('#buttons', {
+  await see(itemDetails.buttons, {
     label: 'focus restored to the opener after dismiss',
     timeout: 8000,
   });
   // Kept as well as the wait: the wait proves focus ARRIVED, this proves it did not stay
   // on a dismissed overlay that is somehow still in the chain. Different failures.
-  const afterCloseFocusId = await getVal('focusedChild.id');
+  const { id: afterCloseFocusId } = await read({ id: 'focusedChild.id' }, { from: 'scene' });
   if (afterCloseFocusId === 'jrDialog') throw new Error('focus stuck on dismissed dialog');
 });
 
@@ -348,51 +333,38 @@ it('item description opens the overview overlay; back restores focus to it', asy
   });
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'item description overlay', { landing });
-  await navMovieDetails({ libraries });
+  await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
 
   // Guard the fixture before asserting on it: a movie with no overview leaves
   // #itemDescription hidden and every check below would pass having driven
   // nothing (tests/rta/CLAUDE.md: make it throw when it verified nothing).
-  const overview = await getVal('#itemDescription.text');
+  const overview = await itemDetails.overview();
   if (typeof overview !== 'string' || overview.length === 0)
     throw new Error(
       `hero movie has no overview on this fixture (#itemDescription.text = ${overview})`,
     );
 
   // Not a JRButtonGroup, so teleporting focus here sticks, with no index to re-assert.
-  // WALKED up the ladder, not teleported. Up from the button group targets an interactive
-  // track dropdown if there is one and falls through to the description if there is not
-  // (the "up" branch of `ItemDetails.onKeyEvent()`, through
-  // `pickTrackDropdownFromButtons()`); Up from a CLOSED dropdown gets there via
-  // `requestFocusReturn` -> `ItemDetails.onDropdownRequestUp()`. So the rung count is a
-  // property of the fixture's tracks, and a fixed number of presses would be wrong on one
-  // server or the other. Pressing until focus ARRIVES is right on both, which is why this
-  // is a guarded walk rather than a counted one.
-  //
-  // 8000/500 rather than the 5000 a teleport was happy with: this now spends a tick per
-  // rung, and the budget has to cover the presses (see `walkFocusInto`).
-  await waitFocused((f) => f.node?.id === 'itemDescription', {
-    label: 'item description focused',
-    timeout: 8000,
-    interval: 500,
-    action: walkFocusInto(ecp.Key.Up, '#itemDescription'),
-  });
-
-  await press(ecp.Key.Ok);
+  // WALKED up the ladder, not teleported: see `itemDetails.focusDescription()`.
+  await itemDetails.focusDescription();
 
   // The SHARED id is the point: the hand-rolled path never set it.
-  await waitFor('#jrDialog.id', (v) => v === 'jrDialog', {
-    label: 'overview overlay mounted with the shared id',
+  await press(Key.Ok, {
+    causes: overlayDialog.open,
     timeout: 10000,
+    label: 'overview overlay mounted with the shared id',
   });
 
   if (CAPTURE) await captureRawUI('overviewDialog');
 
-  await press(ecp.Key.Back);
-  await waitDialogClosed('overview overlay dismissed', { timeout: 10000 });
+  await press(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'overview overlay dismissed',
+  });
 
   // returnFocusTo was passed explicitly as the FocusableOverview itself.
-  await waitFocused((f) => f.node?.id === 'itemDescription', {
+  await see(focusId('itemDescription'), {
     label: 'focus restored to the item description',
     timeout: 5000,
   });
@@ -424,9 +396,9 @@ it('a scrolling overview overlay opens focused on the text, not on OK', async ()
   });
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'scrolling overview overlay', { landing });
-  await navMovieDetails({ libraries });
+  await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
 
-  const overview = await getVal('#itemDescription.text');
+  const overview = await itemDetails.overview();
   if (typeof overview !== 'string' || overview.length === 0)
     throw new Error(
       `hero movie has no overview on this fixture (#itemDescription.text = ${overview})`,
@@ -434,53 +406,34 @@ it('a scrolling overview overlay opens focused on the text, not on OK', async ()
 
   // App-memory only: the next relaunch resets it, so no restore step is needed.
   const long = `${overview} `.repeat(40);
-  await odc.setValue({ base: 'scene', keyPath: '#itemDescription.text', value: long });
+  await itemDetails.setOverview(long);
 
-  // WALKED up the ladder, not teleported. Up from the button group targets an interactive
-  // track dropdown if there is one and falls through to the description if there is not
-  // (the "up" branch of `ItemDetails.onKeyEvent()`, through
-  // `pickTrackDropdownFromButtons()`); Up from a CLOSED dropdown gets there via
-  // `requestFocusReturn` -> `ItemDetails.onDropdownRequestUp()`. So the rung count is a
-  // property of the fixture's tracks, and a fixed number of presses would be wrong on one
-  // server or the other. Pressing until focus ARRIVES is right on both, which is why this
-  // is a guarded walk rather than a counted one.
-  //
-  // 8000/500 rather than the 5000 a teleport was happy with: this now spends a tick per
-  // rung, and the budget has to cover the presses (see `walkFocusInto`).
-  await waitFocused((f) => f.node?.id === 'itemDescription', {
-    label: 'item description focused',
-    timeout: 8000,
-    interval: 500,
-    action: walkFocusInto(ecp.Key.Up, '#itemDescription'),
-  });
-  await press(ecp.Key.Ok);
-
-  await waitFor('#jrDialog.id', (v) => v === 'jrDialog', {
-    label: 'overview overlay mounted',
+  // WALKED up the ladder, not teleported: see `itemDetails.focusDescription()`.
+  await itemDetails.focusDescription();
+  await press(Key.Ok, {
+    causes: overlayDialog.open,
     timeout: 10000,
+    label: 'overview overlay mounted',
   });
 
   // Guard the premise before asserting on it: if this body did not scroll, the
   // focus assertion below would be asserting the wrong branch (tests/rta/CLAUDE.md).
-  await waitFor('#scrollTrack.visible', (v) => v === true, {
-    label: 'overview body scrolls',
-    timeout: 10000,
-  });
+  await see(overlayDialog.scrolls, { label: 'overview body scrolls', timeout: 10000 });
 
-  await waitFocused((f) => f.node?.id === 'textClip', {
-    label: 'opening focus on the scroll area',
-    timeout: 5000,
-  });
+  await see(focusId('textClip'), { label: 'opening focus on the scroll area', timeout: 5000 });
 
   // And it holds: `down` scrolls rather than being swallowed by a focused OK.
-  await press(ecp.Key.Down);
-  await waitFor('#scrollContent.translation', (t) => Array.isArray(t) && t[1] < 0, {
-    label: 'down scrolled the body',
+  await press(Key.Down, {
+    causes: overlayDialog.bodyScrolled,
     timeout: 5000,
+    label: 'down scrolled the body',
   });
 
-  await press(ecp.Key.Back);
-  await waitDialogClosed('overview overlay dismissed', { timeout: 10000 });
+  await press(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'overview overlay dismissed',
+  });
 });
 
 // The playback-time pickers moved off SceneManager's shared returnData onto
@@ -508,7 +461,7 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
   await videoPlayer.focusOsdButton('showVideoSourceMenu');
   // Focus opens ON the list: the picker's job is picking, and there is no
   // footer button to compete for it.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: listDialog.open,
     timeout: 10000,
     label: 'list focused on open',
@@ -532,7 +485,7 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
   await listDialog.walkTo(rows - 1, 'focus walked to the last row');
 
   // Past the end -> wraps
-  await pressFor(Key.Down, {
+  await press(Key.Down, {
     causes: listDialog.focused((n) => n === 0),
     timeout: 8000,
     label: 'DOWN on the last row wrapped to the top',
@@ -545,14 +498,14 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
 
   // ...and UP on the first row wraps the other way, which is the reason wrapping
   // is worth having: one press reaches the end of a long list.
-  await pressFor(Key.Up, {
+  await press(Key.Up, {
     causes: listDialog.focused((n) => n === rows - 1),
     timeout: 8000,
     label: 'UP on the first row wrapped to the bottom',
   });
 
   // Back is the only exit, so it has to work from anywhere in the list.
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'Back dismissed the dialog',
@@ -575,7 +528,7 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
 it('osd info button opens the playback-info report; back dismisses it', async () => {
   await pausedOsd();
   await videoPlayer.focusOsdButton('showVideoInfoPopup');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.report,
     timeout: 25000,
     label: 'playback info report reached the dialog',
@@ -641,7 +594,7 @@ it('osd info button opens the playback-info report; back dismisses it', async ()
 
   if (CAPTURE) await captureRawUI('playbackInfoDialog');
 
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'playback info dismissed',
@@ -661,7 +614,7 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
   const itemId = capMovieId();
   await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }, itemId);
   await videoPlayer.focusOsdButton('showVideoInfoPopup');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.report,
     timeout: 25000,
     label: 'playback info report reached the dialog',
@@ -711,7 +664,7 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
     label: "a refresh did not change the report's shape",
   });
 
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'playback info dismissed',
@@ -733,7 +686,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
 
   // The gear menu, carrying each value (No limit: pausedOsd cleared any bitrate cap). Waited on
   // by its first row's title, because a row count cannot tell it from a short picker.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: videoPlayer.gearMenu,
     timeout: 10000,
     label: 'gear menu open',
@@ -756,7 +709,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   if (CAPTURE) await captureRawUI('playbackSettingsMenu');
 
   // OK opens the bitrate picker, with No limit first and checked.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: listDialog.firstRow((t) => t === 'No limit'),
     timeout: 10000,
     label: 'bitrate picker open',
@@ -769,7 +722,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   expect(await listDialog.rowSelected(0), 'No limit is the current value').toBe(true);
 
   // Back returns to the gear menu, not to the OSD, on the bitrate row.
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: videoPlayer.gearMenu,
     timeout: 10000,
     label: 'Back from the bitrate picker reopened the gear menu',
@@ -781,18 +734,18 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   );
 
   // The same from the resolution picker: Back lands on the resolution row.
-  await pressFor(Key.Down, {
+  await press(Key.Down, {
     causes: listDialog.focused((n) => n === 1),
     timeout: 5000,
     label: 'resolution row focused',
   });
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: listDialog.firstRow((t) => typeof t === 'string' && !t.startsWith('Maximum')),
     timeout: 10000,
     label: 'resolution picker open',
   });
   await see(listDialog.open, { label: 'resolution picker focused', timeout: 5000 });
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: videoPlayer.gearMenu,
     timeout: 10000,
     label: 'Back from the resolution picker reopened the gear menu',
@@ -803,12 +756,12 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   );
 
   // Into the bitrate picker again, down to the lowest step, and pick it.
-  await pressFor(Key.Up, {
+  await press(Key.Up, {
     causes: listDialog.focused((n) => n === 0),
     timeout: 5000,
     label: 'bitrate row focused',
   });
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: listDialog.firstRow((t) => t === 'No limit'),
     timeout: 10000,
     label: 'bitrate picker open (second time)',
@@ -821,7 +774,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
     { from: 'scene' },
   );
   expect(lowest).toBe('1 Mbps');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'the pick closed the picker',
@@ -836,7 +789,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   // ...and applied: the stream now transcodes, and the report names the cap.
   await videoPlayer.openOsd(itemId, 'osd visible after the reload');
   await videoPlayer.focusOsdButton('showVideoInfoPopup');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.report,
     timeout: 25000,
     label: 'playback info report reached the dialog',
@@ -851,7 +804,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
   // The cause is the picked cap, which the report must see although Settings hold none.
   await expectBitrateCapApplied(reasons, 1000000, itemId);
 
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'playback info dismissed',
@@ -859,14 +812,14 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
 
   // The gear menu now reads the picked value.
   await videoPlayer.focusOsdButton('showPlaybackSettings');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: videoPlayer.gearMenu,
     timeout: 10000,
     label: 'gear menu open after the pick',
   });
   const { pickedRow } = await read({ pickedRow: '#optionList.content.0.title' }, { from: 'scene' });
   expect(pickedRow).toBe('Maximum Bitrate (1 Mbps)');
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'gear menu dismissed',
@@ -887,7 +840,7 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
 it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pick back without a reload', async () => {
   await pausedOsd();
   await videoPlayer.focusOsdButton('showPlaybackSettings');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: videoPlayer.gearMenu,
     timeout: 10000,
     label: 'gear menu open',
@@ -906,7 +859,7 @@ it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pic
   expect(repeatIcon).toContain('repeat_');
 
   await listDialog.walkTo(repeatIndex, 'repeat row focused');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: listDialog.firstRow((t) => t === 'Off'),
     timeout: 10000,
     label: 'repeat picker open',
@@ -926,12 +879,12 @@ it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pic
   if (CAPTURE) await captureRawUI('playbackSettingsRepeat');
 
   // Pick Repeat all: the picker closes and nothing reloads, so the OSD is still up and paused.
-  await pressFor(Key.Down, {
+  await press(Key.Down, {
     causes: listDialog.focused((n) => n === 1),
     timeout: 5000,
     label: 'Repeat all focused',
   });
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'the pick closed the picker',
@@ -956,7 +909,7 @@ it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pic
   if (CAPTURE) await captureRawUI('playbackSettingsGearLit');
 
   // The row reads the pick back.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: videoPlayer.gearMenu,
     timeout: 10000,
     label: 'gear menu open after the pick',
@@ -966,7 +919,7 @@ it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pic
     { from: 'scene' },
   );
   expect(pickedRow).toBe('Repeat (All)');
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'gear menu dismissed',
@@ -984,7 +937,7 @@ it('the playback report scrolls, hands focus to OK, and only closes from the but
   const itemId = capMovieId();
   await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }, itemId);
   await videoPlayer.focusOsdButton('showVideoInfoPopup');
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.report,
     timeout: 25000,
     label: 'playback info report reached the dialog',
@@ -1002,7 +955,7 @@ it('the playback report scrolls, hands focus to OK, and only closes from the but
   expect(translation).toEqual([0, 0]);
 
   // 1. DOWN scrolls the body.
-  await pressFor(Key.Down, {
+  await press(Key.Down, {
     causes: overlayDialog.bodyScrolled,
     timeout: 8000,
     label: 'down scrolled the body',
@@ -1022,7 +975,7 @@ it('the playback report scrolls, hands focus to OK, and only closes from the but
   );
 
   // 2. OK from the SCROLL AREA moves focus to the button and does not close.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.okRingIs(focusColor),
     timeout: 8000,
     label: 'OK moved focus to the button',
@@ -1033,21 +986,21 @@ it('the playback report scrolls, hands focus to OK, and only closes from the but
   expect(await overlayDialog.focusOn('okButton').met()).toBe(true);
 
   // 3. UP hands focus back to the scroll area (only because this body scrolls).
-  await pressFor(Key.Up, {
+  await press(Key.Up, {
     causes: overlayDialog.okRingIs(idleColor),
     timeout: 8000,
     label: 'up returned focus to the scroll area',
   });
 
   // 4. OK twice from the scroll area: first focuses the button, second closes.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.okRingIs(focusColor),
     timeout: 8000,
     label: 'first OK re-focused the button',
   });
   expect(await overlayDialog.open.met(), 'still open after the focusing press').toBe(true);
 
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'OK from the button closed the dialog',
@@ -1069,7 +1022,7 @@ it('a dialog keeps focus when the osd auto-hides underneath it', async () => {
 
   // The report's body is `sections`, not the string label it used to be. This
   // only needs the dialog to be UP and populated before the auto-hide window.
-  await pressFor(Key.Ok, {
+  await press(Key.Ok, {
     causes: overlayDialog.report,
     timeout: 25000,
     label: 'playback info rendered',
@@ -1089,7 +1042,7 @@ it('a dialog keeps focus when the osd auto-hides underneath it', async () => {
   });
 
   // ...and Back still closes the dialog rather than leaving playback.
-  await pressFor(Key.Back, {
+  await press(Key.Back, {
     causes: overlayDialog.closed,
     timeout: 10000,
     label: 'back closed the dialog after the osd auto-hide window',

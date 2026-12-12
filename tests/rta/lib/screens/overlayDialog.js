@@ -36,6 +36,23 @@ export const overlayDialog = Object.freeze({
     (t) => Array.isArray(t) && t[1] < 0,
     { from: 'scene' },
   ),
+  /**
+   * The confirm dialog's button row has `count` buttons. `observed` is the caller's
+   * diagnostic, read only when the wait times out.
+   */
+  buttons(count, { observed } = {}) {
+    const inner = fieldIs('#buttonRow.getChildCount()', (n) => n === count, { from: 'scene' });
+    return Object.freeze({
+      label: inner.label,
+      met: inner.met,
+      wait: (opts = {}) => inner.wait({ ...opts, observed }),
+    });
+  },
+  /** The confirm dialog's two button labels, read once. */
+  buttonLabels: () =>
+    read({ cancel: '#buttonRow.0.text', confirm: '#buttonRow.1.text' }, { from: 'scene' }),
+  /** The body is long enough to scroll. */
+  scrolls: fieldIs('#scrollTrack.visible', (v) => v === true, { from: 'scene' }),
   /** The OK button's ring is `color`. */
   okRingIs: (color) =>
     fieldIs('#jrDialog.#okButton.#buttonBorder.blendColor', (c) => c === color, {

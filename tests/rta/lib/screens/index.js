@@ -15,3 +15,4 @@ export { search } from './search.js';
 export { serverPicker } from './serverPicker.js';
 export { userPicker } from './userPicker.js';
 export { signIn } from './signIn.js';
+export { backdrop } from './backdrop.js';
