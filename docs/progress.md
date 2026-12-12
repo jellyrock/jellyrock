@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-12: docs: Update the README
 - 2026-12-12: test(rta): Migrate the Settings-driven specs to screens and verbs
 - 2026-12-12: test(rta): Migrate `dialogs` details and `backdrop-mode` to verbs
 - 2026-12-12: test(rta): Migrate the OSD cases of `dialogs.spec.js` to screens and verbs
