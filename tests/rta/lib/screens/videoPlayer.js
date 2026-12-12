@@ -6,7 +6,7 @@
  */
 import { ecp, odc } from 'roku-test-automation';
 import { diagnosedError, FAILURE_KINDS } from '../diagnostics.js';
-import { openOsdGearMenu } from '../nav.js';
+import { isGearMenuFirstRow, openOsdGearMenu, walkToOsdButton } from '../nav.js';
 import {
   getVal,
   getVals,
@@ -21,6 +21,7 @@ import {
 } from '../steps.js';
 import { withTimeout } from '../timeout.js';
 import { fieldFrom, fieldIs, focusOn, Key, read } from '../verbs.js';
+import { listDialog } from './listDialog.js';
 import { cast } from './playback.js';
 
 const queueCall = async (funcName, options) =>
@@ -120,6 +121,9 @@ async function closeAfterBack(itemId) {
   );
 }
 
+/** Whether the OSD has the button `buttonId`: it drops a button it has nothing to show. */
+const hasOsdButton = async (buttonId) => (await getVal(`#${buttonId}.id`)) === buttonId;
+
 export const videoPlayer = Object.freeze({
   open: fieldIs('subtype()', (v) => v === 'PlayerHostView'),
   focused: focusOn('VideoPlayerView'),
@@ -145,6 +149,22 @@ export const videoPlayer = Object.freeze({
     ),
   gearSelected: () => getVal('#showPlaybackSettings.isButtonSelected'),
   previousEnabled: () => getVal('#itemBack.isEnabled'),
+  hasOsdButton,
+  /**
+   * Walk the OSD footer to `buttonId`, without pressing it. The OSD drops buttons it has
+   * nothing to show, so a missing target is checked first: otherwise "this item has one audio
+   * track" arrives as an unexplained focus timeout.
+   */
+  async focusOsdButton(buttonId) {
+    if (!(await hasOsdButton(buttonId))) {
+      // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause
+      throw new Error(
+        `OSD has no #${buttonId}: the item this spec plays no longer has enough streams or sources for it`,
+      );
+    }
+    await walkToOsdButton(buttonId, `osd button ${buttonId} focused`);
+  },
+  gearMenu: listDialog.firstRow(isGearMenuFirstRow),
   openOsd: (itemId, label) => waitOsdUp(label, { itemId }),
   async openGear(itemId, label) {
     await waitOsdUp(label, { itemId });

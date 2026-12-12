@@ -96,11 +96,6 @@ export const BUDGETS = new Map([
   // Keys an audio seek ignores must change nothing; no app field reports a key that did not act.
   ['tests/rta/specs/in-screen-action-waits.spec.js', 1],
 
-  // Timer-window non-events only, since Phase 6b: a dialog that must survive its own 5 s
-  // auto-hide, and a Back that must not exit before it. The four pre-action settles that
-  // shared this entry are gone: two through `waitOsdUp`, two through `waitFocusInside`.
-  ['tests/rta/specs/dialogs.spec.js', 2],
-
   // Asynchronous teardown that no app field reports: see `retainedAfter`'s docblock.
   ['tests/rta/specs/leaks.spec.js', 1],
   // Paint settle before each capture: posters and backdrops draw after the grid reports loaded.
