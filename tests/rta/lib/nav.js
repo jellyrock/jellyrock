@@ -2066,23 +2066,32 @@ export function navLibraryFavorites(collectionType) {
 }
 
 /**
+ * Walk the OSD footer to the button with `buttonId` with real Rights, since OSDButtonGroup
+ * re-asserts its own buttonFocused index. Press Right only while focus is still inside the
+ * active routed view, as `navSearch`'s walk does. It does not press OK.
+ */
+export async function walkToOsdButton(buttonId, label) {
+  const atButton = (f) => f.node?.id === buttonId;
+  await waitFocused(atButton, {
+    timeout: 20000,
+    action: walkFocusUntil(ecp.Key.Right, atButton),
+    label,
+  });
+}
+
+/** The gear menu's first row: Maximum Bitrate, so a row count cannot mistake a short picker for it. */
+export const isGearMenuFirstRow = (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate (');
+
+/**
  * The OSD's gear (`#showPlaybackSettings`) -> OK -> its menu, open with focus inside. Start
  * with the OSD up. The first row is Maximum Bitrate, so a row count cannot mistake a short
  * picker for it. `OSD.applyGearState()` removes the button when its menu would be empty, and
  * the walk then times out naming the button.
  */
 export async function openOsdGearMenu() {
-  const atGear = (f) => f.node?.id === 'showPlaybackSettings';
-  await waitFocused(atGear, {
-    timeout: 20000,
-    action: walkFocusUntil(ecp.Key.Right, atGear),
-    label: 'the OSD gear focused',
-  });
+  await walkToOsdButton('showPlaybackSettings', 'the OSD gear focused');
   await press(ecp.Key.Ok);
-  await waitListDialogFirstRow(
-    (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate ('),
-    'the OSD gear menu',
-  );
+  await waitListDialogFirstRow(isGearMenuFirstRow, 'the OSD gear menu');
   await waitFocusInside('#optionList', { label: 'the OSD gear menu: focused', timeout: 5000 });
   await waitMenuImagesPainted('the OSD gear menu');
 }

@@ -30,7 +30,13 @@ import {
   selectBitrateCapMovie,
 } from '../lib/jellyfin.js';
 import { MIN_BITRATE_CAP_SOURCE_BPS } from '../lib/fixture-contract.js';
-import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
+import {
+  seedHome,
+  seedLibraryLanding,
+  assertSeedTookEffect,
+  clearUserSettings,
+  userSettingValues,
+} from '../lib/seed.js';
 import { hardRelaunch, ecp, odc } from '../lib/driver.js';
 import { navSeriesDetails, navMovieDetails, focusDetailButton } from '../lib/nav.js';
 import {
@@ -39,20 +45,12 @@ import {
   waitFocused,
   waitFocusInside,
   walkFocusInto,
-  walkFocusUntil,
-  focusIsInside,
-  waitHome,
-  waitMediaPlaying,
-  waitOsdUp,
-  stopPlayback,
-  scrollFocus,
-  PLAYING_STATES,
   getVal,
   getActiveVals,
-  getVals,
   press,
-  sleep,
 } from '../lib/steps.js';
+import { home, videoPlayer, listDialog, overlayDialog } from '../lib/screens/index.js';
+import { Key, press as pressFor, see, read, fieldIs, focusIn, focusId } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
 
 const CAPTURE = process.env.RTA_CAPTURE === '1';
@@ -92,12 +90,13 @@ function capMovieId() {
 // into screens.spec.js's store: true capture screens.
 afterAll(async () => {
   // A failed beforeAll still runs this. `session` is undefined until authenticate()
-  // resolves, and seedPlaybackSettings reads session.userId, so without this guard a
+  // resolves, and the cleanup reads session.userId, so without this guard a
   // server that refused the connection reports "Cannot read properties of undefined"
   // from the hook, burying the real setup error. Nothing was seeded in that case
   // either, so there is nothing to clean up.
   if (!session) return;
-  await seedPlaybackSettings(null);
+  await clearUserSettings(session.userId, PLAYBACK_SETTING_KEYS);
+  await expectNoPlaybackCap();
 });
 
 /**
@@ -114,25 +113,18 @@ afterAll(async () => {
  */
 const PLAYBACK_SETTING_KEYS = ['playbackBitrateMaxLimited', 'playbackBitrateLimit'];
 
-/** Seed the given playback settings, clearing any this file left behind. */
-async function seedPlaybackSettings(userSettings) {
-  const values = {};
-  for (const key of PLAYBACK_SETTING_KEYS) values[key] = null; // null = delete the key
-  Object.assign(values, userSettings ?? {});
-  await odc.writeRegistry({ values: { [session.userId]: values } });
-
-  // READ BACK when we asked for a clean slate. Without this the clearing half is
-  // untested: a test seeding a cap runs first and leaves it behind, and every
-  // later test inherits it while still passing, which is exactly how this got
-  // shipped the first time. Asserting the absence is what makes the reset real.
-  if (userSettings) return;
-  const reg = await odc.readRegistry();
-  const section = reg?.values?.[session.userId] ?? {};
+/**
+ * The registry holds no playback cap.
+ *
+ * READ BACK when we asked for a clean slate. Without this the clearing half is
+ * untested: a test seeding a cap runs first and leaves it behind, and every
+ * later test inherits it while still passing, which is exactly how this got
+ * shipped the first time. Asserting the absence is what makes the reset real.
+ */
+async function expectNoPlaybackCap() {
+  const saved = await userSettingValues(session.userId, PLAYBACK_SETTING_KEYS);
   for (const key of PLAYBACK_SETTING_KEYS) {
-    expect(
-      section[key],
-      `${key} survived the reset and will leak into later specs`,
-    ).toBeUndefined();
+    expect(saved[key], `${key} survived the reset and will leak into later specs`).toBeUndefined();
   }
 }
 
@@ -147,30 +139,33 @@ async function seedPlaybackSettings(userSettings) {
  * can reach the player and pause it.
  */
 async function pausedOsd(userSettings = null, itemId = heroId) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await seedPlaybackSettings(userSettings);
+  const expectedServer = await seedHome(session, LOCALE, { userSettings: userSettings ?? {} });
+  if (!userSettings) await expectNoPlaybackCap();
   await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'pausedOsd');
-  await waitHome();
+  await home.settled();
 
   // Cast rather than walk the grid: this spec is about the dialogs, and every
   // press between Home and the player is a chance to fail for another reason.
-  await ecp.sendInput({ params: { contentId: `id=${itemId}|action=play` } });
-  // Both gates, because they answer different questions. `waitMediaPlaying` reads the OS
+  await videoPlayer.cast(itemId);
+  // Both gates, because they answer different questions. `mediaPlaying` reads the OS
   // media player over ECP and reports `media-player-not-started` ("did a stream open at
-  // all"). `waitOsdUp` then reads the APP's own `state`, which is what `stateAllowsOSD()`
+  // all"). `openOsd` then reads the APP's own `state`, which is what `stateAllowsOSD()`
   // consults before it will open the OSD for an Up. Dropping the first would report a
   // stream that never opened as an OSD timeout.
-  await waitMediaPlaying('osd dialogs');
-  await waitOsdUp('osd visible', { itemId });
-  await press(ecp.Key.Back);
-  await waitFor('#osd.visible', (v) => v === false, { timeout: 8000, label: 'osd hidden' });
-  await press(ecp.Key.Play); // pause + re-show the OSD
-  await waitFor('#osd.visible', (v) => v === true, {
+  await videoPlayer.mediaPlaying('osd dialogs');
+  await videoPlayer.openOsd(itemId, 'osd visible');
+  await pressFor(Key.Back, {
+    causes: videoPlayer.osdIs(itemId, false),
+    timeout: 8000,
+    label: 'osd hidden',
+  });
+  await pressFor(Key.Play, {
+    causes: videoPlayer.osdIs(itemId, true),
     timeout: 15000,
     interval: 500,
     label: 'osd visible (paused)',
-  });
+  }); // pause + re-show the OSD
 }
 
 /**
@@ -194,7 +189,7 @@ async function expectBitrateCapApplied(reasons, capBps, itemId) {
     'the bitrate reason must name the Maximum Bitrate setting',
   ).toBe(true);
 
-  const url = await getVal(`#${itemId}.content.url`);
+  const url = await videoPlayer.itemField(itemId, 'content.url');
   const videoBitrate = Number(new URL(url).searchParams.get('VideoBitrate'));
   expect(videoBitrate, 'the transcode must carry a video bitrate').toBeGreaterThan(0);
   expect(videoBitrate, 'the transcode must not target more than the cap').toBeLessThanOrEqual(
@@ -202,34 +197,10 @@ async function expectBitrateCapApplied(reasons, capBps, itemId) {
   );
 }
 
-/**
- * Walk the OSD footer to the button with `buttonId` and press it.
- *
- * Focus is walked with real Rights rather than teleported, because OSDButtonGroup
- * re-asserts its own buttonFocused index. The OSD DROPS buttons it has nothing to
- * show (see the file header), so a missing target is checked for FIRST, otherwise
- * "this item has one audio track" arrives as an unexplained focus timeout.
- */
-async function osdHasButton(buttonId) {
-  return (await getVal(`#${buttonId}.id`)) === buttonId;
-}
-
-async function pressOsdButton(buttonId) {
-  if (!(await osdHasButton(buttonId))) {
-    throw new Error(
-      `OSD has no #${buttonId} — the item this spec plays no longer has enough streams/sources for it`,
-    );
-  }
-  // Same origin gate as `navSearch`'s walk: press Right only while focus is still inside
-  // the active routed view. The hand-rolled form pressed wherever focus was, which on the
-  // player means driving whatever took focus instead of the OSD.
-  const arrivedAtButton = (f) => f.node?.id === buttonId;
-  await waitFocused(arrivedAtButton, {
-    timeout: 20000,
-    action: walkFocusUntil(ecp.Key.Right, arrivedAtButton),
-    label: `osd button ${buttonId} focused`,
-  });
-  await press(ecp.Key.Ok);
+/** Whether the report's rows still have exactly these ids, in order. */
+function sameIds(sections, rowIds) {
+  const ids = sections.flatMap((s) => s.rows ?? []).map((r) => r.id);
+  return ids.length === rowIds.length && ids.every((id, i) => id === rowIds[i]);
 }
 
 /**
@@ -241,15 +212,15 @@ async function pressOsdButton(buttonId) {
  * helper avoided the only state that reproduces it.
  */
 async function playingOsd(userSettings = null) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await seedPlaybackSettings(userSettings);
+  const expectedServer = await seedHome(session, LOCALE, { userSettings: userSettings ?? {} });
+  if (!userSettings) await expectNoPlaybackCap();
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, 'playingOsd');
-  await waitHome();
+  await home.settled();
 
-  await ecp.sendInput({ params: { contentId: `id=${heroId}|action=play` } });
-  await waitMediaPlaying('osd auto-hide');
-  await waitOsdUp('osd visible (playing)', { itemId: heroId });
+  await videoPlayer.cast(heroId);
+  await videoPlayer.mediaPlaying('osd auto-hide');
+  await videoPlayer.openOsd(heroId, 'osd visible (playing)');
 }
 
 it('series watched button opens the standard confirm dialog; back cancels it', async () => {
@@ -529,67 +500,69 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
   //
   // Verified 2026-09-08: the demo server's hero (`Dracula`) reports 1 MediaSource, and
   // 0 of its 11 movies carry more than one, so this is not retunable to another item.
-  // `pressOsdButton` still THROWS for the four #showVideoInfoPopup callers below, which
+  // `focusOsdButton` still THROWS for the four #showVideoInfoPopup callers below, which
   // have no content precondition and where a missing button is a real defect.
-  if (!(await osdHasButton('showVideoSourceMenu'))) {
+  if (!(await videoPlayer.hasOsdButton('showVideoSourceMenu'))) {
     testCtx.skip('demo item has a single video source — the OSD correctly drops the button');
   }
-  await pressOsdButton('showVideoSourceMenu');
-
-  // The overlay mounts on the SCENE (not on the player), with one row per source.
-  await waitFor('#optionList.content.getChildCount()', (n) => typeof n === 'number' && n > 1, {
-    label: 'video-source dialog rows',
-    timeout: 10000,
-  });
-
-  if (CAPTURE) await captureRawUI('videoSourceDialog');
-
+  await videoPlayer.focusOsdButton('showVideoSourceMenu');
   // Focus opens ON the list: the picker's job is picking, and there is no
   // footer button to compete for it.
-  await waitFocusInside('#optionList', {
+  await pressFor(Key.Ok, {
+    causes: listDialog.open,
+    timeout: 10000,
     label: 'list focused on open',
-    timeout: 5000,
-    interval: 500,
   });
+
+  // The overlay mounts on the SCENE (not on the player), with one row per source.
+  await see(
+    fieldIs('#optionList.content.getChildCount()', (n) => typeof n === 'number' && n > 1, {
+      from: 'scene',
+    }),
+    { label: 'video-source dialog rows', timeout: 10000 },
+  );
+
+  if (CAPTURE) await captureRawUI('videoSourceDialog');
 
   // The list wraps in BOTH directions and Back is the only exit. This is the one
   // place that runs against a real LabelList, whose own wrap mode would swallow
   // both keys if it were ever re-enabled, which is the bug this replaced.
-  const rows = await getVal('#optionList.content.getChildCount()');
-  const startIndex = await getVal('#optionList.itemFocused');
+  const { rows } = await read({ rows: '#optionList.content.getChildCount()' }, { from: 'scene' });
 
-  for (let i = startIndex; i < rows - 1; i++) await press(ecp.Key.Down);
-  await waitFor('#optionList.itemFocused', (n) => n === rows - 1, {
-    label: 'focus walked to the last row',
+  await listDialog.walkTo(rows - 1, 'focus walked to the last row');
+
+  // Past the end -> wraps
+  await pressFor(Key.Down, {
+    causes: listDialog.focused((n) => n === 0),
     timeout: 8000,
-  });
-
-  await press(ecp.Key.Down); // past the end -> wraps
-  await waitFor('#optionList.itemFocused', (n) => n === 0, {
     label: 'DOWN on the last row wrapped to the top',
-    timeout: 8000,
   });
   // ...and it must not have dismissed on the way
-  if ((await getVal('#jrDialog.id')) !== 'jrDialog')
-    throw new Error('DOWN past the last row dismissed the dialog instead of wrapping');
+  expect(
+    await overlayDialog.open.met(),
+    'DOWN past the last row dismissed the dialog instead of wrapping',
+  ).toBe(true);
 
   // ...and UP on the first row wraps the other way, which is the reason wrapping
   // is worth having: one press reaches the end of a long list.
-  await press(ecp.Key.Up);
-  await waitFor('#optionList.itemFocused', (n) => n === rows - 1, {
-    label: 'UP on the first row wrapped to the bottom',
+  await pressFor(Key.Up, {
+    causes: listDialog.focused((n) => n === rows - 1),
     timeout: 8000,
+    label: 'UP on the first row wrapped to the bottom',
   });
 
   // Back is the only exit, so it has to work from anywhere in the list.
-  await press(ecp.Key.Back);
-  await waitDialogClosed('Back dismissed the dialog', { timeout: 10000 });
-  await waitFocused((f) => f.node?.id === 'showVideoSourceMenu', {
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'Back dismissed the dialog',
+  });
+  await see(focusId('showVideoSourceMenu'), {
     label: 'focus restored to the osd button',
     timeout: 8000,
   });
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 240000);
 
 // The playback-info report is built from a live /Sessions round-trip merged with
@@ -601,14 +574,17 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
 // rows actually arrived is the part a screenshot cannot tell you.
 it('osd info button opens the playback-info report; back dismisses it', async () => {
   await pausedOsd();
-  await pressOsdButton('showVideoInfoPopup');
-
-  await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
-    label: 'playback info report reached the dialog',
+  await videoPlayer.focusOsdButton('showVideoInfoPopup');
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.report,
     timeout: 25000,
+    label: 'playback info report reached the dialog',
   });
 
-  const sections = await getVal('#jrDialog.sections');
+  const { sections, tagline: status } = await read(
+    { sections: '#jrDialog.sections', tagline: '#jrDialog.tagline' },
+    { from: 'scene' },
+  );
   const rows = sections.flatMap((s) => s.rows ?? []);
 
   // Every row carries a stable id: that is what lets a refresh rewrite the live
@@ -629,7 +605,6 @@ it('osd info button opens the playback-info report; back dismisses it', async ()
   // it blank when the /Sessions fetch returned nothing, precisely so a dropped
   // request can never render as "Direct playing". So this assertion doubles as a
   // gate that the session actually arrived.
-  const status = await getVal('#jrDialog.tagline');
   expect(typeof status).toBe('string');
   expect(
     status.length,
@@ -645,26 +620,34 @@ it('osd info button opens the playback-info report; back dismisses it', async ()
   // from init()'s layout pass, which runs before any field is set, deriving
   // `scrolls = false` from an empty body and focusing OK on the strength of it.
   // Every other gate passed on this: nothing asserted opening focus APPEARANCE.
-  const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-  expect(focused?.keyPath, 'a scrolling report opens focused on the scroll area').toBe(
-    '#jrDialog.#textClip',
-  );
+  expect(
+    await overlayDialog.focusOn('textClip').met(),
+    'a scrolling report opens focused on the scroll area',
+  ).toBe(true);
 
   // Compare against the button's OWN color fields rather than a literal. The
   // theme is user-overridable, so a hard-coded colour would assert the default
   // palette rather than the focus state.
-  const ring = await getVal('#jrDialog.#okButton.#buttonBorder.blendColor');
-  const focusBorder = await getVal('#jrDialog.#okButton.focusBorder');
-  const idleBorder = await getVal('#jrDialog.#okButton.border');
+  const { ring, focusBorder, idleBorder } = await read(
+    {
+      ring: '#jrDialog.#okButton.#buttonBorder.blendColor',
+      focusBorder: '#jrDialog.#okButton.focusBorder',
+      idleBorder: '#jrDialog.#okButton.border',
+    },
+    { from: 'scene' },
+  );
   expect(ring, 'the unfocused OK button must not paint its focus ring').not.toBe(focusBorder);
   expect(ring, 'the unfocused OK button paints its idle border').toBe(idleBorder);
 
   if (CAPTURE) await captureRawUI('playbackInfoDialog');
 
-  await press(ecp.Key.Back);
-  await waitDialogClosed('playback info dismissed', { timeout: 10000 });
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'playback info dismissed',
+  });
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 240000);
 
 // The TRANSCODING half of the report, which is the half that exists for a reason:
@@ -677,17 +660,19 @@ it('osd info button opens the playback-info report; back dismisses it', async ()
 it('a user-capped bitrate transcodes, and the report says which setting did it', async () => {
   const itemId = capMovieId();
   await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }, itemId);
-  await pressOsdButton('showVideoInfoPopup');
-
-  await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
-    label: 'playback info report reached the dialog',
+  await videoPlayer.focusOsdButton('showVideoInfoPopup');
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.report,
     timeout: 25000,
+    label: 'playback info report reached the dialog',
   });
 
-  const status = await getVal('#jrDialog.tagline');
+  const { sections, tagline: status } = await read(
+    { sections: '#jrDialog.sections', tagline: '#jrDialog.tagline' },
+    { from: 'scene' },
+  );
   expect(status, 'a 1 Mbps cap must not direct play').not.toBe('Direct playing');
 
-  const sections = await getVal('#jrDialog.sections');
   const reasons = sections.find((sec) => sec.id === 'reasons');
   expect(reasons, 'a transcode must report why').toBeTruthy();
 
@@ -697,7 +682,7 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
   // produce at least one.
   const values = sections.flatMap((sec) => sec.rows).map((r) => r.value);
   expect(
-    values.some((v) => v.includes('\u2192')),
+    values.some((v) => v.includes('→')),
     'a transcode must show a source -> target arrow',
   ).toBe(true);
 
@@ -713,17 +698,26 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
   if (CAPTURE) await captureRawUI('playbackInfoTranscoding');
 
   // Let at least one refresh land. Reconciliation must rewrite values in place;
-  // if it rebuilt instead, the row set would churn under the user's scroll.
-  await sleep(7000);
-  const refreshed = await getVal('#jrDialog.sections');
-  const refreshedIds = refreshed.flatMap((sec) => sec.rows).map((r) => r.id);
-  expect(refreshedIds, "a refresh must not change the report's shape").toEqual(rowIds);
-  expect(await getVal('#jrDialog.id'), 'the dialog must survive its own refresh').toBe('jrDialog');
+  // if it rebuilt instead, the row set would churn under the user's scroll. The hold
+  // checks the shape on every tick of the window, and a closed dialog has no sections,
+  // so it also proves the dialog survived its own refresh.
+  const sameShape = fieldIs('#jrDialog.sections', (s) => Array.isArray(s) && sameIds(s, rowIds), {
+    from: 'scene',
+  });
+  await see(sameShape, { label: "the report's shape before the refresh window" });
+  await see(sameShape, {
+    for: 7000,
+    interval: 500,
+    label: "a refresh did not change the report's shape",
+  });
 
-  await press(ecp.Key.Back);
-  await waitDialogClosed('playback info dismissed', { timeout: 10000 });
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'playback info dismissed',
+  });
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 240000);
 
 // The OSD's gear: the whole Maximum Bitrate round trip a viewer makes. The menu shows
@@ -735,147 +729,154 @@ it('a user-capped bitrate transcodes, and the report says which setting did it',
 it('osd gear caps the bitrate for this playback without saving it, and Back steps out one level', async () => {
   const itemId = capMovieId();
   await pausedOsd(null, itemId);
-  await pressOsdButton('showPlaybackSettings');
+  await videoPlayer.focusOsdButton('showPlaybackSettings');
 
   // The gear menu, carrying each value (No limit: pausedOsd cleared any bitrate cap). Waited on
   // by its first row's title, because a row count cannot tell it from a short picker.
-  const gearMenuOpen = (label) =>
-    waitFor(
-      '#optionList.content.0.title',
-      (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate ('),
-      {
-        label,
-        timeout: 10000,
-      },
-    );
-  await gearMenuOpen('gear menu open');
-  await waitFocusInside('#optionList', { label: 'gear menu focused', timeout: 5000 });
-  const [bitrateRow, resolutionRow] = await getVals([
-    '#optionList.content.0.title',
-    '#optionList.content.1.title',
-  ]);
+  await pressFor(Key.Ok, {
+    causes: videoPlayer.gearMenu,
+    timeout: 10000,
+    label: 'gear menu open',
+  });
+  await see(listDialog.open, { label: 'gear menu focused', timeout: 5000 });
+  const { bitrateRow, resolutionRow, bitrateIcon, resolutionIcon } = await read(
+    {
+      bitrateRow: '#optionList.content.0.title',
+      resolutionRow: '#optionList.content.1.title',
+      // Each row wears its glyph in the gutter, the way the More menu's rows do.
+      bitrateIcon: '#optionList.content.0.icon',
+      resolutionIcon: '#optionList.content.1.icon',
+    },
+    { from: 'scene' },
+  );
   expect(bitrateRow).toBe('Maximum Bitrate (No limit)');
   expect(resolutionRow).toMatch(/^Maximum Resolution \(.+\)$/);
-  // Each row wears its glyph in the gutter, the way the More menu's rows do.
-  const [bitrateIcon, resolutionIcon] = await getVals([
-    '#optionList.content.0.icon',
-    '#optionList.content.1.icon',
-  ]);
   expect(bitrateIcon).toContain('speed_');
   expect(resolutionIcon).toContain('hd_');
   if (CAPTURE) await captureRawUI('playbackSettingsMenu');
 
   // OK opens the bitrate picker, with No limit first and checked.
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === 'No limit', {
-    label: 'bitrate picker open',
+  await pressFor(Key.Ok, {
+    causes: listDialog.firstRow((t) => t === 'No limit'),
     timeout: 10000,
+    label: 'bitrate picker open',
   });
   // FOCUSED, not only mounted: the picker opens from the gear menu's result handler,
   // and the gear menu closes after that, so a close that restored its own focus would
   // leave this picker on screen and deaf. Reading rows cannot see that.
-  await waitFocusInside('#optionList', { label: 'bitrate picker focused', timeout: 5000 });
+  await see(listDialog.open, { label: 'bitrate picker focused', timeout: 5000 });
   // Scene-rooted: the dialog is appended to the scene, not to the routed view.
-  expect(await getVal('#optionList.content.0.isSelected'), 'No limit is the current value').toBe(
-    true,
-  );
+  expect(await listDialog.rowSelected(0), 'No limit is the current value').toBe(true);
 
   // Back returns to the gear menu, not to the OSD, on the bitrate row.
-  await press(ecp.Key.Back);
-  await gearMenuOpen('Back from the bitrate picker reopened the gear menu');
-  await waitFocusInside('#optionList', { label: 'reopened gear menu focused', timeout: 5000 });
-  await waitFor('#optionList.itemFocused', (n) => n === 0, {
-    label: 'reopened on the bitrate row',
-    timeout: 5000,
+  await pressFor(Key.Back, {
+    causes: videoPlayer.gearMenu,
+    timeout: 10000,
+    label: 'Back from the bitrate picker reopened the gear menu',
   });
+  await see(listDialog.open, { label: 'reopened gear menu focused', timeout: 5000 });
+  await see(
+    listDialog.focused((n) => n === 0),
+    { label: 'reopened on the bitrate row', timeout: 5000 },
+  );
 
   // The same from the resolution picker: Back lands on the resolution row.
-  await press(ecp.Key.Down);
-  await waitFor('#optionList.itemFocused', (n) => n === 1, {
+  await pressFor(Key.Down, {
+    causes: listDialog.focused((n) => n === 1),
+    timeout: 5000,
     label: 'resolution row focused',
-    timeout: 5000,
   });
-  await press(ecp.Key.Ok);
-  await waitFor(
-    '#optionList.content.0.title',
-    (t) => typeof t === 'string' && !t.startsWith('Maximum'),
-    {
-      label: 'resolution picker open',
-      timeout: 10000,
-    },
+  await pressFor(Key.Ok, {
+    causes: listDialog.firstRow((t) => typeof t === 'string' && !t.startsWith('Maximum')),
+    timeout: 10000,
+    label: 'resolution picker open',
+  });
+  await see(listDialog.open, { label: 'resolution picker focused', timeout: 5000 });
+  await pressFor(Key.Back, {
+    causes: videoPlayer.gearMenu,
+    timeout: 10000,
+    label: 'Back from the resolution picker reopened the gear menu',
+  });
+  await see(
+    listDialog.focused((n) => n === 1),
+    { label: 'reopened on the resolution row', timeout: 5000 },
   );
-  await waitFocusInside('#optionList', { label: 'resolution picker focused', timeout: 5000 });
-  await press(ecp.Key.Back);
-  await gearMenuOpen('Back from the resolution picker reopened the gear menu');
-  await waitFor('#optionList.itemFocused', (n) => n === 1, {
-    label: 'reopened on the resolution row',
-    timeout: 5000,
-  });
 
   // Into the bitrate picker again, down to the lowest step, and pick it.
-  await press(ecp.Key.Up);
-  await waitFor('#optionList.itemFocused', (n) => n === 0, {
+  await pressFor(Key.Up, {
+    causes: listDialog.focused((n) => n === 0),
+    timeout: 5000,
     label: 'bitrate row focused',
-    timeout: 5000,
   });
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === 'No limit', {
-    label: 'bitrate picker open (second time)',
+  await pressFor(Key.Ok, {
+    causes: listDialog.firstRow((t) => t === 'No limit'),
     timeout: 10000,
+    label: 'bitrate picker open (second time)',
   });
-  await waitFocusInside('#optionList', {
-    label: 'bitrate picker focused (second time)',
-    timeout: 5000,
+  await see(listDialog.open, { label: 'bitrate picker focused (second time)', timeout: 5000 });
+  const { rows } = await read({ rows: '#optionList.content.getChildCount()' }, { from: 'scene' });
+  await listDialog.walkTo(rows - 1, 'focus walked to the lowest bitrate');
+  const { lowest } = await read(
+    { lowest: `#optionList.content.${rows - 1}.title` },
+    { from: 'scene' },
+  );
+  expect(lowest).toBe('1 Mbps');
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'the pick closed the picker',
   });
-  const rows = await getVal('#optionList.content.getChildCount()');
-  const startIndex = await getVal('#optionList.itemFocused');
-  for (let i = startIndex; i < rows - 1; i++) await press(ecp.Key.Down);
-  await waitFor('#optionList.itemFocused', (n) => n === rows - 1, {
-    label: 'focus walked to the lowest bitrate',
-    timeout: 8000,
-  });
-  expect(await getVal(`#optionList.content.${rows - 1}.title`)).toBe('1 Mbps');
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('the pick closed the picker', { timeout: 10000 });
 
   // The reload plays again, and Settings were left alone: the pick lasts for this queue.
-  await waitMediaPlaying('reload after the bitrate pick');
-  const reg = await odc.readRegistry();
-  const section = reg?.values?.[session.userId] ?? {};
-  expect(section.playbackBitrateMaxLimited, 'a gear pick must not be saved').toBeUndefined();
-  expect(section.playbackBitrateLimit, 'a gear pick must not be saved').toBeUndefined();
+  await videoPlayer.mediaPlaying('reload after the bitrate pick');
+  const saved = await userSettingValues(session.userId, PLAYBACK_SETTING_KEYS);
+  expect(saved.playbackBitrateMaxLimited, 'a gear pick must not be saved').toBeUndefined();
+  expect(saved.playbackBitrateLimit, 'a gear pick must not be saved').toBeUndefined();
 
   // ...and applied: the stream now transcodes, and the report names the cap.
-  await waitOsdUp('osd visible after the reload', { itemId });
-  await pressOsdButton('showVideoInfoPopup');
-  await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
-    label: 'playback info report reached the dialog',
+  await videoPlayer.openOsd(itemId, 'osd visible after the reload');
+  await videoPlayer.focusOsdButton('showVideoInfoPopup');
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.report,
     timeout: 25000,
+    label: 'playback info report reached the dialog',
   });
-  expect(await getVal('#jrDialog.tagline'), 'a 1 Mbps cap must not direct play').not.toBe(
-    'Direct playing',
+  const { sections, tagline } = await read(
+    { sections: '#jrDialog.sections', tagline: '#jrDialog.tagline' },
+    { from: 'scene' },
   );
-  const sections = await getVal('#jrDialog.sections');
+  expect(tagline, 'a 1 Mbps cap must not direct play').not.toBe('Direct playing');
   const reasons = sections.find((sec) => sec.id === 'reasons');
   expect(reasons, 'a transcode must report why').toBeTruthy();
   // The cause is the picked cap, which the report must see although Settings hold none.
   await expectBitrateCapApplied(reasons, 1000000, itemId);
 
-  await press(ecp.Key.Back);
-  await waitDialogClosed('playback info dismissed', { timeout: 10000 });
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'playback info dismissed',
+  });
 
   // The gear menu now reads the picked value.
-  await pressOsdButton('showPlaybackSettings');
-  await gearMenuOpen('gear menu open after the pick');
-  expect(await getVal('#optionList.content.0.title')).toBe('Maximum Bitrate (1 Mbps)');
-  await press(ecp.Key.Back);
-  await waitDialogClosed('gear menu dismissed', { timeout: 10000 });
-  await waitFocused((f) => f.node?.id === 'showPlaybackSettings', {
+  await videoPlayer.focusOsdButton('showPlaybackSettings');
+  await pressFor(Key.Ok, {
+    causes: videoPlayer.gearMenu,
+    timeout: 10000,
+    label: 'gear menu open after the pick',
+  });
+  const { pickedRow } = await read({ pickedRow: '#optionList.content.0.title' }, { from: 'scene' });
+  expect(pickedRow).toBe('Maximum Bitrate (1 Mbps)');
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'gear menu dismissed',
+  });
+  await see(focusId('showPlaybackSettings'), {
     label: 'focus restored to the gear',
     timeout: 8000,
   });
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 300000);
 
 // The gear's Repeat row: the third row, reading the queue's mode, whose picker offers Off,
@@ -885,70 +886,93 @@ it('osd gear caps the bitrate for this playback without saving it, and Back step
 // and the replay at the end of an item in playback-advance.spec.js.
 it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pick back without a reload', async () => {
   await pausedOsd();
-  await pressOsdButton('showPlaybackSettings');
-  const gearMenuOpen = (label) =>
-    waitFor(
-      '#optionList.content.0.title',
-      (t) => typeof t === 'string' && t.startsWith('Maximum Bitrate ('),
-      { label, timeout: 10000 },
-    );
-  await gearMenuOpen('gear menu open');
-  await waitFocusInside('#optionList', { label: 'gear menu focused', timeout: 5000 });
-  const rows = await getVal('#optionList.content.getChildCount()');
-  const repeatIndex = rows - 1;
-  expect(await getVal(`#optionList.content.${repeatIndex}.title`)).toBe('Repeat (Off)');
-  expect(await getVal(`#optionList.content.${repeatIndex}.icon`)).toContain('repeat_');
-
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: repeatIndex,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    label: 'repeat row focused',
-  });
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === 'Off', {
-    label: 'repeat picker open',
+  await videoPlayer.focusOsdButton('showPlaybackSettings');
+  await pressFor(Key.Ok, {
+    causes: videoPlayer.gearMenu,
     timeout: 10000,
+    label: 'gear menu open',
   });
-  await waitFocusInside('#optionList', { label: 'repeat picker focused', timeout: 5000 });
-  const [all, one, offSelected] = await getVals([
-    '#optionList.content.1.title',
-    '#optionList.content.2.title',
-    '#optionList.content.0.isSelected',
-  ]);
+  await see(listDialog.open, { label: 'gear menu focused', timeout: 5000 });
+  const { rows } = await read({ rows: '#optionList.content.getChildCount()' }, { from: 'scene' });
+  const repeatIndex = rows - 1;
+  const { repeatTitle, repeatIcon } = await read(
+    {
+      repeatTitle: `#optionList.content.${repeatIndex}.title`,
+      repeatIcon: `#optionList.content.${repeatIndex}.icon`,
+    },
+    { from: 'scene' },
+  );
+  expect(repeatTitle).toBe('Repeat (Off)');
+  expect(repeatIcon).toContain('repeat_');
+
+  await listDialog.walkTo(repeatIndex, 'repeat row focused');
+  await pressFor(Key.Ok, {
+    causes: listDialog.firstRow((t) => t === 'Off'),
+    timeout: 10000,
+    label: 'repeat picker open',
+  });
+  await see(listDialog.open, { label: 'repeat picker focused', timeout: 5000 });
+  const { all, one, offSelected } = await read(
+    {
+      all: '#optionList.content.1.title',
+      one: '#optionList.content.2.title',
+      offSelected: '#optionList.content.0.isSelected',
+    },
+    { from: 'scene' },
+  );
   expect(all).toBe('Repeat all');
   expect(one).toBe('Repeat one');
   expect(offSelected, 'Off is the current mode').toBe(true);
   if (CAPTURE) await captureRawUI('playbackSettingsRepeat');
 
   // Pick Repeat all: the picker closes and nothing reloads, so the OSD is still up and paused.
-  await press(ecp.Key.Down);
-  await waitFor('#optionList.itemFocused', (n) => n === 1, {
-    label: 'Repeat all focused',
+  await pressFor(Key.Down, {
+    causes: listDialog.focused((n) => n === 1),
     timeout: 5000,
+    label: 'Repeat all focused',
   });
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('the pick closed the picker', { timeout: 10000 });
-  await waitFocused((f) => f.node?.id === 'showPlaybackSettings', {
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'the pick closed the picker',
+  });
+  await see(focusId('showPlaybackSettings'), {
     label: 'focus restored to the gear',
     timeout: 8000,
   });
-  expect(await getVal('#osd.visible'), 'no reload: the OSD stays up').toBe(true);
   // The hero plays alone: under RepeatAll it wraps to itself, so next is a replay and stays
   // enabled; and the gear lights up while a gear row differs from the defaults.
-  expect(await getVal('#itemNext.isEnabled')).toBe(true);
-  expect(await getVal('#showPlaybackSettings.isButtonSelected')).toBe(true);
+  const { osdVisible, nextEnabled, gearLit } = await read(
+    {
+      osdVisible: '#osd.visible',
+      nextEnabled: '#itemNext.isEnabled',
+      gearLit: '#showPlaybackSettings.isButtonSelected',
+    },
+    { from: 'scene' },
+  );
+  expect(osdVisible, 'no reload: the OSD stays up').toBe(true);
+  expect(nextEnabled).toBe(true);
+  expect(gearLit).toBe(true);
   if (CAPTURE) await captureRawUI('playbackSettingsGearLit');
 
   // The row reads the pick back.
-  await press(ecp.Key.Ok);
-  await gearMenuOpen('gear menu open after the pick');
-  expect(await getVal(`#optionList.content.${repeatIndex}.title`)).toBe('Repeat (All)');
-  await press(ecp.Key.Back);
-  await waitDialogClosed('gear menu dismissed', { timeout: 10000 });
+  await pressFor(Key.Ok, {
+    causes: videoPlayer.gearMenu,
+    timeout: 10000,
+    label: 'gear menu open after the pick',
+  });
+  const { pickedRow } = await read(
+    { pickedRow: `#optionList.content.${repeatIndex}.title` },
+    { from: 'scene' },
+  );
+  expect(pickedRow).toBe('Repeat (All)');
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'gear menu dismissed',
+  });
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 240000);
 
 // The report's KEY MODEL, driven for real rather than inspected. The focus-ring
@@ -959,64 +983,77 @@ it('osd gear repeat row offers Off, Repeat all and Repeat one, and reads the pic
 it('the playback report scrolls, hands focus to OK, and only closes from the button', async () => {
   const itemId = capMovieId();
   await pausedOsd({ playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }, itemId);
-  await pressOsdButton('showVideoInfoPopup');
-
-  await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
-    label: 'playback info report reached the dialog',
+  await videoPlayer.focusOsdButton('showVideoInfoPopup');
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.report,
     timeout: 25000,
+    label: 'playback info report reached the dialog',
   });
 
   // Only meaningful on a body that actually overflows.
-  expect(await getVal('#jrDialog.#scrollThumb.visible'), 'this report must scroll').toBe(true);
-  expect(await getVal('#jrDialog.#scrollContent.translation')).toEqual([0, 0]);
+  const { thumbVisible, translation } = await read(
+    {
+      thumbVisible: '#jrDialog.#scrollThumb.visible',
+      translation: '#jrDialog.#scrollContent.translation',
+    },
+    { from: 'scene' },
+  );
+  expect(thumbVisible, 'this report must scroll').toBe(true);
+  expect(translation).toEqual([0, 0]);
 
   // 1. DOWN scrolls the body.
-  await press(ecp.Key.Down);
-  await waitFor('#jrDialog.#scrollContent.translation', (t) => Array.isArray(t) && t[1] < 0, {
-    label: 'down scrolled the body',
+  await pressFor(Key.Down, {
+    causes: overlayDialog.bodyScrolled,
     timeout: 8000,
+    label: 'down scrolled the body',
   });
 
-  // Resolve both colours ONCE, up front. They must not be read inside a waitFor
-  // predicate: an async predicate returns a Promise, which is always truthy, and
-  // the assertion passes vacuously, the exact trap tests/rta/CLAUDE.md names.
-  const focusColor = await getVal('#jrDialog.#okButton.focusBorder');
-  const idleColor = await getVal('#jrDialog.#okButton.border');
+  // Resolve both colours ONCE, up front, so the condition below compares against
+  // fixed values rather than reading the theme on every tick.
+  const { focusColor, idleColor } = await read(
+    {
+      focusColor: '#jrDialog.#okButton.focusBorder',
+      idleColor: '#jrDialog.#okButton.border',
+    },
+    { from: 'scene' },
+  );
   expect(focusColor, 'focus and idle colours must differ or nothing below is meaningful').not.toBe(
     idleColor,
   );
 
   // 2. OK from the SCROLL AREA moves focus to the button and does not close.
-  await press(ecp.Key.Ok);
-  await waitFor('#jrDialog.#okButton.#buttonBorder.blendColor', (c) => c === focusColor, {
-    label: 'OK moved focus to the button',
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.okRingIs(focusColor),
     timeout: 8000,
+    label: 'OK moved focus to the button',
   });
-  expect(await getVal('#jrDialog.id'), 'OK from the scroll area must NOT close the dialog').toBe(
-    'jrDialog',
+  expect(await overlayDialog.open.met(), 'OK from the scroll area must NOT close the dialog').toBe(
+    true,
   );
-  const focusedOnButton = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-  expect(focusedOnButton?.keyPath).toBe('#jrDialog.#okButton');
+  expect(await overlayDialog.focusOn('okButton').met()).toBe(true);
 
   // 3. UP hands focus back to the scroll area (only because this body scrolls).
-  await press(ecp.Key.Up);
-  await waitFor('#jrDialog.#okButton.#buttonBorder.blendColor', (c) => c === idleColor, {
-    label: 'up returned focus to the scroll area',
+  await pressFor(Key.Up, {
+    causes: overlayDialog.okRingIs(idleColor),
     timeout: 8000,
+    label: 'up returned focus to the scroll area',
   });
 
   // 4. OK twice from the scroll area: first focuses the button, second closes.
-  await press(ecp.Key.Ok);
-  await waitFor('#jrDialog.#okButton.#buttonBorder.blendColor', (c) => c === focusColor, {
-    label: 'first OK re-focused the button',
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.okRingIs(focusColor),
     timeout: 8000,
+    label: 'first OK re-focused the button',
   });
-  expect(await getVal('#jrDialog.id'), 'still open after the focusing press').toBe('jrDialog');
+  expect(await overlayDialog.open.met(), 'still open after the focusing press').toBe(true);
 
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('OK from the button closed the dialog', { timeout: 10000 });
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.closed,
+    timeout: 10000,
+    label: 'OK from the button closed the dialog',
+  });
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 240000);
 
 // REGRESSION. The OSD auto-hides 5s after the last keypress, and hiding used to
@@ -1028,41 +1065,38 @@ it('the playback report scrolls, hands focus to OK, and only closes from the but
 // returns early and the auto-hide never fires at all.
 it('a dialog keeps focus when the osd auto-hides underneath it', async () => {
   await playingOsd();
-  await pressOsdButton('showVideoInfoPopup');
+  await videoPlayer.focusOsdButton('showVideoInfoPopup');
 
   // The report's body is `sections`, not the string label it used to be. This
   // only needs the dialog to be UP and populated before the auto-hide window.
-  await waitFor('#jrDialog.sections', (v) => Array.isArray(v) && v.length > 0, {
-    label: 'playback info rendered',
+  await pressFor(Key.Ok, {
+    causes: overlayDialog.report,
     timeout: 25000,
+    label: 'playback info rendered',
   });
 
-  // Out-wait the 5s inactivity window without touching the remote: a keypress
-  // would reset the very timer under test.
-  await sleep(9000);
-
-  // The dialog must still own input. Asserted via the focused node rather than
-  // "#jrDialog exists": the bug left the dialog on screen and only took its focus,
-  // so presence alone would have passed while the dialog was already dead.
-  const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-  const keyPath = typeof focused?.keyPath === 'string' ? focused.keyPath : '';
-  // Through the shared predicate rather than a local `includes`, so this one-shot check
-  // reads focus the same way every waiting gate does (`#jrDialog` is a whole keyPath
-  // segment; the `#` is normalised in).
-  if (!focusIsInside(keyPath, 'jrDialog'))
-    throw new Error(
-      `focus left the dialog while the osd auto-hid (focused: ${keyPath || 'unknown'})`,
-    );
+  // The dialog must still own input, across a window longer than the 5s inactivity
+  // timer. Asserted via the focused node rather than "#jrDialog exists": the bug left
+  // the dialog on screen and only took its focus, so presence alone would have passed
+  // while the dialog was already dead. The hold checks focus on every tick and sends no
+  // key, since a keypress would reset the very timer under test.
+  await see(focusIn('jrDialog'), {
+    label: 'the dialog holds focus before the auto-hide window',
+  });
+  await see(focusIn('jrDialog'), {
+    for: 9000,
+    label: 'focus stayed in the dialog while the osd auto-hide window ran',
+  });
 
   // ...and Back still closes the dialog rather than leaving playback.
-  await press(ecp.Key.Back);
-  await waitDialogClosed('back closed the dialog after the osd auto-hide window', {
+  await pressFor(Key.Back, {
+    causes: overlayDialog.closed,
     timeout: 10000,
+    label: 'back closed the dialog after the osd auto-hide window',
   });
 
-  const mp = await ecp.getMediaPlayer().catch(() => null);
-  if (!mp || !PLAYING_STATES.includes(mp.state))
-    throw new Error('back exited playback instead of closing the dialog');
+  // Back must not exit playback: the player is still running.
+  await videoPlayer.mediaPlaying('back left playback running');
 
-  await stopPlayback();
+  await videoPlayer.stop();
 }, 240000);

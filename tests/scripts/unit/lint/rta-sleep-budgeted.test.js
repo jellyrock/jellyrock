@@ -46,6 +46,10 @@ const at = (relativePath) => path.join(process.cwd(), relativePath);
 const LEAKS = at('tests/rta/specs/leaks.spec.js');
 // Not in the table, so its budget is zero.
 const UNBUDGETED = at('tests/rta/screens.js');
+// A budgeted file for the `staleBudget` cases, taken from the table itself.
+const stale = [...BUDGETS].find(([, budget]) => budget >= 1);
+if (!stale) throw new Error('no budgeted file is left to test staleBudget against');
+const [STALE_FILE, STALE_BUDGET] = stale;
 
 describe('rta-sleep-budgeted', () => {
   ruleTester.run('sleep-budgeted', rule, {
@@ -104,20 +108,20 @@ describe('rta-sleep-budgeted', () => {
       },
 
       // Removing one leaves the table overstating the inventory. The code carries one
-      // FEWER sleep than the file's entry allows. That count is a literal, so lowering the
-      // entry again breaks this case, as it did when Phase 6b lowered `dialogs.spec.js`
-      // from 6 to 2 and five sleeps stopped being "one short" and started being over
-      // budget.
+      // FEWER sleep than the file's entry allows. The fixture comes from `BUDGETS`, so
+      // lowering or removing a row never breaks this case.
       {
-        filename: at('tests/rta/specs/dialogs.spec.js'),
-        code: `async function f() { await sleep(1); }`,
+        name: `one sleep fewer than ${STALE_FILE}'s budget`,
+        filename: at(STALE_FILE),
+        code: `async function f() { ${'await sleep(1); '.repeat(STALE_BUDGET - 1)}}`,
         errors: [{ messageId: 'staleBudget' }],
       },
 
       // Removing them ALL is the case that would rot silently if the rule bailed out on
       // an empty file: it has a budget, so the entry is still stale and must be lowered.
       {
-        filename: LEAKS,
+        name: `every sleep gone from ${STALE_FILE}`,
+        filename: at(STALE_FILE),
         code: `async function f() { await gateOnASignal(); }`,
         errors: [{ messageId: 'staleBudget' }],
       },
