@@ -8,7 +8,6 @@
  * submit leaves the overlay for the results with Down, and a failed one moves focus on to Try
  * again.
  */
-import { odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../../config.js';
 import {
   openSearchKeyboard,
@@ -24,7 +23,7 @@ import {
   waitFor,
   walkFocusUntil,
 } from '../steps.js';
-import { fieldFrom, fieldIs, focusIn, Key, see, type } from '../verbs.js';
+import { fieldFrom, fieldIs, focusId, focusIn, focusText, Key, see, type } from '../verbs.js';
 
 export { SKELETON_TYPE };
 
@@ -32,38 +31,11 @@ export { SKELETON_TYPE };
 const TOP_ROW = [' ', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'backspace', 'clear'];
 const TOP_LEFT = ' ';
 
-const readFocus = () => odc.getFocusedNode({ includeNode: true }).catch(() => null);
-
-/**
- * Focus is on the node with id `id`. `arrived` is the same test as a predicate over the focus
- * read, for a walk that presses until focus gets there.
- */
-function focusOnId(id, label) {
-  const arrived = (f) => f?.node?.id === id;
-  return Object.freeze({
-    label,
-    arrived,
-    met: async () => arrived(await readFocus()),
-    wait: (opts = {}) => waitFocused(arrived, { ...opts, label: opts.label ?? label }),
-  });
-}
-
-/** Focus is on the node whose `text` is `text`: a dialog button, by the label read off the screen. */
-function focusOnText(text, label) {
-  const arrived = (f) => f?.node?.text === text;
-  return Object.freeze({
-    label,
-    arrived,
-    met: async () => arrived(await readFocus()),
-    wait: (opts = {}) => waitFocused(arrived, { ...opts, label: opts.label ?? label }),
-  });
-}
-
 const keyboard = focusIn('#kbd');
-const results = focusOnId('searchSelect', 'focus on the results');
+const results = focusId('searchSelect', { label: 'focus on the results' });
 
 const suggestions = Object.freeze({
-  ...focusOnId('list', 'focus on the suggestion list'),
+  ...focusId('list', { label: 'focus on the suggestion list' }),
   /** The text of suggestion `index`, read once. */
   async description(index) {
     return getActiveVal(`#suggestions.#list.content.${index}.description`);
@@ -85,8 +57,8 @@ export const search = Object.freeze({
   keyboard,
   suggestions,
   results,
-  clearHistory: focusOnId('clearButton', 'focus on Clear History'),
-  retry: focusOnId('searchRetryButton', 'focus on Try again'),
+  clearHistory: focusId('clearButton', { label: 'focus on Clear History' }),
+  retry: focusId('searchRetryButton', { label: 'focus on Try again' }),
   /** The search screen is the active view and its overlay is closed: the results hold the screen. */
   collapsed: fieldFrom(
     'subtype() and isExpanded',
@@ -108,10 +80,10 @@ export const search = Object.freeze({
   counter: (predicate) => fieldIs('#suggestions.#counter.text', predicate),
 
   /**
-   * Focus is on the confirm-dialog button labeled `text`. Read the label off the dialog first
-   * and check it was read: an unread label is `undefined`, which any node without text equals.
+   * Focus is on the confirm-dialog button labeled `text`, a label read off the dialog first. An
+   * unread label never arrives (`focusText`).
    */
-  dialogButton: (text) => focusOnText(text, `focus on the "${text}" button`),
+  dialogButton: (text) => focusText(text, { label: `focus on the "${text}" button` }),
 
   // Constants
   skeletonType: SKELETON_TYPE,

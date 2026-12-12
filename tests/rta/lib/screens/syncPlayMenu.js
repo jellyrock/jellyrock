@@ -1,14 +1,7 @@
 import { odc } from 'roku-test-automation';
 import { focusOverhangIcon } from '../nav.js';
-import {
-  focusIsInside,
-  getActiveVal,
-  getVal,
-  press as sendKey,
-  scrollFocus,
-  waitFocused,
-} from '../steps.js';
-import { fieldIs, focusIn, Key, press, read, see } from '../verbs.js';
+import { getActiveVal, getVal, press as sendKey, scrollFocus } from '../steps.js';
+import { fieldIs, focusId, focusIn, focusText, Key, press, read, see } from '../verbs.js';
 import { overlayDialog } from './overlayDialog.js';
 
 const listFetchOpen = fieldIs(
@@ -16,18 +9,15 @@ const listFetchOpen = fieldIs(
   (waits) => waits && Object.keys(waits).length >= 1,
   { from: 'scene' },
 );
-const atIcon = (focus) => focus?.node?.id === 'syncplayIcon';
+const iconFocused = focusId('syncplayIcon', { label: 'focus on the SyncPlay icon' });
+// A strict read: a failed one throws, where a condition reads it as no focus.
 const focused = () => odc.getFocusedNode({ includeNode: true });
 
 export const syncPlayMenu = Object.freeze({
   async focusIcon() {
-    if (!atIcon(await focused())) await focusOverhangIcon('syncplayIcon');
+    if (!(await iconFocused.met())) await focusOverhangIcon('syncplayIcon');
   },
-  iconFocused: Object.freeze({
-    label: 'focus on the SyncPlay icon',
-    met: async () => atIcon(await focused()),
-    wait: (opts) => waitFocused(atIcon, opts),
-  }),
+  iconFocused,
   focusedNodeId: async () => (await focused())?.node?.id,
   iconField: (field) => getVal(`#overhang.#cluster.#syncplayIcon.${field}`),
   keyboardName: () => getVal('dialog.text'),
@@ -46,17 +36,11 @@ export const syncPlayMenu = Object.freeze({
   },
   async focusPlayForEveryone() {
     const confirmLabel = await getVal('#jrDialog.#buttonRow.1.text');
-    const onConfirm = (focus) =>
-      typeof confirmLabel === 'string' &&
-      confirmLabel.length > 0 &&
-      focusIsInside(focus?.keyPath, 'jrDialog') &&
-      focus?.node?.text === confirmLabel;
     await press(Key.Right, {
-      causes: {
+      causes: focusText(confirmLabel, {
+        within: 'jrDialog',
         label: 'focus on Play for Everyone',
-        met: async () => onConfirm(await focused()),
-        wait: (opts) => waitFocused(onConfirm, opts),
-      },
+      }),
     });
   },
   open: () => press(Key.Ok, { causes: overlayDialog.open, timeout: 20000 }),
