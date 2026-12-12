@@ -5,7 +5,13 @@
  * screen's `itemDetails` entry in the readiness ledger (ADR 0068), read by `waitSettled()`
  * once the title is in. The image paint sleep stays in `nav.js`, for captures.
  */
-import { focusDetailButton, navAudioDetails, navMovieDetails, navSeriesDetails } from '../nav.js';
+import {
+  activeScreenHasPageMenu,
+  focusDetailButton,
+  navAudioDetails,
+  navMovieDetails,
+  navSeriesDetails,
+} from '../nav.js';
 import { waitSettled } from '../steps.js';
 import { fieldIs, focusIn, nonEmpty, see } from '../verbs.js';
 
@@ -28,6 +34,10 @@ export const itemDetails = Object.freeze({
     return nav(ctx);
   },
   focusButton: (buttonId) => focusDetailButton(buttonId),
+  /** The favorite button's state: it changes only once the server has answered. */
+  favorite: (predicate) => fieldIs('#favoriteButton.isButtonSelected', predicate),
+  /** Whether the gear on this screen opens a page menu, asked of the app. */
+  hasPageMenu: () => activeScreenHasPageMenu(),
   async settled({ after, label } = {}) {
     await see(title, { timeout: 20000 });
     return waitSettled({

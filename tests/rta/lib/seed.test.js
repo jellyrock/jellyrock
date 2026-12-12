@@ -7,7 +7,13 @@
  */
 import fs from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
-import { seedHome, settingKeys, UNSAVED_FIELDS, unlistedUserSections } from './seed.js';
+import {
+  seedHome,
+  seedLibraryLanding,
+  settingKeys,
+  UNSAVED_FIELDS,
+  unlistedUserSections,
+} from './seed.js';
 
 const writeRegistry = vi.fn();
 vi.mock('roku-test-automation', () => ({
@@ -27,6 +33,32 @@ it('writes Home settings once, over defaults and under identity fields', async (
     playbackPlayNextEpisode: 'enabled',
     playbackCinemaMode: null,
     authToken: 'test-token',
+  });
+});
+
+describe('seedLibraryLanding clearSort', () => {
+  const session = { userId: 'test-user' };
+
+  it('deletes the tab sort key with a second write, and leaves the landing write unchanged', async () => {
+    writeRegistry.mockClear();
+    await seedLibraryLanding(session, 'lib1', 'movies', { layout: 'grid', clearSort: true });
+    expect(writeRegistry.mock.calls.map(([arg]) => arg)).toEqual([
+      {
+        values: {
+          'test-user': {
+            'display.lib1.defaultTab': 'movies',
+            'display.lib1.layout_movies': 'grid',
+          },
+        },
+      },
+      { values: { 'test-user': { 'display.lib1.sort_movies': null } } },
+    ]);
+  });
+
+  it('writes the landing once when clearSort is not set', async () => {
+    writeRegistry.mockClear();
+    await seedLibraryLanding(session, 'lib1', 'movies', { layout: 'grid' });
+    expect(writeRegistry).toHaveBeenCalledTimes(1);
   });
 });
 

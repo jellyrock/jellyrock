@@ -400,6 +400,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // writes it again until the dialog closes; the next dialog's list replaces it. Terminal, not
   // a pulse. Read against the app source 2026-10-23.
   '#optionList.content.0.title',
+  // A checklist row's tick. `JRListDialog.onItemsChanged` writes it when the list opens, and
+  // `toggleRow()` flips it on OK on a row; it holds until the next OK on that row, so it is
+  // terminal, not a pulse. Read against the app source 2026-12-11.
+  '#optionList.content.0.isChecked',
   '#optionList.itemFocused',
   // Roku's MarkupGrid sets it as focus moves between cells. BaseGridView writes it only
   // through jumpToItem and animateToItem (jumpToFirstItem, on Replay), and it then holds

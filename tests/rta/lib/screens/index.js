@@ -1,5 +1,9 @@
 export { home } from './home.js';
 export { libraryGrid } from './libraryGrid.js';
+export { libraryTabs } from './libraryTabs.js';
+export { headerStrip } from './headerStrip.js';
+export { listDialog } from './listDialog.js';
+export { settings } from './settings.js';
 export { itemDetails } from './itemDetails.js';
 export { audioPlayer } from './audioPlayer.js';
 export { appWait } from './appWait.js';

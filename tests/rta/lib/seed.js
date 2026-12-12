@@ -312,9 +312,10 @@ export async function heldDefaultTab(libraryId) {
  * `columns` seeds the grid size for `view` (`display.<libraryId>.columns_<view>`, 3 to 11, as
  * `libraryGrid.MIN_COLUMNS` and `MAX_COLUMNS` bound it), and `titles` seeds the app-wide
  * `itemGridShowTitles`. Each is written only when passed, so the library keeps its defaults
- * otherwise (`seedHome` clears both).
+ * otherwise (`seedHome` clears both). `clearSort` deletes the tab's saved sort
+ * (`display.<libraryId>.sort_<view>`) in a second write, so the tab opens on its default sort.
  *
- * @param {{layout?: string, columns?: number, titles?: boolean}} [options]
+ * @param {{layout?: string, columns?: number, titles?: boolean, clearSort?: boolean}} [options]
  * @returns {Promise<{libraryId: string, view: string}|null>} what was written, for
  *   `assertSeedTookEffect`'s `landing` option; `null` when nothing was.
  */
@@ -322,7 +323,7 @@ export async function seedLibraryLanding(
   session,
   libraryId,
   view,
-  { layout, columns, titles } = {},
+  { layout, columns, titles, clearSort } = {},
 ) {
   if (!libraryId || !view) return null;
   const keys = { [`display.${libraryId}.defaultTab`]: view };
@@ -330,6 +331,12 @@ export async function seedLibraryLanding(
   if (columns !== undefined) keys[`display.${libraryId}.columns_${view}`] = String(columns);
   if (titles !== undefined) keys.itemGridShowTitles = titles ? 'true' : 'false';
   await odc.writeRegistry({ values: { [session.userId]: keys } });
+  // A second write, as a null value deletes the key: the tab then opens on its default sort.
+  if (clearSort) {
+    await odc.writeRegistry({
+      values: { [session.userId]: { [`display.${libraryId}.sort_${view}`]: null } },
+    });
+  }
   return { libraryId, view };
 }
 

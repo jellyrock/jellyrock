@@ -11,42 +11,24 @@
  * a server without what it needs. Row names are the app's English ones.
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
+import { arrange } from '../lib/arrange.js';
+import { Key, press, read, see, settled } from '../lib/verbs.js';
 import {
-  activeScreenHasPageMenu,
-  applyLibraryFilter,
-  applyLibrarySort,
-  focusGridTile,
-  focusLibraryChip,
-  listDialogRows,
-  navLibraryByType,
-  navMovieDetails,
-  pressGridTile,
-  selectLibraryTab,
-  waitGridLoaded,
-  waitSettingsScreen,
-} from '../lib/nav.js';
-import {
-  focusIsInside,
-  getActiveVal,
-  getActiveVals,
-  getVal,
-  press,
-  resendUntilFocusInside,
-  scrollFocus,
-  waitDialogClosed,
-  waitFocused,
-  waitFocusInside,
-  waitFor,
-  waitHome,
-} from '../lib/steps.js';
+  headerStrip,
+  home,
+  itemDetails,
+  libraryGrid,
+  libraryTabs,
+  listDialog,
+  overlayDialog,
+  settings,
+} from '../lib/screens/index.js';
 
 const LOCALE = 'en_US';
-const inTabBar = (f) => f?.node?.subtype === 'JRTabBar';
 
 let session;
 let libraries;
@@ -67,13 +49,8 @@ async function startAtHome(label, libraryId, view, gridWithDefaultSort = false) 
           session,
           libraryId,
           view,
-          gridWithDefaultSort ? { layout: 'grid' } : {},
+          gridWithDefaultSort ? { layout: 'grid', clearSort: true } : {},
         );
-      }
-      if (gridWithDefaultSort) {
-        await odc.writeRegistry({
-          values: { [session.userId]: { [`display.${libraryId}.sort_${view}`]: null } },
-        });
       }
     },
     expectedServer: session.serverUrl,
@@ -86,14 +63,14 @@ async function startAtHome(label, libraryId, view, gridWithDefaultSort = false) 
  * Open the `collectionType` library on `tab` with focus on its first item.
  * `content` is the grid or the row list on a Genres tab.
  */
-async function openLibraryTab(collectionType, label, tab, testCtx, content = '#itemGrid') {
+async function openLibraryTab(collectionType, label, tab, testCtx, content = libraryGrid.focused) {
   const libraryId = libraryIdFor(libraries, collectionType);
   if (!libraryId) testCtx.skip(`server has no "${collectionType}" library`);
   await startAtHome(label, libraryId, tab, true);
-  await waitHome();
-  await navLibraryByType(collectionType, libraryId);
-  await waitGridLoaded(label);
-  await waitFocusInside(content, { label: `${label}: focus on the content`, timeout: 8000 });
+  await settled(home);
+  await libraryGrid.arrive({ collectionType, libraryId });
+  await settled(libraryGrid, { label });
+  await see(content, { label: `${label}: focus on the content`, timeout: 8000 });
   return libraryId;
 }
 
@@ -106,60 +83,29 @@ const openMovies = (label, tab = 'movies', testCtx) =>
  * while something narrows the tab. Skips where the server's tab offers one.
  */
 async function openTabWithNoFilterCategory(label, testCtx) {
-  await openLibraryTab('tvshows', label, 'genres', testCtx, '#genreList');
-  if (await getActiveVal('#headerStrip.#filterChip.visible'))
+  await openLibraryTab('tvshows', label, 'genres', testCtx, libraryGrid.genreRows);
+  if ((await headerStrip.shown()).filter)
     testCtx.skip("the TV library's Genres tab offers a filter category on this server");
 }
 
 /** Pick the rail's first letter ("A") from the content, and wait for the narrowed load. */
 async function pickFirstLetter(label) {
   invalidateLaunch('the letter rail changes the session filter');
-  await waitFocusInside('#alphaMenu', {
-    label: `the letter rail (${label})`,
-    timeout: 10000,
-    action: resendUntilFocusInside(ecp.Key.Left, '#alphaMenu'),
-  });
-  await press(ecp.Key.Down); // from "#" to "A"
-  await press(ecp.Key.Ok);
-  // The strip says so at the press, before the load: it tells this load from the last one
-  await waitFor('#headerStrip.#narrowedBy.text', (t) => /^Filtered by: \S+$/.test(t ?? ''), {
-    label: `the strip saying a letter narrows the tab (${label})`,
-    timeout: 10000,
-    read: getActiveVal,
-  });
-  await waitGridLoaded(`narrowed to a letter (${label})`);
+  await headerStrip.pickFirstLetter(label);
 }
 
 /** What the app holds as the session's filters for one tab, category names in lowercase. */
 async function tabFilters(libraryId, tab) {
-  const entries =
-    (await odc.getValue({ base: 'global', keyPath: 'user.libraryFilters' }))?.value ?? {};
+  const { filters } = await read({ filters: 'user.libraryFilters' }, { from: 'global' });
+  const entries = filters ?? {};
   const entry = entries[`${libraryId}/${tab}`] ?? {};
   return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k.toLowerCase(), v]));
 }
 
 /** The saved sort of one tab, as the registry holds it ("SortName:asc"), or undefined. */
 async function savedSort(libraryId, tab) {
-  const all = (await odc.getValue({ base: 'global', keyPath: 'user.settings.displaySettings' }))
-    ?.value;
+  const { all } = await read({ all: 'user.settings.displaySettings' }, { from: 'global' });
   return all?.[libraryId]?.[`sort_${tab}`];
-}
-
-const chipText = (chip) => getActiveVal(`#headerStrip.#${chip}Chip.text`);
-
-/** Walk the list dialog on show to row `index`. */
-async function focusDialogRow(index, label) {
-  await waitFocusInside('#optionList', { label: `the list for ${label}`, timeout: 8000 });
-  await scrollFocus({
-    keyPath: '#optionList.itemFocused',
-    target: index,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
-    read: getVal,
-    stepped: true,
-    within: '#optionList',
-    label,
-  });
 }
 
 /** The index of the row named `name` (with or without a value after it), or -1. */
@@ -168,67 +114,74 @@ const rowNamed = (rows, name) => rows.findIndex((t) => t === name || t?.startsWi
 it('Up from the first row lands on the strip, then the tabs, and Down walks back', async (testCtx) => {
   await openMovies('header strip walk', 'movies', testCtx);
 
-  await press(ecp.Key.Up);
-  await waitFocusInside('#sortChip', { label: 'the Sort chip, Up from the grid', timeout: 8000 });
-  await press(ecp.Key.Right);
-  await waitFocusInside('#filterChip', { label: 'the Filter chip, Right of Sort', timeout: 8000 });
-  await press(ecp.Key.Right);
-  await press(ecp.Key.Right);
-  await waitFocusInside('#filterChip', { label: 'the walk stops at the last chip', timeout: 8000 });
+  await press(Key.Up, {
+    causes: headerStrip.sortChip,
+    label: 'the Sort chip, Up from the grid',
+    timeout: 8000,
+  });
+  await press(Key.Right, {
+    causes: headerStrip.filterChip,
+    label: 'the Filter chip, Right of Sort',
+    timeout: 8000,
+  });
+  await press(Key.Right, {
+    times: 2,
+    keeps: headerStrip.filterChip,
+    label: 'the walk stops at the last chip',
+  });
 
-  await press(ecp.Key.Up);
-  await waitFocused(inTabBar, {
+  await press(Key.Up, {
+    causes: libraryTabs.inBar,
+    label: 'the tabs, Up from the strip',
     timeout: 8000,
     interval: 250,
-    label: 'the tabs, Up from the strip',
   });
-  await press(ecp.Key.Down);
-  await waitFocusInside('#filterChip', {
+  await press(Key.Down, {
+    causes: headerStrip.filterChip,
     label: 'the chip used last, Down from the tabs',
     timeout: 8000,
   });
-  await press(ecp.Key.Down);
-  await waitFocusInside('#itemGrid', { label: 'the grid, Down from the strip', timeout: 8000 });
-  expect(await getActiveVal('#itemGrid.itemFocused'), 'on the item it left').toBe(0);
+  await press(Key.Down, {
+    causes: libraryGrid.focused,
+    label: 'the grid, Down from the strip',
+    timeout: 8000,
+  });
+  const { index, title } = await libraryGrid.focusedTile();
+  expect(index, 'on the item it left').toBe(0);
 
   // The strip names the focused item
-  const title = await getActiveVal('#itemGrid.content.0.title');
-  expect(await getActiveVal('#headerStrip.#title.text'), 'the strip names the focused item').toBe(
-    title,
-  );
+  expect(await headerStrip.text('title'), 'the strip names the focused item').toBe(title);
 });
 
 it('Sort opens under its chip, marks the field in force, and the Order row flips the direction', async (testCtx) => {
   const libraryId = await openMovies('header strip sort', 'movies', testCtx);
-  expect(await chipText('sort'), 'the chip names the default sort').toBe('Sort: Title ↑');
+  expect(await headerStrip.text('sort'), 'the chip names the default sort').toBe('Sort: Title ↑');
 
-  await focusLibraryChip('sort');
-  await press(ecp.Key.Ok);
-  await waitFocusInside('#optionList', { label: 'the Sort menu', timeout: 8000 });
-  const rows = await listDialogRows();
+  await headerStrip.focusChip('sort');
+  await press(Key.Ok, { causes: listDialog.open, label: 'the Sort menu', timeout: 8000 });
+  const rows = await listDialog.rows();
   expect(rows[0], 'the fields come first').toBe('Title');
   expect(rows.at(-1), 'the Order row is last and names the direction').toBe('Order: Ascending');
-  expect(await getVal('#optionList.itemFocused'), 'focus opens on the field in force').toBe(0);
-  expect(await getVal('#optionList.content.0.isSelected'), 'which is marked').toBe(true);
+  const dialog = await listDialog.state();
+  expect(dialog.focused, 'focus opens on the field in force').toBe(0);
+  expect(dialog.firstSelected, 'which is marked').toBe(true);
 
-  const chip = await getActiveVal('#headerStrip.#sortChip.sceneBoundingRect()');
-  const panel = await getVal('#jrDialog.#chrome.#panelBackground.sceneBoundingRect()');
+  const { sort: chip } = await headerStrip.rects();
+  const panel = await listDialog.panelRect();
   expect(panel.y, 'the menu hangs under the chip').toBeGreaterThanOrEqual(chip.y + chip.height);
 
-  await focusDialogRow(rows.length - 1, 'the Order row');
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('the Sort menu after Order');
-  await waitGridLoaded('the grid, sorted the other way');
-  await waitFocusInside('#sortChip', { label: 'focus back on the Sort chip', timeout: 8000 });
-  expect(await chipText('sort'), 'the chip points the other way').toBe('Sort: Title ↓');
+  await listDialog.focusRow(rows.length - 1, 'the Order row');
+  await press(Key.Ok, { causes: overlayDialog.closed, label: 'the Sort menu after Order' });
+  await settled(libraryGrid, { label: 'the grid, sorted the other way' });
+  await see(headerStrip.sortChip, { label: 'focus back on the Sort chip', timeout: 8000 });
+  expect(await headerStrip.text('sort'), 'the chip points the other way').toBe('Sort: Title ↓');
   expect(await savedSort(libraryId, 'movies'), 'and the sort is saved for the tab').toBe(
     'SortName:desc',
   );
 
   // Picking another field keeps the direction
-  await press(ecp.Key.Down);
-  await waitFocusInside('#itemGrid', { label: 'the grid', timeout: 8000 });
-  await applyLibrarySort(1);
+  await press(Key.Down, { causes: libraryGrid.focused, label: 'the grid', timeout: 8000 });
+  await headerStrip.applySort(1);
   expect(await savedSort(libraryId, 'movies'), 'a field picked keeps the direction').toMatch(
     /^(?!SortName:).+:desc$/,
   );
@@ -237,43 +190,48 @@ it('Sort opens under its chip, marks the field in force, and the Order row flips
 it('filters combine: a status and a checklist category, and Clear filters removes both', async (testCtx) => {
   const libraryId = await openMovies('header strip filters', 'movies', testCtx);
   invalidateLaunch('the test changes session filters');
-  expect(await chipText('filter'), 'no filter yet').toBe('Filter');
+  expect(await headerStrip.text('filter'), 'no filter yet').toBe('Filter');
 
-  await applyLibraryFilter('Status', 'Unplayed');
+  await headerStrip.applyFilter('Status', 'Unplayed');
   expect(await tabFilters(libraryId, 'movies'), 'the status is kept').toEqual({
     status: ['Unplayed'],
   });
-  expect(await chipText('filter')).toBe('Filter: 1');
+  expect(await headerStrip.text('filter')).toBe('Filter: 1');
 
   // A checklist category: tick a row, Back, and the tick is kept.
-  await focusLibraryChip('filter');
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === 'Clear filters', {
+  await headerStrip.focusChip('filter');
+  await press(Key.Ok, {
+    causes: listDialog.firstRow((t) => t === 'Clear filters'),
     label: 'the Filter menu, Clear filters first',
     timeout: 10000,
   });
-  let rows = await listDialogRows();
+  let rows = await listDialog.rows();
   const genresRow = rowNamed(rows, 'Genres');
   if (genresRow < 0) testCtx.skip('the library offers no Genres category');
   expect(rows[rowNamed(rows, 'Status')], 'the status row says what is set').toBe(
     'Status (Unplayed)',
   );
-  await focusDialogRow(genresRow, 'the Genres category');
-  await press(ecp.Key.Ok);
+  await listDialog.focusRow(genresRow, 'the Genres category');
   // The checklist replaces the menu: its first row is a genre, not Clear filters
-  const firstGenre = await waitFor(
-    '#optionList.content.0.title',
-    (t) => typeof t === 'string' && t.length > 0 && t !== 'Clear filters',
-    { label: 'the Genres checklist', timeout: 10000 },
-  );
-  await waitFocusInside('#optionList', { label: 'the Genres checklist', timeout: 8000 });
-  await press(ecp.Key.Ok); // tick the first genre
-  await press(ecp.Key.Back);
-  await waitFor('#optionList.content.0.title', (t) => t === 'Clear filters', {
+  const firstGenre = await press(Key.Ok, {
+    causes: listDialog.firstRow(
+      (t) => typeof t === 'string' && t.length > 0 && t !== 'Clear filters',
+    ),
+    label: 'the Genres checklist',
+    timeout: 10000,
+  });
+  await see(listDialog.open, { label: 'the Genres checklist', timeout: 8000 });
+  await press(Key.Ok, {
+    causes: listDialog.firstRowChecked((v) => v === true),
+    label: 'the first genre ticked',
+    timeout: 8000,
+  });
+  await press(Key.Back, {
+    causes: listDialog.firstRow((t) => t === 'Clear filters'),
     label: 'the Filter menu, back from the checklist',
     timeout: 10000,
   });
-  rows = await listDialogRows();
+  rows = await listDialog.rows();
   expect(rows[rowNamed(rows, 'Genres')], 'the menu counts the tick').toBe('Genres (1)');
   expect(await tabFilters(libraryId, 'movies'), 'both categories are kept').toEqual({
     status: ['Unplayed'],
@@ -281,15 +239,15 @@ it('filters combine: a status and a checklist category, and Clear filters remove
   });
 
   // Back out of a checklist with no change keeps what was set
-  await focusDialogRow(rowNamed(rows, 'Genres'), 'the Genres category again');
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === firstGenre, {
+  await listDialog.focusRow(rowNamed(rows, 'Genres'), 'the Genres category again');
+  await press(Key.Ok, {
+    causes: listDialog.firstRow((t) => t === firstGenre),
     label: 'the Genres checklist again',
     timeout: 10000,
   });
-  await waitFocusInside('#optionList', { label: 'the Genres checklist again', timeout: 8000 });
-  await press(ecp.Key.Back);
-  await waitFor('#optionList.content.0.title', (t) => t === 'Clear filters', {
+  await see(listDialog.open, { label: 'the Genres checklist again', timeout: 8000 });
+  await press(Key.Back, {
+    causes: listDialog.firstRow((t) => t === 'Clear filters'),
     label: 'the Filter menu, back with no change',
     timeout: 10000,
   });
@@ -298,31 +256,27 @@ it('filters combine: a status and a checklist category, and Clear filters remove
   ]);
 
   // Clear filters is the first row
-  await focusDialogRow(0, 'Clear filters');
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('the Filter menu after Clear filters');
-  await waitGridLoaded('the grid, unfiltered');
+  await listDialog.focusRow(0, 'Clear filters');
+  await press(Key.Ok, {
+    causes: overlayDialog.closed,
+    label: 'the Filter menu after Clear filters',
+  });
+  await settled(libraryGrid, { label: 'the grid, unfiltered' });
   expect(await tabFilters(libraryId, 'movies'), 'nothing narrows the tab').toEqual({});
-  expect(await chipText('filter')).toBe('Filter');
-  await waitFocusInside('#filterChip', { label: 'focus back on the Filter chip', timeout: 8000 });
+  expect(await headerStrip.text('filter')).toBe('Filter');
+  await see(headerStrip.filterChip, { label: 'focus back on the Filter chip', timeout: 8000 });
 });
 
 it('a sort change keeps the letter picked on the rail', async (testCtx) => {
   await openMovies('header strip letter', 'movies', testCtx);
   await pickFirstLetter('movies');
-  const narrowed = await getActiveVal('#headerStrip.#narrowedBy.text');
+  const narrowed = await headerStrip.text('narrowedBy');
 
-  await waitFocusInside('#itemGrid', {
-    label: 'the grid, Right from the rail',
-    timeout: 10000,
-    action: resendUntilFocusInside(ecp.Key.Right, '#itemGrid'),
-  });
-  if ((await getActiveVal('#itemGrid.content.getChildCount()')) < 1)
+  await libraryGrid.toContent(Key.Right, '#itemGrid', 'the grid, Right from the rail');
+  if ((await libraryGrid.state()).count < 1)
     testCtx.skip('no movie starts with that letter: no first row to walk Up from');
-  await applyLibrarySort(1);
-  expect(await getActiveVal('#headerStrip.#narrowedBy.text'), 'the letter is still in force').toBe(
-    narrowed,
-  );
+  await headerStrip.applySort(1);
+  expect(await headerStrip.text('narrowedBy'), 'the letter is still in force').toBe(narrowed);
 });
 
 it('Clear filters moves the focus off a Filter chip it takes away', async (testCtx) => {
@@ -331,36 +285,32 @@ it('Clear filters moves the focus off a Filter chip it takes away', async (testC
 
   await pickFirstLetter('genres');
   expect(
-    await getActiveVal('#headerStrip.#filterChip.visible'),
+    (await headerStrip.shown()).filter,
     'a letter brings the Filter chip, for Clear filters',
   ).toBe(true);
-  await waitFocusInside('#genreList', {
-    label: 'the genre rows, Right from the rail',
-    timeout: 10000,
-    action: resendUntilFocusInside(ecp.Key.Right, '#genreList'),
-  });
+  await libraryGrid.toContent(Key.Right, '#genreList', 'the genre rows, Right from the rail');
 
-  await focusLibraryChip('filter');
-  await press(ecp.Key.Ok);
-  await waitFor('#optionList.content.0.title', (t) => t === 'Clear filters', {
+  await headerStrip.focusChip('filter');
+  await press(Key.Ok, {
+    causes: listDialog.firstRow((t) => t === 'Clear filters'),
     label: 'the Filter menu, Clear filters alone',
     timeout: 10000,
   });
-  await waitFocusInside('#optionList', { label: 'the Filter menu', timeout: 8000 });
-  await press(ecp.Key.Ok);
-  await waitDialogClosed('the Filter menu after Clear filters');
-  await waitFor('#headerStrip.#filterChip.visible', (v) => v === false, {
-    label: 'the Filter chip gone with nothing narrowing the tab',
-    timeout: 10000,
-    read: getActiveVal,
+  await see(listDialog.open, { label: 'the Filter menu', timeout: 8000 });
+  await press(Key.Ok, {
+    causes: overlayDialog.closed,
+    label: 'the Filter menu after Clear filters',
   });
+  await see(
+    headerStrip.filterChipShown((v) => v === false),
+    { label: 'the Filter chip gone with nothing narrowing the tab', timeout: 10000 },
+  );
 
   // Focus is on something the viewer can see: the Sort chip while it shows, else the content
-  const next = (await getActiveVal('#headerStrip.#sortChip.visible')) ? '#sortChip' : '#genreList';
-  await waitFocusInside(next, {
-    label: `focus on ${next}, off the hidden Filter chip`,
-    timeout: 8000,
-  });
+  const [nextId, next] = (await headerStrip.shown()).sort
+    ? ['#sortChip', headerStrip.sortChip]
+    : ['#genreList', libraryGrid.genreRows];
+  await see(next, { label: `focus on ${nextId}, off the hidden Filter chip`, timeout: 8000 });
 });
 
 it('a voice search brings the Filter chip to a tab with no filter category', async (testCtx) => {
@@ -368,45 +318,39 @@ it('a voice search brings the Filter chip to a tab with no filter category', asy
   invalidateLaunch('the test leaves the scene voice input set');
 
   // The firmware writes the spoken text to the voice box; the screen observes that field
-  await odc.setValue({ base: 'scene', keyPath: '#VoiceBox.text', value: 'a' });
-  await waitFor('#headerStrip.#filterChip.visible', (v) => v === true, {
-    label: 'the Filter chip, with Clear filters behind it',
-    timeout: 10000,
-    read: getActiveVal,
-  });
-  expect(await getActiveVal('#headerStrip.#narrowedBy.text'), 'the strip names the search').toBe(
-    'Filtered by: a',
+  await arrange('#VoiceBox.text', 'a', { from: 'scene' });
+  await see(
+    headerStrip.filterChipShown((v) => v === true),
+    { label: 'the Filter chip, with Clear filters behind it', timeout: 10000 },
   );
+  expect(await headerStrip.text('narrowedBy'), 'the strip names the search').toBe('Filtered by: a');
 });
 
 it('saying "All" ends a voice search and lists the tab again', async (testCtx) => {
   await openTabWithNoFilterCategory('header strip voice all', testCtx);
   invalidateLaunch('the test changes the session voice filter');
-  const before = await getActiveVal('#genreList.content.getChildCount()');
+  const { before } = await read({ before: '#genreList.content.getChildCount()' });
   expect(before, 'the Genres tab lists genres').toBeGreaterThan(0);
 
-  await odc.setValue({ base: 'scene', keyPath: '#VoiceBox.text', value: 'a' });
-  await waitFor('#headerStrip.#filterChip.visible', (v) => v === true, {
-    label: 'the Filter chip, for the search',
-    timeout: 10000,
-    read: getActiveVal,
-  });
+  await arrange('#VoiceBox.text', 'a', { from: 'scene' });
+  await see(
+    headerStrip.filterChipShown((v) => v === true),
+    { label: 'the Filter chip, for the search', timeout: 10000 },
+  );
 
-  await odc.setValue({ base: 'scene', keyPath: '#VoiceBox.text', value: 'All' });
-  await waitFor('#headerStrip.#filterChip.visible', (v) => v === false, {
-    label: 'the Filter chip gone: nothing narrows the tab',
-    timeout: 10000,
-    read: getActiveVal,
+  await arrange('#VoiceBox.text', 'All', { from: 'scene' });
+  await see(
+    headerStrip.filterChipShown((v) => v === false),
+    { label: 'the Filter chip gone: nothing narrows the tab', timeout: 10000 },
+  );
+  await see(
+    libraryGrid.genreChildren((n) => n === before),
+    { label: 'every genre listed again', timeout: 20000 },
+  );
+  const { narrowedBy, spoken } = await read({
+    narrowedBy: '#headerStrip.#narrowedBy.text',
+    spoken: '#VoiceBox.text',
   });
-  await waitFor('#genreList.content.getChildCount()', (n) => n === before, {
-    label: 'every genre listed again',
-    timeout: 20000,
-    read: getActiveVal,
-  });
-  const [narrowedBy, spoken] = await getActiveVals([
-    '#headerStrip.#narrowedBy.text',
-    '#VoiceBox.text',
-  ]);
   expect(narrowedBy, 'the strip names no search').toBe('');
   expect(spoken, 'the voice box is cleared').toBe('');
 });
@@ -415,16 +359,10 @@ it('a library with tabs names itself left of Sort, and its count ends at the rig
   const libraryId = await openMovies('header strip library name', 'movies', testCtx);
   const library = libraries.find((l) => l.id === libraryId);
 
-  expect(await getActiveVal('#headerStrip.#libraryName.visible'), 'the name shows').toBe(true);
-  expect(await getActiveVal('#headerStrip.#libraryName.text'), "it is the library's own").toBe(
-    library.name,
-  );
+  expect((await headerStrip.shown()).libraryName, 'the name shows').toBe(true);
+  expect(await headerStrip.text('libraryName'), "it is the library's own").toBe(library.name);
 
-  const strip = await getActiveVal('#headerStrip.sceneBoundingRect()');
-  const name = await getActiveVal('#headerStrip.#libraryName.sceneBoundingRect()');
-  const sort = await getActiveVal('#headerStrip.#sortChip.sceneBoundingRect()');
-  const filter = await getActiveVal('#headerStrip.#filterChip.sceneBoundingRect()');
-  const count = await getActiveVal('#headerStrip.#count.sceneBoundingRect()');
+  const { strip, name, sort, filter, count } = await headerStrip.rects();
   // 1824 is the 5% safe zone's right edge, where the clock's digits end
   expect(count.x + count.width, 'the count ends at the safe edge').toBeCloseTo(1824, -1);
   expect(strip.x, 'the strip starts at the safe edge').toBeCloseTo(96, 0);
@@ -435,112 +373,117 @@ it('a library with tabs names itself left of Sort, and its count ends at the rig
 
 it('the chips hold still as focus moves, until the place in the list gains a digit', async (testCtx) => {
   await openMovies('header strip steady chips', 'movies', testCtx);
-  const count = await getActiveVal('#itemGrid.content.getChildCount()');
-  const columns = await getActiveVal('#itemGrid.numColumns');
+  const { count, columns } = await libraryGrid.state();
   if (!(count >= 10)) testCtx.skip(`the library holds ${count} movie(s): no tenth item`);
   // The walk visits places 1 to columns + 1 with one digit, then the tenth on the second row
   if (!(columns >= 5 && columns <= 8)) testCtx.skip(`${columns} columns: the walk expects 5 to 8`);
 
-  const sortX = async () => (await getActiveVal('#headerStrip.#sortChip.sceneBoundingRect()')).x;
+  const sortX = async () => (await headerStrip.rects()).sort.x;
+  const countReads = (place) => headerStrip.count((t) => (t ?? '').startsWith(`${place} of `));
   const countAt = (place) =>
-    waitFor('#headerStrip.#count.text', (t) => (t ?? '').startsWith(`${place} of `), {
-      label: `the strip counting ${place}`,
-      timeout: 8000,
-      read: getActiveVal,
-    });
+    see(countReads(place), { label: `the strip counting ${place}`, timeout: 8000 });
 
   await countAt(1);
   const atFirst = await sortX();
   // Digits differ in width, so a count sized by its own text moved the chips at most steps
   for (let index = 1; index < columns; index += 1) {
-    await focusGridTile(index);
+    await libraryGrid.focusTile(index);
     await countAt(index + 1);
     expect(await sortX(), `Sort where the count reads ${index + 1}`).toBe(atFirst);
   }
-  await press(ecp.Key.Replay);
-  await waitFor('#itemGrid.itemFocused', (n) => n === 0, {
+  await press(Key.Replay, {
+    causes: libraryGrid.itemFocused((n) => n === 0),
     label: 'Replay back on the first item',
     timeout: 8000,
-    read: getActiveVal,
   });
-  await press(ecp.Key.Down);
-  await countAt(columns + 1);
+  await press(Key.Down, {
+    causes: countReads(columns + 1),
+    label: `the strip counting ${columns + 1}`,
+    timeout: 8000,
+  });
   expect(await sortX(), `Sort where the count reads ${columns + 1}`).toBe(atFirst);
 
-  await focusGridTile(9);
+  await libraryGrid.focusTile(9);
   await countAt(10);
   expect(await sortX(), 'Sort moves left once, for the second digit').toBeLessThan(atFirst);
-  const edge = await getActiveVal('#headerStrip.#count.sceneBoundingRect()');
+  const edge = (await headerStrip.rects()).count;
   expect(edge.x + edge.width, 'the count still ends at the safe edge').toBeCloseTo(1824, -1);
 });
 
 it('a screen with no tabs is titled with its name alone, underlined as a selected tab is', async (testCtx) => {
   // The reference: the selected tab's underline in a library with tabs
   await openMovies('header strip title reference', 'movies', testCtx);
-  const tabLine = await getVal('#overhang.#tabContainer.0.#buttonIndicator.sceneBoundingRect()');
+  const { tabLine } = await read(
+    { tabLine: '#overhang.#tabContainer.0.#buttonIndicator.sceneBoundingRect()' },
+    { from: 'scene' },
+  );
 
   // A studio opened inside the movie library has one view, so it shows a title in the tabs' place
   await openMovies('header strip one-view screen', 'studios', testCtx);
-  if ((await getActiveVal('#itemGrid.content.getChildCount()')) < 1)
-    testCtx.skip('the movie library lists no studios');
+  if ((await libraryGrid.state()).count < 1) testCtx.skip('the movie library lists no studios');
   const libraryId = libraryIdFor(libraries, 'movies');
-  await pressGridTile(0);
-  await waitFor('parentItem.id', (id) => typeof id === 'string' && id !== '' && id !== libraryId, {
-    label: 'the studio opened',
-    timeout: 20000,
-    read: getActiveVal,
-  });
-  await waitGridLoaded('the one-view screen');
-  await waitFocusInside('#itemGrid', { label: 'the one-view screen: focus on the grid' });
-  const name = await getActiveVal('parentItem.title');
+  await libraryGrid.pressTile(0);
+  await see(
+    libraryGrid.parent((id) => typeof id === 'string' && id !== '' && id !== libraryId),
+    { label: 'the studio opened', timeout: 20000 },
+  );
+  await settled(libraryGrid, { label: 'the one-view screen' });
+  await see(libraryGrid.focused, { label: 'the one-view screen: focus on the grid' });
+  const { title: name } = await libraryGrid.folder();
   expect(typeof name === 'string' && name !== '', 'the studio has a name').toBe(true);
 
-  expect(await getVal('#overhang.#title.text'), 'the title is the name alone').toBe(name);
+  const overhang = await read(
+    {
+      title: '#overhang.#title.text',
+      underlined: '#overhang.#titleUnderline.visible',
+      line: '#overhang.#titleUnderline.sceneBoundingRect()',
+    },
+    { from: 'scene' },
+  );
+  expect(overhang.title, 'the title is the name alone').toBe(name);
   expect(
-    await getActiveVal('#headerStrip.#libraryName.visible'),
+    (await headerStrip.shown()).libraryName,
     'the strip does not repeat the name the title gives',
   ).toBe(false);
-  if ((await getActiveVal('#itemGrid.content.getChildCount()')) > 0) {
-    expect(await getActiveVal('#headerStrip.#count.text'), 'the strip gives the place').toMatch(
-      /^1 of \d+$/,
-    );
+  if ((await libraryGrid.state()).count > 0) {
+    expect(await headerStrip.text('count'), 'the strip gives the place').toMatch(/^1 of \d+$/);
   }
 
-  expect(await getVal('#overhang.#titleUnderline.visible'), 'the title is underlined').toBe(true);
-  const titleLine = await getVal('#overhang.#titleUnderline.sceneBoundingRect()');
+  expect(overhang.underlined, 'the title is underlined').toBe(true);
+  const titleLine = overhang.line;
   expect(titleLine.x, "from where a first tab's text starts").toBeCloseTo(tabLine.x, 0);
   expect(titleLine.y, "at the height of a tab's underline").toBeCloseTo(tabLine.y, 0);
   expect(titleLine.height, 'and its weight').toBe(tabLine.height);
 
   // A letter narrows the tab: the strip says so, and the title stays the name
   await pickFirstLetter('the one-view screen');
-  expect(await getVal('#overhang.#title.text'), 'the title does not repeat it').toBe(name);
+  expect(
+    (await read({ title: '#overhang.#title.text' }, { from: 'scene' })).title,
+    'the title does not repeat it',
+  ).toBe(name);
 });
 
 it('Replay then Up reaches the strip from deep in the grid', async (testCtx) => {
   await openMovies('header strip replay', 'movies', testCtx);
-  const count = await getActiveVal('#itemGrid.content.getChildCount()');
-  const columns = await getActiveVal('#itemGrid.numColumns');
+  const { count, columns } = await libraryGrid.state();
   if (!(count > columns)) testCtx.skip(`the library holds ${count} movie(s): no second row`);
 
-  await focusGridTile(1);
-  await press(ecp.Key.Down);
-  await waitFor('#itemGrid.itemFocused', (n) => n >= columns, {
+  await libraryGrid.focusTile(1);
+  await press(Key.Down, {
+    causes: libraryGrid.itemFocused((n) => n >= columns),
     label: 'a row below the first',
     timeout: 8000,
-    read: getActiveVal,
   });
-  await press(ecp.Key.Replay);
-  await waitFor('#itemGrid.itemFocused', (n) => n === 0, {
+  await press(Key.Replay, {
+    causes: libraryGrid.itemFocused((n) => n === 0),
     label: 'Replay back on the first item',
     timeout: 8000,
-    read: getActiveVal,
   });
-  await press(ecp.Key.Up);
-  await waitFocused((f) => focusIsInside(f.keyPath, '#headerStrip'), {
+  await press(Key.Up, {
+    causes: headerStrip.inStrip,
+    label: 'the strip, Up from the first item',
     timeout: 8000,
     interval: 250,
-    label: 'the strip, Up from the first item',
   });
 });
 
@@ -548,37 +491,32 @@ it('Star on a screen with no page settings opens Settings, as the settings icon 
   const libraryId = libraryIdFor(libraries, 'movies');
   if (!libraryId) testCtx.skip('server has no "movies" library');
   await startAtHome('header strip star, no page settings', libraryId, 'movies');
-  await waitHome();
-  await navMovieDetails({ libraries });
-  await waitFocusInside('#buttons', { label: 'movie details: focus on the buttons' });
+  await settled(home);
+  await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
+  await see(itemDetails.buttons, { label: 'movie details: focus on the buttons' });
 
-  expect(await activeScreenHasPageMenu(), 'the active screen should have no page settings').toBe(
+  expect(await itemDetails.hasPageMenu(), 'the active screen should have no page settings').toBe(
     false,
   );
-  await press(ecp.Key.Option);
-  await waitSettingsScreen();
+  await press(Key.Option, { causes: settings.open, label: 'Settings, from Star' });
 });
 
 it('the TV guide shows the Filter chip only, and names the focused program', async (testCtx) => {
   const libraryId = libraryIdFor(libraries, 'livetv');
   if (!libraryId) testCtx.skip('server has no Live TV library');
   await startAtHome('header strip guide', libraryId, 'channels');
-  await waitHome();
-  await navLibraryByType('livetv', libraryId);
-  await waitGridLoaded('the Channels tab');
-  expect(await getActiveVal('#headerStrip.#sortChip.visible'), 'Channels sorts').toBe(true);
+  await settled(home);
+  await libraryGrid.arrive({ collectionType: 'livetv', libraryId });
+  await settled(libraryGrid, { label: 'the Channels tab' });
+  expect((await headerStrip.shown()).sort, 'Channels sorts').toBe(true);
 
-  await selectLibraryTab('guide');
-  await waitFor('#headerStrip.#title.text', (t) => typeof t === 'string' && t.length > 0, {
-    label: 'the strip naming the focused program',
-    timeout: 30000,
-    read: getActiveVal,
-  });
-  expect(await getActiveVal('#headerStrip.#sortChip.visible'), 'the guide takes no sort').toBe(
-    false,
+  await libraryTabs.select('guide');
+  await see(
+    headerStrip.title((t) => typeof t === 'string' && t.length > 0),
+    { label: 'the strip naming the focused program', timeout: 30000 },
   );
-  expect(await getActiveVal('#headerStrip.#filterChip.visible'), 'and keeps its filter').toBe(true);
-  expect(await getActiveVal('#headerStrip.#count.text'), "with the channel's place").toMatch(
-    /^1 of \d+$/,
-  );
+  const guide = await headerStrip.shown();
+  expect(guide.sort, 'the guide takes no sort').toBe(false);
+  expect(guide.filter, 'and keeps its filter').toBe(true);
+  expect(await headerStrip.text('count'), "with the channel's place").toMatch(/^1 of \d+$/);
 });

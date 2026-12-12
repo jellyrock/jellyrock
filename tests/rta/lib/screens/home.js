@@ -6,7 +6,7 @@
 import { seedHome, assertSeedTookEffect } from '../seed.js';
 import { hardRelaunch } from '../driver.js';
 import { focusIsInHomeContent } from '../home-list.js';
-import { openLibraryByType, startPlayback } from '../nav.js';
+import { openLibraryByType, selectHomeTab, startPlayback } from '../nav.js';
 import { focusIsInside, press, resendUntilFocused, waitFocused, waitHome } from '../steps.js';
 import { fieldIs, homeContent, Key } from '../verbs.js';
 
@@ -27,6 +27,8 @@ export const home = Object.freeze({
   open: fieldIs('subtype()', (value) => value === 'Home'),
   playHeroMovie: startPlayback,
   content: homeContent(),
+  /** Walk to the tab bar and select Home's `home` or `favorites` tab. */
+  selectTab: (tabId) => selectHomeTab(tabId),
   /** Wait for focus after a player exit so a Back from Home cannot open the exit dialog. */
   async backOutOfPlayer() {
     let from = '';
