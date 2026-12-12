@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (livetv) Open the TV guide on the half hour and keep it there ([#1562](https://github.com/jellyrock/jellyrock/pull/1562)) by [@cewert](https://github.com/cewert)
 - (livetv) Keep the Filter menu focused while the guide reloads ([#1560](https://github.com/jellyrock/jellyrock/pull/1560)) by [@cewert](https://github.com/cewert)
 - (livetv) Keep the guide's window after a favorite refresh ([#1495](https://github.com/jellyrock/jellyrock/pull/1495)) by [@cewert](https://github.com/cewert)
 - (audio) Keep FLAC playing when seeking is unavailable ([#1486](https://github.com/jellyrock/jellyrock/pull/1486)) by [@cewert](https://github.com/cewert)
