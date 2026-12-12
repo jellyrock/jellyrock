@@ -7,7 +7,11 @@
 [![License](https://img.shields.io/github/license/jellyrock/jellyrock.svg "GPL 2.0 License")](LICENSE)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/jellyrock/jellyrock/build.yml?logo=github&branch=main "Build Status")](https://github.com/jellyrock/jellyrock/actions/workflows/build.yml?query=branch%3Amain)
 
-JellyRock is a Jellyfin client for Roku, from a former maintainer of the original Jellyfin Roku app. It is built to stay smooth: every request to your server runs in the background, so menus keep moving while things load. It plays your media in its original quality whenever your Roku can, and it comes in 98 languages. It is the first Roku client for Jellyfin with SyncPlay, casting from other Jellyfin apps and display mirroring, on HTTP servers, and on HTTPS servers with the JellyRock Companion plugin. Free and open source, with no ads and no tracking. You need your own Jellyfin server.
+JellyRock is a Jellyfin client for Roku, built to be fast, stable and polished. Menus keep moving while things load, and your media plays in its original quality whenever your Roku can.
+
+It's the first Roku client for Jellyfin with SyncPlay, casting from other Jellyfin apps and display mirroring, and it comes in 98 languages.
+
+Made by a former maintainer of the original Jellyfin Roku app. Open source, with no ads and no tracking.
 
 ## Features
 
@@ -22,9 +26,29 @@ See [all features](docs/user/features/index.md).
 
 <!-- END generated features -->
 
-## Changelog
+## Screenshots
 
-All notable changes to this project are documented in [CHANGELOG.md](CHANGELOG.md).
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="User Select">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/userSelect.webp" width="400" alt="User Select" />
+  </a>
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Home">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/home.webp" width="400" alt="Home" />
+  </a>
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Library grid">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/libraryGrid.webp" width="400" alt="Library grid" />
+  </a>
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Movie Details">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/movieDetails.webp" width="400" alt="Movie Details" />
+  </a>
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="On-Screen Display(OSD)">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/osd.webp" width="400" alt="On-Screen Display(OSD)" />
+  </a>
+  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Trickplay">
+    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/trickplay.webp" width="400" alt="Trickplay" />
+  </a>
+
+View [all screenshots](https://github.com/jellyrock/screenshots).
+The media in them is openly licensed or public domain: [credits](https://github.com/jellyrock/screenshots/blob/main/CREDITS.md).
 
 ## What you need
 
@@ -51,37 +75,16 @@ All notable changes to this project are documented in [CHANGELOG.md](CHANGELOG.m
 
 It needs Jellyfin server 10.11 or later. To install it, and to see the other plugins JellyRock supports, read [Jellyfin Server Plugins](docs/user/jellyfin-server-plugins.md).
 
-## Screenshots
-
-  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="User Select">
-    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/userSelect.webp" width="400" alt="User Select" />
-  </a>
-  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Home">
-    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/home.webp" width="400" alt="Home" />
-  </a>
-  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Library grid">
-    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/libraryGrid.webp" width="400" alt="Library grid" />
-  </a>
-  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Movie Details">
-    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/movieDetails.webp" width="400" alt="Movie Details" />
-  </a>
-  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="On-Screen Display(OSD)">
-    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/osd.webp" width="400" alt="On-Screen Display(OSD)" />
-  </a>
-  <a href="https://github.com/jellyrock/screenshots" target="_blank" title="Trickplay">
-    <img src="https://raw.githubusercontent.com/jellyrock/screenshots/main/en_US/trickplay.webp" width="400" alt="Trickplay" />
-  </a>
-
-View [all screenshots](https://github.com/jellyrock/screenshots).
-The media in them is openly licensed or public domain: [credits](https://github.com/jellyrock/screenshots/blob/main/CREDITS.md).
-
-## Docs
+## Docs and help
 
 - [App settings](docs/user/app-settings.md)
 - [Features](docs/user/features/index.md)
 - [Jellyfin server feature matrix](docs/user/jellyfin-server-feature-matrix.md)
 - [Jellyfin server plugins](docs/user/jellyfin-server-plugins.md)
 - [Playback troubleshooting](docs/user/playback-troubleshooting.md)
+- [Changelog](CHANGELOG.md)
+
+Have a question? Ask in [GitHub Discussions](https://github.com/jellyrock/jellyrock/discussions) or the [Matrix chat](https://matrix.to/#/#jellyrock-app:matrix.org). Found a bug or want a feature? [Open an issue](https://github.com/jellyrock/jellyrock/issues/new/choose).
 
 ## Sideload / beta test
 
@@ -95,15 +98,32 @@ To run the latest version of JellyRock before it hits the Roku Channel Store:
 
 > NOTE: The app will always be at the bottom of your Roku's channel list and it will *not* automatically update.
 
-## Contribute
-
-Start with the [contributing guide](docs/dev/contributing.md). To build the app and run it on your Roku, follow the [dev guide](docs/dev/DEVGUIDE.md). The developer docs are at [dev.jellyrock.app](https://dev.jellyrock.app), and every guide is listed in [docs/architecture/README.md](docs/architecture/README.md#existing-dev-guides).
-
 ## Translations
 
 JellyRock uses Weblate for translations: <https://translate.jellyrock.app/projects/jellyrock>
 
 [![Translation status](https://translate.jellyrock.app/widget/jellyrock/multi-auto.svg)](https://translate.jellyrock.app/engage/jellyrock/)
+
+## How JellyRock is built
+
+I build JellyRock with the help of AI coding tools. All of the code is covered by unit tests and by automated tests that drive the app on a real Roku. I test by hand on top of that. I'm personally accountable for all of it.
+
+### Contributing
+
+Contributions are welcome on the same terms, with or without AI:
+
+- **You've reviewed it.** You've read the change, you understand what it does, and you can explain it in review.
+- **You're accountable for it.** The same bar for correctness and quality applies however the code was written.
+
+Start with the [contributing guide](docs/dev/contributing.md). It covers setup, the checks to run and opening a pull request. For anything deeper, see the [list of developer guides](docs/architecture/README.md#existing-dev-guides).
+
+## Support JellyRock
+
+I build JellyRock on my own, in my spare time. If it's earned a spot on your home screen, here's how to say thanks.
+
+**[Buy me a coffee](https://buymeacoffee.com/cewert)** · **[Sponsor on GitHub](https://github.com/sponsors/cewert)** · **[Other ways to help](https://jellyrock.app/donate)**
+
+Thanks for using JellyRock! I hope you enjoy it as much as I do.
 
 ## History
 
