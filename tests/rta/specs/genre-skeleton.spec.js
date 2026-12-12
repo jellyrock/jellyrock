@@ -17,13 +17,13 @@
  *     reveal; this guards the single-swap reveal against regressing that re-dispatch).
  */
 import { beforeAll, it, expect } from 'vitest';
-import { odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp } from '../lib/driver.js';
-import { openLibraryByType } from '../lib/nav.js';
-import { getVal, getVals, getActiveVal, waitFor, press, scrollFocus, sleep } from '../lib/steps.js';
+import { hardRelaunch } from '../lib/driver.js';
+import { arrange } from '../lib/arrange.js';
+import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
+import { libraryGrid } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const HOLD_MS = 5000;
@@ -64,34 +64,44 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
 
   // Widen the skeleton window BEFORE the genre load starts. It lives in app memory only: the
   // next relaunch resets it, so no restore step is needed.
-  await odc.setValue({ base: 'global', keyPath: 'rtaSkeletonHoldMs', value: HOLD_MS });
+  await arrange('rtaSkeletonHoldMs', HOLD_MS, { from: 'global' });
 
-  await openLibraryByType('movies', moviesId); // presses OK, does not wait for loaded
+  await libraryGrid.open('movies', moviesId); // presses OK, does not wait for loaded
 
   // (1) The skeleton stage is reachable and observable.
-  await waitFor('loadState', (v) => v === 'skeleton', {
-    read: getActiveVal,
-    interval: 250,
-    label: 'Genres view skeleton stage',
-  });
+  await see(
+    libraryGrid.loadState((v) => v === 'skeleton'),
+    { interval: 250, label: 'Genres view skeleton stage' },
+  );
 
-  const skeletonRows = await getVal('#genreList.content.getChildCount()');
+  const { skeletonRows } = await read(
+    { skeletonRows: '#genreList.content.getChildCount()' },
+    { from: 'scene' },
+  );
   // Re-assert the pre-check's 3+ against what the APP drew: its genre query carries a
   // `limit` the pre-check's bare REST call does not, so a server count is only a proxy.
   expect(skeletonRows).toBeGreaterThanOrEqual(3);
   const skeletonTitles = [];
   for (let r = 0; r < skeletonRows; r++) {
-    skeletonTitles.push(await getVal(`#genreList.content.${r}.title`));
+    skeletonTitles.push(
+      (await read({ title: `#genreList.content.${r}.title` }, { from: 'scene' })).title,
+    );
   }
 
   // (2) OK on a skeleton is ignored: still on the Genres view, still in skeleton.
-  await press(ecp.Key.Ok);
-  await sleep(800);
+  await press(Key.Ok, {
+    keeps: libraryGrid.loadState((v) => v === 'skeleton'),
+    label: 'OK on a skeleton tile does nothing',
+  });
   // The strip's title before the fill, read while the skeleton is still up (the loadState check
   // below proves that): (5) needs it to differ from the title the fill writes.
-  const stripBeforeFill = await getVal('#headerStrip.#title.text');
-  expect(await getActiveVal('currentView')).toBe('genres');
-  expect(await getActiveVal('loadState')).toBe('skeleton');
+  const { stripBeforeFill } = await read(
+    { stripBeforeFill: '#headerStrip.#title.text' },
+    { from: 'scene' },
+  );
+  const now = await read({ currentView: 'currentView', loadState: 'loadState' });
+  expect(now.currentView).toBe('genres');
+  expect(now.loadState).toBe('skeleton');
 
   // (3) Scroll down while skeletons are up (bounded by the row count).
   //
@@ -110,37 +120,33 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
   // fill, failing later on the position assertion with nothing pointing at the walk.
   // Timing out here instead names the step that actually ran long.
   const targetRow = Math.min(2, skeletonRows - 1);
-  const walk = await scrollFocus({
-    keyPath: '#genreList.rowItemFocused',
-    target: targetRow,
-    forwardKey: ecp.Key.Down,
-    // Supplied for the corrective press only. The burst cannot overshoot (it sends the
-    // exact distance), but without a back key an overshoot would press `null`; a walk
-    // that can correct in both directions fails as a timeout rather than as a TypeError.
-    backKey: ecp.Key.Up,
-    select: (v) => (Array.isArray(v) ? v[0] : undefined),
-    label: `skeleton scroll to row ${targetRow}`,
+  const walk = await libraryGrid.genreRowTo(targetRow, `skeleton scroll to row ${targetRow}`, {
     timeout: 2500,
+    from: 'scene',
   });
   const rowBeforeFill = walk.to;
   expect(rowBeforeFill).toBe(targetRow);
 
   // The fill: hold expires, samples land, revealGenreList swaps content.
-  await waitFor('loadState', (v) => v === 'loaded', {
-    read: getActiveVal,
-    timeout: 40000,
-    label: 'Genres view real rows',
-  });
+  await see(
+    libraryGrid.loadState((v) => v === 'loaded'),
+    { timeout: 40000, label: 'Genres view real rows' },
+  );
 
   // (3) Scroll position survived the swap.
-  const focusAfter = await getVal('#genreList.rowItemFocused');
+  const { focusAfter } = await read({ focusAfter: '#genreList.rowItemFocused' }, { from: 'scene' });
   expect(focusAfter?.[0]).toBe(rowBeforeFill);
   expect(Number.isInteger(focusAfter?.[1]), 'the focused item has a column').toBe(true);
 
   // (4) Same rows, same order: the 1:1 contract the position restore relies on.
-  expect(await getVal('#genreList.content.getChildCount()')).toBe(skeletonRows);
+  const { rowsAfter } = await read(
+    { rowsAfter: '#genreList.content.getChildCount()' },
+    { from: 'scene' },
+  );
+  expect(rowsAfter).toBe(skeletonRows);
   for (let r = 0; r < skeletonRows; r++) {
-    expect(await getVal(`#genreList.content.${r}.title`)).toBe(skeletonTitles[r]);
+    const { title } = await read({ title: `#genreList.content.${r}.title` }, { from: 'scene' });
+    expect(title).toBe(skeletonTitles[r]);
   }
 
   // (5) The strip and the backdrop follow the focused item (re-dispatch across the swap).
@@ -149,12 +155,15 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
   // for any tile, and the backdrop wait only runs for an item that has one. One batch, so the
   // four reads describe the same frame.
   const focusedPath = `#genreList.content.${rowBeforeFill}.${focusAfter[1]}`;
-  const [focusedItemId, focusedName, focusedTitle, backdropTagCount] = await getVals([
-    `${focusedPath}.id`,
-    `${focusedPath}.name`,
-    `${focusedPath}.title`,
-    `${focusedPath}.backdropImageTags.count()`,
-  ]);
+  const { focusedItemId, focusedName, focusedTitle, backdropTagCount } = await read(
+    {
+      focusedItemId: `${focusedPath}.id`,
+      focusedName: `${focusedPath}.name`,
+      focusedTitle: `${focusedPath}.title`,
+      backdropTagCount: `${focusedPath}.backdropImageTags.count()`,
+    },
+    { from: 'scene' },
+  );
   expect(focusedItemId).toBeTruthy();
   // What itemSummary.line shows: the name, else the title, trimmed
   const expectedStripTitle = [focusedName, focusedTitle]
@@ -166,16 +175,16 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
   expect(stripBeforeFill, 'the strip names the item only after the fill').not.toBe(
     expectedStripTitle,
   );
-  await waitFor('#headerStrip.#title.text', (t) => t === expectedStripTitle, {
-    timeout: 8000,
-    interval: 500,
-    label: 'strip title for focused genre item',
-  });
+  await see(
+    fieldIs('#headerStrip.#title.text', (t) => t === expectedStripTitle, { from: 'scene' }),
+    { timeout: 8000, interval: 500, label: 'strip title for focused genre item' },
+  );
   if (backdropTagCount > 0) {
-    await waitFor('#imageFader.uri', (u) => typeof u === 'string' && u.includes(focusedItemId), {
-      timeout: 8000,
-      interval: 500,
-      label: 'backdrop for focused genre item',
-    });
+    await see(
+      fieldIs('#imageFader.uri', (u) => typeof u === 'string' && u.includes(focusedItemId), {
+        from: 'scene',
+      }),
+      { timeout: 8000, interval: 500, label: 'backdrop for focused genre item' },
+    );
   }
 });

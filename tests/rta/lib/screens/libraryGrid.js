@@ -7,12 +7,27 @@
  * its last value while the grid is not focused, so gate on `focused` first.
  * The one-shot reads (`state()`, `ids()` and the rest) take one batch each.
  */
-import { focusGridTile, navLibraryByType, pressGridTile, waitGridLoaded } from '../nav.js';
-import { getActiveVal, resendUntilFocusInside, scrollFocus, waitFocusInside } from '../steps.js';
+import {
+  focusGridTile,
+  navLibraryByType,
+  openLibraryByType,
+  pressGridTile,
+  waitGridLoaded,
+} from '../nav.js';
+import {
+  getActiveVal,
+  getVal,
+  getVals,
+  resendUntilFocusInside,
+  scrollFocus,
+  waitFocusInside,
+} from '../steps.js';
 import { fieldIs, focusIn, Key, read } from '../verbs.js';
 
 export const libraryGrid = Object.freeze({
   arrive: ({ collectionType, libraryId }) => navLibraryByType(collectionType, libraryId),
+  /** From Home, press OK on the library's tile. Returns once the key is sent, not loaded. */
+  open: (collectionType, libraryId) => openLibraryByType(collectionType, libraryId),
   settled: ({ label } = {}) => waitGridLoaded(label ?? 'library grid loaded'),
   focused: focusIn('#itemGrid'),
   genreRows: focusIn('#genreList'),
@@ -20,6 +35,8 @@ export const libraryGrid = Object.freeze({
   guide: focusIn('#scheduleGrid'),
   itemFocused: (predicate) => fieldIs('#itemGrid.itemFocused', predicate),
   loadState: (predicate) => fieldIs('loadState', predicate),
+  /** The layout's presentation panel shows (`true`) or is gone (`false`). */
+  presentation: (predicate) => fieldIs('#presentationInfo.visible', predicate),
   parent: (predicate) => fieldIs('parentItem.id', predicate),
   childCount: (predicate) => fieldIs('#itemGrid.content.getChildCount()', predicate),
   /** How many rows the Genres tab holds. */
@@ -29,6 +46,18 @@ export const libraryGrid = Object.freeze({
 
   /** Walk to tile `index` of the open grid. */
   focusTile: (index) => focusGridTile(index),
+  /**
+   * Burst-walk the grid's focus index to `index`, a whole number of `stride` presses of Down
+   * away (the column count, for a walk down a column), with no stepping.
+   */
+  scrollTo: (index, { stride = 1, label } = {}) =>
+    scrollFocus({
+      keyPath: '#itemGrid.itemFocused',
+      target: index,
+      forwardKey: Key.Down,
+      stride,
+      label,
+    }),
   /** Walk to tile `index` and press OK. Returns once the key is sent. */
   pressTile: (index) => pressGridTile(index),
 
@@ -58,17 +87,49 @@ export const libraryGrid = Object.freeze({
       within: '#alphaMenu',
       label,
     }),
-  /** Walk the Genres tab's row list to row `row`. */
-  genreRowTo: (row, label) =>
+  /**
+   * Walk the Genres tab's row list to row `row`. `timeout` is the walk's budget. `from: 'scene'`
+   * reads the index from the scene, as a walk that never named a reader did.
+   */
+  genreRowTo: (row, label, { timeout, from = 'active' } = {}) =>
     scrollFocus({
       keyPath: '#genreList.rowItemFocused',
       target: row,
       forwardKey: Key.Down,
       backKey: Key.Up,
       select: (v) => (Array.isArray(v) ? v[0] : undefined),
-      read: getActiveVal,
+      read: from === 'scene' ? getVal : getActiveVal,
       label,
+      timeout,
     }),
+
+  /** The grid's column count and cell size, in one batch. */
+  async shape() {
+    const { columns, itemSize } = await read({
+      columns: '#itemGrid.numColumns',
+      itemSize: '#itemGrid.itemSize',
+    });
+    return { columns, itemSize };
+  },
+  /**
+   * Each grid cell's title, as drawn. `#itemGrid.<n>` is the grid's nth rendered cell, not its
+   * nth item, so the cells come back in no particular order; a cell with no text (a loading
+   * cell, or one not bound) is left out.
+   */
+  async cellTitles() {
+    const cells = 24;
+    const paths = [];
+    for (let i = 0; i < cells; i++)
+      paths.push(`#itemGrid.${i}.#itemText.text`, `#itemGrid.${i}.#itemText.visible`);
+    const values = await getVals(paths);
+    const titles = [];
+    for (let i = 0; i < cells; i++) {
+      const text = values[2 * i];
+      if (typeof text === 'string' && text !== '')
+        titles.push({ text, visible: values[2 * i + 1] });
+    }
+    return titles;
+  },
 
   /** The grid's load state, tile count, column count and tile shape, in one batch. */
   state: () =>

@@ -10,3 +10,4 @@ export { appWait } from './appWait.js';
 export { videoPlayer } from './videoPlayer.js';
 export { overlayDialog } from './overlayDialog.js';
 export { syncPlayMenu } from './syncPlayMenu.js';
+export { overhang } from './overhang.js';

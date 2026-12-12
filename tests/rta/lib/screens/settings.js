@@ -16,4 +16,9 @@ export const settings = Object.freeze({
     },
     wait: () => waitSettingsScreen(),
   }),
+  /** The version label's text, read once: undefined while the screen is not up. */
+  async versionLabel() {
+    const { text } = await read({ text: '#versionLabel.text' }, { from: 'scene' });
+    return text;
+  },
 });

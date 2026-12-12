@@ -29,6 +29,30 @@ export const listDialog = Object.freeze({
     wait: (opts = {}) => waitPageMenu(opts.label ?? pageMenuLabel),
   }),
 
+  /** The focused row satisfies `predicate`. */
+  focused: (predicate) => fieldIs('#optionList.itemFocused', predicate, { from: 'scene' }),
+  /** Whether row `index` is the one in force, read once. */
+  async rowSelected(index) {
+    const { selected } = await read(
+      { selected: `#optionList.content.${index}.isSelected` },
+      { from: 'scene' },
+    );
+    return selected;
+  },
+  /** The icon of each of the first `count` rows, in one batch. */
+  async icons(count) {
+    const fields = Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [`i${i}`, `#optionList.content.${i}.icon`]),
+    );
+    const found = await read(fields, { from: 'scene' });
+    return Object.keys(fields).map((name) => found[name]);
+  },
+  /** The dialog's title. */
+  async title() {
+    const { title } = await read({ title: '#jrDialog.title' }, { from: 'scene' });
+    return title;
+  },
+
   /** The text of each row. */
   rows: () => listDialogRows(),
   /** The focused row, and whether the first row is the one in force. */
@@ -56,6 +80,19 @@ export const listDialog = Object.freeze({
       read: getVal,
       stepped: true,
       within: '#optionList',
+      label,
+    });
+  },
+  /**
+   * Walk the list to row `index` with the plain burst walk: no stepping and no `within`, the
+   * walk the page-menu Star case has always used.
+   */
+  async walkTo(index, label) {
+    await scrollFocus({
+      keyPath: '#optionList.itemFocused',
+      target: index,
+      forwardKey: Key.Down,
+      backKey: Key.Up,
       label,
     });
   },

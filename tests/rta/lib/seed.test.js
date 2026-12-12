@@ -55,6 +55,27 @@ describe('seedLibraryLanding clearSort', () => {
     ]);
   });
 
+  it('writes sort and extra in the same one write as the landing', async () => {
+    writeRegistry.mockClear();
+    await seedLibraryLanding(session, 'lib1', 'movies', {
+      layout: 'grid',
+      sort: 'DateCreated:desc',
+      extra: { 'display.lib1.columns_movies': '3' },
+    });
+    expect(writeRegistry.mock.calls.map(([arg]) => arg)).toEqual([
+      {
+        values: {
+          'test-user': {
+            'display.lib1.defaultTab': 'movies',
+            'display.lib1.layout_movies': 'grid',
+            'display.lib1.sort_movies': 'DateCreated:desc',
+            'display.lib1.columns_movies': '3',
+          },
+        },
+      },
+    ]);
+  });
+
   it('writes the landing once when clearSort is not set', async () => {
     writeRegistry.mockClear();
     await seedLibraryLanding(session, 'lib1', 'movies', { layout: 'grid' });

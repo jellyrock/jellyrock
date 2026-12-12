@@ -93,7 +93,6 @@ export const BUDGETS = new Map([
   // periodic refresh. Ungateable by construction: the only signal would be the very
   // thing being disproven.
   ['tests/rta/specs/deeplink.spec.js', 2],
-  ['tests/rta/specs/genre-skeleton.spec.js', 1],
   // Options on a search suggestion must not reach the scene and open Settings; a router
   // navigation exposes no field, so the check out-waits one and reads the active view.
   ['tests/rta/specs/search-navigation.spec.js', 1],
