@@ -48,7 +48,6 @@ See [all features](docs/user/features/index.md).
   </a>
 
 View [all screenshots](https://github.com/jellyrock/screenshots).
-The media in them is openly licensed or public domain: [credits](https://github.com/jellyrock/screenshots/blob/main/CREDITS.md).
 
 ## What you need
 
