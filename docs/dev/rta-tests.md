@@ -548,9 +548,11 @@ Use `keeps` for a key that should leave things as they are, such as a Right at t
 
 Use `fieldFrom(keyPath, predicate, reader)` when a condition needs a specialized reader, such as the player for an item id or Jellyfin's session endpoint. The reader takes the relative `keyPath`. `jellyrock-rta/wait-justified` judges both `fieldIs` and `fieldFrom` where the condition is built.
 
-Pass pinned registry settings as `userSettings` to `home.arrive()`. It writes them in the Home seed before the cold start. Use `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) for in-memory state the remote cannot reach. It never moves focus. For a synthetic overlay, run assertions inside `withSyntheticOverlayDialog({ title, message }, body)` and check the positive control after the helper removes the fixture.
+Pass pinned registry settings as `userSettings` to `home.arrive()`. It writes them in the Home seed before the cold start. Use `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) for in-memory state the remote cannot reach. It never moves focus. To ask the scene to open a route, which no remote key reaches, use `requestRoute(path)` from the same module. For a synthetic overlay, run assertions inside `withSyntheticOverlayDialog({ title, message }, body)` and check the positive control after the helper removes the fixture.
 
 Open a place the way a viewer reaches it from outside the app with `deepLink(contentId, { causes })` from [`lib/launch.js`](../../tests/rta/lib/launch.js), which sends the runtime deep link (ECP `/input`) once and waits for `causes`. It refuses an effect that already holds, as `press` does, and never re-sends.
+
+Its sibling `launchLink(params, { causes })` sends the ECP `/launch` that the running app may take over or restart on, so `causes` must be an effect both paths produce, and it also never re-sends.
 
 The five verbs drive the device. Fixture helpers and named conditions are not new verbs.
 

@@ -108,7 +108,7 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // at a load or a voice search, and nothing else writes it. Terminal. Read against the app
   // source 2026-11-16.
   '#headerStrip.#filterChip.visible',
-  // Not an app field: the title of the picker's content node, which `sign-in-waits.spec.js`
+  // Not an app field: the title of the picker's content node, which `serverPicker.markContent()`
   // sets as a marker over ODC. `SetServerScreen.onScanForServersComplete` replaces the content
   // with a fresh node whose title is empty, and nothing writes the old node again, so "the
   // marker is gone" is terminal. Read against the app source 2026-10-22.
@@ -348,7 +348,7 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // never writes it, so only the viewer's OK changes it, and it holds until the next OK:
   // terminal, not a pulse. Read against the app source 2026-10-22.
   '#onOff.checkedState',
-  // Registry keys `sign-in-waits.spec.js` reads (a custom `read`, not a node) to land Back after
+  // Registry keys `serverPicker.savedServer` and `signIn.savedToken` read (a custom reader, not a node) to land Back after
   // a sign-in step wrote them: `server` (`server.UpdateURL`) and `authToken` (`user.Login`). The
   // step then sleeps in `rtaSignInHold` on the main thread, the only thread that writes them,
   // so each holds for the whole hold: the window is widened in the app, as `rtaSkeletonHoldMs`

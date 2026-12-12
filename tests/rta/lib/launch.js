@@ -258,3 +258,23 @@ export async function deepLink(contentId, { causes, timeout, interval, label } =
   await ecp.sendInput({ params: { contentId } });
   return causes.wait({ timeout, interval, label });
 }
+
+/**
+ * Open the app by an ECP `/launch` (the companion plugin's wake, ADR 0023): the sibling of
+ * `deepLink` for a test that enters from outside the app through the launch route. Roku may
+ * hand the launch to the running app or restart it, so `causes` must be an effect both paths
+ * produce. Refuses an effect that already holds, sends the launch once, and returns when
+ * `causes` is met. It never re-sends.
+ *
+ * @param {object} params the launch parameters (`contentId`, `mediaType`)
+ * @param {object} opts
+ * @param {{label: string, met: Function, wait: Function}} opts.causes the effect the launch brings about
+ */
+export async function launchLink(params, { causes, timeout, interval, label } = {}) {
+  if (typeof causes?.wait !== 'function' || typeof causes?.met !== 'function') {
+    throw new TypeError('launchLink() needs causes: the condition this launch should bring about');
+  }
+  await refuseIfHeld('launchLink', causes, 'the launch', 'the launch');
+  await ecp.sendLaunchChannel({ channelId: 'dev', params, verifyLaunch: false });
+  return causes.wait({ timeout, interval, label });
+}

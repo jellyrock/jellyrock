@@ -12,3 +12,6 @@ export { overlayDialog } from './overlayDialog.js';
 export { syncPlayMenu } from './syncPlayMenu.js';
 export { overhang } from './overhang.js';
 export { search } from './search.js';
+export { serverPicker } from './serverPicker.js';
+export { userPicker } from './userPicker.js';
+export { signIn } from './signIn.js';

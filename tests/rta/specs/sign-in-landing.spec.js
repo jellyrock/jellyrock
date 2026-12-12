@@ -24,20 +24,13 @@
  * Every case uses the user picker's Manual Login. The registry prefills the credentials
  * so the tests can exercise the reported path without opening a keyboard dialog.
  */
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero } from '../lib/jellyfin.js';
-import { seedUserSelect, assertSeedTookEffect, GLOBAL } from '../lib/seed.js';
-import { hardRelaunch, ecp, odc } from '../lib/driver.js';
-import { openManualLogin, submitSignIn, waitForSignInScreen } from '../lib/nav.js';
-import {
-  waitFor,
-  waitFocusInside,
-  waitHome,
-  waitToast,
-  getActiveVal,
-  sleep,
-} from '../lib/steps.js';
+import { arrange, requestRoute } from '../lib/arrange.js';
+import { launchLink } from '../lib/launch.js';
+import { home, signIn, userPicker } from '../lib/screens/index.js';
+import { fieldIs, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // How long a landing on Home must hold before it counts. The replay this spec nets left Home
@@ -63,111 +56,105 @@ beforeAll(async () => {
  * Seed the signed-out user picker with the fixture credentials and restart cold.
  * Use null to delete any leftover password when the fixture has none.
  */
-async function startSignedOut({
-  launchParams,
-  password = RTA_CONFIG.server.password || null,
-} = {}) {
-  const expectedServer = await seedUserSelect(session, LOCALE);
-  await odc.writeRegistry({
-    values: { [GLOBAL]: { username: RTA_CONFIG.server.username, password } },
+function startSignedOut({ launchParams, password = RTA_CONFIG.server.password || null } = {}) {
+  return userPicker.arrive({
+    session,
+    locale: LOCALE,
+    label: 'sign-in-landing',
+    username: RTA_CONFIG.server.username,
+    password,
+    params: launchParams,
   });
-  await hardRelaunch({ params: launchParams });
-  await assertSeedTookEffect(expectedServer, 'sign-in-landing');
 }
 
 /** Home, and still Home once the window a replay would have used has passed. */
 async function expectLandingHoldsOnHome() {
-  await waitHome();
-  await sleep(LANDING_HOLD_MS);
-  expect(await getActiveVal('subtype()')).toBe('Home');
+  await home.settled();
+  await see(home.open, { for: LANDING_HOLD_MS, label: 'Home while a replay would have left it' });
 }
 
 /** Hand the main thread a remote-control command, exactly as the receiver marshals one. */
-async function deliverRemoteCommand(command) {
-  await odc.setValue({
-    base: 'global',
-    keyPath: 'remoteControlTask.dispatchCommand',
-    value: command,
-  });
+function deliverRemoteCommand(command) {
+  return arrange('remoteControlTask.dispatchCommand', command, { from: 'global' });
 }
 
 it('manual sign-in lands on Home', async () => {
   await startSignedOut();
-  await openManualLogin();
-  await submitSignIn();
+  await userPicker.openManualLogin();
+  await signIn.submitSignIn();
   await expectLandingHoldsOnHome();
 }, 180000);
 
 it('a guarded route requested while signed out is not opened after sign-in', async () => {
   await startSignedOut();
-  await openManualLogin();
+  await userPicker.openManualLogin();
   // The guard refuses a signed-out request for a guarded route, so sign-in stays.
-  await odc.callFunc({
-    base: 'scene',
-    keyPath: '',
-    funcName: 'routerNavigate',
-    funcParams: ['/search'],
-  });
-  await waitForSignInScreen();
-  await submitSignIn();
+  await requestRoute('/search');
+  await signIn.waitOpen();
+  await signIn.submitSignIn();
   await expectLandingHoldsOnHome();
 }, 180000);
 
 it('a remote-control route command arriving while signed out is ignored', async () => {
   await startSignedOut();
-  await openManualLogin();
+  await userPicker.openManualLogin();
   await deliverRemoteCommand({ kind: 'route', route: '/search' });
-  await waitForSignInScreen();
-  await submitSignIn();
+  await signIn.waitOpen();
+  await signIn.submitSignIn();
   await expectLandingHoldsOnHome();
 }, 180000);
 
 it('a remote-control DisplayContent arriving while signed out is ignored', async () => {
   await startSignedOut();
-  await openManualLogin();
+  await userPicker.openManualLogin();
   await deliverRemoteCommand({ kind: 'navigate', itemId: heroId, itemType: 'Movie' });
-  await waitForSignInScreen();
-  await submitSignIn();
+  await signIn.waitOpen();
+  await signIn.submitSignIn();
   await expectLandingHoldsOnHome();
 }, 180000);
 
 it('a cold launch with a contentId while signed out opens the item after sign-in', async () => {
   await startSignedOut({ launchParams: { contentId: heroId, mediaType: 'movie' } });
-  await openManualLogin();
-  await submitSignIn();
-  await waitFor('itemId', (id) => id === heroId, {
-    read: getActiveVal,
-    label: 'cold-launch deep link -> ItemDetails(itemId) after sign-in',
-    timeout: 30000,
-  });
+  await userPicker.openManualLogin();
+  await signIn.submitSignIn();
+  await see(
+    fieldIs('itemId', (id) => id === heroId),
+    {
+      label: 'cold-launch deep link -> ItemDetails(itemId) after sign-in',
+      timeout: 30000,
+    },
+  );
 }, 180000);
 
 it('a launch with a contentId into the open sign-in screen opens the item after sign-in', async () => {
   await startSignedOut();
-  await openManualLogin();
+  await userPicker.openManualLogin();
   // The companion plugin's wake when the app is open but signed out: it has no live session
   // to see, so it sends the same /launch it sends a closed app.
-  await ecp.sendLaunchChannel({
-    channelId: 'dev',
-    params: { contentId: heroId, mediaType: 'movie' },
-    verifyLaunch: false,
-  });
-  await waitToast(DEEP_LINK_DEFERRED, { label: 'deep link deferred until sign-in' });
+  await launchLink(
+    { contentId: heroId, mediaType: 'movie' },
+    {
+      causes: toast(DEEP_LINK_DEFERRED),
+      label: 'deep link deferred until sign-in',
+      timeout: 15000,
+    },
+  );
   // Roku may hand the link to the running app, which keeps the sign-in screen, or restart the
   // app, which starts again on the user picker (followup ecp-launch-restarts-running-app in
   // docs/progress.md). The item must open after sign-in either way.
-  const screen = await waitFor('subtype()', (v) => v === 'LoginScene' || v === 'UserSelect', {
-    read: getActiveVal,
+  const screen = await see(signIn.openOrUserPicker, {
     label: 'the sign-in screen or, after a restart, the user picker',
     timeout: 30000,
   });
-  if (screen === 'UserSelect') await openManualLogin();
-  await submitSignIn();
-  await waitFor('itemId', (id) => id === heroId, {
-    read: getActiveVal,
-    label: 'deep link into the open sign-in screen -> ItemDetails(itemId) after sign-in',
-    timeout: 30000,
-  });
+  if (screen === 'UserSelect') await userPicker.openManualLogin();
+  await signIn.submitSignIn();
+  await see(
+    fieldIs('itemId', (id) => id === heroId),
+    {
+      label: 'deep link into the open sign-in screen -> ItemDetails(itemId) after sign-in',
+      timeout: 30000,
+    },
+  );
 }, 180000);
 
 // Submit starts a blocking spinner that hides the sign-in screen. The spinner holds the remote
@@ -176,14 +163,13 @@ it('a launch with a contentId into the open sign-in screen opens the item after 
 // the focus back to Submit, where the viewer can try again.
 it('a rejected sign-in shows the error and gives the focus back to Submit', async () => {
   await startSignedOut({ password: 'rta-wrong-password-not-the-real-one' });
-  await openManualLogin();
-  await submitSignIn();
-  await waitFor('#alert.text', (text) => text === LOGIN_FAILED, {
-    read: getActiveVal,
-    label: 'the rejected sign-in alert',
-    timeout: 30000,
-  });
-  await waitFocusInside('#buttons', {
+  await userPicker.openManualLogin();
+  await signIn.submitSignIn();
+  await see(
+    signIn.alert((text) => text === LOGIN_FAILED),
+    { label: 'the rejected sign-in alert', timeout: 30000 },
+  );
+  await see(signIn.submit, {
     label: 'focus back on the sign-in screen after the rejection',
     timeout: 10000,
     interval: 300,
