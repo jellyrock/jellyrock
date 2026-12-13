@@ -2,7 +2,7 @@
  * Hardware-free test for the item details screen object's `arrive` guard: an unknown kind
  * throws before any device call.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 const getValues = vi.fn();
 const getValue = vi.fn();
@@ -30,5 +30,39 @@ describe('itemDetails.arrive', () => {
     expect(getValues).not.toHaveBeenCalled();
     expect(getValue).not.toHaveBeenCalled();
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
+describe('itemDetails.buttonIds', () => {
+  beforeEach(() => {
+    getValues.mockReset();
+  });
+
+  it('lists the ids found, from one batch', async () => {
+    getValues.mockResolvedValue({
+      results: {
+        k0: { found: true, value: 'playButton' },
+        k1: { found: true, value: 'refreshButton' },
+        k2: { found: false },
+      },
+    });
+    expect(await itemDetails.buttonIds()).toEqual(['playButton', 'refreshButton']);
+    expect(getValues).toHaveBeenCalledTimes(1);
+  });
+
+  it('is empty when no button is found', async () => {
+    getValues.mockResolvedValue({ results: {} });
+    expect(await itemDetails.buttonIds()).toEqual([]);
+  });
+
+  it('ends at the first missing button', async () => {
+    getValues.mockResolvedValue({
+      results: {
+        k0: { found: true, value: 'a' },
+        k1: { found: false },
+        k2: { found: true, value: 'b' },
+      },
+    });
+    expect(await itemDetails.buttonIds()).toEqual(['a']);
   });
 });
