@@ -13,16 +13,18 @@
  * runs. A passing test's console output is suppressed in a non-TTY run, which is why the file
  * is the result.
  *
- * The clock is shown for the run (the setting key deleted), so its row always measures.
+ * The clock is shown for the run (the setting key deleted), so its row always measures. Its
+ * width follows the time, and the row is laid out around it, so between two runs the user name,
+ * the chevron and the icons can shift by a few pixels with no layout change: a difference in
+ * those rows alone is the clock.
  * Skipping the only `it` skips the `beforeAll` too, so a normal run pays nothing.
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getLibraries } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { ecp, hardRelaunch, odc } from '../lib/driver.js';
-import { navLibraryGrid, navSettings } from '../lib/nav.js';
-import { press, waitFocusInside, waitHome, walkOverhangRowTo } from '../lib/steps.js';
+import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import { arrange } from '../lib/arrange.js';
+import { home, libraryGrid, overhang, search, settings } from '../lib/screens/index.js';
+import { Key, press } from '../lib/verbs.js';
 import {
   measureOverhangInk,
   HOME_INK_TARGETS,
@@ -35,25 +37,24 @@ const BENCH_ENABLED = process.env.RTA_BENCH === '1';
 const LONG_NAME = 'Maximiliana Alexandra Featherstonehaugh-Worthington of Somewhere';
 
 let session;
-let ctx;
+let moviesId;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
-  ctx = { heroIndex: 0, libraries: await getLibraries(session) };
+  moviesId = libraryIdFor(await getLibraries(session), 'movies');
 });
 
 /** A cold start in `locale` with the clock shown, on Home, with the long name set. The scene
  * reads the name each time it binds a screen, so every screen after this Home shows it. */
 async function freshAppWithLongName(locale) {
-  const expectedServer = await seedHome(session, locale);
   // null deletes the key. rta-run.js restores the whole registry after the run.
-  await odc.writeRegistry({
-    values: { [session.userId]: { uiDesignHideClock: null } },
+  await home.arrive({
+    session,
+    locale,
+    label: `overhang-ink ${locale}`,
+    userSettings: { uiDesignHideClock: null },
   });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, `overhang-ink ${locale}`);
-  await waitHome();
-  await odc.setValue({ base: 'global', keyPath: 'user.name', value: LONG_NAME });
+  await arrange('user.name', LONG_NAME, { from: 'global' });
 }
 
 it.skipIf(!BENCH_ENABLED)(
@@ -62,33 +63,35 @@ it.skipIf(!BENCH_ENABLED)(
     for (const locale of RTA_CONFIG.languages) {
       await freshAppWithLongName(locale);
 
-      await navSettings();
-      const settings = await measureOverhangInk(
+      await settings.arrive();
+      const settingsInk = await measureOverhangInk(
         `overhang-ink-${locale}-settings`,
         TITLE_INK_TARGETS,
       );
-      expect(settings).toHaveLength(TITLE_INK_TARGETS.length);
+      expect(settingsInk).toHaveLength(TITLE_INK_TARGETS.length);
 
       // Back leaves Settings for Home, which the scene binds again, now with the long name
-      await press(ecp.Key.Back);
-      await waitHome();
-      const home = await measureOverhangInk(`overhang-ink-${locale}-home`, HOME_INK_TARGETS);
-      expect(home).toHaveLength(HOME_INK_TARGETS.length);
+      await press(Key.Back, { causes: home.open, label: 'Home after Back from Settings' });
+      await home.settled();
+      const homeInk = await measureOverhangInk(`overhang-ink-${locale}-home`, HOME_INK_TARGETS);
+      expect(homeInk).toHaveLength(HOME_INK_TARGETS.length);
 
       // Home gives focus back to the gear it was left by, so walk the row from there
-      await walkOverhangRowTo('searchIcon', { label: 'the search icon from the gear on Home' });
-      await press(ecp.Key.Ok);
-      await waitFocusInside('#kbd', { label: 'the search keyboard' });
-      const search = await measureOverhangInk(`overhang-ink-${locale}-search`, TITLE_INK_TARGETS);
-      expect(search).toHaveLength(TITLE_INK_TARGETS.length);
+      await overhang.walkTo('searchIcon', 'Home, walked from the gear');
+      await press(Key.Ok, { causes: search.keyboard, label: 'the search keyboard' });
+      const searchInk = await measureOverhangInk(
+        `overhang-ink-${locale}-search`,
+        TITLE_INK_TARGETS,
+      );
+      expect(searchInk).toHaveLength(TITLE_INK_TARGETS.length);
 
       await freshAppWithLongName(locale);
-      await navLibraryGrid(ctx);
-      const library = await measureOverhangInk(
+      await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
+      const libraryInk = await measureOverhangInk(
         `overhang-ink-${locale}-library`,
         LIBRARY_INK_TARGETS,
       );
-      expect(library).toHaveLength(LIBRARY_INK_TARGETS.length);
+      expect(libraryInk).toHaveLength(LIBRARY_INK_TARGETS.length);
     }
   },
 );

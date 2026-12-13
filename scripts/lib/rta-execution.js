@@ -25,6 +25,7 @@ const PUBLIC_SKIP_NOTES = new Set([
   'server has no Live TV guide programs',
   'server has no "movies" library',
   'server has no "music" library',
+  'the music library holds fewer albums than the widest RTA_COST_COUNTS × RTA_COST_ROWS + 1',
   'server has no collections library',
   'server reports Quick Connect disabled',
   'the library offers no Genres category',
