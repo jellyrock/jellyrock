@@ -17,22 +17,14 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { ecp, hardRelaunch, odc } from '../lib/driver.js';
+import { arrange } from '../lib/arrange.js';
+import { home, overhang } from '../lib/screens/index.js';
+import { focusIn, Key, press, read, see } from '../lib/verbs.js';
 import { captureRawUI, RAW_CAPTURE_DIR } from '../capture.js';
-import {
-  getVal,
-  getVals,
-  press,
-  sleep,
-  waitFor,
-  waitFocusInside,
-  waitHome,
-  walkHomeToFirstRow,
-} from '../lib/steps.js';
 
 const BENCH_ENABLED = process.env.RTA_BENCH === '1';
 const LOCALE = RTA_CONFIG.languages[0];
@@ -49,69 +41,74 @@ const TABS = [
 ];
 
 const TAB = (i) => `#overhang.#tabContainer.${i}`;
+const TRANSLATION = '#overhang.#tabContainer.translation';
+const SLIDE_STATE = '#overhang.#scrollAnimation.state';
+const SLIDE_SECONDS = '#overhang.#scrollAnimation.duration';
 
 /** The strip as it sits now, read in one batch: its offset, the slot, each tab's box and opacity. */
 async function readStrip() {
-  const perTab = ['boundingRect()', 'opacity', 'isFocused'];
-  const values = await getVals([
-    '#overhang.#tabContainer.translation',
-    '#overhang.#tabClip.clippingRect',
-    ...TABS.flatMap((_, i) => perTab.map((field) => `${TAB(i)}.${field}`)),
-  ]);
-  const [translation, clip, ...rest] = values;
+  const fields = { translation: TRANSLATION, clip: '#overhang.#tabClip.clippingRect' };
+  TABS.forEach((_, i) => {
+    fields[`box${i}`] = `${TAB(i)}.boundingRect()`;
+    fields[`opacity${i}`] = `${TAB(i)}.opacity`;
+    fields[`isFocused${i}`] = `${TAB(i)}.isFocused`;
+  });
+  const values = await read(fields, { from: 'scene' });
+  const { translation, clip } = values;
   // An unread strip would compare undefined with undefined below and prove nothing
   if (!translation || !clip) throw new Error('tab-strip: the strip could not be read');
   const tabs = TABS.map((_, i) => {
-    const [box, opacity, isFocused] = rest.slice(i * perTab.length, (i + 1) * perTab.length);
+    const box = values[`box${i}`];
     if (!box) throw new Error(`tab-strip: tab ${i} could not be read`);
-    return { left: box.x, width: box.width, opacity, isFocused };
+    return {
+      left: box.x,
+      width: box.width,
+      opacity: values[`opacity${i}`],
+      isFocused: values[`isFocused${i}`],
+    };
   });
   return { offset: 0 - translation[0], slotWidth: clip.width, tabs };
 }
 
-/** Wait for tab `index` to take focus, then for the slide it started to end. */
-async function waitTabFocused(index) {
-  // eslint-disable-next-line jellyrock-rta/wait-justified -- DYN: the tab's index is a run-time value. `isFocused` is assigned directly by JRTabBar.updateFocusedTabVisuals and holds until the next key, so a poll cannot miss it.
-  await waitFor(`${TAB(index)}.isFocused`, (v) => v === true, {
+/** Right to tab `index`, confirmed by the tab taking focus. */
+const pressRightTo = (index, opts = {}) =>
+  press(Key.Right, {
+    causes: overhang.tabFocused(index),
     timeout: 8000,
     interval: 200,
     label: `tab ${index} focused`,
+    ...opts,
   });
-  await waitSlideEnded();
-}
 
 /**
  * The slide is over. JRTabBar.applyWindow starts it in the same handler that moves focus, so
  * once the focus change is seen the animation has either started or was never needed, and
  * "stopped" then holds until the next key.
  */
-async function waitSlideEnded() {
-  await waitFor('#overhang.#scrollAnimation.state', (v) => v === 'stopped', {
-    timeout: 5000,
-    interval: 150,
-    label: 'tab strip slide ended',
-  });
-}
+const slideEnded = () =>
+  see(overhang.slideStopped, { timeout: 5000, interval: 150, label: 'tab strip slide ended' });
 
 /**
- * Press Right and watch the slide it starts, from the press to the animation stopping. Returns
- * the samples and the time the slide took, so a slide cut short shows as a short time. A loop
- * outside `waitFor`: it reads two keyPaths per tick and records every sample, where `waitFor`
- * polls one keyPath and keeps only the last value.
+ * Press Right to tab `index` and watch the slide it starts, from the press to the animation
+ * stopping. Returns the samples and the time from before the press, so a slide cut short shows
+ * as a short time. `press` confirms the tab took focus before the first sample, so a lost key
+ * fails by name instead of reading as a strip that did not move. A loop outside `waitFor`: it
+ * reads two keyPaths per tick and records every sample, where `waitFor` polls one keyPath and
+ * keeps only the last value.
  */
-async function pressRightAndSampleSlide() {
-  const start = (await getVal('#overhang.#tabContainer.translation'))[0];
+async function pressRightAndSampleSlide(index) {
+  const start = (await read({ translation: TRANSLATION }, { from: 'scene' })).translation[0];
   const samples = [];
   const t0 = Date.now();
-  await press(ecp.Key.Right);
+  await pressRightTo(index, { interval: 40 });
   // A press that does not move the strip ends here: the slide has had its time by then
   const deadline = t0 + 2500;
   let moved = false;
   while (Date.now() < deadline) {
-    const [translation, state] = await getVals([
-      '#overhang.#tabContainer.translation',
-      '#overhang.#scrollAnimation.state',
-    ]);
+    const { translation, state } = await read(
+      { translation: TRANSLATION, state: SLIDE_STATE },
+      { from: 'scene' },
+    );
     samples.push({ ms: Date.now() - t0, x: translation[0], state });
     moved = translation[0] !== start;
     // "stopped" alone also reads before the animation has started
@@ -128,27 +125,35 @@ beforeAll(async () => {
 });
 
 it.skipIf(!BENCH_ENABLED)('scrolls a strip of eight tabs by the rule', async () => {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'tab-strip');
-  await waitHome();
+  await home.arrive({ session, locale: LOCALE, label: 'tab-strip' });
 
-  await odc.setValue({ base: 'scene', keyPath: '#overhang.tabs', value: TABS });
-  await waitFor('#overhang.#tabBar.isReady', (v) => v === true, {
+  await arrange('#overhang.tabs', TABS, { from: 'scene' });
+  await see(overhang.tabsSized, {
     timeout: 10000,
     interval: 250,
     label: 'every tab sized',
   }).catch(async (error) => {
     // Which tabs did not size, and what the renderer said of them: a tab sizes only once it
     // reports renderTracking "full"
-    const fields = ['isReady', 'renderTracking', 'sceneBoundingRect()'];
-    const values = await getVals(TABS.flatMap((_, i) => fields.map((f) => `${TAB(i)}.${f}`)));
-    const rows = TABS.map((_, i) => JSON.stringify(values.slice(i * 3, i * 3 + 3)));
+    const diagnostic = {};
+    TABS.forEach((_, i) => {
+      diagnostic[`ready${i}`] = `${TAB(i)}.isReady`;
+      diagnostic[`tracking${i}`] = `${TAB(i)}.renderTracking`;
+      diagnostic[`box${i}`] = `${TAB(i)}.sceneBoundingRect()`;
+    });
+    const values = await read(diagnostic, { from: 'scene' });
+    const rows = TABS.map((_, i) =>
+      JSON.stringify([values[`ready${i}`], values[`tracking${i}`], values[`box${i}`]]),
+    );
     error.message += `\n        ↳ tabs [isReady, renderTracking, box]:\n          ${rows.join('\n          ')}`;
     throw error;
   });
 
-  const record = { resolution: await getVal('currentDesignResolution'), stops: [] };
+  const record = {
+    resolution: (await read({ resolution: 'currentDesignResolution' }, { from: 'scene' }))
+      .resolution,
+    stops: [],
+  };
   const stop = async (name) => {
     const strip = await readStrip();
     await captureRawUI(`tab-strip-${name}`);
@@ -166,26 +171,22 @@ it.skipIf(!BENCH_ENABLED)('scrolls a strip of eight tabs by the rule', async () 
   expect(total).toBeGreaterThan(rest.slotWidth);
   expect(rest.offset).toBe(0);
 
-  await walkHomeToFirstRow();
-  await press(ecp.Key.Up);
-  await waitFocusInside('tabBar', { label: 'focus in the tab bar' });
-  await waitTabFocused(0);
+  await overhang.enterRow('Home');
+  await see(focusIn('#tabBar'), { label: 'focus in the tab bar' });
+  await see(overhang.tabFocused(0), { timeout: 8000, interval: 200, label: 'tab 0 focused' });
+  await slideEnded();
 
   // The first press that moves the strip runs slowed, and its slide must last: a slide cut
   // short by a tab sizing again mid-way stops and jumps to its end
-  const shippedSeconds = await getVal('#overhang.#scrollAnimation.duration');
+  const shippedSeconds = (await read({ seconds: SLIDE_SECONDS }, { from: 'scene' })).seconds;
   const slowSeconds = 1;
-  await odc.setValue({
-    base: 'scene',
-    keyPath: '#overhang.#scrollAnimation.duration',
-    value: slowSeconds,
-  });
+  await arrange(SLIDE_SECONDS, slowSeconds, { from: 'scene' });
   let slideChecked = false;
 
   for (let i = 0; i < TABS.length; i++) {
     if (i > 0) {
       if (!slideChecked) {
-        const slide = await pressRightAndSampleSlide();
+        const slide = await pressRightAndSampleSlide(i);
         if (slide.moved) {
           record.slide = slide;
           const startX = slide.start;
@@ -198,16 +199,12 @@ it.skipIf(!BENCH_ENABLED)('scrolls a strip of eight tabs by the rule', async () 
           // And the slide ran its length
           expect(slide.ms, 'the slide ran its length').toBeGreaterThanOrEqual(slowSeconds * 800);
           slideChecked = true;
-          await odc.setValue({
-            base: 'scene',
-            keyPath: '#overhang.#scrollAnimation.duration',
-            value: shippedSeconds,
-          });
+          await arrange(SLIDE_SECONDS, shippedSeconds, { from: 'scene' });
         }
       } else {
-        await press(ecp.Key.Right);
+        await pressRightTo(i);
       }
-      await waitTabFocused(i);
+      await slideEnded();
     }
     const strip = await stop(`focus-${i}`);
     const tab = strip.tabs[i];
@@ -225,31 +222,37 @@ it.skipIf(!BENCH_ENABLED)('scrolls a strip of eight tabs by the rule', async () 
 
   // Right from the last tab leaves the strip for the next element in the row, and the strip
   // goes back to the selected tab
-  await press(ecp.Key.Right);
-  await waitFocusInside('userDropdown', { label: 'Right from the last tab reached the dropdown' });
-  await waitSlideEnded();
+  await press(Key.Right, {
+    causes: focusIn('#userDropdown'),
+    label: 'Right from the last tab reached the dropdown',
+  });
+  await slideEnded();
   const left = await stop('left-the-strip');
   expect(left.offset).toBe(0);
 
   // Back to two tabs that fit, as Home's do: the strip sits at its start, nothing is dimmed,
   // and both tabs draw whole inside the clip
-  await odc.setValue({ base: 'scene', keyPath: '#overhang.tabs', value: TABS.slice(0, 2) });
-  await waitFor('#overhang.#tabBar.isReady', (v) => v === true, {
+  await arrange('#overhang.tabs', TABS.slice(0, 2), { from: 'scene' });
+  await see(overhang.tabsSized, {
     timeout: 10000,
     interval: 250,
     label: 'the two tabs sized',
   });
-  await waitSlideEnded();
+  await slideEnded();
   await captureRawUI('tab-strip-fits');
-  const [clip, offsetX, tracking0, tracking1, opacity0, opacity1] = await getVals([
-    '#overhang.#tabClip.clippingRect',
-    '#overhang.#tabContainer.translation',
-    `${TAB(0)}.renderTracking`,
-    `${TAB(1)}.renderTracking`,
-    `${TAB(0)}.opacity`,
-    `${TAB(1)}.opacity`,
-  ]);
-  record.fits = { clip, offsetX, tracking0, tracking1, opacity0, opacity1 };
+  const fits = await read(
+    {
+      clip: '#overhang.#tabClip.clippingRect',
+      offsetX: TRANSLATION,
+      tracking0: `${TAB(0)}.renderTracking`,
+      tracking1: `${TAB(1)}.renderTracking`,
+      opacity0: `${TAB(0)}.opacity`,
+      opacity1: `${TAB(1)}.opacity`,
+    },
+    { from: 'scene' },
+  );
+  const { clip, offsetX, tracking0, tracking1, opacity0, opacity1 } = fits;
+  record.fits = fits;
   // Not an empty clip: that stops the tabs drawing (seen on a Roku Stick, 2026-11-12)
   expect(clip.width).toBe(left.slotWidth);
   expect(offsetX[0]).toBe(0);

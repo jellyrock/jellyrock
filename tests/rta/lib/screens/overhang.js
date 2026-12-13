@@ -7,6 +7,8 @@
  * the user menu, a screen with no tabs and no user menu at the first icon), where `toIcon()`
  * takes the row wherever the screen enters it and walks on. The fields of the row (the cluster,
  * the clock, the status, the user menu) are read from the scene.
+ * The tab bar's conditions (a tab focused, every tab sized, the slide stopped) serve a spec that
+ * drives the tab strip itself.
  */
 import { odc } from 'roku-test-automation';
 import { openSettingsFromGear, focusOverhangIcon, overhangSelectedTab } from '../nav.js';
@@ -39,6 +41,21 @@ export const overhang = Object.freeze({
   /** The overhang's `isClockVisible` (the screen's choice ANDed with the user's Hide clock setting) is `wanted`. */
   clockWanted: (wanted) =>
     fieldIs('#overhang.isClockVisible', (v) => v === wanted, { from: 'scene' }),
+  /**
+   * Tab `index` of the tab bar holds focus. `JRTabBar.updateFocusedTabVisuals` assigns
+   * `isFocused` directly, and it holds until the next key.
+   */
+  tabFocused: (index) =>
+    // eslint-disable-next-line jellyrock-rta/wait-justified -- DYN: the tab's index is a run-time value. `isFocused` is assigned directly by JRTabBar.updateFocusedTabVisuals and holds until the next key, so a poll cannot miss it.
+    fieldIs(`#overhang.#tabContainer.${index}.isFocused`, (v) => v === true, {
+      from: 'scene',
+    }),
+  /** Every tab in the tab bar has sized: a tab sizes once it reports `renderTracking` "full". */
+  tabsSized: fieldIs('#overhang.#tabBar.isReady', (v) => v === true, { from: 'scene' }),
+  /** The tab strip's slide animation is stopped. */
+  slideStopped: fieldIs('#overhang.#scrollAnimation.state', (v) => v === 'stopped', {
+    from: 'scene',
+  }),
   /** The row's status text (the submitted query on Search) satisfies `predicate`. */
   status: (predicate) => fieldIs('#overhang.#status.text', predicate, { from: 'scene' }),
   /** The user menu shows (`true`) or is gone (`false`). */
