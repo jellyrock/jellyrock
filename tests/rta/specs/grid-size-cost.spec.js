@@ -18,13 +18,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
-import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { navLibraryByType, waitGridLoaded } from '../lib/nav.js';
-import { getVal, scrollFocus, waitCellsQuiet, waitFocusInside, waitHome } from '../lib/steps.js';
+import { appMemoryMb } from '../lib/bench.js';
+import { home, libraryGrid } from '../lib/screens/index.js';
+import { Key, see } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
 
 const BENCH_ENABLED = process.env.RTA_BENCH === '1';
@@ -43,51 +43,37 @@ beforeAll(async () => {
   libraries = await getLibraries(session);
 });
 
-/** The app process's memory in megabytes, as the OS reports it. */
-async function memoryUsedMb() {
-  const res = await fetch(`http://${process.env.ROKU_IP}:8060/query/chanperf`);
-  const used = /<used>(\d+)<\/used>/.exec(await res.text());
-  return used ? Math.round(Number(used[1]) / 1048576) : undefined;
-}
-
 /** The cells to settle, how long that took past the quiet window, and what they did. */
 async function settle() {
-  const quiet = await waitCellsQuiet('#itemGrid', { quietMs: QUIET_MS, timeout: 60000 });
+  const quiet = await libraryGrid.cellsQuiet({ quietMs: QUIET_MS, timeout: 60000 });
   return { ms: Math.max(0, quiet.waitedMs - QUIET_MS), quiet: quiet.quiet, counts: quiet.counts };
 }
 
 async function sampleOnce(libraryId, columns, n) {
   const expectedServer = await seedHome(session, RTA_CONFIG.languages[0]);
-  const landing = await seedLibraryLanding(session, libraryId, 'albums');
-  await odc.writeRegistry({
-    values: { [session.userId]: { [`display.${libraryId}.columns_albums`]: String(columns) } },
-  });
+  const landing = await seedLibraryLanding(session, libraryId, 'albums', { columns });
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, `cost ${columns}`, { landing });
-  await waitHome();
-  const memoryHomeMb = await memoryUsedMb();
-  await navLibraryByType('music', libraryId);
-  await waitGridLoaded(`cost ${columns} per row`);
-  await waitFocusInside('#itemGrid', { label: 'the grid before the scroll', timeout: 20000 });
+  await home.settled();
+  const memoryHomeMb = await appMemoryMb();
+  await libraryGrid.arrive({ collectionType: 'music', libraryId });
+  await libraryGrid.settled({ label: `cost ${columns} per row` });
+  await see(libraryGrid.focused, { label: 'the grid before the scroll', timeout: 20000 });
 
   const first = await settle();
-  const memoryFirstMb = await memoryUsedMb();
+  const memoryFirstMb = await appMemoryMb();
   if (n === 0) await captureRawUI(`cost-${columns}-per-row`);
 
   const scrollStart = Date.now();
-  const walk = await scrollFocus({
-    keyPath: '#itemGrid.itemFocused',
-    target: columns * SCROLL_ROWS,
-    forwardKey: ecp.Key.Down,
-    backKey: ecp.Key.Up,
+  const walk = await libraryGrid.scrollTo(columns * SCROLL_ROWS, {
     stride: columns,
-    read: getVal,
+    backKey: Key.Up,
     timeout: 60000,
     label: `down ${SCROLL_ROWS} rows at ${columns} per row`,
   });
   const scrollMs = Date.now() - scrollStart;
   const after = await settle();
-  const memoryScrolledMb = await memoryUsedMb();
+  const memoryScrolledMb = await appMemoryMb();
 
   return {
     columns,

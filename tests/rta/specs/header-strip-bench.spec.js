@@ -8,21 +8,14 @@
  * (`de`) to capture another language, and `RTA_STRIP_TAG` to keep two runs apart
  * (`strip-<tag>-<name>.png`). `RTA_STRIP_ONLY=movies` stops after the Movies tab. A library the server lacks is skipped with a line saying so.
  */
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, it } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { navLibraryByType, selectLibraryTab, waitGridLoaded } from '../lib/nav.js';
-import {
-  focusIsInside,
-  press,
-  sleep,
-  waitFocusInside,
-  waitHome,
-  walkFocusUntil,
-} from '../lib/steps.js';
+import { guide, headerStrip, home, libraryGrid, libraryTabs } from '../lib/screens/index.js';
+import { Key, press } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
 
 const BENCH_ENABLED = process.env.RTA_BENCH === '1';
@@ -60,25 +53,25 @@ async function openLibrary(collectionType, view, layout) {
   const landing = await seedLibraryLanding(session, libraryId, view, { layout });
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, `strip ${collectionType}`, landing ? { landing } : {});
-  await waitHome();
-  await navLibraryByType(collectionType, libraryId);
-  await waitGridLoaded(`strip ${collectionType} ${view}`);
+  await home.settled();
+  await libraryGrid.arrive({ collectionType, libraryId });
+  await libraryGrid.settled({ label: `strip ${collectionType} ${view}` });
   return true;
 }
 
 async function switchTab(tabId) {
-  await selectLibraryTab(tabId);
-  await waitGridLoaded(`strip tab ${tabId}`);
+  await libraryTabs.select(tabId);
+  await libraryGrid.settled({ label: `strip tab ${tabId}` });
 }
 
 async function captureLiveTv() {
   if (!(await openLibrary('livetv', 'channels'))) return;
   await capture('livetv-channels');
-  await selectLibraryTab('guide');
+  await libraryTabs.select('guide');
   await capture('livetv-guide');
   // Three quick Downs and a capture with no settle: rows built below the screen's edge
   // should arrive with their logos already drawn
-  for (let i = 0; i < 3; i++) await press(ecp.Key.Down);
+  await guide.downsUnsettled(3);
   await captureRawUI(`strip-${TAG}livetv-guide-after-three-downs`);
 }
 
@@ -90,18 +83,33 @@ it.skipIf(!BENCH_ENABLED)(
       (await openLibrary('movies', 'movies', 'grid'))
     ) {
       await capture('movies-grid');
-      // Two rows down and one right, so the strip describes another item
-      await press(ecp.Key.Right);
+      // One right, so the strip describes another item
+      await press(Key.Right, {
+        causes: libraryGrid.itemFocused((i) => i === 1),
+        label: 'the second movie',
+      });
       await capture('movies-grid-second-item');
-      await press(ecp.Key.Left);
-      await waitFocusInside('#headerStrip', {
-        action: walkFocusUntil(ecp.Key.Up, (f) => focusIsInside(f.keyPath, '#headerStrip')),
-        label: 'the header strip, Up from the first row',
+      await press(Key.Left, {
+        causes: libraryGrid.itemFocused((i) => i === 0),
+        label: 'back to the first movie',
+      });
+      await press(Key.Up, {
+        causes: headerStrip.sortChip,
+        label: 'the Sort chip, Up from the first row',
+        timeout: 8000,
       });
       await capture('movies-chip-focused');
-      await press(ecp.Key.Right);
+      await press(Key.Right, {
+        causes: headerStrip.filterChip,
+        label: 'the Filter chip, Right of Sort',
+        timeout: 8000,
+      });
       await capture('movies-second-chip-focused');
-      await press(ecp.Key.Down);
+      await press(Key.Down, {
+        causes: libraryGrid.focused,
+        label: 'the grid, Down from the strip',
+        timeout: 8000,
+      });
       if (ONLY === 'movies') return;
       for (const tab of ['favorites', 'collections', 'genres', 'studios']) {
         try {
@@ -120,7 +128,10 @@ it.skipIf(!BENCH_ENABLED)(
       await capture('movies-presentation');
       // Other items, so the panel is seen with and without ratings and a tagline
       for (const n of [2, 3, 4]) {
-        await press(ecp.Key.Right);
+        await press(Key.Right, {
+          causes: libraryGrid.itemFocused((i) => i === n - 1),
+          label: `presentation item ${n}`,
+        });
         await capture(`movies-presentation-item-${n}`);
       }
     }

@@ -67,9 +67,9 @@ import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, ecp } from '../lib/driver.js';
-import { navMovieDetails } from '../lib/nav.js';
-import { getActiveVal, press, waitHome, waitFocusInside, waitCellsQuiet } from '../lib/steps.js';
+import { hardRelaunch } from '../lib/driver.js';
+import { home, itemDetails, libraryGrid } from '../lib/screens/index.js';
+import { Key, press } from '../lib/verbs.js';
 import { MOVIES_GRID } from '../screens.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -97,25 +97,27 @@ it('resuming a suspended grid does not manufacture cell appearances', async (tes
   await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'cell-load suspend/resume', { landing });
 
-  await waitHome();
+  await home.settled();
   // home -> Movies grid -> movie detail. Opening the detail SUSPENDS the grid
   // (sgRouter keeps it in the scene tree with visible=false), which fires
   // hideTextureManager -> cellLoad.emit, so its counters restart from zero here.
-  await navMovieDetails(ctx);
+  await itemDetails.arrive({ kind: 'movie', ctx });
 
   // Back pops the detail and the grid resumes. No key presses beyond this one, so
   // nothing scrolls and every appearance below has to be paid for by a bind.
-  await press(ecp.Key.Back);
-  await waitFocusInside('#itemGrid', { timeout: 20000 });
+  await press(Key.Back, {
+    causes: libraryGrid.focused,
+    timeout: 20000,
+    label: 'the grid, Back from the details',
+  });
 
   // Gate the read on the app's own quiescence rather than a sleep: `Appearances` is in
   // CELL_QUIET_COUNTERS, so this settles on the very field under test.
-  const { counts, instrumented, resolved } = await waitCellsQuiet('#itemGrid');
+  const { counts, instrumented, resolved } = await libraryGrid.cellsQuiet();
   if (!resolved) testCtx.skip('#itemGrid did not resolve — nothing was watched');
   if (!instrumented) testCtx.skip('build carries no cell-load counters (perfTiming off)');
 
-  const binds = await getActiveVal('#itemGrid.content.cellLoadBinds');
-  const appearances = await getActiveVal('#itemGrid.content.cellLoadAppearances');
+  const { binds, appearances, items } = await libraryGrid.cellLoad();
 
   // The grid must actually HOLD cells for the bound below to have verified anything.
   // Measured on the demo server 2026-08-22: a correct resume reads `binds` 0 and
@@ -125,7 +127,6 @@ it('resuming a suspended grid does not manufacture cell appearances', async (tes
   // line the two are indistinguishable and the spec goes green either way. Same rule the
   // genre-row assertion in #770 was rebuilt around: an assertion that verified nothing
   // must fail rather than pass.
-  const items = await getActiveVal('#itemGrid.content.getChildCount()');
   expect(
     items,
     `#itemGrid resolved but holds ${items} item(s), so "${appearances} appearance(s) <= ` +

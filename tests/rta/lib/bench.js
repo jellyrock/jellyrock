@@ -3,9 +3,9 @@
  * under `ENABLE_RTA`), created under the scene so the render thread owns it, and called with
  * `callFunc`, which runs on the render thread. A spec imports it as a setup module: it mounts
  * one in `beforeAll` and removes it in `afterAll`, since a node left behind would read as an
- * app leak in the leak gate.
+ * app leak in the leak gate. It also reads the app's memory, for a measurement spec.
  */
-import { odc } from 'roku-test-automation';
+import { ecp, odc } from 'roku-test-automation';
 
 // The id `TaskLedgerBench.init()` gives itself.
 const DEFAULT_ID = 'taskLedgerBench';
@@ -36,4 +36,14 @@ export function benchField(record, name) {
   const want = name.toLowerCase();
   for (const [k, v] of Object.entries(record)) if (k.toLowerCase() === want) return v;
   return undefined;
+}
+
+/**
+ * The app process's memory in megabytes, as the OS reports it (ECP `query/chanperf`,
+ * `memory.used`); undefined when the device sends no record for the app.
+ */
+export async function appMemoryMb() {
+  const perf = await ecp.getChanperf();
+  const used = perf?.plugin?.memory?.used;
+  return Number.isFinite(used) ? Math.round(used / 1048576) : undefined;
 }
