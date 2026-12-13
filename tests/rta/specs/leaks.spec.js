@@ -74,13 +74,14 @@
  *
  * Run: npm run test:rta:fast -- -t 'retains no views'
  */
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch, odc } from '../lib/driver.js';
-import { navHomeReturnBare, navHomeReturnAfterDetails, navSearchReturn } from '../lib/nav.js';
-import { waitHome, sleep } from '../lib/steps.js';
+import { hardRelaunch } from '../lib/driver.js';
+import { nodeCensus } from '../lib/census.js';
+import { home } from '../lib/screens/index.js';
 import { MOVIES_GRID } from '../screens.js';
 import { recordAssertion } from '../../../scripts/run-record.js';
 
@@ -114,6 +115,10 @@ const NOTHING_RETAINED = Object.fromEntries(ROUTED_VIEWS.map((t) => [t, 0]));
  * evidence the noise floor moved, and both deserve a look rather than a bigger number.
  */
 const PER_VISIT_ROOT_BUDGET = 20;
+
+const libraryRoundTrip = (c) => home.moviesRoundTrip({ ctx: c });
+const sixDetailRoundTrips = (c) => home.moviesRoundTrip({ ctx: c, details: 6 });
+const searchRoundTrip = () => home.returnFromSearch();
 
 let session;
 let ctx;
@@ -150,14 +155,13 @@ async function retainedAfter(walk, label) {
   );
   await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, label, { landing });
-  await waitHome();
+  await home.settled();
 
   await walk(ctx);
   await sleep(3000);
 
-  const roots = await odc.getRootsCount();
-
-  // Second census, recorded but not asserted: it measures the blind spot named above.
+  // This call reads both censuses; the second (`all`) is recorded but not asserted. It measures
+  // the blind spot named above.
   // `getRoots()` counts unparented nodes, so a retained island whose members stay parented
   // to one another (a cached content root and its cells) contributes ~1 to it whatever its
   // size; `getAll()` counts the whole island. Measured on `.177` 2026-09-08 as the reason
@@ -170,7 +174,7 @@ async function retainedAfter(walk, label) {
   // threshold guessed here would buy flakes on the one suite whose job is consistency.
   // Landing the number in the run record makes a few green runs enough to set that budget
   // from data. Cost is one extra round trip per walk (9 ms device / 15 ms wall, n=10).
-  const all = await odc.getAllCount();
+  const { roots, all } = await nodeCensus();
   // Per-walk detail into the raw stream. NOTE it does not reach `run-meta.json` or the
   // ledger: `foldAssertions` keeps a record only when `verified` is a NUMBER, so an
   // object-valued one is written here and dropped there. The durable figure is the
@@ -199,7 +203,7 @@ async function retainedAfter(walk, label) {
 async function baselineCensus() {
   if (typeof bareWalkRoots !== 'number') {
     const { total, allTotal } = await retainedAfter(
-      navHomeReturnBare,
+      libraryRoundTrip,
       'leak: per-visit delta baseline',
     );
     bareWalkRoots = total;
@@ -210,7 +214,7 @@ async function baselineCensus() {
 
 it('retains no views after a library round trip', async () => {
   const { byType, total, allTotal } = await retainedAfter(
-    navHomeReturnBare,
+    libraryRoundTrip,
     'leak: library round trip',
   );
   bareWalkRoots = total; // the per-visit comparisons below read these
@@ -226,7 +230,7 @@ it('retains no views after six distinct detail round trips', async () => {
   // visible across different paths. A regression that reintroduces path-keyed caching
   // would pass a same-item walk and fail this one.
   const { byType, total, allTotal } = await retainedAfter(
-    navHomeReturnAfterDetails,
+    sixDetailRoundTrips,
     'leak: six detail round trips',
   );
   expect(byType, 'opening and closing 6 details should leave nothing alive').toEqual(
@@ -270,6 +274,6 @@ it('retains no views after a search round trip', async () => {
   // owns releasing the firmware's global voice route (one voiceEnabled node at a time;
   // a leaked claim denies it to the next screen that wants one). Its rows are
   // BrowseRowItem cells, the same cache-the-content-root shape the grid fix addresses.
-  const { byType } = await retainedAfter(navSearchReturn, 'leak: search round trip');
+  const { byType } = await retainedAfter(searchRoundTrip, 'leak: search round trip');
   expect(byType, 'Home -> search -> back should leave nothing alive').toEqual(NOTHING_RETAINED);
 }, 180000);

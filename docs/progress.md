@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-13
+last-updated: 2026-12-12
 ---
 
 # Progress
@@ -423,6 +423,11 @@ Options: `measure-first` (time create, delete, create against a scratch ref, the
 Tagged to the RTA standard-way project because phase F runs specs back to back, where this bites. That project's charter puts "the lock" out of scope as part of not rewriting the harness, so taking this on needs that line narrowed.
 
 Not checked: GitHub's create-after-delete behavior. Not measured.
+
+#### AGENTS.md has no Test failure lines slot, so the mutation check cannot confirm a kill `[fid: mutate-test-failure-lines-slot]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: AGENTS.md]` `[pinned]`
+
+`AGENTS.md`'s Repo facts has no `### Test failure lines` slot, so `plan-run.sh mutate` prints `NO FAILURE LINES` for every row that lists cases and can never confirm a kill. Batch 19's builder (`83af8689a`) had to read both kills from the output by hand. Close it by adding the slot: each pattern an extended regex in backticks that matches a failed Vitest case's line and no passing one, written from real `npm run test:scripts` failure output (break a test on purpose and read the lines). It pays off only together with the shared mutate script's fix (its scratch copy has no `node_modules`, so an npm suite fails before any row runs; sent to the shared skill's owner) or the workaround of linking `node_modules` inside the suite command. Not done now because it is an agent-file change that needs its patterns derived from a real failing run; take it in the next RTA batch's plan as its own commit. The rule for the slot is in the plan route's mutation paragraph (`.claude/skills/focus/plan-route.md`, Step 5 Verification).
+NOTE: mutate-test-failure-lines-slot is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
 
 ### components
 
@@ -2226,6 +2231,10 @@ To close it, as its own project:
 - Check the new text on a Roku for fit, and confirm what Weblate does to existing translations when an English value changes.
 
 `settingName`, `type` and the generated-file note stay on the page: it serves users and contributors alike (decided 2026-10-09).
+
+#### The task-thread peak band in global-state.md has no reading for a 6-library fixture `[fid: thread-peak-band-six-libraries]` `[captured 2026-12-12]` `[touches: docs/architecture/global-state.md, tests/rta/specs/task-thread-peak.spec.js]`
+
+`docs/architecture/global-state.md`, "The real peak", gives the task-thread peak as 9 to 11 for 3 to 4 libraries and says to read it against the run's `libraryCount`, but has no reading for a larger fixture. Measured 2026-12-12 on a Streaming Stick 4K against the 6-library local fixture: `task-thread-peak` peaked at 14 in all six runs, three at `fec129e39` and three at `83af8689a` (seven-screens 14, extras-sweep 11, median 9), so it is the fixture, not a change. The spec's failure message still says "Baseline is 7-11". Close it by adding the 6-library reading to that section and making the spec's message point at the section instead of a fixed band. Not done now: it is outside batch 19's plan.
 
 ### ci
 

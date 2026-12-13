@@ -9,6 +9,7 @@ import { focusIsInHomeContent } from '../home-list.js';
 import {
   focusHomeLibraryTile,
   focusHomeRow,
+  navHomeReturn,
   navSearchReturn,
   openLibraryByType,
   selectHomeTab,
@@ -66,8 +67,13 @@ export const home = Object.freeze({
   focusLibraryTile: (collectionType, libraryId) => focusHomeLibraryTile(collectionType, libraryId),
   /** The key path of the active list, for reads of its own fields. */
   listId: () => homeListId(),
-  /** From Search back to Home. Home reloads its selected tab on every return. */
+  /** From Home, run a search and come back to Home. Home reloads its selected tab on every return. */
   returnFromSearch: () => navSearchReturn(),
+  /**
+   * From Home, open the movies library and come back to Home, opening and closing `details`
+   * distinct movies from its grid first (0 by default). `ctx.libraries` picks the library.
+   */
+  moviesRoundTrip: ({ ctx, details = 0 }) => navHomeReturn(ctx, details),
   /** Walk to the tab bar and select Home's `home` or `favorites` tab. */
   selectTab: (tabId) => selectHomeTab(tabId),
   /** Wait for focus after a player exit so a Back from Home cannot open the exit dialog. */

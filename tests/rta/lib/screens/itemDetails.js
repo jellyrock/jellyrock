@@ -10,6 +10,7 @@ import {
   activeScreenHasPageMenu,
   focusDetailButton,
   navAudioDetails,
+  navCellSweepExtras,
   navMovieDetails,
   navSeriesDetails,
 } from '../nav.js';
@@ -88,6 +89,11 @@ export const itemDetails = Object.freeze({
     return nav(ctx);
   },
   focusButton: (buttonId) => focusDetailButton(buttonId),
+  /**
+   * From Home, open the hero movie's details, sweep its extras rows and report the sweep, then
+   * Back to the movies grid. Ends on the grid, not on Home.
+   */
+  sweepMovieExtras: ({ ctx }) => navCellSweepExtras(ctx),
   buttonIds,
   chooseAction,
   /**

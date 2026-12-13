@@ -30,29 +30,27 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { odc, hardRelaunch } from '../lib/driver.js';
-import { press, sleep, waitHome } from '../lib/steps.js';
-import { ecp } from '../lib/driver.js';
-import { navCellSweepExtras, navHomeReturnAfterDetails, navSearchReturn } from '../lib/nav.js';
+import { hardRelaunch } from '../lib/driver.js';
+import { benchField, mountTaskLedgerBench } from '../lib/bench.js';
+import { home, itemDetails } from '../lib/screens/index.js';
+import { Key, press } from '../lib/verbs.js';
 
-const BENCH = '#taskThreadPeak';
 const SAMPLE_MS = 120;
 
 let ctx;
+let bench;
 const samples = [];
 
 async function sample(label) {
-  const res = await odc
-    .callFunc({ base: 'scene', keyPath: BENCH, funcName: 'liveCount' }, { timeout: 10000 })
-    .catch(() => null);
-  const v = res?.value;
+  const v = await bench.call('liveCount', { timeout: 10000 }).catch(() => null);
   if (!v) return null;
-  const live = v.live ?? v.LIVE;
-  const tracked = v.tracked ?? v.TRACKED;
+  const live = benchField(v, 'live');
+  const tracked = benchField(v, 'tracked');
   if (typeof live === 'number') samples.push({ label, live, tracked, t: Date.now() });
   return live;
 }
@@ -82,17 +80,12 @@ beforeAll(async () => {
   const expectedServer = await seedHome(session, RTA_CONFIG.languages[0]);
   await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'task-thread peak');
-  await waitHome();
-  await odc.createChild({
-    base: 'scene',
-    keyPath: '',
-    subtype: 'TaskLedgerBench',
-    fields: { id: 'taskThreadPeak' },
-  });
+  await home.settled();
+  bench = await mountTaskLedgerBench({ id: 'taskThreadPeak' });
 });
 
 afterAll(async () => {
-  await odc.removeNode({ base: 'scene', keyPath: BENCH }).catch(() => {});
+  await bench?.remove();
 });
 
 it("keeps peak live Task threads far below Roku's cap across a real journey", async () => {
@@ -105,10 +98,10 @@ it("keeps peak live Task threads far below Roku's cap across a real journey", as
   // navigation step missed a focus gate is the worst possible trade. The first run
   // of this spec did exactly that.
   //
-  // `navCellSweepExtras` already chains home -> grid -> details -> extras, so calling
-  // navLibraryGrid/navMovieDetails first double-navigates and times out.
-  // Order matters: `navHomeReturnAfterDetails` starts FROM home, and
-  // `navCellSweepExtras` ends on the library grid. Running the sweep first left the
+  // `itemDetails.sweepMovieExtras()` already chains home -> grid -> details -> extras, so
+  // opening the grid or the details first double-navigates and times out.
+  // Order matters: `home.moviesRoundTrip()` starts FROM home, and
+  // `itemDetails.sweepMovieExtras()` ends on the library grid. Running the sweep first left the
   // seven-screens walk waiting for a focus on #homeRows that could never arrive.
   //
   // `search-round-trip` runs LAST, and that placement is the point rather than an
@@ -128,14 +121,22 @@ it("keeps peak live Task threads far below Roku's cap across a real journey", as
   // and fails no functional test until a device runs out of threads.
   const phases = [
     ['home-settled', async () => sleep(2000)],
-    ['seven-screens', () => navHomeReturnAfterDetails(ctx)],
-    ['extras-sweep', () => navCellSweepExtras(ctx)],
+    ['seven-screens', () => home.moviesRoundTrip({ ctx, details: 6 })],
+    ['extras-sweep', () => itemDetails.sweepMovieExtras({ ctx })],
     [
       'search-round-trip',
       async () => {
-        await press(ecp.Key.Back);
-        await waitHome();
-        await navSearchReturn();
+        // Re-sent because the sweep ends the moment focus returns to the grid, where a Back sent
+        // before NavigationEnd can be swallowed; the re-send stops once focus leaves the grid.
+        await press(Key.Back, {
+          causes: home.content,
+          resend: true,
+          timeout: 20000,
+          interval: 500,
+          label: 'Back from the grid to Home',
+        });
+        await home.settled();
+        await home.returnFromSearch();
       },
     ],
   ];
@@ -192,7 +193,7 @@ it("keeps peak live Task threads far below Roku's cap across a real journey", as
   // sat still, and the bound would pass on it, reporting a green gate that gated nothing.
   //
   // That is not hypothetical. `.177`, 2026-09-08: both phases timed out returning to Home
-  // (a swallowed Back, now guarded in `navHomeReturn`), the test PASSED, and it recorded
+  // (a swallowed Back, now guarded in the round trip `home.moviesRoundTrip()` runs), the test PASSED, and it recorded
   // `peakLive: 7` with `seven-screens: 7 / extras-sweep: 5`. The same test on the same
   // commit minutes later, with the journey actually running, measured 9 / 9 / 8, and
   // `docs/architecture/global-state.md` documents the real peak as 9-11, so the run that
