@@ -2379,6 +2379,34 @@ describe('walkFocusInto', () => {
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
+  it('records focus on the overhang row as the overhang, not as another screen', async () => {
+    // The keyPath the 2026-12-01 `startFrom()` run recorded 14 times.
+    getFocusedNode.mockResolvedValue({ keyPath: '#overhang.#cluster.#searchIcon' });
+    getValue.mockResolvedValue({ found: true, value: '269f4e88' });
+    const before = readRecoveries().length;
+    await walkFocusInto('down', '#homeRows')();
+    expect(sendKeypress).not.toHaveBeenCalled();
+    const added = readRecoveries().slice(before);
+    expect(added).toHaveLength(1);
+    expect(added[0].what).toBe('focus is on the overhang row during a down walk');
+    expect(added[0].detail).toContain('first press directly');
+    expect(added[0].observed.onOverhang).toBe(true);
+  });
+
+  it('records focus on another routed view as having left the active view', async () => {
+    getFocusedNode.mockResolvedValue({
+      keyPath: '#routerOutlet.#viewTarget.#c0d84208.#homeRows',
+    });
+    getValue.mockResolvedValue({ found: true, value: '269f4e88' });
+    const before = readRecoveries().length;
+    await walkFocusInto('right', '#searchSelect')();
+    expect(sendKeypress).not.toHaveBeenCalled();
+    const added = readRecoveries().slice(before);
+    expect(added).toHaveLength(1);
+    expect(added[0].what).toBe('focus left the active view during a right walk');
+    expect(added[0].observed.onOverhang).toBe(false);
+  });
+
   it('presses again once focus returns to the active view', async () => {
     // The gate must not latch: a walk that gave up permanently would turn a recoverable
     // blip into a guaranteed timeout.
