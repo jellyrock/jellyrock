@@ -137,7 +137,7 @@ export function issueText(
     lines.push(`The suite passed (${verdict}) and the SyncPlay sweep succeeded (${sweep}).`);
   } else if (state === 'missing') {
     lines.push(
-      'No nightly run started that night. The home-server timer starts it: check the timer\'s log and that its token has not expired (see "Run the nightly trigger" in `docs/dev/rta-tests.md`).',
+      'No nightly run started that night. The home-server timer starts it: check the timer\'s log and that its token has not expired (see "Run the nightly trigger" in `docs/admin/rta-ci.md`).',
     );
   } else if (state === 'running') {
     lines.push("The night's run had not finished when this check ran.");

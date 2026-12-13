@@ -288,7 +288,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 - Four RTA specs on a device: `syncplay-menu`, `syncplay-controls`, `syncplay-correction` and `syncplay-reload` in `tests/rta/specs/`. A second member of the same account drives the group over REST.
 - The mixed soak (`syncplay-stress.spec.js`, the `mix` case). It draws a seeded order of steps and checks after each that the member is at rest where the group is.
 
-The commands, the soak's records and how to read them are in [rta-tests.md](../dev/rta-tests.md#stress-a-syncplay-race-syncplay-stress).
+The commands, the soak's records and how to read them are in [syncplay-soak.md](../dev/syncplay-soak.md).
 
 The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek.
 

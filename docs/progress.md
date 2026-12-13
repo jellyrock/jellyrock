@@ -2208,10 +2208,6 @@ Goal: the fixture server takes a Jellyfin version, 10.7 to latest. The open-sour
 Scope beyond the fixture: 24/7 instances per version on the home server, on their own ports, renewed daily for the 48-hour guide, with CI's per-job server untouched; fixture CI that proves a Jellyfin image bump and merges a passing patch or minor, with the home server's pin following and a major left to a person; then retire the local version-line servers. No network storage in any test path. Not now: it spans two other repositories and needs a design pass first; the open design questions go in the project's PLAN.
 NOTE: test-fixture-every-server-version is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
 
-#### Two RTA lib comments cite `tests/rta/CLAUDE.md` text that was never there `[fid: rta-comments-cite-missing-doc-text]` `[captured 2026-12-13]` `[touches: tests/rta/lib/nav.js, tests/rta/lib/steps.js]` `[ride-along]`
-
-Two comments attribute a rule to `tests/rta/CLAUDE.md` that the file never held: `tests/rta/lib/nav.js` quotes "The cause was removed rather than out-waited." and `tests/rta/lib/steps.js` says tuning intervals "is out of scope for this suite". Neither phrase was in `tests/rta/CLAUDE.md` before the Phase H split, so each pointer leads nowhere. Found while pointing comments at their new homes in the split (branch `docs/rta-claude-split`); left unchanged there on the operator's call. Close it by finding where each rule really lives (an ADR, a decision in `docs/decisions.md`, or nowhere), then point the comment at it or reword it to state the reason itself.
-
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
@@ -2242,6 +2238,10 @@ To close it, as its own project:
 #### The task-thread peak band in global-state.md has no reading for a 6-library fixture `[fid: thread-peak-band-six-libraries]` `[captured 2026-12-12]` `[touches: docs/architecture/global-state.md, tests/rta/specs/task-thread-peak.spec.js]`
 
 `docs/architecture/global-state.md`, "The real peak", gives the task-thread peak as 9 to 11 for 3 to 4 libraries and says to read it against the run's `libraryCount`, but has no reading for a larger fixture. Measured 2026-12-12 on a Streaming Stick 4K against the 6-library local fixture: `task-thread-peak` peaked at 14 in all six runs, three at `fec129e39` and three at `83af8689a` (seven-screens 14, extras-sweep 11, median 9), so it is the fixture, not a change. The spec's failure message still says "Baseline is 7-11". Close it by adding the 6-library reading to that section and making the spec's message point at the section instead of a fixed band. Not done now: it is outside batch 19's plan.
+
+#### The nightly trigger scripts are listed in no doc's related-files `[fid: nightly-trigger-scripts-no-doc]` `[captured 2026-12-13]` `[touches: docs/admin/rta-ci.md]`
+
+After the Phase H split of `docs/dev/rta-tests.md` (commit `7b694fe29`, branch `docs/rta-tests-split`), the nightly trigger's install steps moved to `docs/admin/rta-ci.md`, and `docs/admin/` pages carry no frontmatter. So `scripts/ci/rta-nightly-dispatch.sh`, `scripts/ci/systemd/rta-nightly.service`, `scripts/ci/systemd/rta-nightly.timer` and `scripts/lib/rta-nightly-watch.js` are now named in no doc's `related-files`: changing them prompts no re-read of the runbook that documents them, which `rta-tests.md`'s frontmatter used to give. Not done in that PR because it is a choice about the docs layout: either `docs/admin/` pages take `related-files` frontmatter (and `lint:docs` validates it there), or the files are listed in an architecture doc that covers CI (`docs/architecture/build-and-tooling.md` or `testing.md`). Close it by picking one and adding the four paths.
 
 ### ci
 

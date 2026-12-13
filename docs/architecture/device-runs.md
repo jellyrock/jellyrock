@@ -1,0 +1,133 @@
+---
+topic: device-runs
+related-files:
+  - scripts/device-lock.js
+  - scripts/run-record.js
+  - scripts/flake-baseline.js
+  - scripts/rta-restore.js
+  - scripts/rta-run.js
+  - tests/rta/lib/registry.js
+  - tests/rta/lib/seed.js
+  - scripts/measure-signin.js
+  - scripts/measure-matrix.js
+  - scripts/lib/odc-probe.js
+  - tests/scripts/unit/run-record.test.js
+last-reviewed: 2026-12-13
+---
+
+# Device runs
+
+Why a run on a Roku is shaped the way it is, for someone changing the device lock, the run records or the registry restore. These serve every device suite (RTA, Rooibos, `measure`, `screenshots:capture`, `package:signed` and a VS Code `F5` session), not only RTA. The steps that use them are in [`rta-tests.md`](../dev/rta-tests.md) and [`testing.md`](testing.md).
+
+## Run records
+
+### One record directory per run kind
+
+`writeRunMeta` overwrites, so each kind of run writes its own directory ([`runDir`](../../scripts/run-record.js)), and one never erases another's record. The tag comes from the directory, so the two can't disagree. Which kind writes where, and which file answers which question, is in [Find a run's record](../dev/rta-tests.md#find-a-runs-record).
+
+**The ledger lives outside `out/`** because every `build*` script starts with `npx rimraf build/ out/`, and `test:rta` builds first: a ledger there would be deleted before each run that appends to it. [`run-record.test.js`](../../tests/scripts/unit/run-record.test.js) checks both halves.
+
+`npm run measure` adds `.device-runs/measure/measurements.jsonl`, one line per series with its samples, workload and provenance ([`measuring-performance.md`](../dev/measuring-performance.md)). It is not joined to `runs.jsonl`:
+
+- It carries its own selection keys (`variant`, `commit`, `dirty`, `deviceKey`, `startedAt`) and its own `outcome`.
+- A run refused before it measured writes a `runs.jsonl` line with `outcome: "blocked"` and no measurement.
+- A `--nav` that fails partway keeps the launches already taken, with a `navFailure` saying why, and folds as `blocked`, so no comparison selects it.
+- `npm run measure:devices` writes one line per device ([more than one device](../dev/measuring-performance.md#more-than-one-device)).
+
+`capture-screenshots` tags each failure with its screen, locale and retry attempt, so a screen that recovered on attempt 2 isn't counted as a failure; demos tag each with the take's name.
+
+### What each ledger line records
+
+A baseline is a filter over the ledger, never a deleted file. Each line carries these keys, always present (`null` when unknown, `[]` for `runnerArgs`), so a filter can't drop a row silently:
+
+| Key | Is | Why a baseline needs it |
+| --- | --- | --- |
+| `variant` | The npm script that ran (`test:rta`, `test:rta:fast`, `test:unit`, …) | `:fast` skips the deploy, `:capture` adds screenshots, and the Rooibos scripts are different suites |
+| `runnerArgs` | What the run passed to its test runner, verbatim; `[]` for a full suite | `test:rta:fast -- -t "moviesLibraryGenres"` runs one test, and without this its line matches a full suite's |
+| `commit` | Short SHA at the start of the run | Whether the runs tested the same code |
+| `dirty` | The tree was modified at that SHA, untracked files included | A bare SHA would claim more than it can |
+| `deviceKey` | Which Roku: the lock's `sha256(device-id)`, never an address | Devices are not interchangeable. `null` when the lock couldn't identify the device |
+| `outcome` | `passed`, `failed`, `interrupted`, `crashed`, `blocked` or `stopped-early` | The only key about the run itself, not the invocation |
+
+`assertions` (`{ <screen>: <count> }`) records how much each content assertion checked. A content assertion can check forty pairings or four and pass either way, so watch the count across a series; nothing asserts a floor on it, because fixture churn would make that fail for the wrong reason. A case can also land a number it measured there, under its own name: `resumeWithGroupJoinMs` is the time from the OK press on Resume with Group to the member being in step, taken on the test machine's clock.
+
+`timings` lists how long each spec file (RTA) or suite (Rooibos) took, slowest first, each as `{ name, ms, state }`. A file or suite is written as it ends, so an interrupted run keeps what it measured. A Rooibos suite is timed by the wall-clock gap between its `> SUITE:` console line and the next, so setup and hooks count. Per-test times for an RTA run are in `run-meta.json` as `testTimings`, for the latest run only. `run-meta.json` also carries `stepTimings`, each test's and each file's time per category (`relaunch`, `reset` (returning to Home instead of restarting), `wait`, `sleep`, `odc`, `ecp`, `server`), latest run only. Each entry also has `calls` per category and `sites`, the time and calls per call site for `relaunch`, `reset` and `sleep`. The categories overlap by design, so they do not add up to the test's time. `run-meta.json` also carries `launches`, one per `startFrom()` call in an RTA run, latest run only: the test, whether it reused the app or restarted it, the reason for a restart, and any live-read registry keys it put back (by name, never value).
+
+### How a flake baseline chooses, and why
+
+`npm run flake-baseline` ([take one](../dev/rta-tests.md#take-a-flake-baseline)) is a command, not a filter to retype, because hand-written versions of it produced wrong numbers without an error ([`decisions.md`](../decisions.md), the `SAMPLE_OUTCOMES` entry).
+
+- **Only `passed` and `failed` runs are samples.** A `crashed`, `interrupted`, `blocked` or `stopped-early` run does not give a full verdict. `SAMPLE_OUTCOMES` in [`run-record.js`](../../scripts/run-record.js) defines the set used by the baseline and the run summary.
+- **`blocked` looks like an ordinary failed run,** but a request to the test server failed underneath it, so what went red after was not a fair test. `tests/rta/lib/jellyfin.js` records the failure where it happens, and it outranks `failed`. A `blocked` run in your series means the fixture failed you: take the run again.
+- **The rate reads `outcome`, never `failures.length`.** An empty `failures` list is true of a passed run, a run that failed somewhere the capture doesn't cover (a plain `expect()`, a Vitest error), and a run that never started. A run nobody closed is labeled `crashed`, and a run that didn't pass prints a line.
+- **A scoped run is excluded.** A `-t` run is not a weak sample of the suite but a sample of something else. It excludes on any passed argument, not a list of the narrowing ones, because Vitest's set of narrowing flags changes between versions; a harmless flag costs a sample loudly, with the arguments printed. There is no flag to include scoped runs. A line with no `runnerArgs` predates the key and counts as a full suite (checked against the ledger; see `flake-baseline.js`).
+- **Crossing the top of the hour is a warning, not an exclusion.** The demo server resets on the hour, so a run spanning it ran against a fixture that changed. Whether that matters depends on how many runs did, which only you can judge. A line missing the flag is counted separately, never read as "did not cross". A run against a server that does not reset hourly (a private one) never counts toward it.
+- **A clean series bounds the rate; it doesn't show 0%.** Six clean runs bound it at 39%, ten at 26%, thirty at 10%, so report "consistent with fixed, upper bound X%". One red run is informative at once.
+
+### A run always closes, including on Ctrl-C
+
+`beginRun` returns a handle whose `close()` folds the run. It also arms a `process.on('exit')` handler that closes a run no entry point closed, because three of the four entry points exit through a signal handler ending in `process.exit()`. `close()` stays explicit where order matters: `rta-run` folds before the registry restore, so the summary survives a restore that throws. A subprocess test in [`run-record.test.js`](../../tests/scripts/unit/run-record.test.js) checks it.
+
+On macOS, stdout from an `exit` handler is asynchronous for pipes, so a piped, interrupted run can lose its printed summary. The records are file writes and are unaffected: read `run-meta.json`.
+
+### The run's time window
+
+The summary reports the run's window and flags a run that crossed the top of the hour, but only on a server that resets hourly, which is the public demo. That server resets its content (playlists, and anything the run marked watched). A change landing mid-run fails as an unrelated nav timeout. Each failure carries `afterHourBoundary`, so you can tell which side of the reset it landed on.
+
+In watch mode (`test:rta:tdd`) the window spans the whole session, so both the run flag and the per-failure stamp are off, and `afterHourBoundary` is absent rather than `false`: the reset may well have happened. `beginRun` writes `cumulative` into the record at open time so the Vitest child can see it.
+
+## The registry lifecycle
+
+An RTA run drives a device someone uses, so it owns the device's registry for the run and hands it back. [`scripts/rta-run.js`](../../scripts/rta-run.js) is that owner: it deploys, snapshots, runs Vitest as a child process and restores. Every `test:rta` variant goes through it.
+
+- **The snapshot is the whole registry,** every section and key, not a list of what the seeds write: the app writes too.
+- **The restore is a diff, and it is checked.** Added keys are deleted, created sections dropped, changed values put back. Then the channel cold-starts and the whole registry is compared with the snapshot; a mismatch retries, then fails and names the keys.
+- **`authToken` and `primaryImageTag` are compared on presence, not value.** The check's cold start can make the app sign in again and save a new token, so comparing bytes would never match. `LastRunVersion` is ignored. Presence still fails both ways:
+
+  | Snapshot | Device after restore | Verdict |
+  | --- | --- | --- |
+  | Has a token | Has a different token | Passes: the app made its own |
+  | Has a token | Has none | Fails: the session was destroyed |
+  | Has none | Has one | Fails: a credential was left behind |
+
+  The restore still writes the user's own value back; only the comparison is relaxed ([`restore-compares-credentials-by-presence`](../decisions.md)).
+- **The snapshot is saved to `.device-runs/registry-<host>.json` before any seeding,** and deleted only by a checked restore. A file still there means the last run did not put the device back ([what to do](../dev/rta-tests.md#leaving-the-device-as-you-found-it)).
+  - **Except while the run that wrote it is alive.** The file records the `pid` that wrote it, and it exists for the whole of a healthy run, so `snapshotRegistry()` refuses rather than revert a running suite's registry. The device lock usually keeps runs apart, but it is advisory under `RTA_SKIP_LOCK=1`, without a GitHub token, or with GitHub unreachable.
+  - **It lives outside `out/`** for the ledger's reason: a build would delete it before the next run could use it to repair the device.
+  - **It is shared across entry points,** so a device stranded by `npm run demo` is repaired by the next `test:rta`, and `rta:restore` finds it with no arguments.
+  - **It is your real registry, `authToken` included,** so treat it as a secret. It is gitignored, and nothing prints its contents. Only a checked restore or `rta:restore` removes it, so it can sit there indefinitely.
+- **The lifecycle can't live inside Vitest.** A plain `kill` of the runner, or an agent stopping its task, still restores, because the restore runs in a helper outside the runner's process tree. `afterAll` never runs in a killed process, and Vitest's own interrupt handler exits too soon for a restore.
+
+### The second owner: `measure:devices --sign-in`
+
+`npm run measure:devices -- --sign-in <url> --user <name>` signs every device in `ROKU_DEVICES` into one server, measures them, and puts them back, so a device matrix really does measure one server.
+
+- **Single-device `npm run measure` never writes the registry,** so a lone series measures the app as the device already has it. The sign-in lives in [`scripts/measure-signin.js`](../../scripts/measure-signin.js), one child process per device (`roku-test-automation` binds one host per process).
+- **It reuses the lifecycle above:** `snapshotRegistry()` from [`lib/registry.js`](../../tests/rta/lib/registry.js), `seedHome` from [`lib/seed.js`](../../tests/rta/lib/seed.js), then `npm run rta:restore`, with the same `VERIFIED CLEAN` check.
+- **`--sign-in <url>` implies `--server <url>`,** and the server is still checked on every device, so a sign-in that didn't take fails before a sample is written. Passing `--server` or `--no-server` with it is refused, and so is repeating a sign-in flag, because otherwise the last value would win silently.
+- **The sign-in takes the device lock;** the restore does not. The sign-in is the only part that writes the registry, so it is where a concurrent run could adopt the seed as a user's state. `rta:restore` is the repair for a dead run, so a dead run's lock must not block it; its one refusal keys on the snapshot's live `pid`.
+- **`hardRelaunch()` runs before the first registry read,** because an ODC read against a device not running the component hangs rather than fails, and RTA's request timeout doesn't cover a connect that never settles. The sign-in also has its own wall-clock limit, for a build with no ODC (a Rooibos test build, a `build:prod`), which `--deploy` doesn't fix because that deploy happens inside `measure`, after the sign-in.
+- **The restore always runs:** after a failed sign-in, a failed measurement or an interrupt. The driver handles `SIGINT`, `SIGTERM` and `SIGHUP` through `signalPolicy` in [`measure-matrix.js`](../../scripts/measure-matrix.js). The first signal stops the run and kills the child, unless the restore is running, which is left to finish. A second abandons it and prints the device at risk (`ROKU_IP=<host> npm run rta:restore`).
+- **A restore that didn't verify fails the whole run** and prints the repair command, even when every measurement succeeded.
+- **Every device is seeded in `RTA_CONFIG.languages[0]` (`en_US`),** so a matrix compares hardware, not languages. `measurements.jsonl` has no locale field, so a seeded series and a plain `measure` series on one device may differ in language without saying so; the driver prints it, and recording it is tracked in tech-debt [`measure-record-assembly-untested`](tech-debt.md#measure-record-assembly-untested).
+
+For an account with a password, set `MEASURE_SIGNIN_PASSWORD` in `.env` rather than passing a flag.
+
+## The device lock
+
+[`scripts/device-lock.js`](../../scripts/device-lock.js) keeps two runs off one device: `test:rta`, `test:unit`, `demo`, `screenshots:capture`, `package:signed` and a VS Code `F5` session can each take the same device, and the Rooibos path has no snapshot to fall back on. CI has its own device, so the contention is between local runs; the lock keys on the device's identity, so it also covers a local run pointed at the CI device. Which device is which is in the header of `device-lock.js`.
+
+- **The lock is a git ref,** `refs/device-lock/<key>` in this repo. Creating a ref that exists fails with 422, which makes it a true compare-and-swap with no service to run. A tag object the ref points at holds the holder and the lease clock.
+- **The key is a hash of the device's identity,** `sha256(device-id)` cut to 16 hex characters. Ref names are public on a public repo, and a `device-id` partly encodes the serial. An address would be worse: a new DHCP lease would give each side a different key, and both would run. A run that can't identify the device over ECP says so instead of guessing.
+- **There is no check that CI is idle.** CI uses its own device, so waiting on CI would block you from your own hardware.
+- **Reads can be stale; the create is not.** A 422 followed by a read saying "free" means the read is wrong. Never decide the device is free from a read.
+- **The holder record names the run, not you:** `what`, a `pid`, and `local` or `ci`. No hostname, since the tag object is public while held.
+- **A crashed holder's lease expires after 15 minutes.** Live holders renew every 5 minutes, so a long `screenshots:capture` never expires.
+- **An `F5` session holds the lock until it ends.** `F5` deploys through the BrightScript extension, so `.vscode/tasks.json` runs `node scripts/device-lock.js hold`, then `confirm-hold`, before the build, and `release-hold` when the debug session ends. It locks the Roku in `brightscript.debug.host`, not `ROKU_IP`, because that is where `F5` deploys. `confirm-hold` is what stops `F5`: VS Code counts a background task as succeeded once its output reaches the task's end pattern, refusal included, so only a plain task's exit code stops the chain. The refusal's reason still shows in **Problems**.
+- **`rta-restore.js` takes no lock,** since it is the repair for an abandoned run, which may have left one behind.
+
+What a contributor sees when the device is locked, and the commands for it, are in [When the device is locked](../dev/rta-tests.md#when-the-device-is-locked).
+
+## Why the ODC check is a gate, not a longer timeout
+
+Every RTA entry point checks that the on-device component answers on port 9000 before its first ODC call ([what the refusal means](../dev/rta-tests.md#nothing-is-listening-on-9000-the-run-refused-to-start)). It is a gate rather than a longer timeout because a failed connect in `roku-test-automation` leaves a rejection nothing can catch, which ends the process at an unrelated point and loses the run record ([`scripts/lib/odc-probe.js`](../../scripts/lib/odc-probe.js); `rta-odc-gated-before-bounded` in [`decisions.md`](../decisions.md)). The gate waits longer than RTA's own connect retry, so a slow but working boot passes; if it fails on a device that is coming up, the gate has a bug.

@@ -14,7 +14,7 @@ last-reviewed: 2026-12-13
 
 # The RTA harness
 
-Why the on-device test harness in `tests/rta/` is shaped the way it is, for someone changing its design: why every wait polls, why the surviving sleeps stay, which loops sit outside `waitFor`, how the ODC client is configured, which of its methods the suite uses, and the incidents behind the rules. Two gates read the inventories on this page, so keep their markers. The rules for writing a spec are in [`tests/rta/CLAUDE.md`](../../tests/rta/CLAUDE.md), and the rules for code under `tests/rta/lib/` in [`tests/rta/lib/CLAUDE.md`](../../tests/rta/lib/CLAUDE.md).
+Why the on-device test harness in `tests/rta/` is shaped the way it is, for someone changing its design: why every wait polls, why the surviving sleeps stay, which loops sit outside `waitFor`, how the ODC client is configured, which of its methods the suite uses, how a run reaches the device, how a screen reports it settled, and the incidents behind the rules. The device lock, the run records and the registry restore, which every device suite shares, are in [`device-runs.md`](device-runs.md). Two gates read the inventories on this page, so keep their markers. The rules for writing a spec are in [`tests/rta/CLAUDE.md`](../../tests/rta/CLAUDE.md), and the rules for code under `tests/rta/lib/` in [`tests/rta/lib/CLAUDE.md`](../../tests/rta/lib/CLAUDE.md).
 
 ## Why every wait polls
 
@@ -66,7 +66,7 @@ The bare ones fall into six categories:
 
 | Category | Why no signal was available |
 |---|---|
-| Paint or texture settle | A `waitFor` gate has already passed, and this waits for **pixels**. Content readiness is `waitSettled()` on the screen ledger's `rtaReady` field (compiled under `readiness`, on in test and screenshot builds; see [Wait for a screen to settle](../../docs/dev/rta-tests.md#wait-for-a-screen-to-settle)), and the paint sleeps that remain run only when a caller needs pixels (`waitsForImages()` in [`lib/nav.js`](../../tests/rta/lib/nav.js)), because no field reports that every visible image loaded. The `cellLoad*` counters cover grids only, are compiled under `perfTiming`, and `build:prod` forces them off. |
+| Paint or texture settle | A `waitFor` gate has already passed, and this waits for **pixels**. Content readiness is `waitSettled()` on the screen ledger's `rtaReady` field (compiled under `readiness`, on in test and screenshot builds; see [How a screen reports it settled](#how-a-screen-reports-it-settled)), and the paint sleeps that remain run only when a caller needs pixels (`waitsForImages()` in [`lib/nav.js`](../../tests/rta/lib/nav.js)), because no field reports that every visible image loaded. The `cellLoad*` counters cover grids only, are compiled under `perfTiming`, and `build:prod` forces them off. |
 | Timer window | Waiting out a period to prove a **non-event**. A non-event is checked with `see(condition, { for })` where a condition can name the state that must hold, as [`deeplink.spec.js`](../../tests/rta/specs/deeplink.spec.js) does after Back from the player; a bare sleep is left only where no condition can. The only signal would be the thing being disproved, and a dialog that must survive its own auto-hide can't be gated on the timer under test. |
 | App lifecycle | [`lib/driver.js`](../../tests/rta/lib/driver.js)'s `bootMs` and `exitMs`, in `relaunch()`, the deploy and `hardRelaunch({ timing: 'fixed' })`. Those also run against builds with no on-device component, where nothing can be polled. The default `hardRelaunch()` has signals for each step (ECP, the port, the scene, the landing screen) and waits on those instead. |
 | Measurement window | The wait is the quantity being measured (a baseline phase, an extras-launch window, `navGridScroll`'s rest before and drain after its timed scroll). Gating it would change what is measured. |
@@ -187,6 +187,32 @@ Grouped, because the argument is per family.
 
 <!-- rta-capability-inventory:end -->
 
+## How a run reaches the device
+
+What happens between `npm run test:rta` and a spec's first read. Why a run owns the registry, the device lock and the run records is in [`device-runs.md`](device-runs.md).
+
+- **Deploy.** `device.deploy({ injectTestingFiles: true })` stages the build, sets `bs_const ENABLE_RTA=true` and `readiness=true` (the production build arrives with it off) and adds the on-device component, which `source/main.bs` creates at boot under `#if ENABLE_RTA`. It works for dev and prod builds. [`scripts/rta-run.js`](../../scripts/rta-run.js) deploys once per run, before Vitest starts. The manifest rewrite happens on every deploy, outside `injectTestingFiles`, so `injectTestingFiles: false` gives an `ENABLE_RTA=true` build with no component. A build without RTA needs a `beforeZipCallback`, which is what `deployBuild`'s `enableRta` parameter in [`driver.js`](../../tests/rta/lib/driver.js) is for.
+- **Per worker,** `tests/rta/setup/env-setup.js` (Vitest `setupFiles`) configures the RTA clients from `.env`.
+- **Querying nodes by property needs a reference store.** `odc.getNodesWithProperties` and `getNodesInfo` read the snapshot `odc.storeNodeReferences()` builds; without it they fail with `Invalid value supplied for 'nodeRefKey' param`. Call `storeNodeReferences()` before and `deleteNodeReferences()` after, and remember nodes created later are not in the snapshot. In a one-off script, asserting on the server response that fed the screen is often simpler.
+- **`hardRelaunch()` confirms the cold start.** It exits to the Roku home screen and waits until the app has gone (ECP shows another app in front and the ODC port is closed) before it launches; `relaunch()` (ECP `/launch/dev`) confirms nothing.
+- **A signed-in seed starts the user on default settings.** `seedHome` and `seedHomeWithSavedServers` delete every saved setting first, as the app's own Reset does: each field of `JellyfinUserSettings.xml` in its section, and the `display.*` keys. A spec that wants a setting writes it after the seed. The registry is restored only when the run ends, so without this a setting one spec wrote, by seeding it or by changing it in the running app (which saves it), would reach every spec after it.
+- **One test at a time.** There is one device, so `vitest.rta.config.js` runs a single fork with long timeouts. Spec files run in path order every run (`tests/rta/setup/spec-sequencer.js`), so per-spec timings from two runs compare and a failure reproduces in the same position. `testTimeout` sits above the longest chain of waits, not only the longest single wait: a wait that gives up throws through `diagnosedError` and reports the device's state, while a Vitest timeout reports nothing. `screen "settings"` has the longest chain; redo the sum in the comment in the config file whenever one of its timeouts changes.
+- **"Grid loaded" is the app's own signal.** `waitGridLoaded` reads `BaseGridView`'s `loadState` field (`loading`, then optionally `skeleton`, then `loaded` or `empty`) through `getActiveVal`. Anything asking whether a grid has settled should read `loadState`.
+- **Scope `#id` reads to the active view.** `getVal` finds `#id` by searching from the scene root, and IDs repeat across components. Every route suspends with `"show"` (`JRScene.initRouter`), so a covered view stays in the tree and its nodes can answer: a suspended Home's `#options` has beaten the active grid's options dialog. Use `getActiveVal`, or `waitFor(..., { read: getActiveVal })`, which searches `m.global.activeRoutedView`. A focus check (`waitFocused`) is unambiguous, so prefer it for "did this open?".
+- **The bare-`throw` rule is a tripwire, not a proof.** The `no-restricted-syntax` block in [`eslint.config.js`](../../eslint.config.js) matches `throw new …`, so `const e = new Error(…); throw e` passes it.
+
+## How a screen reports it settled
+
+Use `waitSettled()` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) instead of a fixed sleep when a nav needs a screen's content to have finished loading. Each instrumented screen publishes its readiness ledger (`source/utils/screenReadiness.bs`) as the field `rtaReady` on its own node: `{ component, variant, load, painted, settled }`, every key one lowercase word, because ODC turns the keys of a record it reads whole into lowercase. `settled` means every fill the screen declared has resolved, including an image the screen declares, such as the item details logo. It does not cover an image the screen doesn't declare, such as the backdrop or a poster, so a capture or benchmark that needs pixels keeps its paint sleep (`waitsForImages()` in [`lib/nav.js`](../../tests/rta/lib/nav.js)).
+
+- **`component`** is required: the ledger's component name (`itemDetails`, `settings`, `searchScreen`). A read can land on the previous screen while the router swaps, and that screen's record says `settled` too.
+- **`variant`** narrows to one kind of load, such as the search `query` variant.
+- **`after`** takes a record read before the press (`readReadiness()`), for a screen of the same component opened from another (a Season opened from its Series). Only a load numbered above it counts.
+
+A nav serves three callers, and each needs something different after its last press. A test waits for the screen to settle. A capture waits for it to settle, then for its images to paint. `measure` waits for nothing: the span is the number it records, so it sets `RTA_MEASURE=1` and `waitSettled()` returns without reading (`isMeasuring()`).
+
+`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. Its `readiness=` line says which fix applies: redeploy, when the build lacks the hook or has `readiness` off, or instrument the screen. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
+
 ## The incidents behind the rules
 
 Each rule in the two `CLAUDE.md` files keeps its reason in one clause. The dated incidents, measurements and findings that proved it are here, under the rule's name.
@@ -229,7 +255,7 @@ Measured 2026-10-20, a launch restarted a running app cold on Roku OS 15.3.4 and
 
 ### `hardRelaunch()` returns on a settled landing screen
 
-Home's rows having stopped changing is the state its old 14 s sleep handed every caller.
+Home's rows having stopped changing is the state its old 14 s sleep handed every caller. Measured 2026-10-20 on a Stick 4K (20 cold starts), waiting on signals took 8 s at the median against the 14 s of fixed sleep it replaced.
 
 ### Never put the device-registry lifecycle in a spec
 
