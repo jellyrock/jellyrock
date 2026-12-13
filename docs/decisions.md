@@ -3238,6 +3238,16 @@ The fix stays minimal because the guide is to be replaced by a component of its 
 
 A committed seek resumes a paused song, and the RTA spec pins that rather than a paused state. A native seek sets only `m.audioPlayer.seek`, and the Roku `Audio` node resumes by itself; a server seek resumes through `control = "play"` in `onSeekStreamLoaded()`. So `in-screen-action-waits` checks that OK on a paused MP3 causes playing, then that Play pauses the song, which shows no seek wait held the key. Keeping a paused seek paused was ruled out: it would change what every seek does in two paths, for a behavior both paths already agree on. The probe that found it is in the batch 17 commit. Check it again if a Roku OS update changes how the `Audio` node seeks.
 
+## decision-id: bslint-prefer-dot-access-off
+
+**date**: 2026-12-13
+**status**: accepted
+**related-files**: `bslint.json`, `docs/dev/code-style.md`
+
+The bslint rule `prefer-dot-access`, new in 1.0.0-alpha.59 at `warn`, is off. It asks for `aa.key` in place of `aa["key"]` only where the key's case cannot matter (reads and lowercase sets; it skips an uppercase set on an AA), so it catches no bug. On arrival it flagged 135 sites in 25 files. The key-casing bugs this repo has had were writes it exempts: an unquoted literal key sent the session socket's keep-alive as `messagetype` (#974), and a dot-assignment lowercased `conditions` and was harmless only because that endpoint ignores case (#870). The guard for that class stays the one in code-style.md's Associative array keys section: quoted keys, and a test that checks the casing through `FormatJson()`.
+
+Ruled out: fixing every site and raising the rule to `error`, a 25-file churn for style alone, where 2 of the 135 suggested rewrites fail the BrighterScript type check (`dialog.items` collides with the node's `Items()` method, and dot access on a field added at runtime to a typed `roSGNodeNode`) and the message points at neither `setFields()` nor `getField()`. Also ruled out: fixing the sites and keeping `warn`, since nothing fails on a warning and they come back. Check it again when the rule leaves alpha, or if it starts to catch a write whose case reaches the outside.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

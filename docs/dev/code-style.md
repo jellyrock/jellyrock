@@ -4,7 +4,7 @@ related-files:
   - bslint.json
   - bsfmt.json
   - .editorconfig
-last-reviewed: 2026-10-09
+last-reviewed: 2026-12-13
 ---
 
 # Code style
@@ -265,7 +265,7 @@ Registry keys such as `"saved_servers"` and `"active_user"` are stored on users'
 
 Naming and line length have no tool: review checks them.
 
-`bslint.json` raises some rules to errors; the others run at the defaults, listed in its [README](https://github.com/rokucommunity/bslint#rules). The editor shows BrighterScript diagnostics as you type. The pre-push hook runs the lint chain on the files you push and applies bsfmt itself, so you rarely need `npm run lint` except to chase a failure.
+`bslint.json` raises some rules to errors and turns `prefer-dot-access` off; the others run at the defaults, listed in its [README](https://github.com/rokucommunity/bslint#rules). `prefer-dot-access` asks for `aa.key` in place of `aa["key"]` only where the key's case cannot matter, so it catches no bug. The key-casing bugs that reach Jellyfin come from writes, which it skips: [Associative array keys](#associative-array-keys) covers those. The editor shows BrighterScript diagnostics as you type. The pre-push hook runs the lint chain on the files you push and applies bsfmt itself, so you rarely need `npm run lint` except to chase a failure.
 
 ## Markdown
 
