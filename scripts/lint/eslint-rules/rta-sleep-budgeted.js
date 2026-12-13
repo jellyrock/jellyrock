@@ -88,11 +88,9 @@ export const BUDGETS = new Map([
   ['tests/rta/lib/nav.js', 14],
   ['scripts/capture-screenshots.js', 1],
 
-  // Timer-window waits: out-wait a period to prove a NON-EVENT (a dialog that must
-  // survive its own 5 s auto-hide, a deep link that must not re-navigate) or to catch a
-  // periodic refresh. Ungateable by construction: the only signal would be the very
-  // thing being disproven.
-  ['tests/rta/specs/deeplink.spec.js', 2],
+  // Timer-window waits: out-wait a period to prove a NON-EVENT (keys an audio seek ignores,
+  // which must change nothing) or to catch a periodic refresh. Ungateable by construction:
+  // the only signal would be the very thing being disproven.
   // Keys an audio seek ignores must change nothing; no app field reports a key that did not act.
   ['tests/rta/specs/in-screen-action-waits.spec.js', 1],
 

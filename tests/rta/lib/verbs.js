@@ -11,7 +11,8 @@
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
  * `press(key, { keeps })` takes one a key must leave alone. It
  * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
- * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom` and `toast`.
+ * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom`, `toast`,
+ * `mediaPlaying` and `nothingPlaying`.
  */
 import { ecp, odc } from 'roku-test-automation';
 import {
@@ -22,6 +23,7 @@ import {
   getGlobalVals,
   getVal,
   getVals,
+  PLAYING_STATES,
   press as sendKey,
   resendWhileFocusAt,
   sleep,
@@ -30,6 +32,7 @@ import {
   waitFocusInside,
   waitFocused,
   waitFor,
+  waitMediaPlaying,
 } from './steps.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { focusIsInHomeContent } from './home-list.js';
@@ -267,6 +270,41 @@ export function toast(message) {
     label,
     met: said.met,
     wait: (opts = {}) => said.wait({ ...opts, label: opts.label ?? label }),
+  });
+}
+
+// The OS media player's state over ECP, or undefined when the read failed or ECP answered
+// an error, so neither condition below can be met by a read that did not complete.
+async function readMediaState() {
+  const mp = await ecp.getMediaPlayer().catch(() => null);
+  return mp && !mp.error ? mp.state : undefined;
+}
+
+/**
+ * Playback is live on the OS media player (video or audio), read over ECP. It waits through
+ * `waitMediaPlaying`, so a timeout keeps its own failure kind.
+ */
+export function mediaPlaying() {
+  const label = 'the media player playing';
+  return Object.freeze({
+    label,
+    met: async () => PLAYING_STATES.includes(await readMediaState()),
+    wait: (opts = {}) => waitMediaPlaying(opts.label ?? label, opts.timeout),
+  });
+}
+
+/** Nothing is playing on the OS media player: a read that succeeded shows a state that is not live. */
+export function nothingPlaying() {
+  const stopped = fieldFrom(
+    'mediaPlayer.state',
+    (state) => typeof state === 'string' && !PLAYING_STATES.includes(state),
+    readMediaState,
+  );
+  const label = 'nothing playing on the media player';
+  return Object.freeze({
+    label,
+    met: stopped.met,
+    wait: (opts = {}) => stopped.wait({ ...opts, label: opts.label ?? label }),
   });
 }
 
