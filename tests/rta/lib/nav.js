@@ -1616,7 +1616,7 @@ export async function navAudioDetails(ctx) {
  */
 export async function focusGridTile(target) {
   await waitFocusInside('#itemGrid');
-  const [columns, focused] = await getVals(['#itemGrid.numColumns', '#itemGrid.itemFocused']);
+  const [columns, focused] = await getActiveVals(['#itemGrid.numColumns', '#itemGrid.itemFocused']);
   if (!Number.isInteger(columns) || columns < 1) {
     // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
     throw new Error(`grid focus: expected a positive #itemGrid.numColumns, got ${columns}`);
@@ -1624,10 +1624,11 @@ export async function focusGridTile(target) {
   if (focused === target) return;
 
   // Stepped mode waits for each key to land and corrects for late retries.
-  // Keep the reads scene-rooted so they resolve the same grid as the focus gate.
+  // Reads come from the active view: a grid opened from a grid leaves two #itemGrid nodes, and a
+  // scene-rooted find returns the covered one. The focus gate follows focus, so it names the shown grid.
   const walk = {
     keyPath: '#itemGrid.itemFocused',
-    read: getVal,
+    read: getActiveVal, // the shown grid: a covered one stays in the tree
     stepped: true,
     within: '#itemGrid',
     interval: 150,

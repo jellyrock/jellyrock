@@ -12,6 +12,9 @@
  * unseen, presses again, and OK then opens a tile too far along. The latency here is
  * above the 500 ms tick that loop used. Fake timers drive the device's clock, so it costs
  * no wall time.
+ *
+ * The device also models a covered grid under a scene-rooted find, because the walk must
+ * read the shown grid (#1143).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -56,7 +59,14 @@ const TARGET = 3;
  * A Movies grid with non-wrapping rows. Moves use `latencyMs` unless `latencies`
  * supplies a delay for that press.
  */
-function installDevice({ latencyMs, latencies = [], columns = 7, tiles = 21, initialIndex = 0 }) {
+function installDevice({
+  latencyMs,
+  latencies = [],
+  columns = 7,
+  tiles = 21,
+  initialIndex = 0,
+  coveredGrid = null,
+}) {
   let moves = 0;
   const device = { index: initialIndex, presses: [], opened: null };
   sendKeypress.mockImplementation(async (key) => {
@@ -83,12 +93,21 @@ function installDevice({ latencyMs, latencies = [], columns = 7, tiles = 21, ini
       : { found: true, keyPath: '#viewTarget.#homeRows', node: { subtype: 'HomeRows' } },
   );
   getValues.mockImplementation(async ({ requests }) => {
-    const fields = { '#itemGrid.numColumns': columns, '#itemGrid.itemFocused': device.index };
+    const shown = { '#itemGrid.numColumns': columns, '#itemGrid.itemFocused': device.index };
+    const covered = coveredGrid
+      ? { '#itemGrid.numColumns': coveredGrid.columns, '#itemGrid.itemFocused': coveredGrid.index }
+      : shown;
     const results = Object.fromEntries(
-      Object.entries(requests).map(([id, { base, keyPath }]) => [
-        id,
-        { found: base === 'scene' && Object.hasOwn(fields, keyPath), value: fields[keyPath] },
-      ]),
+      Object.entries(requests).map(([id, { base, keyPath }]) => {
+        let fields = {};
+        let key = keyPath;
+        if (base === 'scene') fields = covered;
+        if (base === 'global' && keyPath.startsWith('activeRoutedView.')) {
+          fields = shown;
+          key = keyPath.slice('activeRoutedView.'.length);
+        }
+        return [id, { found: Object.hasOwn(fields, key), value: fields[key] }];
+      }),
     );
     return { results };
   });
@@ -96,6 +115,7 @@ function installDevice({ latencyMs, latencies = [], columns = 7, tiles = 21, ini
     const found = (value) => ({ found: true, value });
     if (base === 'global') {
       if (keyPath === 'activeRoutedView.loadState') return found('loaded');
+      if (keyPath === 'activeRoutedView.#itemGrid.itemFocused') return found(device.index);
       return { found: false };
     }
     switch (keyPath) {
@@ -110,7 +130,7 @@ function installDevice({ latencyMs, latencies = [], columns = 7, tiles = 21, ini
       case '#homeRows.rowItemFocused':
         return found([0, 0]);
       case '#itemGrid.itemFocused':
-        return found(device.index);
+        return found(coveredGrid ? coveredGrid.index : device.index);
       case '#videoTitle.text':
         return found('A movie');
       default:
@@ -146,6 +166,17 @@ afterEach(() => {
 describe('focusGridTile against a device slower than a poll tick', () => {
   it('sends exactly one Right per tile and opens the target tile', async () => {
     const device = installDevice({ latencyMs: PRESS_LATENCY_MS });
+    await walk({ heroIndex: TARGET });
+    expect(device.presses.filter((k) => k === 'Right')).toHaveLength(TARGET);
+    expect(device.index).toBe(TARGET);
+    expect(device.opened).toBe(TARGET);
+  });
+
+  it('reads the shown grid when a covered grid sits beneath it', async () => {
+    const device = installDevice({
+      latencyMs: PRESS_LATENCY_MS,
+      coveredGrid: { index: TARGET, columns: 6 },
+    });
     await walk({ heroIndex: TARGET });
     expect(device.presses.filter((k) => k === 'Right')).toHaveLength(TARGET);
     expect(device.index).toBe(TARGET);
