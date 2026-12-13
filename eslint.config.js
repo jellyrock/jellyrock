@@ -20,8 +20,11 @@ import prettierConfig from 'eslint-config-prettier';
 import rtaWaitJustified from './scripts/lint/eslint-rules/rta-wait-justified.js';
 import rtaSleepBudgeted from './scripts/lint/eslint-rules/rta-sleep-budgeted.js';
 import rtaHomeListResolved from './scripts/lint/eslint-rules/rta-home-list-resolved.js';
-import rtaSpecUsesVerbs from './scripts/lint/eslint-rules/rta-spec-uses-verbs.js';
 import orderingAssertsPresence from './scripts/lint/eslint-rules/ordering-asserts-presence.js';
+
+/** The message every old-style import in an RTA spec gets. */
+const SPEC_USES_VERBS =
+  'An RTA spec drives the device through screens and verbs (tests/rta/lib/verbs.js, tests/rta/lib/screens/), never the transport, steps.js or nav.js. A walk a spec needs is a screen-object member. See docs/adr/0069-rta-verbs-and-screen-objects.md.';
 
 /**
  * Focus is WALKED, never teleported.
@@ -233,9 +236,7 @@ export default [
   // inventory: naming Home's row list by id reads a node that is absent under the other tab,
   // so only `tests/rta/lib/home-list.js` may do it. Same scope and same exclusion again:
   // a `*.test.js` naming `#homeRows` is asserting on a mocked keyPath, not driving a
-  // device. `spec-uses-verbs` is the fourth: an inventory of old-style references per spec
-  // (the transport, `steps.js`, `nav.js`), held to an exact allowance in
-  // `tests/rta/old-style-calls.json`. All four share this block because ESLint flat config REPLACES a rule's
+  // device. All three share this block because ESLint flat config REPLACES a rule's
   // options rather than merging them, so a second block re-declaring the plugin for an
   // already-covered file is the shape that silently drops a rule.
   {
@@ -247,7 +248,6 @@ export default [
           'wait-justified': rtaWaitJustified,
           'sleep-budgeted': rtaSleepBudgeted,
           'home-list-resolved': rtaHomeListResolved,
-          'spec-uses-verbs': rtaSpecUsesVerbs,
         },
       },
     },
@@ -255,7 +255,41 @@ export default [
       'jellyrock-rta/wait-justified': 'error',
       'jellyrock-rta/sleep-budgeted': 'error',
       'jellyrock-rta/home-list-resolved': 'error',
-      'jellyrock-rta/spec-uses-verbs': 'error',
+    },
+  },
+
+  // An RTA spec drives the device through screens and verbs (tests/rta/lib/verbs.js,
+  // tests/rta/lib/screens/), never the transport, steps.js or nav.js, so the same lost-key
+  // and early-read failures are not debugged again in every spec
+  // (docs/adr/0069-rta-verbs-and-screen-objects.md). The core rule is used on its own block:
+  // no other block sets `no-restricted-imports`, so flat config's option replacement cannot
+  // drop an entry. An exception is `// eslint-disable-next-line no-restricted-imports -- <why>`
+  // on the import line.
+  {
+    files: ['tests/rta/specs/**/*.spec.js'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'roku-test-automation',
+              message: SPEC_USES_VERBS,
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/lib/steps.js', '**/lib/nav.js'],
+              message: SPEC_USES_VERBS,
+            },
+            {
+              group: ['**/lib/driver.js'],
+              importNames: ['ecp', 'odc', 'device', 'utils'],
+              message: SPEC_USES_VERBS,
+            },
+          ],
+        },
+      ],
     },
   },
 

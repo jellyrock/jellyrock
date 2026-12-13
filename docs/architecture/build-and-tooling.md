@@ -113,7 +113,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-13
 ---
 
 # Build and tooling
@@ -546,10 +546,11 @@ Third-party code kept in the repo is different: JellyRock owns it, and every che
 
 The rule modules sit in two namespaces, chosen by scope:
 
-- `jellyrock-rta/*` covers `tests/rta/**` and `scripts/capture-screenshots.js`. `wait-justified` and `sleep-budgeted` are inventories: a per-file count that ratchets, because some instances must be argued for. `spec-uses-verbs` is a third inventory: an exact per-spec allowance of references to the transport, `steps.js` and `nav.js`, kept in `tests/rta/old-style-calls.json`. `home-list-resolved` lets the Home row list ids appear only in `tests/rta/lib/home-list.js`.
+- `jellyrock-rta/*` covers `tests/rta/**` and `scripts/capture-screenshots.js`. `wait-justified` and `sleep-budgeted` are inventories: a per-file count that ratchets, because some instances must be argued for. `home-list-resolved` lets the Home row list ids appear only in `tests/rta/lib/home-list.js`.
+- A core `no-restricted-imports` block for `tests/rta/specs/**/*.spec.js` bans the transport, `steps.js` and `nav.js` in a spec ([ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md)). It replaced an exact per-spec allowance once every spec reached 0.
 - `jellyrock-tests/*` covers test files repo-wide. `ordering-asserts-presence` requires an ordering assertion over `indexOf` or `findIndex` to assert its operands were found, since `-1` sorts before every real index. It has no budget and no escape hatch, because compliance always costs one line.
 
-A rule with no escape hatch is reasonable only when compliance is free; otherwise it needs the inventory shape. All the RTA rules share one `files:` block, because a flat config replaces a rule's options rather than merging them.
+A rule with no escape hatch is reasonable only when compliance is free; otherwise it needs the inventory shape. All the `jellyrock-rta` rules share one `files:` block, because a flat config replaces a rule's options rather than merging them.
 
 Both shapes ride `lint:js`, which already has a CI home, so they need no new script or workflow. Prefer them over a new `scripts/lint/` checker unless the rule reasons across files. A legitimate exception disables the rule on its line, with a reason.
 
