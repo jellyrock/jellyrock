@@ -65,6 +65,9 @@ export default [
       // never seen by CI. Linting them can only ever fail a push on files nobody can
       // fix by committing, which is exactly what it did.
       'docs/projects/',
+      // Throwaway RTA probes are gitignored scratch, like `docs/projects/`; the tracked example is linted.
+      'tests/rta/probes/*',
+      '!tests/rta/probes/example.probe.js',
       // Local download cache. `translations:seed -- context` keeps full checkouts of other
       // projects in the gitignored `.cache/translation-seed/`, some with their own ESLint
       // configs. Linting them can only fail a push on files nobody commits.
@@ -258,7 +261,7 @@ export default [
     },
   },
 
-  // An RTA spec drives the device through screens and verbs (tests/rta/lib/verbs.js,
+  // An RTA spec or probe drives the device through screens and verbs (tests/rta/lib/verbs.js,
   // tests/rta/lib/screens/), never the transport, steps.js or nav.js, so the same lost-key
   // and early-read failures are not debugged again in every spec
   // (docs/adr/0069-rta-verbs-and-screen-objects.md). The core rule is used on its own block:
@@ -266,7 +269,7 @@ export default [
   // drop an entry. An exception is `// eslint-disable-next-line no-restricted-imports -- <why>`
   // on the import line.
   {
-    files: ['tests/rta/specs/**/*.spec.js'],
+    files: ['tests/rta/specs/**/*.spec.js', 'tests/rta/probes/**/*.probe.js'],
     rules: {
       'no-restricted-imports': [
         'error',

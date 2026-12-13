@@ -73,6 +73,7 @@ import {
   summarizeFailure,
 } from './lib/rta-execution.js';
 import { REQUIRED_FIXTURE_CASES } from '../tests/rta/lib/fixture-contract.js';
+import { probeFile } from '../tests/rta/areas.js';
 import {
   DEFAULT_BASE,
   FULL_COMMIT_ID,
@@ -88,7 +89,7 @@ const args = process.argv.slice(2);
 if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
   // Help must not take the device, build or deploy. Vitest's own help runs with no RTA config.
   console.log(
-    'Usage: npm run test:rta | test:rta:fast | test:rta:capture | test:rta:tdd | test:rta:affected',
+    'Usage: npm run test:rta | test:rta:fast | test:rta:capture | test:rta:tdd | test:rta:affected | rta:probe -- <name>',
   );
   console.log('Arguments after -- go to Vitest. Its options follow.');
   console.log('More: docs/dev/rta-tests.md\n');
@@ -100,6 +101,27 @@ if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
   process.exit(help.status ?? 1);
 }
 const affected = args[0] === '--affected';
+// `npm run rta:probe -- <name>`: one throwaway probe in tests/rta/probes/, run as a spec is.
+const probe = args[0] === '--probe';
+let probePath;
+if (probe) {
+  try {
+    probePath = probeFile(args[1]);
+  } catch (err) {
+    console.error(`[rta] ${err.message}`);
+    process.exit(1);
+  }
+  if (!fs.existsSync(path.join(repoRoot, probePath))) {
+    console.error(
+      `[rta] no probe at ${probePath}. Copy tests/rta/probes/example.probe.js there to start one.`,
+    );
+    process.exit(1);
+  }
+  if (args.includes('--ci-full')) {
+    console.error('[rta] a probe never runs as the CI suite.');
+    process.exit(1);
+  }
+}
 const ciRequested = args.includes('--ci-full');
 let ci;
 const setupStarted = performance.now();
@@ -204,7 +226,11 @@ if (affected) {
   selected = selection.specs;
 }
 const watch = !affected && args.includes('--watch');
-const passthrough = ci ? [] : affected ? (selected ?? []) : args.filter((arg) => arg !== '--watch');
+const passthrough = ci
+  ? []
+  : affected
+    ? (selected ?? [])
+    : (probe ? args.slice(2) : args).filter((arg) => arg !== '--watch');
 const runName = watch ? 'test:rta:tdd' : 'test:rta';
 
 const [
@@ -524,6 +550,7 @@ child = spawn(
     env: {
       ...process.env,
       RTA_RUNNER: '1',
+      RTA_PROBE_FILE: probePath ?? '',
       ...run.env,
       RTA_CONSOLE_LOG: consoleFile,
       RTA_EXECUTION_ID: executionId,

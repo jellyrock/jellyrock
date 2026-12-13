@@ -23,6 +23,21 @@ describe('the RTA spec import ban', () => {
     expect(await lint("import { press } from '../lib/steps.js'; press();")).toHaveLength(1);
   });
 
+  it('flags steps.js in the example probe', async () => {
+    expect(
+      await lint(
+        "import { press } from '../lib/steps.js'; press();",
+        'tests/rta/probes/example.probe.js',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('ignores a local probe but lints the example', async () => {
+    const eslint = new ESLint({ cwd: repoRoot });
+    expect(await eslint.isPathIgnored('tests/rta/probes/zz-local.probe.js')).toBe(true);
+    expect(await eslint.isPathIgnored('tests/rta/probes/example.probe.js')).toBe(false);
+  });
+
   it('flags nav.js in a spec', async () => {
     expect(await lint("import * as nav from '../lib/nav.js'; nav.a();")).toHaveLength(1);
   });

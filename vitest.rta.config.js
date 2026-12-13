@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { RTA_SPEC_GLOB } from './tests/rta/areas.js';
+import { rtaInclude } from './tests/rta/areas.js';
 import { TIMING_REPORTER } from './scripts/lib/rta-execution.js';
 import PathSequencer from './tests/rta/setup/spec-sequencer.js';
 
@@ -9,7 +9,7 @@ import PathSequencer from './tests/rta/setup/spec-sequencer.js';
 // serial execution against ONE device, long timeouts, and a once-per-run deploy.
 export default defineConfig({
   test: {
-    include: [RTA_SPEC_GLOB],
+    include: rtaInclude(process.env),
     globals: false,
     globalSetup: ['tests/rta/setup/global-setup.js'], // deploy once (main process)
     setupFiles: ['tests/rta/setup/env-setup.js'], // RTA env per worker
