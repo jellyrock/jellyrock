@@ -38,6 +38,8 @@ const sleep = vi.fn();
 const formatCellCounts = vi.fn();
 const readCellCounts = vi.fn();
 const scrollFocus = vi.fn();
+const readReadiness = vi.fn();
+const waitSettled = vi.fn();
 
 vi.mock('./steps.js', () => ({
   press: (...a) => press(...a),
@@ -64,8 +66,8 @@ vi.mock('./steps.js', () => ({
   axisEnd: vi.fn(),
   sweepBudget: vi.fn(),
   sleep: (...a) => sleep(...a),
-  waitSettled: vi.fn(),
-  readReadiness: vi.fn(),
+  waitSettled: (...a) => waitSettled(...a),
+  readReadiness: (...a) => readReadiness(...a),
 }));
 
 // `ecp.Key` carries the real values, not invented ones, the same rule `steps.test.js`
@@ -102,6 +104,7 @@ const {
   backToHome,
   menuImagesPainted,
   firstTileWithImage,
+  openChildDetailByRowType,
 } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
@@ -783,5 +786,52 @@ describe('firstTileWithImage', () => {
 
   it('skips values that are not non-empty strings', () => {
     expect(firstTileWithImage([undefined, null, 0, false, '', 'tag'])).toBe(5);
+  });
+});
+
+describe('openChildDetailByRowType — the Down waits for the rows (#1142)', () => {
+  const answer = (type) => async (keyPath) => {
+    if (keyPath === '#extrasGrid.content.getChildCount()') return 1;
+    if (keyPath === '#extrasGrid.content.0.0.type') return type;
+    return undefined;
+  };
+
+  beforeEach(() => {
+    getActiveVal.mockImplementation(answer('Season'));
+    readReadiness.mockResolvedValue({ load: 3 });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('presses Down only after the rows wait, the row scan and focus on the parent buttons', async () => {
+    await openChildDetailByRowType('Season');
+
+    const order = (mock, index) => mock.mock.invocationCallOrder[index];
+    const down = press.mock.calls.findIndex(([key]) => key === 'Down');
+    expect(down).toBeGreaterThan(-1);
+    const rows = waitFor.mock.calls.findIndex(([, , o]) => o?.label === 'detail rows');
+    expect(rows).toBeGreaterThan(-1);
+    const scan = getActiveVal.mock.calls.findIndex(([k]) => k === '#extrasGrid.content.0.0.type');
+    expect(scan).toBeGreaterThan(-1);
+    const buttons = waitFocusInside.mock.calls.findIndex(([sel]) => sel === '#buttons');
+    expect(buttons).toBeGreaterThan(-1);
+
+    expect(order(press, down)).toBeGreaterThan(order(waitFor, rows));
+    expect(order(press, down)).toBeGreaterThan(order(getActiveVal, scan));
+    expect(order(press, down)).toBeGreaterThan(order(waitFocusInside, buttons));
+  });
+
+  it('presses no Down when the wanted row never appears', async () => {
+    getActiveVal.mockImplementation(answer('Person'));
+    getActiveVals.mockResolvedValue(['Movie', true, 'abc']);
+    let now = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 15001));
+
+    await expect(openChildDetailByRowType('Season')).rejects.toMatchObject({
+      record: { kind: FAILURE_KINDS.DETAIL_ROW_NOT_FOUND },
+    });
+    expect(press.mock.calls.some(([key]) => key === 'Down')).toBe(false);
   });
 });
