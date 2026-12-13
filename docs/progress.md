@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-13: docs(rta): Split `rta-tests.md` by reader
 - 2026-12-13: docs(rta): Move the RTA harness rationale and inventories to `rta-harness.md`
 - 2026-12-13: test(rta): Add `npm run rta:probe` for throwaway device probes
 - 2026-12-13: test(rta): Make the steps.js `press` refuse a second argument
