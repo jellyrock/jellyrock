@@ -23,7 +23,20 @@ import {
 // callerSite() runs in this body so its depth 3 is the caller of sleep().
 export const sleep = (ms) =>
   timedAt('sleep', callerSite(), () => new Promise((r) => setTimeout(r, ms)));
-export const press = (key) => ecp.sendKeypress(key);
+/**
+ * Send one key, unconfirmed. It takes the key alone: a verb-shaped call such as
+ * `press(key, { causes })` would send the key and never wait, so it throws instead. The
+ * confirming `press` is in `lib/verbs.js`.
+ */
+export const press = (key, ...rest) => {
+  if (rest.length > 0) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    throw new TypeError(
+      'steps.js press(key) takes the key alone; for press(key, { causes }) import press from lib/verbs.js',
+    );
+  }
+  return ecp.sendKeypress(key);
+};
 export const hasChildren = (n) => typeof n === 'number' && n > 0;
 
 /**

@@ -97,6 +97,7 @@ const {
   readinessSettled,
   readinessCause,
   waitSettled,
+  press,
 } = await import('./steps.js');
 // The closed set the failure records group by. Imported from its owning module
 // rather than through `diagnostics.js` so a test asserting a slug cannot agree
@@ -216,6 +217,29 @@ describe('getActiveVals', () => {
   it('makes no device call at all for an empty list', async () => {
     await expect(getActiveVals([])).resolves.toEqual([]);
     expect(getValues).not.toHaveBeenCalled();
+  });
+});
+
+describe('press — the steps.js primitive takes the key alone', () => {
+  beforeEach(() => {
+    sendKeypress.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('sends the key when given the key alone', async () => {
+    await press('Up');
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
+    expect(sendKeypress).toHaveBeenCalledWith('Up');
+  });
+
+  it('throws a TypeError naming the verb when given options', () => {
+    expect(() => press('Up', { causes: {} })).toThrow(TypeError);
+    expect(() => press('Up', { causes: {} })).toThrow(/lib\/verbs\.js/);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('throws when given an undefined second argument too', () => {
+    expect(() => press('Up', undefined)).toThrow(TypeError);
+    expect(sendKeypress).not.toHaveBeenCalled();
   });
 });
 
