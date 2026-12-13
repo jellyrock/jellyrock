@@ -1939,6 +1939,7 @@ async function steppedWalk({
   let cur = from;
   let pressed = 0;
   let recovered = 0;
+  let indexMoved = false;
 
   // Poll until the index leaves `at`. Given a `key`, re-send it each time the index stays put
   // for `dropWaitMs`; without one, return `undefined` after one quiet `dropWaitMs`.
@@ -1947,19 +1948,27 @@ async function steppedWalk({
     for (;;) {
       await sleep(interval);
       const seen = select(await read(keyPath));
-      if (typeof seen === 'number' && seen !== at) return seen;
+      if (typeof seen === 'number' && seen !== at) {
+        indexMoved = true;
+        return seen;
+      }
       if (Date.now() - start >= timeout) {
         throw await diagnosedError(
           `nav timed out waiting for ${name} (stepped; at ${at}, last=${JSON.stringify(seen)})` +
+            // The drop wait is blamed only when the index moved: a slow device moves it
+            // eventually, and an index that never moves has another cause.
             (recovered
-              ? ` — re-sent ${recovered} key(s); the device may answer slower than ` +
-                `STEPPED_DROP_WAIT_MS (${dropWaitMs} ms)`
+              ? indexMoved
+                ? ` — re-sent ${recovered} key(s); the device may answer slower than ` +
+                  `STEPPED_DROP_WAIT_MS (${dropWaitMs} ms)`
+                : `; re-sent ${recovered} key(s) and the index never moved, so the read may ` +
+                  'name another node than the one on screen, or the keys go where it does not look'
               : ''),
           {
             kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT,
             label: name,
             waitedMs: Date.now() - start,
-            observed: { keyPath, target, pressed, recovered },
+            observed: { keyPath, target, pressed, recovered, indexMoved },
           },
         );
       }

@@ -1516,6 +1516,17 @@ describe('scrollFocus', () => {
       expect(device.escaped).toBe(false);
     });
 
+    it('times out naming the read, not the drop wait, when the index never moves', async () => {
+      const device = slowDevice({ latencyMs: 100 });
+      sendKeypress.mockImplementation(async (key) => {
+        device.sent.push(key);
+      });
+      const error = await stepTo({ target: 1, timeout: 8000 }).catch((e) => e);
+      expect(error.message).toMatch(/index never moved/);
+      expect(error.message).not.toMatch(/STEPPED_DROP_WAIT_MS/);
+      expect(device.sent.length).toBeGreaterThan(1);
+    });
+
     it('refuses a stepped walk that does not name the list it must stay in', async () => {
       slowDevice({ latencyMs: 100 });
       await expect(stepTo({ target: 1, within: undefined })).rejects.toThrow(/within/);
