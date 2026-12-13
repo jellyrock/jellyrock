@@ -13,7 +13,10 @@
  * runs. A passing test's console output is suppressed in a non-TTY run, which is why the file
  * is the result.
  *
- * The clock is shown for the run (the setting key deleted), so its row always measures.
+ * The clock is shown for the run (the setting key deleted), so its row always measures. Its
+ * width follows the time, and the row is laid out around it, so between two runs the user name,
+ * the chevron and the icons can shift by a few pixels with no layout change: a difference in
+ * those rows alone is the clock.
  * Skipping the only `it` skips the `beforeAll` too, so a normal run pays nothing.
  */
 import { beforeAll, it, expect } from 'vitest';
