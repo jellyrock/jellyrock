@@ -562,6 +562,17 @@ A screen object holds how to arrive at a screen, where its readiness is read, an
 
 `npm run lint:js` fails a spec that imports the transport (`roku-test-automation`, or `ecp`, `odc`, `device` or `utils` from `lib/driver.js`), `steps.js` or `nav.js`, through `no-restricted-imports` in `eslint.config.js`. An exception is an `eslint-disable-next-line no-restricted-imports -- <why>` on the import line, with the reason the screen objects cannot serve.
 
+## Probe the device
+
+To answer a question about the device now (what a field reads after a key, how a value moves over a second), write a probe, not a throwaway spec. Copy [`example.probe.js`](../../tests/rta/probes/example.probe.js) to `tests/rta/probes/<name>.probe.js`, edit it, and run:
+
+```sh
+npm run rta:probe -- <name>        # build, deploy, run
+npm run rta:probe:fast -- <name>   # skip the build and deploy
+```
+
+A probe runs through the same runner as a spec: it takes the device lock, restores the registry and reads through the same setup, so a read uses the base a spec's would. Write it with screens and verbs, as a spec is written. `tests/rta/probes/` is gitignored except the example, ESLint skips it, and the run ledger records the run as `rta:probe`, which a flake baseline never counts. When the question becomes a check worth keeping, move it to `tests/rta/specs/` as a spec.
+
 ## Adding a screen
 
 Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):

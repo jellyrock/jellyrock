@@ -143,6 +143,8 @@
     "test:rta": "npm run -s check:install && node scripts/rta-server-check.js && npm run build && node scripts/rta-run.js",
     "test:rta:affected": "node scripts/rta-run.js --affected",
     "test:rta:tdd": "node scripts/rta-run.js --watch",
+    "rta:probe": "npm run -s check:install && node scripts/rta-server-check.js && npm run build && node scripts/rta-run.js --probe",
+    "rta:probe:fast": "RTA_NO_DEPLOY=1 node scripts/rta-run.js --probe",
     "test:rta:fast": "RTA_NO_DEPLOY=1 node scripts/rta-run.js",
     "test:rta:servers": "node scripts/rta-servers.js",
     "test:rta:capture": "npm run -s check:install && node scripts/rta-server-check.js && npm run build && RTA_CAPTURE=1 node scripts/rta-run.js",

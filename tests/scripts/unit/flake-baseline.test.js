@@ -61,6 +61,13 @@ describe('selecting a baseline series', () => {
     expect(selection.excluded.otherVariant).toBe(1);
   });
 
+  it('never counts a probe run', () => {
+    const probe = row({ variant: 'rta:probe' });
+    const sel = selectBaseline([row(), probe], CRITERIA);
+    expect(sel.samples).not.toContain(probe);
+    expect(sel.samples).toHaveLength(1);
+  });
+
   it('counts a rate over the runs that reached a verdict', () => {
     const runs = [row(), row(), row({ outcome: 'failed' }), row()];
     const sel = selectBaseline(runs, CRITERIA);

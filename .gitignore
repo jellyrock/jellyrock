@@ -46,3 +46,7 @@ docs/projects/
 
 # Screenshots live in jellyrock/screenshots, not in this repo.
 docs/screenshots/
+
+# Throwaway RTA probes (npm run rta:probe). Only the example is tracked.
+tests/rta/probes/*
+!tests/rta/probes/example.probe.js

@@ -38,4 +38,38 @@ describe('rta-run CLI', () => {
     },
     30000,
   );
+
+  it.each([
+    [
+      'refuses a probe that does not exist, before taking the device',
+      'nope-zz',
+      'tests/rta/probes/nope-zz.probe.js',
+    ],
+    ['refuses a probe name that is not a plain name', '../x', 'probe name'],
+  ])(
+    '%s',
+    (_title, name, expected) => {
+      const state = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-run-'));
+      try {
+        const cli = fileURLToPath(new URL('../../../scripts/rta-run.js', import.meta.url));
+        const result = spawnSync(process.execPath, [cli, '--probe', name], {
+          encoding: 'utf8',
+          timeout: 20000,
+          env: {
+            PATH: process.env.PATH,
+            HOME: state,
+            JELLYROCK_USER_ENV: 'off',
+            ROKU_IP: '192.0.2.1',
+            RTA_STATE_ROOT: state,
+          },
+        });
+        expect(result.error).toBeUndefined();
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(expected);
+      } finally {
+        fs.rmSync(state, { recursive: true, force: true });
+      }
+    },
+    30000,
+  );
 });

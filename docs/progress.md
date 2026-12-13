@@ -430,6 +430,10 @@ Tagged to the RTA standard-way project because phase F runs specs back to back, 
 
 Not checked: GitHub's create-after-delete behavior. Not measured.
 
+#### `rta:probe` hides a skipped probe's reason: the runner prints skip notes only for an affected or filtered run `[fid: rta-probe-skip-notes-hidden]` `[captured 2026-12-13]` `[project: rta-standard-way:probe-command]` `[touches: scripts/rta-run.js]` `[ride-along]`
+
+`scripts/rta-run.js` prints a scoped run's skip reasons ("No executed cases (…)") only under `if (affected || passthrough.length)`. A probe run (`npm run rta:probe -- <name>`, added on branch `test/rta-probe-command`) forwards no passthrough args, so a probe whose case skips says nothing about why. Found in the review of that branch's work commit `6acf1f089`; the PR went up without the fix on the operator's call. Close it by adding `probe` to that condition, with a check that a probe whose only case skips prints its note (the condition sits in the runner's main flow, so the check is a device run of a probe that calls `ctx.skip()` with a reason on `PUBLIC_SKIP_NOTES`, or a refactor that makes the condition testable).
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`

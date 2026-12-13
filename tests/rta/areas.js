@@ -3,6 +3,22 @@ const syncPlay = ['syncplay-controls', 'syncplay-correction', 'syncplay-menu', '
 export const RTA_SPEC_DIR = 'tests/rta/specs/';
 export const RTA_SPEC_GLOB = `${RTA_SPEC_DIR}**/*.spec.js`;
 
+export const RTA_PROBE_DIR = 'tests/rta/probes/';
+const PROBE_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/** The file `npm run rta:probe -- <name>` runs. A name is lowercase letters, digits and hyphens. */
+export function probeFile(name) {
+  if (typeof name !== 'string' || !PROBE_NAME.test(name)) {
+    throw new TypeError(
+      `rta:probe: a probe name is lowercase letters, digits and hyphens, got ${JSON.stringify(name)}`,
+    );
+  }
+  return `${RTA_PROBE_DIR}${name}.probe.js`;
+}
+
+/** What the RTA Vitest config runs: the probe the runner named, or every spec. */
+export const rtaInclude = (env) => (env.RTA_PROBE_FILE ? [env.RTA_PROBE_FILE] : [RTA_SPEC_GLOB]);
+
 export const RTA_AREAS = [
   {
     name: 'Live TV',
