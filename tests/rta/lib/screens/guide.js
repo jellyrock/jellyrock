@@ -4,7 +4,7 @@
  * `programFocused` keep their last value while the grid is not focused, so gate on `focused`
  * first.
  */
-import { getActiveVal, scrollFocus } from '../steps.js';
+import { getActiveVal, press as sendKey, scrollFocus } from '../steps.js';
 import { fieldFrom, fieldIs, focusIn, Key, read } from '../verbs.js';
 
 /** The start, in seconds, of the program the guide's focus is on; undefined until it has one. */
@@ -117,5 +117,12 @@ export const guide = Object.freeze({
       timeout: 30000,
     });
     return focusedProgramStart();
+  },
+  /**
+   * Down `times` times with nothing waited on, for a capture of rows drawn the moment they
+   * arrive. The keys go unconfirmed on purpose, since a wait would let the rows settle.
+   */
+  async downsUnsettled(times) {
+    for (let i = 0; i < times; i++) await sendKey(Key.Down);
   },
 });

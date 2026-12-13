@@ -23,6 +23,7 @@ import {
   press as sendKey,
   resendUntilFocusInside,
   scrollFocus,
+  waitCellsQuiet,
   waitFocusInside,
 } from '../steps.js';
 import { fieldIs, focusIn, Key, read } from '../verbs.js';
@@ -54,15 +55,18 @@ export const libraryGrid = Object.freeze({
   focusTile: (index) => focusGridTile(index),
   /**
    * Burst-walk the grid's focus index to `index`, a whole number of `stride` presses of Down
-   * away (the column count, for a walk down a column), with no stepping.
+   * away (the column count, for a walk down a column), with no stepping. `backKey` steps back
+   * over an overshoot, and `timeout` is the walk's budget.
    */
-  scrollTo: (index, { stride = 1, label } = {}) =>
+  scrollTo: (index, { stride = 1, label, timeout, backKey } = {}) =>
     scrollFocus({
       keyPath: '#itemGrid.itemFocused',
       target: index,
       forwardKey: Key.Down,
       stride,
       label,
+      timeout,
+      backKey,
     }),
   /** Walk to tile `index` and press OK. Returns once the key is sent. */
   pressTile: (index) => pressGridTile(index),
@@ -172,6 +176,19 @@ export const libraryGrid = Object.freeze({
     }),
   /** The focused tile's index, and the title of the tile at index 0. */
   focusedTile: () => read({ index: '#itemGrid.itemFocused', title: '#itemGrid.content.0.title' }),
+  /**
+   * Wait for the grid's cell-load counters to stop moving (`waitCellsQuiet` in `steps.js`).
+   * Returns `{ quiet, instrumented, resolved, counts, waitedMs }`; a build without
+   * `perfTiming` reports `instrumented: false` at once.
+   */
+  cellsQuiet: ({ quietMs, timeout } = {}) => waitCellsQuiet('#itemGrid', { quietMs, timeout }),
+  /** The grid's cell-load binds and appearances and its item count, in one batch. */
+  cellLoad: () =>
+    read({
+      binds: '#itemGrid.content.cellLoadBinds',
+      appearances: '#itemGrid.content.cellLoadAppearances',
+      items: '#itemGrid.content.getChildCount()',
+    }),
   /** The item ids in the open grid, in order, as the app holds them (lowercase, no dashes). */
   async ids() {
     const { count } = await read({ count: '#itemGrid.content.getChildCount()' });

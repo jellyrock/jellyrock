@@ -1,25 +1,28 @@
 /**
- * Hardware-free tests for the bench node: what mounting, calling and removing it send, and the case-insensitive field read.
+ * Hardware-free tests for the bench node: what mounting, calling and removing it send, the case-insensitive field read and the app memory read.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const createChild = vi.fn();
 const callFunc = vi.fn();
 const removeNode = vi.fn();
+const getChanperf = vi.fn();
 vi.mock('roku-test-automation', () => ({
   odc: {
     createChild: (...a) => createChild(...a),
     callFunc: (...a) => callFunc(...a),
     removeNode: (...a) => removeNode(...a),
   },
+  ecp: { getChanperf: (...a) => getChanperf(...a) },
 }));
 
-const { mountTaskLedgerBench, benchField } = await import('./bench.js');
+const { mountTaskLedgerBench, benchField, appMemoryMb } = await import('./bench.js');
 
 beforeEach(() => {
   createChild.mockReset().mockResolvedValue(undefined);
   callFunc.mockReset().mockResolvedValue({ value: { us: 5 } });
   removeNode.mockReset().mockResolvedValue(undefined);
+  getChanperf.mockReset();
 });
 
 describe('mountTaskLedgerBench', () => {
@@ -66,5 +69,20 @@ describe('benchField', () => {
     expect(benchField({ floorus: 2.4 }, 'floorUs')).toBe(2.4);
     expect(benchField({ us: 1 }, 'missing')).toBeUndefined();
     expect(benchField(null, 'us')).toBeUndefined();
+  });
+});
+
+describe('appMemoryMb', () => {
+  it('reads the app memory in megabytes from chanperf', async () => {
+    getChanperf.mockResolvedValue({
+      status: 'OK',
+      plugin: { memory: { used: 104857600, res: 52428800 } },
+    });
+    expect(await appMemoryMb()).toBe(100);
+  });
+
+  it('gives undefined when chanperf has no record for the app', async () => {
+    getChanperf.mockResolvedValue({ status: 'FAILED' });
+    expect(await appMemoryMb()).toBeUndefined();
   });
 });

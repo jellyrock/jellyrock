@@ -1,8 +1,4 @@
 {
-  "tests/rta/specs/cell-load.spec.js": 9,
-  "tests/rta/specs/grid-size-bench.spec.js": 4,
-  "tests/rta/specs/grid-size-cost.spec.js": 10,
-  "tests/rta/specs/header-strip-bench.spec.js": 23,
   "tests/rta/specs/overhang-clock.spec.js": 11,
   "tests/rta/specs/overhang-ink.spec.js": 12,
   "tests/rta/specs/screens.spec.js": 1,

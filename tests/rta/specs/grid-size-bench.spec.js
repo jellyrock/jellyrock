@@ -11,13 +11,13 @@
  * `RTA_GRID_ONLY=portrait|presentation|square` runs one part, `RTA_GRID_COLUMNS=3,11`
  * those counts alone, and `RTA_GRID_TAG` keeps two runs apart.
  */
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { navLibraryByType, waitGridLoaded } from '../lib/nav.js';
-import { sleep, waitHome } from '../lib/steps.js';
+import { home, libraryGrid } from '../lib/screens/index.js';
 import { captureRawUI } from '../capture.js';
 
 const BENCH_ENABLED = process.env.RTA_BENCH === '1';
@@ -54,9 +54,9 @@ async function drawAndCapture(part, libraryId, columns, areTitlesShown) {
   });
   await hardRelaunch();
   await assertSeedTookEffect(expectedServer, `grid ${part.name}`, landing ? { landing } : {});
-  await waitHome();
-  await navLibraryByType(part.type, libraryId);
-  await waitGridLoaded(`grid ${part.name} ${columns}`);
+  await home.settled();
+  await libraryGrid.arrive({ collectionType: part.type, libraryId });
+  await libraryGrid.settled({ label: `grid ${part.name} ${columns}` });
   await sleep(PAINT_SETTLE_MS);
   const titles = areTitlesShown ? 'titles' : 'notitles';
   await captureRawUI(`grid-${TAG}${part.name}-${columns}-${titles}`);
