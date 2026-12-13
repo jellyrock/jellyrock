@@ -91,7 +91,7 @@ When you add a spec, list it under the areas its cases cover or in the appropria
 
 A one-shot run must report at least one passing case. If all cases skip, it returns nonzero and records `blocked` because no test ran to completion. If Vitest exits zero without a trustworthy completion record, the runner returns nonzero and records `crashed`. Both outcomes still go through registry restore and verification.
 
-An affected or filtered run lists files with no executed cases and the skip reasons safe to print. Other skips can coexist with a passing run. Check those files before relying on the run for coverage. Affected runs stay out of the historical flake baseline even when they run the full suite.
+An affected or filtered run lists files with no executed cases and the skip reasons safe to print. A reason prints only when its exact text is in `PUBLIC_SKIP_NOTES` in [`scripts/lib/rta-execution.js`](../../scripts/lib/rta-execution.js), since a note can carry fixture data; any other prints as `runtime skip reason withheld`. A spec whose skip reason should be seen uses fixed text and adds it there. Other skips can coexist with a passing run. Check those files before relying on the run for coverage. Affected runs stay out of the historical flake baseline even when they run the full suite.
 
 ### When a full run stops early
 
