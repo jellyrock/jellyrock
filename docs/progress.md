@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-13: test(rta): Migrate the nightly gate specs to screens and verbs
 - 2026-12-13: test(rta): Migrate the library grid cell specs to screens and verbs
 - 2026-12-13: test(rta): Move the leak and thread-peak gates to screens and verbs
 - 2026-12-13: test(rta): Run RTA spec files in path order
