@@ -800,7 +800,7 @@ export async function navLibraryByType(collectionType, libraryId = null) {
     // The field did not resolve at all. That is a harness/app-shape problem, not a wrong
     // library, and retrying it three times would report the app as having opened
     // something it did not. Tell "wrong" from "not there yet", the
-    // rule `tests/rta/CLAUDE.md` states for the scan, applied to the outcome check.
+    // rule `tests/rta/lib/CLAUDE.md` states for the scan, applied to the outcome check.
     if (openedId === undefined) {
       throw await diagnosedError(
         `library grid identity unreadable: asked for ${collectionType} id="${libraryId}" ` +
@@ -2510,7 +2510,7 @@ export function reportSweep(name, legs, quiet, { settle = null, atStart = null }
  * fixture, and stays deterministic: same content, same choice.
  *
  * The row is picked from ONE batched read of the rows in scope rather than a read per row:
- * a one-shot look at the screen, per `tests/rta/CLAUDE.md`.
+ * a one-shot look at the screen, per `tests/rta/lib/CLAUDE.md`.
  *
  * The caller establishes focus inside the list first; `scrollFocus` gates on the index being
  * readable, but it cannot make focus arrive.

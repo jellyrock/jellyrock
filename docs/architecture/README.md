@@ -49,6 +49,7 @@ Each doc's frontmatter lists the source files it describes (`related-files`) and
 | logging | [logging.md](./logging.md) |
 | debug tools | [debug-tools.md](./debug-tools.md) |
 | testing | [testing.md](./testing.md) |
+| the RTA device-test harness: why it polls, its surviving sleeps, and the ODC methods it uses | [rta-harness.md](./rta-harness.md) |
 | build, tooling and git hooks | [build-and-tooling.md](./build-and-tooling.md) |
 | how this repo's dev process is organized (journals, skills, hooks) | [system-shape.md](./system-shape.md) |
 | known tech debt, and design intent to keep | [tech-debt.md](./tech-debt.md) |

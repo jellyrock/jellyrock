@@ -19,7 +19,7 @@ How JellyRock's tests are organized and run: the Rooibos suites on a Roku, the `
 - **Rooibos** ([rooibos](https://github.com/rokucommunity/rooibos)) runs the BrighterScript unit and integration tests under `tests/source/`, on a real Roku. Tests use `@suite`, `@describe` and `@it` annotations.
 - **Vitest** runs two Node suites that are never compiled into the app:
   - `tests/scripts/`: tests for the build and lint tooling (see [`scripts-development.md`](../dev/scripts-development.md)).
-  - `tests/rta/`: the RTA functional tests (`roku-test-automation`), which drive a real Roku from outside over ECP and ODC and check that each screen loads. The same screen list drives the store screenshots. See [`rta-tests.md`](../dev/rta-tests.md).
+  - `tests/rta/`: the RTA functional tests (`roku-test-automation`), which drive a real Roku from outside over ECP and ODC and check that each screen loads. The same screen list drives the store screenshots. See [`rta-tests.md`](../dev/rta-tests.md); why its harness is shaped as it is, in [`rta-harness.md`](rta-harness.md).
 
 The rest of this page is about the Rooibos suites.
 

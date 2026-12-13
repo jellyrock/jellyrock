@@ -1,5 +1,5 @@
 // Tests for scripts/lint/rta-capability-coverage.cjs: the gate that keeps the ODC
-// capability inventory in tests/rta/CLAUDE.md in step with the installed
+// capability inventory in docs/architecture/rta-harness.md in step with the installed
 // roku-test-automation client.
 //
 // Two behaviours carry the weight and both are covered against a synthetic --root:
@@ -16,7 +16,7 @@ import { spawnScript } from '../_helpers/spawn-script.js';
 
 const SCRIPT = 'scripts/lint/rta-capability-coverage.cjs';
 const DTS_REL = 'node_modules/roku-test-automation/client/dist/OnDeviceComponent.d.ts';
-const DOC_REL = 'tests/rta/CLAUDE.md';
+const DOC_REL = 'docs/architecture/rta-harness.md';
 
 const dirs = [];
 afterEach(() => {
@@ -157,7 +157,7 @@ describe('rta-capability-coverage', () => {
 
   it('reports the real repo inventory as complete', () => {
     // Not a synthetic fixture: this is the assertion that fails when someone deletes a
-    // row from the real tests/rta/CLAUDE.md, or bumps roku-test-automation to a version
+    // row from the real docs/architecture/rta-harness.md, or bumps roku-test-automation to a version
     // with a capability nobody has judged.
     const r = spawnScript(SCRIPT, ['--json']);
     expect(r.exitCode).toBe(0);

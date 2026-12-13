@@ -1,5 +1,5 @@
 // scripts/lint/rta-capability-coverage.cjs: keeps the ODC capability inventory in
-// tests/rta/CLAUDE.md honest against the roku-test-automation client actually installed.
+// docs/architecture/rta-harness.md honest against the roku-test-automation client actually installed.
 //
 // The charter bar this serves: "an unused primitive is fine when there is a recorded
 // reason, and a defect when there is not." That inventory was written once and went stale:
@@ -36,7 +36,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DTS_REL = 'node_modules/roku-test-automation/client/dist/OnDeviceComponent.d.ts';
-const DOC_REL = 'tests/rta/CLAUDE.md';
+const DOC_REL = 'docs/architecture/rta-harness.md';
 const START = '<!-- rta-capability-inventory:start -->';
 const END = '<!-- rta-capability-inventory:end -->';
 

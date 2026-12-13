@@ -217,7 +217,7 @@ export default [
   // The harness polls where `roku-test-automation` offers an observer
   // (`onFieldChangeOnce`), which is a deviation from the library's documented practice.
   // The project's bar is that each such wait carries a written justification; the four
-  // categories that supply them are in tests/rta/CLAUDE.md, "Why every wait polls".
+  // categories that supply them are in docs/architecture/rta-harness.md, "Why every wait polls".
   // This rule fails a wait that lands in none of them, so the inventory cannot silently
   // grow a member nobody reasoned about.
   //

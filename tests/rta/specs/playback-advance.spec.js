@@ -36,7 +36,7 @@ const SECONDS_BEFORE_END = 10;
 
 // Budget for the whole handover once the seek lands: the remaining seconds of the first
 // episode, the host tearing that player down, the next player's metadata fetch against a
-// remote server, and its stream start (measured ~5-7 s on every device; tests/rta/CLAUDE.md).
+// remote server, and its stream start (measured ~5-7 s on every device; tests/rta/lib/CLAUDE.md).
 const ADVANCE_TIMEOUT_MS = 120000;
 
 let session;

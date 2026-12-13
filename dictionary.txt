@@ -235,6 +235,7 @@ disproven
 Diátaxis
 Diátaxis-lite
 DLNA
+docblock
 docs-as-code
 docstring
 dogfood
@@ -355,6 +356,7 @@ init
 init-race
 injectable
 instantiation
+interpolator
 interpolators
 interprocedural
 interruptible
@@ -572,6 +574,7 @@ read-only
 README
 READMEs
 rebase
+rebuffer
 recurse
 Reddit
 redelivery
@@ -691,6 +694,9 @@ Tailscale
 Tasker
 TCP
 teardown
+teleported
+Teleports
+teleports
 templated
 testability
 themed-init

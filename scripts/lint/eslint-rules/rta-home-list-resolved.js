@@ -59,7 +59,7 @@
 // (`HOME_LIST_ABSENT`) instead of an `undefined` a caller turns into zero rows. Where the
 // question is "is focus inside Home's content", use `focusIsInHomeContent` /
 // `waitFocusInHomeContent`, which ask the FOCUSED node its `subtype`. See
-// `tests/rta/CLAUDE.md`, section "Name a dynamically created node by `subtype`".
+// `tests/rta/lib/CLAUDE.md`, section "Name a dynamically created node by `subtype`".
 
 import { relativeFilename } from './_shared.js';
 

@@ -26,7 +26,7 @@
 async function confirmServerSwitch(ctx) {
   // A wait, so it goes through the shared `waitFor` rather than a hand-rolled poll:
   // that is what makes a dialog-never-appeared failure report the state the device was
-  // actually in (see the diagnosedError rule in tests/rta/CLAUDE.md). Gating on the button
+  // actually in (see the diagnosedError rule in tests/rta/lib/CLAUDE.md). Gating on the button
   // COUNT rather than on `#jrDialog.id` waits for the row to finish building, so the label
   // reads below cannot race an empty row.
   await ctx.waitFor('#buttonRow.getChildCount()', (n) => n === 2, {

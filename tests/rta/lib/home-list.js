@@ -61,7 +61,7 @@ export function homeListKeyPaths(suffix) {
  * Is focus resting on Home's active row list?
  *
  * Asks the focused node its `subtype` rather than testing its keyPath for an id, per
- * `tests/rta/CLAUDE.md` (*Name a dynamically created node by `subtype`, never by `id` or
+ * `tests/rta/lib/CLAUDE.md` (*Name a dynamically created node by `subtype`, never by `id` or
  * `#name`*): RTA builds a keyPath segment from `node.id` only while that id is non-empty, so
  * an id-keyed predicate stops matching the moment a node is created without one. It fails
  * silently, by falling through to whatever the caller's `else` does.

@@ -166,7 +166,7 @@ async function assertGenreRowsOwnTheirItems(ctx) {
   // one per item, which was 57 sequential round trips against the demo server's 14
   // genres and 28 filed items, and scales up with a richer library. Measured, that was
   // 303 ms of reads against 58 ms batched (2026-08-12 on `.177`, per
-  // `tests/rta/CLAUDE.md`): not a meaningful saving inside a ~20 s test, and the
+  // `docs/architecture/rta-harness.md`): not a meaningful saving inside a ~20 s test, and the
   // before/after runs showed no wall-clock change. What it buys is the window: 57
   // looks at a still-settling screen spread over 303 ms, versus one look over 58.
   // Batch 1 takes the whole row structure in a single message; batch 2 takes every
