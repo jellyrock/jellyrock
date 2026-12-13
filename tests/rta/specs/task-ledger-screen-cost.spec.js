@@ -17,49 +17,29 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { odc, hardRelaunch } from '../lib/driver.js';
-import { sleep, waitHome } from '../lib/steps.js';
-import { navMovieDetails } from '../lib/nav.js';
+import { benchField as field, mountTaskLedgerBench } from '../lib/bench.js';
+import { home, itemDetails } from '../lib/screens/index.js';
 
-const BENCH = '#ledgerCostBench';
 let ctx;
-
-function field(obj, name) {
-  if (!obj || typeof obj !== 'object') return undefined;
-  const want = name.toLowerCase();
-  for (const [k, v] of Object.entries(obj)) if (k.toLowerCase() === want) return v;
-  return undefined;
-}
+let bench;
 
 async function call(funcName) {
-  const { value } = await odc.callFunc(
-    { base: 'scene', keyPath: BENCH, funcName },
-    { timeout: 15000 },
-  );
-  return value;
+  return bench.call(funcName, { timeout: 15000 });
 }
 
 beforeAll(async () => {
   const session = await authenticate(RTA_CONFIG.server);
   ctx = { libraries: await getLibraries(session) };
-  const expectedServer = await seedHome(session, RTA_CONFIG.languages[0]);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'ledger screen cost');
-  await waitHome();
-  await odc.createChild({
-    base: 'scene',
-    keyPath: '',
-    subtype: 'TaskLedgerBench',
-    fields: { id: 'ledgerCostBench' },
-  });
+  await home.arrive({ session, locale: RTA_CONFIG.languages[0], label: 'ledger screen cost' });
+  bench = await mountTaskLedgerBench({ id: 'ledgerCostBench' });
 });
 
 afterAll(async () => {
-  await odc.removeNode({ base: 'scene', keyPath: BENCH }).catch(() => {});
+  await bench?.remove();
 });
 
 /**
@@ -91,7 +71,7 @@ it.skipIf(!BENCH_ENABLED)('reports what the ceiling costs a real ItemDetails ope
   const wasReset = await call('resetLedgerCost');
   expect(wasReset, 'build carries no perfTiming ledger instrument').toBeTruthy();
 
-  await navMovieDetails(ctx);
+  await itemDetails.arrive({ kind: 'movie', ctx });
   await sleep(3000); // let the extras rows finish launching
 
   const cost = await call('ledgerCost');

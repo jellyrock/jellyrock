@@ -27,25 +27,15 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeAll, afterAll, it, expect } from 'vitest';
-import { odc, waitSceneAnswering } from '../lib/driver.js';
-import { sleep } from '../lib/steps.js';
+import { waitSceneAnswering } from '../lib/driver.js';
+import { benchField as field, mountTaskLedgerBench } from '../lib/bench.js';
 
-const BENCH = '#gaaProbeBench';
-
-function field(obj, name) {
-  if (!obj || typeof obj !== 'object') return undefined;
-  const want = name.toLowerCase();
-  for (const [k, v] of Object.entries(obj)) if (k.toLowerCase() === want) return v;
-  return undefined;
-}
+let bench;
 
 async function call(funcName) {
-  const { value } = await odc.callFunc(
-    { base: 'scene', keyPath: BENCH, funcName },
-    { timeout: 15000 },
-  );
-  return value;
+  return bench.call(funcName, { timeout: 15000 });
 }
 
 beforeAll(async () => {
@@ -54,16 +44,11 @@ beforeAll(async () => {
   // a scene that never answered went on to `createChild` anyway and failed there, blaming
   // the child for the app not being up. The shared helper throws.
   await waitSceneAnswering();
-  await odc.createChild({
-    base: 'scene',
-    keyPath: '',
-    subtype: 'TaskLedgerBench',
-    fields: { id: 'gaaProbeBench' },
-  });
+  bench = await mountTaskLedgerBench({ id: 'gaaProbeBench' });
 });
 
 afterAll(async () => {
-  await odc.removeNode({ base: 'scene', keyPath: BENCH }).catch(() => {});
+  await bench?.remove();
 });
 
 it('determines whether GetGlobalAA is shared across threads', async () => {

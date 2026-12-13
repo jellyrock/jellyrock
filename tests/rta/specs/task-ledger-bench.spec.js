@@ -42,37 +42,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, afterAll, it, expect } from 'vitest';
-import { odc, waitSceneAnswering } from '../lib/driver.js';
+import { waitSceneAnswering } from '../lib/driver.js';
+import { benchField as field, mountTaskLedgerBench } from '../lib/bench.js';
 
 const ITERATIONS = 200;
 const DEPTHS = [0, 10, 25, 50];
-const BENCH = '#taskLedgerBench';
-
-/**
- * Read a key from a BrightScript AA case-INSENSITIVELY.
- *
- * roAssociativeArray is case-insensitive by default, and the JSON that comes back
- * through ODC does not preserve the case the literal was written in. Measured, not
- * guessed: the first run of this bench printed every lowercase key (`us`, `cell`,
- * `depth`) correctly and every camelCase one (`floorUs`, `localNodeUs`, `sinkLen`)
- * as `undefined`. Reading by exact camelCase name silently yields undefined, which
- * is the failure mode this whole spec is built to refuse: an assertion against
- * `undefined` verifies nothing.
- */
-function field(obj, name) {
-  if (!obj || typeof obj !== 'object') return undefined;
-  const want = name.toLowerCase();
-  for (const [k, v] of Object.entries(obj)) if (k.toLowerCase() === want) return v;
-  return undefined;
-}
+let bench;
 
 /** One render-thread bench cell. Generous timeout: a slow cell is the finding, not a failure. */
 async function runCell(args) {
-  const { value } = await odc.callFunc(
-    { base: 'scene', keyPath: BENCH, funcName: 'runCell', funcParams: [args] },
-    { timeout: 30000 },
-  );
-  return value;
+  return bench.call('runCell', { params: [args], timeout: 30000 });
 }
 
 beforeAll(async () => {
@@ -80,13 +59,11 @@ beforeAll(async () => {
   // argument for waiting on the scene rather than on Home, and for it being a hand-rolled
   // loop rather than a `waitFor`, lives on the helper.
   await waitSceneAnswering();
-  // Created under the scene, so the render thread owns it, which is the whole
-  // point. `createChild` is itself processed on the render thread.
-  await odc.createChild({ base: 'scene', keyPath: '', subtype: 'TaskLedgerBench' });
+  bench = await mountTaskLedgerBench();
 });
 
 afterAll(async () => {
-  await odc.removeNode({ base: 'scene', keyPath: BENCH }).catch(() => {});
+  await bench?.remove();
 });
 
 /**
