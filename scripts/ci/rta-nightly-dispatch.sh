@@ -13,7 +13,7 @@
 # Usage: rta-nightly-dispatch.sh           dispatch the nightly run
 #        rta-nightly-dispatch.sh --check   print the workflow's state, dispatch nothing
 #
-# Install and rotate: "Run the nightly trigger" in docs/dev/rta-tests.md.
+# Install and rotate: "Run the nightly trigger" in docs/admin/rta-ci.md.
 
 set -euo pipefail
 

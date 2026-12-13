@@ -1186,8 +1186,8 @@ async function walkHomeRowsTo(list, { row, col }, collectionType) {
   //
   // `scrollFocus` sends the exact distance as one burst and re-presses only for a key it
   // can prove was dropped (the index unchanged across a whole tick), so it cannot stack a
-  // press on an in-flight one. `tests/rta/CLAUDE.md` records it retiring the identical
-  // over-press elsewhere: "The cause was removed rather than out-waited."
+  // press on an in-flight one. The rule is in `tests/rta/lib/CLAUDE.md` ("A walk presses
+  // through `scrollFocus`").
   //
   // `recovered` is returned so the fix stays measurable: it counts keys this walk had to
   // re-send, which is the number that should now be the only source of drift here.

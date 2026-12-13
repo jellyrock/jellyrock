@@ -2208,10 +2208,6 @@ Goal: the fixture server takes a Jellyfin version, 10.7 to latest. The open-sour
 Scope beyond the fixture: 24/7 instances per version on the home server, on their own ports, renewed daily for the 48-hour guide, with CI's per-job server untouched; fixture CI that proves a Jellyfin image bump and merges a passing patch or minor, with the home server's pin following and a major left to a person; then retire the local version-line servers. No network storage in any test path. Not now: it spans two other repositories and needs a design pass first; the open design questions go in the project's PLAN.
 NOTE: test-fixture-every-server-version is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
 
-#### Two RTA lib comments cite `tests/rta/CLAUDE.md` text that was never there `[fid: rta-comments-cite-missing-doc-text]` `[captured 2026-12-13]` `[touches: tests/rta/lib/nav.js, tests/rta/lib/steps.js]` `[ride-along]`
-
-Two comments attribute a rule to `tests/rta/CLAUDE.md` that the file never held: `tests/rta/lib/nav.js` quotes "The cause was removed rather than out-waited." and `tests/rta/lib/steps.js` says tuning intervals "is out of scope for this suite". Neither phrase was in `tests/rta/CLAUDE.md` before the Phase H split, so each pointer leads nowhere. Found while pointing comments at their new homes in the split (branch `docs/rta-claude-split`); left unchanged there on the operator's call. Close it by finding where each rule really lives (an ADR, a decision in `docs/decisions.md`, or nowhere), then point the comment at it or reword it to state the reason itself.
-
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`

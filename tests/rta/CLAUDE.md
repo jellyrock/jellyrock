@@ -48,3 +48,6 @@ How `lib/` code establishes that state (the four shapes, the walks and the gates
 - [`lib/CLAUDE.md`](lib/CLAUDE.md): the rules for code under `lib/`.
 - [`docs/architecture/rta-harness.md`](../../docs/architecture/rta-harness.md): why the harness is shaped this way, the inventories its gates check, and the incidents behind the rules.
 - [`docs/dev/rta-tests.md`](../../docs/dev/rta-tests.md): how to run, read and debug the suite.
+- [`docs/dev/syncplay-soak.md`](../../docs/dev/syncplay-soak.md): the SyncPlay stress and soak runs.
+- [`docs/architecture/device-runs.md`](../../docs/architecture/device-runs.md): why the device lock, the run records and the registry restore are shaped as they are.
+- [`docs/admin/rta-ci.md`](../../docs/admin/rta-ci.md): how CI runs the suite, and its runbooks.

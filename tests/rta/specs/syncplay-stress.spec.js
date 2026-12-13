@@ -14,7 +14,7 @@
  *   default), so the bar's own fallback races the group's answer.
  * - `mix`: a seeded order of many inputs (`RTA_STRESS_SEED`, 1 by default), with the member
  *   checked at rest with the group after each. Its steps and the rest check are in
- *   `../lib/soak-mix.js`, and `docs/dev/rta-tests.md` says how to read its record.
+ *   `../lib/soak-mix.js`, and `docs/dev/syncplay-soak.md` says how to read its record.
  *   `RTA_STRESS_STEPS=key-pause,member-unpause,scrub` runs exactly those mix steps in that order
  *   instead of the seeded pick (`RTA_STRESS_ROUNDS` is then the list's length, and not needed).
  *   Each name must be in `MIX_STEPS` and start in the state the step before it ended in, from a

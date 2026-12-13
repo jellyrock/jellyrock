@@ -1,5 +1,5 @@
 # Starts rta-nightly.service at 00:40 Eastern, the nightly RTA run's start.
-# Install: "Run the nightly trigger" in docs/dev/rta-tests.md.
+# Install: "Run the nightly trigger" in docs/admin/rta-ci.md.
 [Unit]
 Description=Dispatch the nightly JellyRock RTA run at 00:40 Eastern
 

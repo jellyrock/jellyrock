@@ -1,7 +1,7 @@
 # Dispatches the night's RTA run (rta-functional-tests.yml with `nightly` on main).
 # The script is scripts/ci/rta-nightly-dispatch.sh in the jellyrock repo, installed
 # to /usr/local/lib/jellyrock/. Install, check and rotate the token: "Run the nightly
-# trigger" in docs/dev/rta-tests.md. rta-nightly.timer starts it.
+# trigger" in docs/admin/rta-ci.md. rta-nightly.timer starts it.
 [Unit]
 Description=Dispatch the nightly JellyRock RTA run
 Wants=network-online.target

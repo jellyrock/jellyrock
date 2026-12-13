@@ -1221,8 +1221,8 @@ export async function waitToast(message, { timeout = 15000, interval = 250, labe
  * @param {number} [opts.rowsTimeout] budget for HomeRows to have content.
  *
  * Both are exposed so the hardware-free gate in `steps.test.js` can drive the false-gate
- * case in milliseconds instead of 45 s. The poll INTERVAL is not exposed, on purpose:
- * tuning intervals is out of scope for this suite (`tests/rta/CLAUDE.md`).
+ * case in milliseconds instead of 45 s. The poll interval is not exposed: it sets only how
+ * often the wait samples, and the false-gate case depends on the two budgets, not on it.
  */
 export async function waitHome({ viewTimeout = 45000, rowsTimeout = 20000 } = {}) {
   await waitFor('subtype()', (v) => v === 'Home', {

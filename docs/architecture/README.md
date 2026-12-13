@@ -50,6 +50,7 @@ Each doc's frontmatter lists the source files it describes (`related-files`) and
 | debug tools | [debug-tools.md](./debug-tools.md) |
 | testing | [testing.md](./testing.md) |
 | the RTA device-test harness: why it polls, its surviving sleeps, and the ODC methods it uses | [rta-harness.md](./rta-harness.md) |
+| device runs: the device lock, run records and registry restore every device suite shares | [device-runs.md](./device-runs.md) |
 | build, tooling and git hooks | [build-and-tooling.md](./build-and-tooling.md) |
 | how this repo's dev process is organized (journals, skills, hooks) | [system-shape.md](./system-shape.md) |
 | known tech debt, and design intent to keep | [tech-debt.md](./tech-debt.md) |
@@ -110,6 +111,7 @@ The how-to guides in [`docs/dev/`](../dev/), listed by each file's `H1` heading.
 | [`docs/dev/registry-migrations.md`](../dev/registry-migrations.md) | Registry migrations |
 | [`docs/dev/rta-tests.md`](../dev/rta-tests.md) | RTA functional tests (`tests/rta/`) |
 | [`docs/dev/scripts-development.md`](../dev/scripts-development.md) | Working in `scripts/` |
+| [`docs/dev/syncplay-soak.md`](../dev/syncplay-soak.md) | Stress and soak SyncPlay on a device |
 | [`docs/dev/translations.md`](../dev/translations.md) | Translations |
 | [`docs/dev/unit-tests-tdd.md`](../dev/unit-tests-tdd.md) | Test-driven development (TDD) |
 | [`docs/dev/unit-tests.md`](../dev/unit-tests.md) | Unit tests |
