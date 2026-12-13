@@ -22,7 +22,7 @@ import {
 } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
-import { assertOneScreenShowing } from '../lib/steps.js';
+import { assertOneScreenShowing } from '../lib/census.js';
 import { firstUnmetRequirement, SCREENS, withScreenState } from '../screens.js';
 import { captureRawUI } from '../capture.js';
 import { recordAssertion } from '../../../scripts/run-record.js';

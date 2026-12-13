@@ -6,7 +6,7 @@
  *  - a search the server answered empty says no subtitles were found;
  *  - Search after a failure runs the search again.
  *
- * FIXTURE-GATED, like the `subtitlePanel` screen: Manage Subtitles is offered only to a user
+ * FIXTURE-GATED, like the `subtitlePanel` screen registry entry: Manage Subtitles is offered only to a user
  * who may search subtitles, on a server with a subtitle provider (`manageSubtitlesOffered`).
  * The public demo is neither, so every case skips there. Run it against a local server with
  * the Open Subtitles plugin installed, with or without credentials: the plugin is needed only
@@ -20,14 +20,11 @@
  * (`SubtitlePanel.runSearch`).
  */
 import { beforeAll, it, expect } from 'vitest';
-import { ecp } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, manageSubtitlesOffered } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
-import { navSubtitlePanel } from '../lib/nav.js';
+import { home, subtitlePanel } from '../lib/screens/index.js';
+import { Key, press, see } from '../lib/verbs.js';
 import { failRequests } from '../lib/failRequests.js';
-import { getActiveVal, press, waitFocused, waitFor } from '../lib/steps.js';
 import { captureRawUI } from '../capture.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -52,23 +49,17 @@ beforeAll(async () => {
 
 /** Relaunches, applies `rules`, then opens the panel, whose auto-search the rules meet. */
 async function openPanelWith(rules) {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'subtitle-search-failure');
+  await home.arrive({ session, locale: LOCALE, label: 'subtitle-search-failure' });
   await failRequests(rules);
-  await navSubtitlePanel(ctx);
+  await subtitlePanel.arrive(ctx);
 }
 
 /** Waits for the status line under the search controls to read `text`. */
 async function waitStatus(text, label) {
-  await waitFor('#statusLabel.text', (v) => v === text, {
-    read: getActiveVal,
-    timeout: 20000,
-    interval: 250,
-    label,
-  });
-  expect(await getActiveVal('#statusLabel.visible'), 'the status line shows').toBe(true);
-  expect(await getActiveVal('#resultsList.visible'), 'no result rows').toBe(false);
+  await see(subtitlePanel.status(text), { timeout: 20000, interval: 250, label });
+  const { statusShown, resultsShown } = await subtitlePanel.lines();
+  expect(statusShown, 'the status line shows').toBe(true);
+  expect(resultsShown, 'no result rows').toBe(false);
 }
 
 it('a search that got an HTTP error says it failed, not that nothing was found', async (t) => {
@@ -101,8 +92,15 @@ it('Search after a failed search runs it again', async (t) => {
   ]);
   await waitStatus(SEARCH_FAILED, 'the failed search message');
 
-  const atSearch = (f) => f?.node?.id === 'searchButton';
-  await waitFocused(atSearch, { timeout: 5000, label: 'the Search button holds focus' });
-  await press(ecp.Key.Ok);
-  await waitStatus(SEARCH_EMPTY, 'the answer of the search run again');
+  await see(subtitlePanel.searchButton, { timeout: 5000 });
+  // The status reads the failed message before the press, so `causes` does not hold first.
+  await press(Key.Ok, {
+    causes: subtitlePanel.status(SEARCH_EMPTY),
+    timeout: 20000,
+    interval: 250,
+    label: 'the answer of the search run again',
+  });
+  const { statusShown, resultsShown } = await subtitlePanel.lines();
+  expect(statusShown, 'the status line shows').toBe(true);
+  expect(resultsShown, 'no result rows').toBe(false);
 });

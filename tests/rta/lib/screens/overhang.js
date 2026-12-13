@@ -36,6 +36,9 @@ export const overhang = Object.freeze({
       }),
   }),
   // Conditions
+  /** The overhang's `isClockVisible` (the screen's choice ANDed with the user's Hide clock setting) is `wanted`. */
+  clockWanted: (wanted) =>
+    fieldIs('#overhang.isClockVisible', (v) => v === wanted, { from: 'scene' }),
   /** The row's status text (the submitted query on Search) satisfies `predicate`. */
   status: (predicate) => fieldIs('#overhang.#status.text', predicate, { from: 'scene' }),
   /** The user menu shows (`true`) or is gone (`false`). */
@@ -90,6 +93,10 @@ export const overhang = Object.freeze({
   /** Whether the clock shows. */
   async clockShown() {
     return (await read({ shown: '#overhang.#clock.visible' }, { from: 'scene' })).shown;
+  },
+  /** The overhang's `isClockVisible`: whether the screen and the user's setting both want the clock. */
+  async clockWantedNow() {
+    return (await read({ wanted: '#overhang.isClockVisible' }, { from: 'scene' })).wanted;
   },
   /** Whether the status shows. */
   async statusShown() {

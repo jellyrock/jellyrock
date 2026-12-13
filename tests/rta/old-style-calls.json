@@ -1,7 +1,4 @@
 {
-  "tests/rta/specs/overhang-clock.spec.js": 11,
   "tests/rta/specs/overhang-ink.spec.js": 12,
-  "tests/rta/specs/screens.spec.js": 1,
-  "tests/rta/specs/subtitle-search-failure.spec.js": 8,
   "tests/rta/specs/tab-strip.spec.js": 28
 }
