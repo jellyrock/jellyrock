@@ -912,6 +912,11 @@ export function walkFocusInto(key, containerId) {
  * it is must not press. The cost of that is one extra ODC read per tick (~5 ms against a
  * 350 ms interval); the cost of not doing it is measured above.
  *
+ * Focus on the overhang row (`#overhang`) is outside every routed view as well, but it is
+ * this screen's row, not another screen. The walk declines there too, and its record says
+ * so and names the fix: a caller that can start on the overhang makes its first press
+ * directly, as `startFrom()` does.
+ *
  * ## ⚠️ What this is not
  *
  * **It does not explain why focus left the search view, and it is not known to fix that
@@ -954,14 +959,22 @@ export function walkFocusUntil(key, arrived) {
       // WHERE focus left, which the 2026-09-09 dump could not say.
       if (!reported) {
         reported = true;
+        const onOverhang = focusIsInside(focused.keyPath, '#overhang');
         recordRecovery({
           at: new Date().toISOString(),
-          what: `focus left the active view during a ${key} walk`,
-          detail:
-            `the walk declined to press ${key}: focus is at ${focused.keyPath}, which is ` +
-            `outside the active routed view #${viewId}. Pressing here would drive a screen ` +
-            'the walk is not on. See `walkFocusUntil`.',
-          observed: { key, activeViewId: viewId, focusKeyPath: focused.keyPath },
+          what: onOverhang
+            ? `focus is on the overhang row during a ${key} walk`
+            : `focus left the active view during a ${key} walk`,
+          detail: onOverhang
+            ? `the walk declined to press ${key}: focus is at ${focused.keyPath}, on the ` +
+              `overhang row, which sits outside the active routed view #${viewId}. This walk ` +
+              'presses only from inside the screen, so a caller that can start on the ' +
+              'overhang makes its first press directly, as `startFrom()` does. See ' +
+              '`walkFocusUntil`.'
+            : `the walk declined to press ${key}: focus is at ${focused.keyPath}, which is ` +
+              `outside the active routed view #${viewId}. Pressing here would drive a screen ` +
+              'the walk is not on. See `walkFocusUntil`.',
+          observed: { key, activeViewId: viewId, focusKeyPath: focused.keyPath, onOverhang },
         });
       }
       return;

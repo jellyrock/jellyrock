@@ -2145,10 +2145,6 @@ To close: at the next sighting, run `npm run test:rta:servers` without truncatin
 
 Not checked: which assertion failed (the output was cut by a tail pipe; `test:rta:servers` prints it in full); whether the player read paused or buffering at the check; whether the server's participant count lags on 10.10.7.
 
-#### `walkFocusUntil` never presses when focus starts on the overhang, so other callers may time out silently `[fid: walk-focus-until-overhang-gap]` `[captured 2026-12-02]` `[touches: tests/rta/lib/steps.js#walkFocusUntil]`
-
-`walkFocusUntil()` in `tests/rta/lib/steps.js` sends no key while focus is outside the active routed view, and the overhang is outside it. A walk that can start on the overhang therefore never presses, and its wait times out with `actionErrors=0`. Found on 2026-12-01: `startFrom()` used it to leave the overhang and timed out 14 times in one run; fixed there with a direct Down and `resendUntilFocused`. Close by reading each other `walkFocusUntil` caller for a start on the overhang, and switching any that can to a direct press. Not done now: each caller needs its own read and a device check.
-
 #### Slow Search can miss the three held answers on the Library grid `[fid: slow-search-grid-held-request-timeout]` `[captured 2026-12-03]` `[touches: tests/rta/specs/slow-search.spec.js#waitHeld]`
 
 On 2026-12-03, `npm run test:rta -- tests/rta/specs/slow-search.spec.js` timed out on the late Search answer case while the Library grid was loading. It expected three held answers and last observed one. The device log showed both Search slowdown rules and the grid rule matched. The count reports answers currently held, so the log does not show whether all three overlapped. Reruns of the parent and `2c1282c6` each passed all five cases with verified registry restoration. An older run recorded the same timeout.
