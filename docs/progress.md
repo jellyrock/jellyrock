@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-13: test(rta): Name the overhang in the walk's declined-press record
 - 2026-12-13: test(rta): Read the grid tile walk from the active view
 - 2026-12-13: test(rta): Wait for detail rows before the child-detail Down
 - 2026-12-13: chore(lint): Turn off the bslint `prefer-dot-access` rule
