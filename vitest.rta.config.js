@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { RTA_SPEC_GLOB } from './tests/rta/areas.js';
 import { TIMING_REPORTER } from './scripts/lib/rta-execution.js';
+import PathSequencer from './tests/rta/setup/spec-sequencer.js';
 
 // Dedicated config for the on-device RTA functional tests. Kept separate from
 // vitest.config.js (Node-side scripts tests) so `npm run test:scripts` never
@@ -35,7 +36,8 @@ export default defineConfig({
     // guarantee here is `fileParallelism: false` + `maxWorkers: 1`.
     fileParallelism: false,
     maxWorkers: 1,
-    sequence: { concurrent: false },
+    // Spec files run in path order (see spec-sequencer.js).
+    sequence: { concurrent: false, sequencer: PathSequencer },
     // Writes each spec file's and test's duration to the run record as the file ends.
     reporters: ['default', TIMING_REPORTER, './tests/rta/setup/early-stop-reporter.js'],
   },
