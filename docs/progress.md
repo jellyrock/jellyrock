@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-13
+last-updated: 2026-12-12
 ---
 
 # Progress
@@ -2197,6 +2197,21 @@ NOTE: test-fixture-every-server-version is not on origin/main yet (as of the las
 #### RTA `press` in steps.js drops a second argument without an error, so a verb-shaped call there never waits `[fid: rta-steps-press-drops-causes]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: tests/rta/lib/steps.js#press, tests/rta/lib/steps.test.js]` `[ride-along]`
 
 `press` in `tests/rta/lib/steps.js` is `(key) => ecp.sendKeypress(key)`, so a call written in the verb's shape, `press(Key.Ok, { causes })`, sends the key and returns without waiting and without an error. A spec that has not finished moving onto the verbs still imports `press` from `steps.js`, and a new verb-shaped call there looks right in review. Found 2026-12-12 while building fix `386c03351` (the guide's focus under the Filter menu): the first build of `guide-favorites.spec.js` called the steps.js `press` with `causes`, and its device pass proved neither the reload nor the menu closing until the review caught it; the fix imports the verb as `pressCausing`. Not fixed on the spot because it needs a test in `tests/rta/lib/steps.test.js`. Close it by making the steps.js `press` throw a `TypeError` when given a second argument (a fail-fast that names its cause, with the `no-restricted-syntax` disable reason), with that test, or by retiring the export once no spec imports it.
+
+#### RTA spec files run in an order taken from Vitest's cache, so per-spec timings shift between identical runs `[fid: rta-spec-order-follows-vitest-cache]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: vitest.rta.config.js, tests/rta/setup/spec-sequencer.js (new)]`
+
+RTA spec files run in an order taken from Vitest's cache, so the same multi-spec command can run them in a different order from one run to the next, and the per-spec times move with it. `vitest.rta.config.js` sets `sequence: { concurrent: false }` and no `sequencer`, so Vitest's default `BaseSequencer.sort()` (Vitest 5.1.2) orders files by cached results (failed first, longer first) and falls back to file size for a file with no cached result. A spec that runs after `task-ledger-screen-cost` starts with the app still on a details screen, and every host call is slower.
+
+Surfaced in batch 18 of the RTA standard project (commit `f97b7602e`): the same `RTA_BENCH=1 npm run test:rta -- <the three batch specs>` at `611b42d0a`, clean and locked, ran `gaa`, `bench`, `screen-cost` for the baseline (`task-ledger-bench` 2.937 s) and `screen-cost`, `bench`, `gaa` later (3.254 s); alone it took 2.85 to 2.92 s. `sequence:` dates from #642 and no sequencer was ever set. It affects every multi-spec RTA run: the PLAN's "Run time per batch" comparison, the nightly's per-spec timings, and which spec's leftover state reaches the next. No test covers the ordering.
+
+Options:
+
+- `pin` (recommended): set `sequence.sequencer` to a small sequencer that sorts specs by path, with a unit test (the config, one file in `tests/rta/setup/`, one test). Same order every run, and a failure reproduces in the same position. Risk: the full suite's order changes once, so a hidden dependency between specs could surface as a new failure; it needs one full-suite device run before it merges, in its own PR.
+- `method`: no code; compare per-spec times only between runs whose printed order matches, or time each spec alone. Works around the cause and relies on being remembered every batch.
+
+Not now because it changes the whole suite's order and belongs in its own PR, not batch 18's; take it before the next batch's baseline.
+
+Not checked: which cache file holds the RTA durations (the one cache folder found had none of these specs); whether a fixed order changes any full-suite pass.
 
 ### docs
 
