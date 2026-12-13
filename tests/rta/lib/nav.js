@@ -1453,11 +1453,10 @@ export async function navPlaylistDetails(ctx) {
  * (`#videoTitle` is not used: with the parent ItemDetails still in the scene tree,
  * the recursive lookup can resolve to the PARENT's title; selecting a child instead
  * moves focus from the parent's `#extrasGrid` into the child's `#buttons`, which is
- * unambiguous.) Assumes the rows panel is already focusable (call straight after a
- * nav* that lands on the parent detail's buttons).
+ * unambiguous.) Waits for the rows and for focus on the parent's buttons before its
+ * Down, so it does not depend on the caller having waited for the detail to settle.
  */
-async function openChildDetailByRowType(tileType) {
-  await press(ecp.Key.Down); // buttons -> rows panel (lands on the first row)
+export async function openChildDetailByRowType(tileType) {
   // Scope `#extrasGrid` reads to the active routed view: every ItemDetails has an
   // `#extrasGrid`, so a recursive scene-root lookup can read a suspended view's grid
   // instead of the active one's. getActiveVal anchors to m.global.activeRoutedView, which
@@ -1538,6 +1537,10 @@ async function openChildDetailByRowType(tileType) {
       },
     );
   }
+  // Down moves focus into the rows only once they exist (`ItemDetails.onKeyEvent()` ignores
+  // it while `#extrasGrid` is empty), and only from the button row, so both come first.
+  await waitFocusInside('#buttons', { label: 'parent detail buttons' });
+  await press(ecp.Key.Down); // buttons -> rows panel (lands on the first row)
   // Same precondition as the Home walk: `rowItemFocused` retains its last value when
   // the grid is unfocused, so confirm the Down press above actually landed focus in
   // the rows panel before stepping through it.
