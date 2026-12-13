@@ -5,7 +5,7 @@
  * (`config`, `jellyfin`, `seed`, `launch`, `failRequests`, `arrange`, `capture`). Verbs and screen
  * objects are the only callers of the transport (`roku-test-automation`) and of `steps.js`
  * and `nav.js`. The standard is docs/adr/0069-rta-verbs-and-screen-objects.md, and
- * `jellyrock-rta/spec-uses-verbs` holds each spec to its allowance.
+ * the `no-restricted-imports` block for specs in eslint.config.js bans the rest in a spec.
  *
  * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and

@@ -560,7 +560,7 @@ The five verbs drive the device. Fixture helpers and named conditions are not ne
 
 A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec, and [`audio-seek.spec.js`](../../tests/rta/specs/audio-seek.spec.js) the reference for a player. [`playback-start.spec.js`](../../tests/rta/specs/playback-start.spec.js) is the reference for a playback start (the app's wait, held requests, `for` and `while`). [`search-navigation.spec.js`](../../tests/rta/specs/search-navigation.spec.js) is the reference for typing (`search.typeQuery`) and [`slow-search.spec.js`](../../tests/rta/specs/slow-search.spec.js) for `deepLink`. The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
 
-Each spec has an allowance of old-style references in `tests/rta/old-style-calls.json`, and a new spec's is 0. `npm run lint:js` fails a spec above or below its entry. `npm run rta:old-style` prints them, and `npm run rta:old-style -- --lower` lowers them after a migration and never raises one.
+`npm run lint:js` fails a spec that imports the transport (`roku-test-automation`, or `ecp`, `odc`, `device` or `utils` from `lib/driver.js`), `steps.js` or `nav.js`, through `no-restricted-imports` in `eslint.config.js`. An exception is an `eslint-disable-next-line no-restricted-imports -- <why>` on the import line, with the reason the screen objects cannot serve.
 
 ## Adding a screen
 
