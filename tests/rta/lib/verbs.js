@@ -10,7 +10,8 @@
  * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
  * `press(key, { keeps })` takes one a key must leave alone. It
- * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
+ * re-sends each key the app counted as dropped on purpose, and re-sends on a focus guess only
+ * when the spec passes `resend: true`. The conditions are `focusIn`,
  * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom`, `toast`,
  * `mediaPlaying` and `nothingPlaying`.
  */
@@ -24,8 +25,8 @@ import {
   getVal,
   getVals,
   PLAYING_STATES,
-  press as sendKey,
   resendWhileFocusAt,
+  sendCounted,
   sleep,
   STEPPED_DROP_WAIT_MS,
   waitFocusInHomeContent,
@@ -153,18 +154,17 @@ const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'f
  * Refuses a condition that already holds before the press, since it could not confirm the
  * key.
  *
- * It re-sends only with `resend: true`, for a key sent as a navigation ends, which the app
- * can swallow (the `sgrouter_showView` case in `resendIfSwallowed`'s docblock in `steps.js`).
- * The key is then re-sent while focus is still where it started (see `resendWhileFocusAt`).
- * A key whose screen takes longer than a tick to take focus would otherwise be pressed
- * twice, so the default is never to re-send.
+ * Every press, in every shape, re-sends each key the app says it dropped on purpose
+ * (`dropKey()` in `JRScene`, counted in RTA builds; see `resendDroppedKeys` in `steps.js`). A
+ * key the app accepted is never counted, so a slow screen is never pressed twice.
+ * `resend: true` adds a focus-based guess for a key the app drops without counting: the key is
+ * re-sent while focus is still where it started (see `resendWhileFocusAt`), and the guess
+ * stands down once the counter has acted. It is refused with `times`, `while` and `keeps`.
  *
  * `times` sends a burst of the same key, each send awaited in turn, then waits for `causes`
- * once. A burst confirms its end state only, so a key dropped mid-burst shows up as a wrong end
- * state. A burst never re-sends: `resend` re-sends one key, so the two do not combine.
+ * once. Each counted drop in the burst is re-sent.
  *
  * `while` is an invariant condition checked on every tick of the wait, as in `see(…, { while })`.
- * It cannot combine with `resend`.
  *
  * `keeps` is for a key whose correct effect is that nothing changes (a Right at the last chip,
  * OK on the tab already selected). It takes the condition that must hold before the press and
@@ -216,10 +216,18 @@ export async function press(
   }
   const focusBefore = await readFocus();
   await refuseIfHeld(`press(${key})`, causes, 'the press', 'the key');
-  for (let i = 0; i < times; i++) await sendKey(key);
+  const counted = await sendCounted(key, times);
   const before = focusBefore?.keyPath;
-  const action = resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
-  if (invariant !== undefined) return see(causes, { while: invariant, timeout, interval, label });
+  const guessed =
+    resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
+  const action = guessed
+    ? async () => {
+        if ((await counted()) > 0 || counted.resent() > 0) return;
+        await guessed();
+      }
+    : counted;
+  if (invariant !== undefined)
+    return see(causes, { while: invariant, timeout, interval, label, action });
   return causes.wait({ timeout, interval, label, action });
 }
 
@@ -255,8 +263,8 @@ async function pressKeeping(
       `press(${key}): "${keeps.label}" did not hold before the press, so it cannot show the key left it alone. Nothing was sent.`,
     );
   }
-  for (let i = 0; i < times; i++) await sendKey(key);
-  return seeHolding(keeps, holdMs, { interval, label });
+  const counted = await sendCounted(key, times);
+  return seeHolding(keeps, holdMs, { interval, label, action: counted });
 }
 
 /**
@@ -328,13 +336,36 @@ export async function see(condition, { for: holdMs, while: invariant, ...opts } 
   return condition.wait(opts);
 }
 
-async function seeHolding(condition, holdMs, { interval = 250, label } = {}) {
+// How long a press keeps re-sending a key the app drops before it fails, the same as a wait's default timeout.
+const DROPPED_KEY_LIMIT_MS = 15000;
+
+async function seeHolding(
+  condition,
+  holdMs,
+  { interval = 250, label, action, dropLimitMs = DROPPED_KEY_LIMIT_MS } = {},
+) {
   if (!Number.isInteger(holdMs) || holdMs < 1) {
     throw new TypeError(`see(): for must be a whole number of 1 or more, got ${String(holdMs)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
   }
   const name = label ?? condition.label;
-  const started = Date.now();
+  const firstSent = Date.now();
+  let started = firstSent;
   for (;;) {
+    // A re-sent key reaches the app only now, so its effect is watched for a whole window.
+    const resentNow = action ? await action() : 0;
+    if (resentNow > 0 && Date.now() - firstSent > dropLimitMs) {
+      const ms = Date.now() - firstSent;
+      throw await diagnosedError(
+        `the app kept dropping the key for ${ms} ms, so "${name}" cannot show the key left it alone`,
+        {
+          kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT,
+          label: name,
+          waitedMs: ms,
+          observed: { condition: condition.label, droppedForMs: ms, resent: action.resent?.() },
+        },
+      );
+    }
+    if (resentNow > 0) started = Date.now();
     const elapsed = Date.now() - started;
     if (!(await condition.met())) {
       throw await diagnosedError(
@@ -353,13 +384,18 @@ async function seeHolding(condition, holdMs, { interval = 250, label } = {}) {
   }
 }
 
-async function seeWhile(condition, invariant, { timeout = 15000, interval = 500, label } = {}) {
+async function seeWhile(
+  condition,
+  invariant,
+  { timeout = 15000, interval = 500, label, action } = {},
+) {
   if (!isCondition(invariant)) {
     throw new TypeError('see(): while must be a condition'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: nothing was read
   }
   const name = label ?? condition.label;
   const started = Date.now();
   for (;;) {
+    if (action) await action();
     const waitedMs = Date.now() - started;
     if (!(await invariant.met())) {
       throw await diagnosedError(`${invariant.label} broke while waiting for ${name}`, {

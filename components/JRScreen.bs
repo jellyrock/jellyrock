@@ -212,6 +212,15 @@ end sub
 ' delivering nothing, since the scope that would read the answer is gone. Its onDestroy may have
 ' abandoned it already; this catches one it kept no reference to.
 function beforeViewClose(_params = {} as object) as dynamic
+  ' Focus leaves this screen before it is torn down: the router removes it without moving focus, and a key
+  ' sent to a removed node reaches no handler. On the scene it reaches JRScene, which drops it and counts it.
+  ' The scene takes focus only once the node holding it lets go, and Back with no node focused exits the app.
+  if m.top.isInFocusChain()
+    scene = m.top.getScene()
+    held = getDeepestFocusedNode(scene)
+    if isValid(held) then held.setFocus(false)
+    scene.setFocus(true)
+  end if
   m.top.isClosed = true
   onScreenHidden()
   onDestroy()

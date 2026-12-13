@@ -69,6 +69,7 @@ describe('diagnosedError — the message a human reads and the record a baseline
     loadState: 'loaded',
     isLoading: false,
     isRemoteDisabled: false,
+    droppedKeys: 0,
     homeRowCount: 5,
     serverUrl: 'https://demo.jellyfin.org/stable',
     serverId: 'f0b33816-1111-2222-3333-444455556666',
@@ -213,6 +214,20 @@ describe('diagnosedError — the message a human reads and the record a baseline
       results: found({ viewSubtype: 'ItemDetails', isRemoteDisabled: true }),
     });
     expect(error.message).toContain('input=BLOCKED');
+  });
+
+  it('prints dropped=2', async () => {
+    const { error } = await diagnose('timed out', BASE, {
+      results: found({ viewSubtype: 'ItemDetails', droppedKeys: 2 }),
+    });
+    expect(error.message).toContain('dropped=2');
+  });
+
+  it('prints no dropped= at a count of 0', async () => {
+    const { error } = await diagnose('timed out', BASE, {
+      results: found({ viewSubtype: 'ItemDetails', droppedKeys: 0 }),
+    });
+    expect(error.message).not.toContain('dropped=');
   });
 
   it('stays quiet about the shell when the app was neither blocked nor loading', async () => {

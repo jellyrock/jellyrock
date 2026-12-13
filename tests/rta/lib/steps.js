@@ -647,8 +647,8 @@ export function waitFocusInside(...args) {
  * No key presses of its OWN on purpose: focus arrives once the view settles, and pressing
  * at a component we have not located yet is the mistake this guards against. `action` is
  * for the separate case where a press already sent may have been SWALLOWED. Pass
- * `resendIfSwallowed` / `resendUntilFocusInside`, which sit out the first tick and stop
- * once focus lands.
+ * `resendDroppedKeys` / `resendUntilFocusInside`, which re-send only a key the app
+ * dropped or a key whose focus move has not happened.
  *
  * `label` overrides the default so a call site can name the thing it is waiting for
  * ("grid options dialog") rather than the container it happens to live in; the timeout
@@ -670,76 +670,81 @@ async function waitFocusInsideUntimed(
   });
 }
 
+/** The RTA-only count of keys JRScene dropped on purpose (`dropKey()` in components/JRScene.bs). */
+export const DROPPED_KEYS_FIELD = 'rtaDroppedKeys';
+
+/** The dropped-key count, or undefined when the read did not complete or the build lacks it. */
+export async function readDroppedKeys() {
+  const count = await getGlobalVal(DROPPED_KEYS_FIELD);
+  return Number.isInteger(count) ? count : undefined;
+}
+
+/** Send `key` `times` times and return the action that re-sends each one the app drops. */
+export async function sendCounted(key, times = 1) {
+  const baseline = await readDroppedKeys();
+  for (let i = 0; i < times; i++) await press(key);
+  return resendDroppedKeys(key, baseline);
+}
+
 /**
- * An `action` for `waitFor` / `waitFocused` that RE-SENDS `key` when the previous press
- * was swallowed.
+ * An `action` for `waitFor` / `waitFocused` / `see` that RE-SENDS `key` once for each key the
+ * app says it dropped on purpose.
  *
  * ## The failure it exists for
  *
  * `sgrouter_showView`'s `finally` restores focus BEFORE it dispatches `NavigationEnd`, so
  * a key sent the instant focus lands can arrive while the router still reports itself
- * navigating: `_goBack` rejects it and `JRScene`'s back arbiter swallows it. The key is
- * then gone: no error, no retry, and whatever wait follows times out blaming the
- * component it was watching rather than the input that never arrived. Measured twice on
- * `.178` (2026-08-15): `focus.spec`'s second Back, and `navHomeReturn`'s OK on detail 1,
- * the latter at roughly 1 run in 6.
+ * navigating: `JRScene`'s back arbiter drops it. The key is then gone: no error, no retry,
+ * and whatever wait follows times out blaming the component it was watching rather than the
+ * input that never arrived. Measured twice on `.178` (2026-08-15): `focus.spec`'s second
+ * Back, and `navHomeReturn`'s OK on detail 1, the latter at roughly 1 run in 6.
  *
- * ## How it detects a swallow
+ * ## How it knows
  *
- * Focus still being INSIDE `containerId` means nothing navigated away, so the press did
- * not take. That same test is what makes the retry safe against overshoot: once the press
- * lands, focus has left the container and this stops pressing, so it cannot double-press
- * into whatever opened a moment ago, the hazard `tests/rta/lib/CLAUDE.md` warns about.
+ * The app counts each drop (`dropKey()`, in RTA builds), so the re-send needs no first-tick
+ * skip and cannot double-press a slow screen: a key the app accepted is never counted. A key
+ * re-sent and dropped again is counted again and owed again. A read that fails re-sends
+ * nothing, and a build with no counter (a baseline of `undefined`) re-sends nothing.
  *
- * ## Why it sits out the first tick
+ * ## Why it records
  *
- * `waitFor` / `waitFocused` invoke `action` BEFORE their first read, and any caller of
- * this has already pressed. Re-sending there would fire within milliseconds of the original,
- * before the app could possibly have answered: a double-press at exactly the moment a
- * screen is mounting. Sitting out one tick spends the poll interval as the "did it land?"
- * window instead.
- *
- * This is also why the skip lives HERE rather than in `waitFor`: an eager first action is
- * *correct* for the focus WALKS (`findHomeLibraryTile`, `focusOverhangIcon`),
- * which want to start moving immediately. Only a resend needs to wait and see.
+ * Each re-send is recorded through `recordRecovery`, not made silently: a harness that quietly
+ * recovers masks the regression a run exists to catch, and a silent success looks in the
+ * record like the drop never happening.
  *
  * @param {string} key - an `ecp.Key` value to re-send
- * @param {string} containerId - `#id` of the container the press should navigate AWAY from
- * @returns {() => Promise<void>} a fresh, single-use action (it carries per-wait state)
+ * @param {number | undefined} baseline - the dropped-key count read before the first send
+ * @returns {(() => Promise<number>) & { resent: () => number }} an action returning the
+ *   number of keys it re-sent this tick; `resent()` is the total so far
  */
-export function resendIfSwallowed(key, containerId) {
-  let ticked = false;
-  let resends = 0;
-  return async () => {
-    if (!ticked) {
-      ticked = true;
-      return;
-    }
-    const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-    if (focusIsInside(focused?.keyPath, containerId)) {
-      resends += 1;
-      // RECORDED, not merely re-sent: the argument `navLibraryByType` already makes where
-      // it calls `recordRecovery`, applied to the guard that recovers most often. A harness
-      // that quietly recovers masks the regression a run exists to catch, and a silent
-      // success is indistinguishable in the record from the event never happening. Until
-      // this was recorded, nothing could answer the two questions this guard raises: how
-      // often is a press actually swallowed, and does re-sending it help?
-      recordRecovery({
-        at: new Date().toISOString(),
-        what: `swallowed ${key} at ${containerId}`,
-        detail:
-          `focus was still inside ${containerId} a full tick after ${key} was sent, so the ` +
-          `press was swallowed and has been re-sent (resend ${resends} within this wait).`,
-        observed: { key, containerId, resends, keyPath: focused?.keyPath ?? null },
-      });
-      await press(key);
-    }
+export function resendDroppedKeys(key, baseline) {
+  let resent = 0;
+  const action = async () => {
+    if (baseline === undefined) return 0;
+    const count = await readDroppedKeys();
+    if (count === undefined) return 0;
+    const owed = count - baseline - resent;
+    if (owed <= 0) return 0;
+    resent += owed;
+    recordRecovery({
+      at: new Date().toISOString(),
+      what: `dropped ${key}`,
+      detail:
+        `the app dropped ${count - baseline} ${key} key(s) on purpose since the send, ` +
+        `and ${owed} more have been re-sent (${resent} within this wait).`,
+      observed: { key, dropped: count - baseline, resent },
+    });
+    for (let i = 0; i < owed; i++) await press(key);
+    return owed;
   };
+  action.resent = () => resent;
+  return action;
 }
 
 /**
- * `resendIfSwallowed` with the origin given as the focused keyPath read before the press,
- * for a key whose effect is "focus moves to another node".
+ * The focus-based guess behind `press`'s `resend: true`, for a key the app drops without
+ * counting it: the origin is the focused keyPath read before the press, for a key whose
+ * effect is "focus moves to another node".
  *
  * It compares the WHOLE keyPath: a key that moves focus out of the node changes the keyPath,
  * so an unchanged keyPath a tick later means the key was lost. Same first-tick skip as its
@@ -788,10 +793,10 @@ export function resendWhileFocusAt(key, keyPath) {
 }
 
 /**
- * `resendIfSwallowed` inverted: re-send `key` until focus ARRIVES inside `containerId`.
+ * Re-send `key` until focus ARRIVES inside `containerId`.
  *
- * Same failure, same first-tick skip, same overshoot guard. The difference is only which
- * end of the move is nameable. `resendIfSwallowed` needs to know the container being left,
+ * It sits out the first tick and guards against overshoot. Which end of the move is
+ * nameable decides the gate: a gate on the container being left needs to know it,
  * which a caller returning to a KNOWN screen from an unknown one cannot supply: a wrong
  * library grid may be an `#itemGrid` or the Genres `RowList`, and naming the wrong one
  * turns the guard into a no-op that presses every tick. The destination is the fixed end,
@@ -853,8 +858,8 @@ export function resendUntilFocused(key, arrived) {
  *
  * Those sit out the first tick because their caller has ALREADY pressed and needs a
  * window to see whether it landed. This one has pressed nothing, so waiting a tick
- * would only add an interval of latency to every walk. Same distinction
- * `resendIfSwallowed` documents for `focusOverhangIcon`.
+ * would only add an interval of latency to every walk. The first-tick
+ * skip belongs to the re-sending actions only.
  *
  * ## The guard is the overshoot protection
  *
@@ -933,8 +938,8 @@ export function walkFocusInto(key, containerId) {
  * What is left is narrow and solid: presses were delivered to a screen the walk was not on.
  * This stops that, and `recordRecovery` below is what turns the NEXT occurrence into an
  * answer: the record names the active view, where focus actually was, and when it left,
- * which is the evidence this failure did not leave behind. Same argument
- * `resendIfSwallowed` makes for recording rather than silently recovering.
+ * which is the evidence this failure did not leave behind. A harness that quietly
+ * recovers masks the regression a run exists to catch, so the recovery is recorded.
  *
  * @param {string} key - an `ecp.Key` value to press until focus arrives
  * @param {(focused: object) => boolean} arrived - true once focus is where it belongs
@@ -1207,7 +1212,7 @@ export async function waitToast(message, { timeout = 15000, interval = 250, labe
  *
  * That bit: a Back swallowed by the router (`sgrouter_showView`'s `finally` restores focus
  * BEFORE dispatching `NavigationEnd`, so a key sent in that window is rejected by
- * `_goBack`; see `resendIfSwallowed`) leaves the app on the grid, sailed through both
+ * `_goBack`; see `resendDroppedKeys`) leaves the app on the grid, sailed through both
  * gates, and the caller's NEXT step timed out blaming focus one nav later. Observed on
  * `.178` 2026-09-06: `navCellSweepExtras` reported `focus inside #homeRows` timing out
  * while the failure dump showed the active view was still a `BaseGridView`.
@@ -1731,8 +1736,8 @@ export const STEPPED_DROP_WAIT_MS = 1000;
  * corrective press there is sent on top of one already in flight and overshoots, after which
  * the correction reverses and oscillates. So a press is only sent once the index has been
  * observed UNCHANGED across a tick: still-moving means wait, stuck-and-short means a key
- * really was dropped. Same shape as `resendIfSwallowed`, whose comment carries the recorded
- * cases of a swallowed key, and the same reason it sits out its first tick.
+ * really was dropped. Same shape as `resendWhileFocusAt`, and the same reason it sits out
+ * its first tick.
  *
  * **That rule has to be re-armed after every corrective press, not only the first.** A
  * correction is itself a key in flight, so the tick after one fires sees the index still

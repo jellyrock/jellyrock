@@ -21,7 +21,7 @@ related-files:
   - source/utils/appWaits.bs
   - components/AppWaitHost.bs
   - components/AppWaitHost.xml
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-13
 ---
 
 # Navigation (sgRouter)
@@ -94,7 +94,7 @@ sgRouter drives its views through `onViewOpen`, `onViewResume`, `onViewSuspend` 
 | `onViewResume` (back on top after being covered) | The same, except that between the two it hands `onSettingsChanged()` the settings written since it last took note, when there are any ([a setting changed while covered](#a-setting-changed-while-a-screen-was-covered)) |
 | `onViewSuspend` (covered by a new view) | `saveLastFocus()` stores the deepest focused node in `lastFocus`, then marks the view covered. The view is still visible, so `onScreenHidden()` waits for `hideCovered()` |
 | `hideCovered()` (called by `JRScene`, not the router) | Hides the view. If it was covered, ends the open dialog the view or a component inside it opened ([dialogs.md](dialogs.md#presenting-and-tearing-down)), then runs `onScreenHidden()` ([the screen swap](#the-screen-swap)) |
-| `beforeViewClose` (closed for good) | `onScreenHidden()`, then `onDestroy()`, then abandons an open dialog the view or a component inside it opened, unless it has answered ([dialogs.md](dialogs.md#presenting-and-tearing-down)) |
+| `beforeViewClose` (closed for good) | `onScreenHidden()`, then `onDestroy()`, then abandons an open dialog the view or a component inside it opened, unless it has answered ([dialogs.md](dialogs.md#presenting-and-tearing-down)). It first moves focus to the scene, because the router removes the view without moving focus and a key sent to a removed node reaches no handler |
 | `handleFocus` | `restoreScreenFocus()`, unless the call is only a notice ([focus management](#focus-management)) |
 
 `activeRoutedView` is set before `onScreenShown()` runs, because the overhang controller, the playback code and the options key all find the screen on show through it. `getActiveView()` in `source/utils/misc.bs` returns it.

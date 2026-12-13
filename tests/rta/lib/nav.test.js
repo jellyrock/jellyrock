@@ -56,7 +56,7 @@ vi.mock('./steps.js', () => ({
   walkHomeToFirstRow: vi.fn(),
   overhangWalkKey: vi.fn(),
   hasChildren: (v) => typeof v === 'number' && v > 0,
-  resendIfSwallowed: vi.fn(() => vi.fn()),
+  sendCounted: vi.fn(async () => vi.fn(async () => 0)),
   resendUntilFocused: vi.fn(() => vi.fn()),
   scrollFocus: (...a) => scrollFocus(...a),
   waitCellsQuiet: vi.fn(),
