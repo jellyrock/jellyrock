@@ -1,4 +1,4 @@
-// scripts/lint/rta-wait-inventory.js: keeps the wait inventory in tests/rta/CLAUDE.md
+// scripts/lint/rta-wait-inventory.js: keeps the wait inventory in docs/architecture/rta-harness.md
 // honest against the waits that actually exist.
 //
 // WHY THIS EXISTS
@@ -53,7 +53,7 @@ import { ESLint } from 'eslint';
 import baseConfig from '../../eslint.config.js';
 import { classifyWait, WAIT_CATEGORIES } from './eslint-rules/rta-wait-justified.js';
 
-const DOC_REL = 'tests/rta/CLAUDE.md';
+const DOC_REL = 'docs/architecture/rta-harness.md';
 const START = '<!-- rta-wait-inventory:start -->';
 const END = '<!-- rta-wait-inventory:end -->';
 

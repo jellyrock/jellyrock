@@ -2,7 +2,7 @@
  * Set app state the remote cannot reach, such as a test hook or a server policy the app
  * caches, as `failRequests.js` does. A spec imports it as a setup module.
  *
- * It never moves focus: focus is walked (`tests/rta/CLAUDE.md`, "Focus is walked, never
+ * It never moves focus: focus is walked (`tests/rta/lib/CLAUDE.md`, "Focus is walked, never
  * teleported"). What it sets lives in app memory, so a relaunch clears it.
  *
  * `from` roots the keyPath: `'global'` at `m.global`, `'scene'` at the scene, `'active'` (the

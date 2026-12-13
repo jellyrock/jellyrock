@@ -60,10 +60,11 @@ jobs:
           # is what makes it fire on a Renovate bump of sharp, the case that
           # broke the check for three months.
           # tests/rta/ is here for the same shape, and the whole tree rather than
-          # one file. Two gates in this job read it: lint:rta-capabilities reads
-          # the ODC capability inventory in tests/rta/CLAUDE.md, and
-          # lint:rta-waits counts the suite's waits across tests/rta/**. A PR
-          # adding a wait in a spec, or deleting an inventory row, would
+          # one file. Two gates in this job read it: lint:rta-waits counts the
+          # suite's waits across tests/rta/**, and both it and
+          # lint:rta-capabilities check their inventories in
+          # docs/architecture/rta-harness.md, which is listed for that reason.
+          # A PR adding a wait in a spec, or deleting an inventory row, would
           # otherwise skip the only checks that notice. It also closes a
           # pre-existing hole unrelated to either: tests/rta/lib/*.test.js are
           # part of `npm run test:scripts`, so editing one used to skip the job
@@ -74,7 +75,7 @@ jobs:
           # .github/workflows/ is here because workflow-timeouts.test.js asserts
           # every machine job sets timeout-minutes; a PR adding a workflow would
           # otherwise skip the one test that checks it.
-          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$'
+          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$'
           force: ${{ inputs.force }}
       - id: app
         if: steps.detect.outputs.relevant != 'true'

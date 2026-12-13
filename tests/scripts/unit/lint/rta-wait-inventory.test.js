@@ -1,5 +1,5 @@
 // Tests for scripts/lint/rta-wait-inventory.js: the gate that keeps the wait inventory in
-// tests/rta/CLAUDE.md matching the suite.
+// docs/architecture/rta-harness.md matching the suite.
 //
 // Two halves are tested here and they are tested differently on purpose:
 //

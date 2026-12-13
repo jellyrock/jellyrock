@@ -226,6 +226,7 @@
 (?:Diátaxis)\.
 (?:Diátaxis-lite)\.
 (?:DLNA)\.
+(?:docblock)\.
 (?:docs-as-code)\.
 (?:docstring)\.
 (?:dogfood)\.
@@ -346,6 +347,7 @@
 (?:init-race)\.
 (?:injectable)\.
 (?:instantiation)\.
+(?:interpolator)\.
 (?:interpolators)\.
 (?:interprocedural)\.
 (?:interruptible)\.
@@ -563,6 +565,7 @@
 (?:README)\.
 (?:READMEs)\.
 (?:rebase)\.
+(?:rebuffer)\.
 (?:recurse)\.
 (?:Reddit)\.
 (?:redelivery)\.
@@ -682,6 +685,9 @@
 (?:Tasker)\.
 (?:TCP)\.
 (?:teardown)\.
+(?:teleported)\.
+(?:Teleports)\.
+(?:teleports)\.
 (?:templated)\.
 (?:testability)\.
 (?:themed-init)\.

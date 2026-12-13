@@ -364,7 +364,7 @@ export function resetAssertions(file = assertionsPath()) {
  * invisible: a green run is then indistinguishable from one where nothing went
  * wrong, so "does this ever fire, and how often" cannot be answered. That is the
  * only question that decides whether the retry is a fix or a plaster over an app
- * bug. `tests/rta/CLAUDE.md` already states the principle for `focusOverhangIcon`
+ * bug. `tests/rta/lib/CLAUDE.md` already states the principle for `focusOverhangIcon`
  * ("a silent recovery tells you nothing next time").
  *
  * A `console.warn` is not enough for that question and this repo has already said

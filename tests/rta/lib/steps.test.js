@@ -1602,7 +1602,7 @@ describe('readCellCounts', () => {
   });
 
   it('reads every reported counter in ONE batch, keyed off the list content root', async () => {
-    // The batch is the correctness property, not a speed one (`tests/rta/CLAUDE.md`): the
+    // The batch is the correctness property, not a speed one (`tests/rta/lib/CLAUDE.md`): the
     // counters must describe ONE instant, or a delta taken against them credits the sweep
     // with work that finished before it started.
     getValues.mockResolvedValue({

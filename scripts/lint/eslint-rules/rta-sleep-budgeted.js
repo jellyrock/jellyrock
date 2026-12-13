@@ -4,11 +4,11 @@
 // WHY THIS EXISTS
 // ---------------
 // `roku-test-automation`'s README says arbitrary waiting "is almost never needed", and
-// `tests/rta/CLAUDE.md`'s north star says it more sharply: a flake is never to be papered
+// `tests/rta/lib/CLAUDE.md` says it more sharply: a flake is never to be papered
 // over with a longer timeout or a fixed `sleep`, because the wait was not timing out: it
 // was succeeding too early. Every surviving `sleep()` in this suite therefore carries an
 // argument for why no signal was available to gate on instead (see
-// `tests/rta/CLAUDE.md`, section "Why the surviving sleeps are not arbitrary waits").
+// `docs/architecture/rta-harness.md`, section "Why the surviving sleeps are not arbitrary waits").
 //
 // The failure guarded is a process failure, not a code shape: someone hits a flake at
 // 5pm, adds `await sleep(2000)`, and the suite goes green. Nothing in review distinguishes
@@ -38,7 +38,7 @@
 // annotations that say nothing a reader of the code needs.
 //
 // A count is the cheapest thing that still fires at the right moment. It cannot say WHICH
-// argument a site claims (the prose in `tests/rta/CLAUDE.md` does that, per category),
+// argument a site claims (the prose in `docs/architecture/rta-harness.md` does that, per category),
 // but it makes adding one more arbitrary wait a deliberate act with a second file
 // to edit and a reviewer-visible diff, which is the whole failure being guarded.
 //
@@ -49,7 +49,7 @@
 
 import { relativeFilename, calleeName } from './_shared.js';
 
-const DOC = 'tests/rta/CLAUDE.md → "Why the surviving sleeps are not arbitrary waits"';
+const DOC = 'docs/architecture/rta-harness.md → "Why the surviving sleeps are not arbitrary waits"';
 
 /**
  * Bare (non-poll-tick) `sleep()` calls per file, as inventoried from the AST on

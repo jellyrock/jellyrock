@@ -129,7 +129,7 @@ let bareWalkAll;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server, { role: 'rta-leaks' });
-  // Library navs must target a library by id; see tests/rta/CLAUDE.md.
+  // Library navs must target a library by id; see tests/rta/lib/CLAUDE.md.
   ctx = { libraries: await getLibraries(session), session };
 });
 

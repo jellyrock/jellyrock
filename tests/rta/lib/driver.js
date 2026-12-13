@@ -365,7 +365,7 @@ export async function relaunch() {
  * device becoming answerable, so the diagnostic would fail on the same condition as the
  * wait and replace a clear "the scene never answered" with a transport error. Every other
  * loop in the suite that stays hand-rolled has a structural reason of this kind
- * (see *The loops that are not `waitFor`* in `tests/rta/CLAUDE.md`).
+ * (see *The loops that are not `waitFor`* in `docs/architecture/rta-harness.md`).
  *
  * ## Why it is shared, and why it throws
  *

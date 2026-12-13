@@ -509,7 +509,7 @@ async function waitForUntimed(
       kind,
       label: label || keyPath,
       waitedMs: Date.now() - start,
-      // The caller's own context, merged over the loop's. `tests/rta/CLAUDE.md` already
+      // The caller's own context, merged over the loop's. `tests/rta/lib/CLAUDE.md` already
       // prefers "passing state the loop ALREADY read as `observed`". This is the same
       // idea for state only the CALLER has: what it was standing on when it acted, or a
       // reading that only makes sense to take once the wait has given up.
@@ -689,7 +689,7 @@ async function waitFocusInsideUntimed(
  * Focus still being INSIDE `containerId` means nothing navigated away, so the press did
  * not take. That same test is what makes the retry safe against overshoot: once the press
  * lands, focus has left the container and this stops pressing, so it cannot double-press
- * into whatever opened a moment ago, the hazard `tests/rta/CLAUDE.md` warns about.
+ * into whatever opened a moment ago, the hazard `tests/rta/lib/CLAUDE.md` warns about.
  *
  * ## Why it sits out the first tick
  *
@@ -847,7 +847,7 @@ export function resendUntilFocused(key, arrived) {
  * have moved it, so a spec can arrange a state the remote cannot actually reach and
  * still pass. Walking presses the same keys a viewer does, which means the ladder itself
  * is covered rather than bypassed. See the "Focus is walked, never teleported" section of
- * `tests/rta/CLAUDE.md`; `jellyrock-rta`'s `no-restricted-syntax` ban is what keeps it that way.
+ * `tests/rta/lib/CLAUDE.md`; `jellyrock-rta`'s `no-restricted-syntax` ban is what keeps it that way.
  *
  * ## Eager, unlike the two `resend*` actions beside it
  *
@@ -981,7 +981,7 @@ export function walkFocusUntil(key, arrived) {
  * dismiss landed, and spelling that out per site invited each one to drift.
  *
  * **Why this polls rather than observing the field.** This is the "waits for absence"
- * category (`tests/rta/CLAUDE.md`, *Why every wait polls*, and
+ * category (`docs/architecture/rta-harness.md`, *Why every wait polls*, and
  * `rta-waits-poll-not-observe` in `docs/decisions.md`): `roku-test-automation`'s
  * `onFieldChangeOnce` observes a field ON A NODE, and the whole point of this wait is
  * that the node is gone. There is nothing left to attach an observer to, so the library's
@@ -2096,7 +2096,7 @@ export const formatCellCounts = (counts) =>
  * either half. Read at the gate, this is the subtrahend that can.
  *
  * Batched, where the settle loop reads sequentially on purpose, and the difference is the
- * rule rather than a preference: `tests/rta/CLAUDE.md` carves poll loops OUT of the batch
+ * rule rather than a preference: `tests/rta/lib/CLAUDE.md` carves poll loops OUT of the batch
  * rule because a monotonic counter sampled across an increment can only delay quiescence,
  * never declare it early. A one-shot baseline is the case that rule actually governs: every
  * counter here has to describe the same instant, or the delta taken against it credits the
@@ -2239,7 +2239,7 @@ export async function waitCellsQuiet(
   const start = Date.now();
   const sample = async () => {
     const out = {};
-    // Sequential single reads, not `getActiveVals`. The batch rule in `tests/rta/CLAUDE.md`
+    // Sequential single reads, not `getActiveVals`. The batch rule in `tests/rta/lib/CLAUDE.md`
     // governs ONE-SHOT assertions, where a spread-out read window can straddle a settling
     // screen; a poll loop is explicitly carved out of it. It is also safe here for a reason
     // specific to these fields: the counters only ever increase, so a sample that straddles
@@ -2372,7 +2372,7 @@ export async function waitCellsQuiet(
  * in this sample whichever task filled it.
  *
  * Single reads rather than `getActiveVals`, on the poll-loop carve-out in
- * `tests/rta/CLAUDE.md` and for the same reason `waitCellsQuiet` takes it: a sample that
+ * `tests/rta/lib/CLAUDE.md` and for the same reason `waitCellsQuiet` takes it: a sample that
  * straddles an arriving row reports a DIFFERENCE, which delays quiescence and cannot
  * declare it early.
  *

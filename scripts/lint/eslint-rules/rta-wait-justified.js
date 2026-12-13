@@ -7,7 +7,7 @@
 // harness polls instead. That is a deviation from the library's documented practice, so
 // the project's bar is that every wait either follows that practice or carries a written
 // justification for why it deviates. Four categories carry those justifications (see
-// `tests/rta/CLAUDE.md`, section "Why every wait polls"); this rule makes it impossible
+// `docs/architecture/rta-harness.md`, section "Why every wait polls"); this rule makes it impossible
 // for a wait to land in none of them without someone noticing.
 //
 // The failure it guards is specific and quiet: a poll can only miss a state that is a
@@ -543,7 +543,7 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   'favoritesVersion',
 ]);
 
-const DOC = 'tests/rta/CLAUDE.md → "Why every wait polls"';
+const DOC = 'docs/architecture/rta-harness.md → "Why every wait polls"';
 
 /** The literal string a node denotes, or null if it is not a static string. */
 function staticString(node) {
@@ -606,7 +606,7 @@ export const WAIT_CATEGORIES = Object.freeze({
  *
  * EXPORTED, and the rule below is one of its two callers. The other is
  * `scripts/lint/rta-wait-inventory.js`, which counts the waits per category and checks that
- * the wait inventory in `tests/rta/CLAUDE.md` has a row for each. They must not be able to
+ * the wait inventory in `docs/architecture/rta-harness.md` has a row for each. They must not be able to
  * answer differently: a checker with its own copy of this ladder would drift from the gate, and the doc would then be
  * verified against something other than the rule it claims to describe. Same argument, and
  * the same fix, as `scripts/lib/process-liveness.cjs` and `_shared.js` in this directory.

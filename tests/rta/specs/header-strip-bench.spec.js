@@ -25,7 +25,7 @@ const LOCALE = process.env.RTA_STRIP_LOCALE || RTA_CONFIG.languages[0];
 const ONLY = process.env.RTA_STRIP_ONLY || '';
 const TAG = process.env.RTA_STRIP_TAG ? `${process.env.RTA_STRIP_TAG}-` : '';
 // Posters and the backdrop load after the grid reports loaded, and no field says when
-// they have drawn (see "Paint or texture settle" in tests/rta/CLAUDE.md).
+// they have drawn (see "Paint or texture settle" in docs/architecture/rta-harness.md).
 const PAINT_SETTLE_MS = 4000;
 
 let session;
