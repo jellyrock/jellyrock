@@ -17,3 +17,4 @@ export { serverPicker } from './serverPicker.js';
 export { userPicker } from './userPicker.js';
 export { signIn } from './signIn.js';
 export { backdrop } from './backdrop.js';
+export { photoViewer } from './photoViewer.js';

@@ -4,7 +4,6 @@
   "tests/rta/specs/grid-size-bench.spec.js": 4,
   "tests/rta/specs/grid-size-cost.spec.js": 10,
   "tests/rta/specs/header-strip-bench.spec.js": 23,
-  "tests/rta/specs/in-screen-action-waits.spec.js": 87,
   "tests/rta/specs/leaks.spec.js": 8,
   "tests/rta/specs/overhang-clock.spec.js": 11,
   "tests/rta/specs/overhang-ink.spec.js": 12,

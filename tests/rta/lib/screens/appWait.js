@@ -24,6 +24,14 @@ export const appWait = Object.freeze({
   async openWaitCount() {
     return Object.keys((await getVal('#appWaitHost.openWaits')) ?? {}).length;
   },
+  /**
+   * Whether the active screen can be seen: neither hidden (`visible`) nor faded out
+   * (`opacity`), in one batch. An app wait hides it; a player's own wait does not.
+   */
+  async screenShows() {
+    const { visible, opacity } = await read({ visible: 'visible', opacity: 'opacity' });
+    return visible === true && opacity === 1;
+  },
   shell: () =>
     read({ spinner: '#spinner.visible', remoteDisabled: 'isRemoteDisabled' }, { from: 'scene' }),
 });

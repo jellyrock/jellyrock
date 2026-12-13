@@ -14,12 +14,53 @@ import {
   navSeriesDetails,
 } from '../nav.js';
 import { press as sendKey, waitFocused, waitSettled, walkFocusInto } from '../steps.js';
-import { fieldIs, focusIn, Key, nonEmpty, read, see } from '../verbs.js';
+import { fieldIs, focusIn, Key, nonEmpty, press, read, see } from '../verbs.js';
+import { listDialog } from './listDialog.js';
 
 const buttons = focusIn('#buttons');
 const title = fieldIs('#videoTitle.text', nonEmpty);
 
 const ARRIVALS = { movie: navMovieDetails, series: navSeriesDetails, song: navAudioDetails };
+
+// Read up to this many buttons: more than the row ever holds, as the spec's old loop did.
+const BUTTON_CAP = 12;
+
+/** The ids of the details buttons on show, in order, in one batch. */
+async function buttonIds() {
+  const fields = Object.fromEntries(
+    Array.from({ length: BUTTON_CAP }, (_, i) => [`b${i}`, `#buttons.${i}.id`]),
+  );
+  const found = await read(fields);
+  const ids = [];
+  for (const name of Object.keys(fields)) {
+    if (found[name] === undefined) break;
+    ids.push(found[name]);
+  }
+  return ids;
+}
+
+/**
+ * Press the action `buttonId` and wait for `causes`: from the button row when the button is
+ * on show, or from the More menu it overflowed into, whose row reads `menuText`.
+ */
+async function chooseAction(buttonId, menuText, { causes, timeout, label } = {}) {
+  if ((await buttonIds()).includes(buttonId)) {
+    await focusDetailButton(buttonId);
+    return press(Key.Ok, { causes, timeout, label });
+  }
+  await focusDetailButton('moreButton');
+  await press(Key.Ok, { causes: listDialog.open, timeout: 5000, label: 'the More menu focused' });
+  const rows = await listDialog.rows();
+  const row = rows.indexOf(menuText);
+  if (row < 0) {
+    // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause: the row is absent, not late
+    throw new Error(
+      `chooseAction(): no "${menuText}" row in the More menu (${JSON.stringify(rows)})`,
+    );
+  }
+  await listDialog.focusRow(row, `the ${menuText} row`);
+  return press(Key.Ok, { causes, timeout, label });
+}
 
 export const itemDetails = Object.freeze({
   buttons,
@@ -47,6 +88,8 @@ export const itemDetails = Object.freeze({
     return nav(ctx);
   },
   focusButton: (buttonId) => focusDetailButton(buttonId),
+  buttonIds,
+  chooseAction,
   /**
    * Walk focus up to the item description. Up from the button group targets an interactive
    * track dropdown if there is one and falls through to the description if there is not, so the
