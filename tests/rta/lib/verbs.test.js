@@ -10,6 +10,7 @@ const getFocusedNode = vi.fn();
 const getValue = vi.fn();
 const sendKeypress = vi.fn();
 const sendText = vi.fn();
+const getMediaPlayer = vi.fn();
 vi.mock('roku-test-automation', () => ({
   odc: {
     getValues: (...a) => getValues(...a),
@@ -20,7 +21,7 @@ vi.mock('roku-test-automation', () => ({
   ecp: {
     sendKeypress: (...a) => sendKeypress(...a),
     sendText: (...a) => sendText(...a),
-    getMediaPlayer: async () => null,
+    getMediaPlayer: (...a) => getMediaPlayer(...a),
     getActiveApp: async () => ({ app: { id: 'dev', title: 'JellyRock' } }),
     Key: { Up: 'Up', Down: 'Down', Left: 'Left', Right: 'Right', Ok: 'Ok', Back: 'Back' },
   },
@@ -41,6 +42,8 @@ const {
   read,
   type,
   toast,
+  mediaPlaying,
+  nothingPlaying,
 } = await import('./verbs.js');
 const { overlayDialog } = await import('./screens/overlayDialog.js');
 const { STEPPED_DROP_WAIT_MS } = await import('./steps.js');
@@ -72,6 +75,7 @@ beforeEach(() => {
   getValue.mockReset();
   sendKeypress.mockReset().mockResolvedValue(undefined);
   sendText.mockReset().mockResolvedValue(undefined);
+  getMediaPlayer.mockReset().mockResolvedValue(null);
 });
 
 describe('press', () => {
@@ -370,6 +374,50 @@ describe('toast', () => {
   it('is not met by another message', async () => {
     getValue.mockResolvedValue({ found: true, value: 'Other' });
     await expect(toast('Saved').met()).resolves.toBe(false);
+  });
+});
+
+describe('mediaPlaying', () => {
+  it('is met on a live state', async () => {
+    getMediaPlayer.mockResolvedValue({ state: 'play' });
+    await expect(mediaPlaying().met()).resolves.toBe(true);
+  });
+
+  it('is not met on a closed player, a failed read or an ECP error', async () => {
+    getMediaPlayer.mockResolvedValue({ state: 'close' });
+    await expect(mediaPlaying().met()).resolves.toBe(false);
+    getMediaPlayer.mockRejectedValue(new Error('ECP down'));
+    await expect(mediaPlaying().met()).resolves.toBe(false);
+    getMediaPlayer.mockResolvedValue({ error: 'x' });
+    await expect(mediaPlaying().met()).resolves.toBe(false);
+  });
+});
+
+describe('nothingPlaying', () => {
+  it('is met on a state that is not live', async () => {
+    getMediaPlayer.mockResolvedValue({ state: 'close' });
+    await expect(nothingPlaying().met()).resolves.toBe(true);
+    getMediaPlayer.mockResolvedValue({ state: 'none' });
+    await expect(nothingPlaying().met()).resolves.toBe(true);
+  });
+
+  it('is not met on live playback', async () => {
+    getMediaPlayer.mockResolvedValue({ state: 'play' });
+    await expect(nothingPlaying().met()).resolves.toBe(false);
+  });
+
+  it('is not met by a read that did not complete', async () => {
+    getMediaPlayer.mockRejectedValue(new Error('ECP down'));
+    await expect(nothingPlaying().met()).resolves.toBe(false);
+    getMediaPlayer.mockResolvedValue(null);
+    await expect(nothingPlaying().met()).resolves.toBe(false);
+    getMediaPlayer.mockResolvedValue({ error: 'x' });
+    await expect(nothingPlaying().met()).resolves.toBe(false);
+  });
+
+  it('resolves a see on a closed player', async () => {
+    getMediaPlayer.mockResolvedValue({ state: 'close' });
+    await expect(see(nothingPlaying(), FAST)).resolves.toBe('close');
   });
 });
 

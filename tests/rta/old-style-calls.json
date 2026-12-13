@@ -1,6 +1,5 @@
 {
   "tests/rta/specs/cell-load.spec.js": 9,
-  "tests/rta/specs/deeplink.spec.js": 54,
   "tests/rta/specs/gaa-thread-scope.spec.js": 4,
   "tests/rta/specs/grid-size-bench.spec.js": 4,
   "tests/rta/specs/grid-size-cost.spec.js": 10,
