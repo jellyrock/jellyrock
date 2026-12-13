@@ -1,6 +1,5 @@
 {
   "tests/rta/specs/cell-load.spec.js": 9,
-  "tests/rta/specs/gaa-thread-scope.spec.js": 4,
   "tests/rta/specs/grid-size-bench.spec.js": 4,
   "tests/rta/specs/grid-size-cost.spec.js": 10,
   "tests/rta/specs/header-strip-bench.spec.js": 23,
@@ -10,7 +9,5 @@
   "tests/rta/specs/screens.spec.js": 1,
   "tests/rta/specs/subtitle-search-failure.spec.js": 8,
   "tests/rta/specs/tab-strip.spec.js": 28,
-  "tests/rta/specs/task-ledger-bench.spec.js": 3,
-  "tests/rta/specs/task-ledger-screen-cost.spec.js": 6,
   "tests/rta/specs/task-thread-peak.spec.js": 12
 }
