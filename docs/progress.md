@@ -425,11 +425,6 @@ Tagged to the RTA standard-way project because phase F runs specs back to back, 
 
 Not checked: GitHub's create-after-delete behavior. Not measured.
 
-#### AGENTS.md has no Test failure lines slot, so the mutation check cannot confirm a kill `[fid: mutate-test-failure-lines-slot]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: AGENTS.md]` `[pinned]`
-
-`AGENTS.md`'s Repo facts has no `### Test failure lines` slot, so `plan-run.sh mutate` prints `NO FAILURE LINES` for every row that lists cases and can never confirm a kill. Batch 19's builder (`83af8689a`) had to read both kills from the output by hand. Close it by adding the slot: each pattern an extended regex in backticks that matches a failed Vitest case's line and no passing one, written from real `npm run test:scripts` failure output (break a test on purpose and read the lines). It pays off only together with the shared mutate script's fix (its scratch copy has no `node_modules`, so an npm suite fails before any row runs; sent to the shared skill's owner) or the workaround of linking `node_modules` inside the suite command. Not done now because it is an agent-file change that needs its patterns derived from a real failing run; take it in the next RTA batch's plan as its own commit. The rule for the slot is in the plan route's mutation paragraph (`.claude/skills/focus/plan-route.md`, Step 5 Verification).
-NOTE: mutate-test-failure-lines-slot is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
-
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
@@ -2205,6 +2200,16 @@ NOTE: test-fixture-every-server-version is not on origin/main yet (as of the las
 #### RTA `press` in steps.js drops a second argument without an error, so a verb-shaped call there never waits `[fid: rta-steps-press-drops-causes]` `[captured 2026-12-12]` `[project: rta-standard-way:migrate-specs]` `[touches: tests/rta/lib/steps.js#press, tests/rta/lib/steps.test.js]` `[ride-along]`
 
 `press` in `tests/rta/lib/steps.js` is `(key) => ecp.sendKeypress(key)`, so a call written in the verb's shape, `press(Key.Ok, { causes })`, sends the key and returns without waiting and without an error. A spec that has not finished moving onto the verbs still imports `press` from `steps.js`, and a new verb-shaped call there looks right in review. Found 2026-12-12 while building fix `386c03351` (the guide's focus under the Filter menu): the first build of `guide-favorites.spec.js` called the steps.js `press` with `causes`, and its device pass proved neither the reload nor the menu closing until the review caught it; the fix imports the verb as `pressCausing`. Not fixed on the spot because it needs a test in `tests/rta/lib/steps.test.js`. Close it by making the steps.js `press` throw a `TypeError` when given a second argument (a fail-fast that names its cause, with the `no-restricted-syntax` disable reason), with that test, or by retiring the export once no spec imports it.
+
+#### grid-size-cost times out mid-scroll when the music library is smaller than its scroll `[fid: grid-size-cost-small-library-timeout]` `[captured 2026-12-13]` `[project: rta-standard-way:migrate-specs]` `[touches: tests/rta/specs/grid-size-cost.spec.js#sampleOnce]`
+
+`tests/rta/specs/grid-size-cost.spec.js` scrolls the music library's Albums grid down `RTA_COST_ROWS` rows (8 by default) at each count of items per row, so its target index is `columns × RTA_COST_ROWS`. `sampleOnce()` never checks that target against how many items the library holds, so on a library too small `scrollFocus` waits for an index that cannot exist and times out, blaming the walk. Found on 2026-12-13 while taking batch 20's base run at `1e418dcb5` on the local fixture, whose music library holds 4 albums: `RTA_BENCH=1 RTA_COST_COUNTS=3,11 RTA_COST_SAMPLES=1` failed with "nav timed out waiting for down 8 rows at 3 per row: index settled at 24 (last=3)", and the same spec passed with `RTA_COST_ROWS=1` at 3 per row (target index 3). It is a bench spec, run only under `RTA_BENCH=1` and not in the nightly; nothing else calls it and no unit test covers it. `sweepBudget()` in `tests/rta/lib/steps.js` is the repo's rule for a sweep that may outrun the fixture (clamp and warn), but here the distance is the measurement, so a clamp would make the counts' medians incomparable.
+
+Options: `refuse` (recommended): before sampling, read the library's album count from the server and skip the test naming the count and the number needed (`max(COUNTS) × SCROLL_ROWS + 1`); one spec, one server read, a too-small fixture gets a named skip and every sample that runs is comparable. `budget`: clamp each target with `sweepBudget()` and assert against the clamped target; no timeout, but different counts then scroll different distances, so the cost numbers read as comparable when they are not.
+
+Not checked: the public demo server's album count; the spec's header already says to run it against a library much larger than a screen.
+
+Closes when the spec refuses a library smaller than its scroll with a named skip, and a run on the local fixture shows that skip.
 
 ### docs
 
