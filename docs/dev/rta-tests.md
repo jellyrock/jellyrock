@@ -550,7 +550,7 @@ Use `fieldFrom(keyPath, predicate, reader)` when a condition needs a specialized
 
 Pass pinned registry settings as `userSettings` to `home.arrive()`. It writes them in the Home seed before the cold start. Use `arrange(keyPath, value, { from })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js) for in-memory state the remote cannot reach. It never moves focus. To ask the scene to open a route, which no remote key reaches, use `requestRoute(path)` from the same module. For a synthetic overlay, run assertions inside `withSyntheticOverlayDialog({ title, message }, body)` and check the positive control after the helper removes the fixture.
 
-A measurement spec mounts its bench node with `mountTaskLedgerBench({ id })` from [`lib/bench.js`](../../tests/rta/lib/bench.js) in `beforeAll`, runs its functions with the handle's `call(funcName, { params, timeout })`, reads what they return with `benchField()`, and removes it with `remove()` in `afterAll`.
+A measurement spec mounts its bench node with `mountTaskLedgerBench({ id })` from [`lib/bench.js`](../../tests/rta/lib/bench.js) in `beforeAll`, runs its functions with the handle's `call(funcName, { params, timeout })`, reads what they return with `benchField()`, and removes it with `remove()` in `afterAll`. The leak gate reads the app's node census with `nodeCensus()` from [`lib/census.js`](../../tests/rta/lib/census.js), which returns both `getRootsCount` and `getAllCount`.
 
 Open a place the way a viewer reaches it from outside the app with `deepLink(contentId, { causes })` from [`lib/launch.js`](../../tests/rta/lib/launch.js), which sends the runtime deep link (ECP `/input`) once and waits for `causes`. It refuses an effect that already holds, as `press` does, and never re-sends.
 

@@ -2169,7 +2169,7 @@ export async function navSubtitlePanel(ctx) {
  * so the refresh is bounded by the measurement rather than by this nav, and a settle
  * `sleep` here would only eat that window's budget.
  */
-async function navHomeReturn(ctx, detailCount = 0) {
+export async function navHomeReturn(ctx, detailCount = 0) {
   await navLibraryGrid(ctx);
 
   if (detailCount > 0) {
