@@ -3230,6 +3230,14 @@ The TV guide's grid starts on a half hour (`guidePrograms.gridStartTime()`: the 
 
 The fix stays minimal because the guide is to be replaced by a component of its own (`[fid: custom-tv-guide-component]`): the `TimeGrid` screen gets fixes, not refinement.
 
+## decision-id: paused-seek-resumes-playback
+
+**date**: 2026-12-12
+**status**: accepted
+**related-files**: components/music/AudioPlayerView.bs, tests/rta/specs/in-screen-action-waits.spec.js
+
+A committed seek resumes a paused song, and the RTA spec pins that rather than a paused state. A native seek sets only `m.audioPlayer.seek`, and the Roku `Audio` node resumes by itself; a server seek resumes through `control = "play"` in `onSeekStreamLoaded()`. So `in-screen-action-waits` checks that OK on a paused MP3 causes playing, then that Play pauses the song, which shows no seek wait held the key. Keeping a paused seek paused was ruled out: it would change what every seek does in two paths, for a behavior both paths already agree on. The probe that found it is in the batch 17 commit. Check it again if a Roku OS update changes how the `Audio` node seeks.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
