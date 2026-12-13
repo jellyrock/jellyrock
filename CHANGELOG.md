@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update ropm from v0.11.11 to v0.11.12 ([#1545](https://github.com/jellyrock/jellyrock/pull/1545)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update lint-staged from v17.6.3 to v17.7.0 ([#1500](https://github.com/jellyrock/jellyrock/pull/1500)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update brighterscript to v1.0.0 ([#1531](https://github.com/jellyrock/jellyrock/pull/1531)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update js-yaml from v5.5.0 to v5.5.1 ([#1499](https://github.com/jellyrock/jellyrock/pull/1499)) by [@renovate[bot]](https://github.com/apps/renovate)
