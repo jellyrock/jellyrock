@@ -3,6 +3,7 @@
     "case-sensitivity": "error",
     "unused-variable": "error",
     "no-stop": "error",
-    "no-regex-duplicates": "error"
+    "no-regex-duplicates": "error",
+    "prefer-dot-access": "off"
   }
 }
