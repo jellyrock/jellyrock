@@ -59,6 +59,11 @@ decision, followup, running (replaces the one-paragraph Currently running note i
 - Never bare `bsc`, `vitest`, `markdownlint-cli2` or `spellchecker`: the npm wrappers carry the project files, plugins and config.
 - Never `--no-verify`.
 
+### Test failure lines
+
+`^[[:space:]]*× `: a failed case in Vitest's default reporter
+`^ FAIL  `: Vitest's failure heading, which names the file and the case
+
 ### Plan path
 
 `.claude/plans/` (gitignored)
