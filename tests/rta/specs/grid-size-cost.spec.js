@@ -6,7 +6,8 @@
  *   RTA_BENCH=1 npm run test:rta -- grid-size-cost
  *
  * Run it against a library with far more items than a screen holds (the music library's
- * Albums tab is the densest case: square cells show the most rows). `RTA_COST_COUNTS=6,11`
+ * Albums tab is the densest case: square cells show the most rows). A library with fewer albums than
+ * the widest count's scroll needs is skipped. `RTA_COST_COUNTS=6,11`
  * picks the counts, `RTA_COST_SAMPLES` the cold starts per count (3), `RTA_COST_ROWS` how
  * many rows the scroll goes down (8). One JSON line per sample is appended to
  * `out/rta/grid-size-cost.jsonl`, and the medians are printed at the end.
@@ -19,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { appMemoryMb } from '../lib/bench.js';
@@ -31,6 +32,10 @@ const BENCH_ENABLED = process.env.RTA_BENCH === '1';
 const COUNTS = (process.env.RTA_COST_COUNTS || '3,6,9,11').split(',').map(Number);
 const SAMPLES = Number(process.env.RTA_COST_SAMPLES || 3);
 const SCROLL_ROWS = Number(process.env.RTA_COST_ROWS || 8);
+// Fixed text, so the runner can show it: a skip note is published only when it matches
+// PUBLIC_SKIP_NOTES in scripts/lib/rta-execution.js word for word, since a note can carry fixture data.
+const TOO_FEW_ALBUMS =
+  'the music library holds fewer albums than the widest RTA_COST_COUNTS × RTA_COST_ROWS + 1';
 const QUIET_MS = 1500;
 const OUT_FILE = path.join(process.cwd(), 'out', 'rta', 'grid-size-cost.jsonl');
 
@@ -104,6 +109,19 @@ it.skipIf(!BENCH_ENABLED)(
   async (testCtx) => {
     const libraryId = libraryIdFor(libraries, 'music');
     if (!libraryId) testCtx.skip('server has no "music" library');
+    // Every count scrolls to its own furthest row, and the widest count goes furthest: a
+    // library that cannot hold that target would time out mid-scroll and blame the walk.
+    // Refused rather than clamped, since a clamped scroll makes the counts' numbers incomparable.
+    const widest = Math.max(...COUNTS);
+    const needed = widest * SCROLL_ROWS + 1;
+    const albums = (
+      await getJson(
+        `${session.serverUrl}/Users/${session.userId}/Items?ParentId=${libraryId}` +
+          '&Recursive=true&IncludeItemTypes=MusicAlbum&Limit=0',
+        tokenHeader(session.token),
+      )
+    ).TotalRecordCount;
+    if (albums < needed) testCtx.skip(TOO_FEW_ALBUMS);
     fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
 
     const rows = [];
