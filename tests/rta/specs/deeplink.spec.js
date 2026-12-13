@@ -6,8 +6,9 @@
  * docs/dev/deep-linking.md.
  *
  * Ids are resolved at runtime from the demo (never hardcoded). Assertions read the
- * ACTIVE routed view (`getActiveVal` reads `m.global.activeRoutedView`) and the device's
- * media-player state, both robust to a suspended view lingering (see tests/rta/CLAUDE.md).
+ * ACTIVE routed view (`read` and `fieldIs` default to `m.global.activeRoutedView`) and the
+ * device's media-player state, both robust to a suspended view lingering (see
+ * tests/rta/CLAUDE.md).
  *
  * Requires a reachable device + .env (ROKU_IP / ROKU_PASSWORD), same as screens.spec.
  */
@@ -75,7 +76,7 @@ it('invalid id leaves the session undisturbed (stays Home)', async () => {
     timeout: 25000,
   });
   // Resolved rather than named: the list id is a property of Home's selected tab. Still read
-  // through `getActiveVal`: the assertion is that Home is the ACTIVE view and populated, and a
+  // from the active view (`read`'s default): the assertion is that Home is the ACTIVE view and populated, and a
   // scene-rooted read would also be satisfied by a suspended Home sitting behind another screen.
   const list = await home.listId();
   const { count } = await read({ count: `${list}.content.getChildCount()` });

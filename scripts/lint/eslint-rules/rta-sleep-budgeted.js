@@ -89,9 +89,8 @@ export const BUDGETS = new Map([
   ['scripts/capture-screenshots.js', 1],
 
   // Timer-window waits: out-wait a period to prove a NON-EVENT (keys an audio seek ignores,
-  // which must change nothing) or to catch a
-  // periodic refresh. Ungateable by construction: the only signal would be the very
-  // thing being disproven.
+  // which must change nothing) or to catch a periodic refresh. Ungateable by construction:
+  // the only signal would be the very thing being disproven.
   // Keys an audio seek ignores must change nothing; no app field reports a key that did not act.
   ['tests/rta/specs/in-screen-action-waits.spec.js', 1],
 

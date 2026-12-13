@@ -11,7 +11,8 @@
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
  * `press(key, { keeps })` takes one a key must leave alone. It
  * never re-sends a key unless the spec passes `resend: true`. The conditions are `focusIn`,
- * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom`, `toast`, `mediaPlaying` and `nothingPlaying`.
+ * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom`, `toast`,
+ * `mediaPlaying` and `nothingPlaying`.
  */
 import { ecp, odc } from 'roku-test-automation';
 import {
