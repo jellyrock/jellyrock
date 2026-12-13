@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-12
+last-updated: 2026-12-13
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-13: test(rta): Migrate the deep-link spec to screens and verbs
 - 2026-12-12: fix(livetv): Open the TV guide on the half hour and keep it there
 - 2026-12-12: test(rta): Migrate the Live TV guide specs to screens and verbs
 - 2026-12-12: fix(livetv): Keep the Filter menu focused while the guide reloads
@@ -86,10 +87,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-11-29: fix(logging): Attach a `Logger` built before the log manager
 - 2026-11-29: test(syncplay): Add a soak runner with a host guard
 - 2026-11-29: fix(syncplay): Recover from a clock step at the next time sync
-- 2026-11-28: fix(syncplay): Wait for the group when a member lands far ahead
-- 2026-11-28: fix(playback): Report a stream's end when another item replaces it
-- 2026-11-28: fix(syncplay): Hold a low-end Roku less often as each video starts
-- 2026-11-28: feat(library): A deep link can name a library tab, and a reload returns to it
 
 ## Open followups
 
