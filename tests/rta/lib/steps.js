@@ -1693,11 +1693,14 @@ export const SCROLL_KEY_INTERVAL_MS = 150;
  * concludes the key was dropped and sends it again.
  *
  * A Limit: it has to clear the device's slowest honest answer, or a slow key reads as a
- * dropped one and the re-press is the overshoot the stepped mode exists to prevent. On a
- * Stick 4K (`.177`, Roku OS 15.3.4) a Down or Up took 350-444 ms to show in Home's
- * `rowItemFocused`, measured 2026-10-08 with a scratch ODC script over two runs of 24
- * presses (medians 397 and 409 ms). A Right or Left took 372-405 ms to show in a Movies
- * grid's `itemFocused`, measured the same day. 1000 ms is more than twice the worst case.
+ * dropped one and the re-press is the overshoot the stepped mode exists to prevent.
+ * Measured 2026-12-13 on Roku OS 16.0.4 with a probe that times one key from its ECP send
+ * to the first read showing the index changed, 24 presses per device and axis, idle,
+ * against the local test server. Home's `rowItemFocused` (Down, Up) took at most 393 ms on
+ * a 512 MB Roku Stick (`.176`), 353 ms on a Streaming Stick 4K (`.177`) and 316 ms on an
+ * Ultra (`.178`). A Movies grid's `itemFocused` (Right, Left) took at most 449, 406 and
+ * 429 ms. 1000 ms is more than twice the slowest. The 2026-10-08 measurement on `.177`
+ * (Roku OS 15.3.4, at most 444 ms) agrees.
  *
  * A dropped key costs this long once. A late key that it misreads as dropped is
  * caught by the walk's settle and focus check (see `steppedWalk`), and a device slower than
