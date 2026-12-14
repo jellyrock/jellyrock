@@ -88,11 +88,43 @@ export function wantedList({ groups, wanted }) {
 export const STORE_FRAME_EXTS = ['jpg', 'png'];
 
 /**
- * The folder the capture keeps each store screen's device frame in. Gitignored, and outside
- * out/ because every build clears out/.
+ * The folder of the screenshots clone the capture keeps each store screen's device frame in,
+ * as store/<locale>/<screen>.<ext>. Publish commits it with the gallery, so every checkout and
+ * machine bundles the same reviewed frames for the store.
  */
-export function storeFrameDir(repoRoot) {
-  return path.join(repoRoot, '.store-frames');
+export function storeFrameDir(screenshotsDir) {
+  return path.join(screenshotsDir, 'store');
+}
+
+/**
+ * What `screenshots:store` does with the clone before it reads the frames: `{ action: 'read' }`,
+ * `{ action: 'fast-forward' }` for a clean main behind origin, or `{ action: 'refuse', reason }`.
+ * Only published frames ship: uncommitted frames, local commits and other branches are refused.
+ * `frameChanges` counts uncommitted paths under store/; `dirty` is any uncommitted path at all.
+ */
+export function storeSourceAction({ dir, branch, frameChanges, dirty, behind, ahead }) {
+  const refuse = (reason) => ({ action: 'refuse', reason });
+  if (branch !== 'main')
+    return refuse(`${dir} is on branch ${branch}, not main. Switch it back to main.`);
+  if (frameChanges > 0) {
+    return refuse(
+      `${dir} has store frames that are not published. Run: npm run screenshots:publish, merge its PR, then run this again.`,
+    );
+  }
+  if (ahead > 0) {
+    return refuse(
+      `${dir} has ${ahead} commit(s) that are not on origin/main. Publish or drop them first.`,
+    );
+  }
+  if (behind > 0) {
+    if (dirty) {
+      return refuse(
+        `${dir} is ${behind} commit(s) behind origin/main and has uncommitted files. Publish or discard them, then run: git -C ${dir} pull --ff-only`,
+      );
+    }
+    return { action: 'fast-forward' };
+  }
+  return { action: 'read' };
 }
 
 /** The frame file extension for a sharp image format; throws on a format the device never sends. */
@@ -103,7 +135,7 @@ export function frameExt(format) {
 }
 
 /**
- * The store PNG jobs and the frames that are missing: for each language, then each store
+ * The store frame jobs and the frames that are missing: for each language, then each store
  * screen, `frameFor(lang, name)` gives the frame path or null.
  */
 export function storeBundle({ storeScreens, languages, frameFor }) {
