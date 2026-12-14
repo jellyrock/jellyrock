@@ -713,8 +713,8 @@ export async function sendCounted(key, times = 1) {
  *
  * @param {string} key - an `ecp.Key` value to re-send
  * @param {number | undefined} baseline - the dropped-key count read before the first send
- * @returns {(() => Promise<number>) & { resent: () => number }} an action returning the
- *   number of keys it re-sent this tick; `resent()` is the total so far
+ * @returns {(() => Promise<number>) & { resent: () => number, credit: (n: number) => void }} an
+ *   action returning the number of keys it re-sent this tick; `resent()` is the total so far
  */
 export function resendDroppedKeys(key, baseline) {
   let resent = 0;
@@ -737,6 +737,10 @@ export function resendDroppedKeys(key, baseline) {
     return owed;
   };
   action.resent = () => resent;
+  // A key re-sent by another guard counts against what is owed.
+  action.credit = (n) => {
+    resent += n;
+  };
   return action;
 }
 
@@ -760,7 +764,8 @@ export function resendDroppedKeys(key, baseline) {
  *
  * @param {string} key - an `ecp.Key` value to re-send
  * @param {string} keyPath - the focused keyPath read before the press
- * @returns {() => Promise<void>} a fresh, single-use action (it carries per-wait state)
+ * @returns {() => Promise<number>} a fresh, single-use action (it carries per-wait state),
+ *   returning the number of keys it sent this tick
  */
 export function resendWhileFocusAt(key, keyPath) {
   let ticked = false;
@@ -769,14 +774,14 @@ export function resendWhileFocusAt(key, keyPath) {
   return async () => {
     if (!ticked) {
       ticked = true;
-      return;
+      return 0;
     }
-    if (moved) return;
+    if (moved) return 0;
     const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-    if (typeof focused?.keyPath !== 'string') return;
+    if (typeof focused?.keyPath !== 'string') return 0;
     if (focused.keyPath !== keyPath) {
       moved = true;
-      return;
+      return 0;
     }
     resends += 1;
     recordRecovery({
@@ -788,6 +793,7 @@ export function resendWhileFocusAt(key, keyPath) {
       observed: { key, keyPath, resends },
     });
     await press(key);
+    return 1;
   };
 }
 

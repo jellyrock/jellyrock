@@ -2197,9 +2197,10 @@ export async function navHomeReturn(ctx, detailCount = 0) {
   for (let i = 0; i < detailCount; i++) {
     await focusGridTile(i);
     // The app retries an OK the router refused (`refusedNavigation`), so this OK is counted
-    // only while input is blocked, and it is re-sent exactly once per counted drop. The site
-    // re-sends because an OK sent as a navigation ends once vanished and this wait timed out
-    // with `#videoTitle` never resolving (`last=undefined`, detail 1, 2026-08-15).
+    // only when the scene drops it (input blocked, or the scene holding focus mid-navigation),
+    // and it is re-sent exactly once per counted drop. The site re-sends because an OK sent as
+    // a navigation ends once vanished and this wait timed out with `#videoTitle` never
+    // resolving (`last=undefined`, detail 1, 2026-08-15).
     const resendOk = await sendCounted(ecp.Key.Ok);
     await waitFor('#videoTitle.text', (t) => typeof t === 'string' && t.length > 0, {
       label: `homeReturn detail ${i} title`,
@@ -2207,11 +2208,11 @@ export async function navHomeReturn(ctx, detailCount = 0) {
       interval: 500,
       action: resendOk,
     });
-    await press(ecp.Key.Back);
+    const resendDetailBack = await sendCounted(ecp.Key.Back);
     // Back on the grid. `loadState` is already "loaded" (the grid was suspended, not
     // destroyed) so it cannot gate this: focus returning INTO the grid is the state
     // that makes the next walk's `itemFocused` read meaningful.
-    await waitFocusInside('#itemGrid');
+    await waitFocusInside('#itemGrid', { action: resendDetailBack });
   }
 
   // This Back is sent the instant focus returns to the grid, so it can arrive as a navigation

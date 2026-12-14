@@ -10,7 +10,8 @@
  * A condition is a frozen value `{ label, met(), wait(opts) }` that checks, waits for and
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
  * `press(key, { keeps })` takes one a key must leave alone. It
- * re-sends each key the app counted as dropped on purpose, and re-sends on a focus guess only
+ * re-sends each key the scene counted as dropped on purpose, on its own tick beside the
+ * condition's wait, and re-sends on a focus guess only
  * when the spec passes `resend: true`. The conditions are `focusIn`,
  * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom`, `toast`,
  * `mediaPlaying` and `nothingPlaying`.
@@ -148,15 +149,49 @@ export function fieldFrom(keyPath, predicate, reader) {
 
 const isCondition = (c) => typeof c?.wait === 'function' && typeof c?.met === 'function';
 
+/** How often `press` checks for a dropped key while it waits for the condition. */
+const TICK_MS = 250;
+
+/**
+ * Run `action` every `intervalMs` while `waiting` is unsettled, and return what `waiting`
+ * settles to only after the last tick has finished, so no key is sent after `press` returns.
+ */
+async function tickWhile(waiting, action, intervalMs) {
+  let settled = false;
+  const done = waiting.then(
+    () => {
+      settled = true;
+    },
+    () => {
+      settled = true;
+    },
+  );
+  const ticks = (async () => {
+    while (!settled) {
+      await Promise.race([sleep(intervalMs), done]);
+      if (settled) break;
+      await action().catch(() => {});
+    }
+  })();
+  try {
+    return await waiting;
+  } finally {
+    await ticks;
+  }
+}
+
 /**
  * Send `key`, then wait for the condition it should cause.
  *
  * Refuses a condition that already holds before the press, since it could not confirm the
  * key.
  *
- * Every press, in every shape, re-sends each key the app says it dropped on purpose
- * (`dropKey()` in `JRScene`, counted in RTA builds; see `resendDroppedKeys` in `steps.js`). A
- * key the app accepted is never counted, so a slow screen is never pressed twice.
+ * Every press, in every shape, re-sends each key `JRScene` dropped on purpose and counted
+ * (`dropKey()`, in RTA builds; see `resendDroppedKeys` in `steps.js`), on its own tick beside the
+ * condition's wait, so it works whatever the condition. A key the app accepted is never counted,
+ * so a slow screen is never pressed twice. Two drops are not counted on purpose: a covered screen
+ * still takes keys during a forward navigation, and `AppWaitHost` swallows every key but Back
+ * while an app wait holds the remote, which specs assert with `keeps: appWait.holdsRemote`.
  * `resend: true` adds a focus-based guess for a key the app drops without counting: the key is
  * re-sent while focus is still where it started (see `resendWhileFocusAt`), and the guess
  * stands down once the counter has acted. It is refused with `times`, `while` and `keeps`.
@@ -222,13 +257,15 @@ export async function press(
     resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
   const action = guessed
     ? async () => {
-        if ((await counted()) > 0 || counted.resent() > 0) return;
-        await guessed();
+        if ((await counted()) > 0 || counted.resent() > 0) return 0;
+        const n = await guessed();
+        if (n > 0) counted.credit(n);
+        return n;
       }
     : counted;
   if (invariant !== undefined)
     return see(causes, { while: invariant, timeout, interval, label, action });
-  return causes.wait({ timeout, interval, label, action });
+  return tickWhile(causes.wait({ timeout, interval, label }), action, interval ?? TICK_MS);
 }
 
 /**

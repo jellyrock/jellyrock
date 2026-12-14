@@ -581,6 +581,23 @@ describe('resendDroppedKeys', () => {
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
+  it('two overlapping ticks re-send a drop once', async () => {
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
+    const [a, b] = await Promise.all([action(), action()]);
+    expect(a + b).toBe(1);
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
+  });
+
+  it('credit counts a key re-sent by another guard', async () => {
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
+    action.credit(1);
+    expect(await action()).toBe(0);
+    expect(sendKeypress).not.toHaveBeenCalled();
+    expect(action.resent()).toBe(1);
+  });
+
   it('records one recovery per tick that re-sent', async () => {
     const before = readRecoveries().length;
     countIs(6);
@@ -628,16 +645,16 @@ describe('resendWhileFocusAt', () => {
   it('does not press on the first tick, the caller just pressed', async () => {
     focusedAt('scene.#itemGrid.0');
     const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
-    await action();
+    expect(await action()).toBe(0);
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
   it('resends while focus is still at the starting keyPath on a later tick', async () => {
     focusedAt('scene.#itemGrid.0');
     const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
-    await action();
-    await action();
-    await action();
+    expect(await action()).toBe(0);
+    expect(await action()).toBe(1);
+    expect(await action()).toBe(1);
     expect(sendKeypress).toHaveBeenCalledTimes(2);
     expect(sendKeypress).toHaveBeenCalledWith('back');
   });

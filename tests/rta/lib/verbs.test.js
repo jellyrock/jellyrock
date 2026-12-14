@@ -755,6 +755,62 @@ describe('press re-sends keys the app counted as dropped', () => {
     expect(sendKeypress).toHaveBeenCalledTimes(2);
   });
 
+  it('re-sends a counted drop for a condition whose wait takes no action', async () => {
+    const { state } = arrangeCounter();
+    const own = Object.freeze({
+      label: 'a condition with its own wait',
+      met: async () => state.presses >= 2,
+      wait: async () => {
+        while (state.presses < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+      },
+    });
+    await press(Key.Ok, { causes: own, ...FAST });
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for an in-flight re-send before returning', async () => {
+    const count = 5;
+    let reads = 0;
+    getValue.mockImplementation(async (args) => {
+      if (args.keyPath !== 'rtaDroppedKeys') return { found: false };
+      reads += 1;
+      if (reads === 1) return { found: true, value: count };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return { found: true, value: count + 1 };
+    });
+    let sent = 0;
+    sendKeypress.mockImplementation(async () => {
+      sent += 1;
+    });
+    const own = Object.freeze({
+      label: 'met soon after the send',
+      met: async () => sent >= 1,
+      wait: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      },
+    });
+    await press(Key.Ok, { causes: own, interval: 20, timeout: 600 });
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('resend: true does not re-send a key the guess already re-sent', async () => {
+    let count = 5;
+    let presses = 0;
+    getValue.mockImplementation(async (args) =>
+      args.keyPath === 'rtaDroppedKeys' ? { found: true, value: count } : { found: false },
+    );
+    sendKeypress.mockImplementation(async () => {
+      presses += 1;
+      // The first send was dropped but is counted only after the guess has re-sent.
+      if (presses === 2) setTimeout(() => (count += 1), 30);
+    });
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 300, interval: 20 }),
+    ).rejects.toThrow();
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
   it('resend: true sends nothing more after a counted re-send', async () => {
     arrangeCounter();
     focusedAt('scene.#itemGrid.0');
