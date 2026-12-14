@@ -10,7 +10,7 @@
  */
 import { ecp, odc } from 'roku-test-automation';
 import { recordRecovery } from '../../../scripts/run-record.js';
-import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
+import { diagnosedError, DROPPED_KEYS_FIELD, FAILURE_KINDS } from './diagnostics.js';
 import { callerSite, timed, timedAt } from './step-timing.js';
 import { auditSceneResolution, auditSceneResolutions } from './resolution.js';
 import {
@@ -670,8 +670,7 @@ async function waitFocusInsideUntimed(
   });
 }
 
-/** The RTA-only count of keys JRScene dropped on purpose (`dropKey()` in components/JRScene.bs). */
-export const DROPPED_KEYS_FIELD = 'rtaDroppedKeys';
+export { DROPPED_KEYS_FIELD };
 
 /** The dropped-key count, or undefined when the read did not complete or the build lacks it. */
 export async function readDroppedKeys() {
