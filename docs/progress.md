@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-14: chore: Delete the Rooibos coverage patch brighterscript made redundant
 - 2026-12-14: test: Record a Rooibos run whose build never started as `crashed`
 - 2026-12-14: test(rta): Record every failed test in the run record
 - 2026-12-14: test(rta): Name an app crash and count a launch crash as failed
