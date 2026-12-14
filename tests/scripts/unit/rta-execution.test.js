@@ -4,13 +4,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import { startVitest } from 'vitest/node';
-import TimingReporter from '../../rta/setup/timing-reporter.js';
+import RunRecordReporter from '../../rta/setup/run-record-reporter.js';
 import { readTimings } from '../../../scripts/run-record.js';
 import {
   assessExecution,
   executionArgs,
   summarizeFailure,
-  TIMING_REPORTER,
+  RUN_RECORD_REPORTER,
 } from '../../../scripts/lib/rta-execution.js';
 
 const file = 'tests/rta/specs/example.spec.js';
@@ -111,22 +111,22 @@ it.each([{ exitCode: 7 }, { exitCode: 130, interrupting: true }, { exitCode: 1 }
   },
 );
 
-it('keeps custom reporters and only appends the missing timing reporter for one-shot runs', () => {
+it('keeps custom reporters and only appends the missing run-record reporter for one-shot runs', () => {
   expect(executionArgs(['--reporter', 'dot'], false)).toEqual([
     '--reporter',
     'dot',
     '--reporter',
-    TIMING_REPORTER,
+    RUN_RECORD_REPORTER,
   ]);
   expect(executionArgs(['--reporters=json', file], false)).toEqual([
     '--reporters=json',
     file,
     '--reporter',
-    TIMING_REPORTER,
+    RUN_RECORD_REPORTER,
   ]);
-  expect(executionArgs(['--reporter', TIMING_REPORTER.slice(2)], false)).toEqual([
+  expect(executionArgs(['--reporter', RUN_RECORD_REPORTER.slice(2)], false)).toEqual([
     '--reporter',
-    TIMING_REPORTER.slice(2),
+    RUN_RECORD_REPORTER.slice(2),
   ]);
   expect(executionArgs(['--reporter=dot'], true)).toEqual(['--reporter=dot']);
   expect(executionArgs([file], false)).toEqual([file]);
@@ -152,7 +152,7 @@ it.each([false, true])('reads Vitest runtime skips with mixed=%s', async (mixed)
       root,
       config: false,
       watch: false,
-      reporters: [new TimingReporter()],
+      reporters: [new RunRecordReporter()],
     });
     expect(runner.state.getUnhandledErrors()).toEqual([]);
     const records = readTimings(path.join(root, 'timings.jsonl'));
@@ -196,7 +196,7 @@ it('gets case records for a module containing only declared skips', async () => 
       root,
       config: false,
       watch: false,
-      reporters: [new TimingReporter()],
+      reporters: [new RunRecordReporter()],
     });
     const records = readTimings(path.join(root, 'timings.jsonl'));
     // The real runner sets Vitest's cwd to its configured root.

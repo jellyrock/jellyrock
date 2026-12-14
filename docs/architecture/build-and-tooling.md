@@ -560,7 +560,7 @@ Both shapes ride `lint:js`, which already has a CI home, so they need no new scr
 - [`.prettierignore`](../../.prettierignore) leaves out `package-lock.json`, `locale/`, the vendored OpenAPI specs, `CHANGELOG.md` and the formats other tools own (`.bs`, `.brs`, `.xml`, `.md`). Every Prettier run trusts it.
 - [`vitest.config.js`](../../vitest.config.js) picks up `tests/scripts/**/*.test.js` and `tests/rta/**/*.test.js`, the RTA harness's hardware-free parts. The suffix matters: `tests/rta/specs/**/*.spec.js` drives a real device and belongs to `vitest.rta.config.js`.
 - The local affected runner shares its spec discovery pattern with `vitest.rta.config.js`. It narrows recognized changes before the build and uses the full suite when selection is uncertain. CI checks the map on app changes without reserving a Roku.
-- The RTA parent checks a terminal record from the timing reporter before accepting a zero exit from a one-shot run. The record carries the invocation ID and case results, so an all-skipped run cannot pass. The same parent still hands off registry restore to the existing helper.
+- The RTA parent checks a terminal record from the run-record reporter before accepting a zero exit from a one-shot run. The record carries the invocation ID and case results, so an all-skipped run cannot pass. The same parent still hands off registry restore to the existing helper.
 - Its `globalSetup`, [`no-durable-writes.js`](../../tests/scripts/setup/no-durable-writes.js), fails the run if a test wrote into `.device-runs/`, the ledger of real device runs, or into `out/`, where a device run's package lives ([scripts-development.md](../dev/scripts-development.md#a-test-must-not-write-into-device-runs)).
 
 ### Surfaces for JS and JSON

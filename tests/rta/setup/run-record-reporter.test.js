@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import TimingReporter from './timing-reporter.js';
+import RunRecordReporter from './run-record-reporter.js';
 import { readTimings } from '../../../scripts/run-record.js';
 
 let dir;
@@ -32,7 +32,7 @@ const fakeModule = (overrides = {}) => ({
   ...overrides,
 });
 
-describe('timing reporter', () => {
+describe('run-record reporter', () => {
   it('records case counts and de-duplicates audited skip notes', () => {
     vi.stubEnv('RTA_EXECUTION_ID', 'test-execution');
     const skip = (note) => ({ result: () => ({ state: 'skipped', note }) });
@@ -40,7 +40,7 @@ describe('timing reporter', () => {
       'the server has no command channel to this Roku (https without the companion plugin)';
     const noPushMenu =
       'the SyncPlay menu is not offered without a push channel (the icon is disabled)';
-    new TimingReporter().onTestRunEnd(
+    new RunRecordReporter().onTestRunEnd(
       [
         fakeModule({
           children: {
@@ -75,7 +75,7 @@ describe('timing reporter', () => {
   });
 
   it('records one file line and one line per test', () => {
-    new TimingReporter().onTestModuleEnd(fakeModule());
+    new RunRecordReporter().onTestModuleEnd(fakeModule());
     const read = readTimings(path.join(dir, 'timings.jsonl'));
     expect(read).toHaveLength(3);
     expect(read[0]).toEqual({
@@ -90,7 +90,7 @@ describe('timing reporter', () => {
 
   it('records nothing and does not throw when the module cannot be read', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const reporter = new TimingReporter();
+    const reporter = new RunRecordReporter();
     expect(() =>
       reporter.onTestModuleEnd(
         fakeModule({
@@ -102,7 +102,7 @@ describe('timing reporter', () => {
     ).not.toThrow();
     expect(readTimings(path.join(dir, 'timings.jsonl'))).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('[rta] timing reporter:'),
+      expect.stringContaining('[rta] run-record reporter:'),
       expect.anything(),
     );
     warn.mockRestore();

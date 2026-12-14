@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-export const TIMING_REPORTER = './tests/rta/setup/timing-reporter.js';
+export const RUN_RECORD_REPORTER = './tests/rta/setup/run-record-reporter.js';
 export const CASE_STATES = ['passed', 'failed', 'skipped', 'pending'];
 export const AFFECTED_VARIANT = 'test:rta:affected';
 
@@ -13,10 +13,10 @@ export function executionArgs(args, watch) {
   }
   if (
     !reporters.length ||
-    reporters.some((name) => name && path.resolve(name) === path.resolve(TIMING_REPORTER))
+    reporters.some((name) => name && path.resolve(name) === path.resolve(RUN_RECORD_REPORTER))
   )
     return args;
-  return [...args, '--reporter', TIMING_REPORTER];
+  return [...args, '--reporter', RUN_RECORD_REPORTER];
 }
 
 // Skip notes can contain fixture data. Only publish reasons whose full text was audited.
@@ -106,7 +106,7 @@ function ciCoverage(records, specs, counts, requiredCases) {
 }
 
 // What a red CI run got through, read from the per-file and per-case records the
-// timing reporter writes as each spec file ends. Names are raw here; the CI report
+// run-record reporter writes as each spec file ends. Names are raw here; the CI report
 // decides which of them are public.
 export function summarizeFailure(records, { expectedSpecs, requiredCases, stoppedEarly = null }) {
   const cases = new Map(expectedSpecs.map((file) => [file, []]));

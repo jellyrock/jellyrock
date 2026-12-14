@@ -8,7 +8,7 @@ import path from 'node:path';
 import { recordTiming } from '../../../scripts/run-record.js';
 import { CASE_STATES, safeSkipNote } from '../../../scripts/lib/rta-execution.js';
 
-export default class TimingReporter {
+export default class RunRecordReporter {
   onInit(vitest) {
     this.root = vitest.config.root;
   }
@@ -35,7 +35,7 @@ export default class TimingReporter {
       }
       for (const entry of entries) recordTiming(entry);
     } catch (error) {
-      console.warn('[rta] timing reporter: could not record timings:', error?.message ?? error);
+      console.warn('[rta] run-record reporter: could not record timings:', error?.message ?? error);
     }
   }
 
@@ -64,7 +64,7 @@ export default class TimingReporter {
       });
       recordTiming({ kind: 'execution', id, reason, specs });
     } catch {
-      console.warn('[rta] timing reporter: could not record the terminal execution result.');
+      console.warn('[rta] run-record reporter: could not record the terminal execution result.');
     }
   }
 }
