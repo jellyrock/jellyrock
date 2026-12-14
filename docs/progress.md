@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-14: test(rta): Let the SyncPlay direct-join case set its own focus
 - 2026-12-14: test(rta): Retire the focus-guess key re-send
 - 2026-12-14: test(rta): Read Home's library tiles in batches
 - 2026-12-14: test(rta): Record the overhang walk's lost first Up in the run ledger
@@ -2187,19 +2188,6 @@ NOTE: test-fixture-every-server-version is not on origin/main yet (as of the las
 #### Epic #945 needs its own tracked project to make device tests reliable `[fid: device-tests-reliable-project]` `[captured 2026-12-13]` `[prompt: /start-project device-tests-reliable fid:device-tests-reliable-project]`
 
 Epic #945 ("Device tests must be reliable") is what stands between today's nightly runs and a verdict anyone can trust, and the RTA standard-way project, which built the verbs, screen objects and readiness signal it needs, closed on 2026-12-13. Goal: the epic's "Done when", every group closed or moved out with a reason and 14 nightly full runs green in a row with no re-run, so that no harness item is left open afterward. Scope, in this order: group 2's remainder in the shared walks of `tests/rta/lib/nav.js` and `steps.js` (#1142, #1143, `walk-focus-until-overhang-gap`, `stepped-walk-drop-wait-one-device`, `rta-press-resend-needs-accept-signal`, `rta-search-hints-wait-two-copies`, `focus-overhang-item-index-dead`, `swallowed-back-nav-home-return-unproven`, `scan-home-library-tiles-sequential`, `item-details-eight-buttons-index-reads`); then groups 1 and 3 to 6 in the epic's order, including the harness followups a 2026-12-13 sweep found missing from it (group 1: `vitest-rta-lib-fabricates-failure-records`, `two-roku-console-readers`, `rta-run-uncaught-econnreset`, `rta-video-subset-slow-specs`; group 4: `acquire-lock-unguarded-read-throws`, `device-lock-refuses-just-released-lease`, `device-status-reports-expired-lease-held`, `device-check-ignores-device-lock`, `device-check-odc-bare-tcp-connect`, `killed-measure-holds-device-lock`, `no-lock-across-multi-step-campaign`, `device-runs-dir-no-operator-verb`, `capture-screenshots-demos-registry-hardware`, `capture-one-image-readiness-check`, `row-list-titles-scroll-in-captures`, `detail-screens-demo-watch-state`; group 5: `rta-wait-inventory-duplicate-calleename`, `rta-hand-setting-cleanups-redundant`, `rta-probe-skip-notes-hidden`, `nightly-trigger-scripts-no-doc`; group 6: `thread-peak-band-six-libraries`, `test-complete-stalls-in-syncplay-sim`), with `rta-odc-connect-hang` and `rta-closed-socket-patch-upstream` moved out as upstream watches, and `demo-server-hourly-reset-suite-flake`, `demo-server-12-1-no-10-11-coverage` and `jellyfin-demo-single-mediasource` checked and closed if the suite's move off the demo server made them obsolete. #1366 stays open until nightly runs show its guard holds; `release-rta-verdict-required` comes last, once CI's run can pass. Last phase: create a new epic and project for test coverage gaps (a test a feature lacks, such as `tv-guide-no-regression-test`), which are not harness work and stay out of this project; the operator decided the boundary on 2026-12-13, and the classified list was kept with the RTA standard-way project's files. Design: epic #945's body, ADR 0069, `docs/architecture/rta-harness.md` and `docs/architecture/device-runs.md`.
-
-#### The SyncPlay direct-join RTA case fails when run alone: it relies on the case before it for focus on the icon `[fid: syncplay-direct-join-needs-prior-focus]` `[captured 2026-12-14]` `[project: device-tests-reliable]` `[touches: tests/rta/specs/syncplay-menu.spec.js]`
-
-Run alone (`npm run test:rta -- tests/rta/specs/syncplay-menu.spec.js -t "Play on a movie while in a group"`), the case 'Play on a movie while in a group goes to the group, whose answer starts the player' fails at its Down back to Home: `press(Down): "focus inside Home's content" already held before the press, so it cannot confirm the key. Nothing was sent.` It failed 6 of 6 such runs on 2026-12-14 and passes in a full-file run.
-
-Root cause: the case assumes focus is on the SyncPlay icon (its comment "Focus is on the icon after the join"), and nothing in the case puts it there: the case before it leaves focus on the icon. Run alone, focus is where `home.arrive` in `beforeAll` left it, in Home's content. The file shares one `beforeAll` arrival and its cases build on one another on purpose; this case's dependency is only on where focus was left, which it can set up itself.
-
-Options:
-
-- `focus` (recommended): before the Down, call `await syncPlayMenu.focusIcon()`, as the halted-menu case does, and correct the comment. One spec line, then a device run of the case alone and of the full file. Low risk: in a full run focus is already on the icon, so the walk presses nothing.
-- `leave`: no change; `-t` on a case that builds on earlier cases stays unsupported, and every `-t` user meets it again.
-
-Not checked: that the case passes alone once it focuses the icon. I haven't run that.
 
 ### docs
 
