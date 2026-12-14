@@ -64,7 +64,7 @@ export function reportAppCrashes({ crashes, consoleFile, record, log }) {
     const closed = entry.endedBy ? ' (the app was closed after it)' : '';
     log(`[rta] app crash: ${entry.error}${closed}`);
   }
-  if (records.length > 0) {
+  if (records.length > 0 && consoleFile) {
     log(`[rta] device console: ${consoleFile} (holds auth tokens, keep it private)`);
   }
   return records.length;

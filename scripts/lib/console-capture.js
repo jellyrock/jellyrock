@@ -87,10 +87,69 @@ export function keepFailedConsole(file, { now = new Date(), keep = KEEP_FAILED_C
   }
 }
 
+const RUNTIME_ERROR = /\(runtime error (&h[0-9a-f]+)\) in (pkg:\/\S+)/i;
+
+/**
+ * The BrightScript runtime errors in a captured console, one per matching line. The
+ * `BrightScript Micro Debugger.` banner is not a crash signal: it also appears when the
+ * harness exits the app. Never throws.
+ *
+ * Only lines after the first `------ Running dev` line count (none gives `[]`): the capture
+ * opens before the deploy, so the previous run's crash can replay into the first lines.
+ *
+ * `endedBy` says what followed the crash: `'exit'` (a `[scrpt.ctx.run.exit]` line) or
+ * `'relaunch'` (a `------ Running dev` line), whichever came first, else `null`, which
+ * means the crash took down the app instance still running when the capture ended.
+ *
+ * @param {unknown} text
+ * @returns {Array<{error: string, code: string, location: string, endedBy: 'exit'|'relaunch'|null}>}
+ */
+export function findAppCrashes(text) {
+  if (typeof text !== 'string' || text === '') return [];
+  // The capture opens before the deploy, so a previous run's crashed app replays into the
+  // first lines. Only what follows this run's first launch line counts.
+  const all = text.split(/\r?\n/);
+  const launch = all.findIndex((l) => l.includes('------ Running dev'));
+  if (launch === -1) return [];
+  const lines = all.slice(launch + 1);
+  const crashes = [];
+  lines.forEach((line, i) => {
+    const m = RUNTIME_ERROR.exec(line);
+    if (!m) return;
+    let endedBy = null;
+    for (let j = i + 1; j < lines.length; j += 1) {
+      if (lines[j].includes('[scrpt.ctx.run.exit]')) {
+        endedBy = 'exit';
+        break;
+      }
+      if (lines[j].includes('------ Running dev')) {
+        endedBy = 'relaunch';
+        break;
+      }
+    }
+    crashes.push({
+      error: line.trim().slice(0, 300),
+      code: m[1].toLowerCase(),
+      location: m[2],
+      endedBy,
+    });
+  });
+  return crashes;
+}
+
+/** The app crashes in a saved console file; `[]` when it cannot be read. */
+export function readAppCrashes(file) {
+  try {
+    return findAppCrashes(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * @param {object} opts
  * @param {string} opts.host
- * @param {string} opts.file - where the console is written (appended)
+ * @param {string} opts.file - where the console is written (emptied, then appended)
  * @param {(host: string, port: number) => import('node:net').Socket} [opts.connect]
  * @param {(msg: string) => void} [opts.log]
  * @returns {{ close: () => void, file: string }}

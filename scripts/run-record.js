@@ -823,6 +823,13 @@ export const FAILURE_KINDS = Object.freeze({
    * a second view showing means the swap did not run for it. See `assertOneScreenShowing`.
    */
   SCREENS_STACKED: 'screens-stacked',
+  /**
+   * The device console showed a BrightScript runtime error during the run. Written by
+   * the runner from the console, one record per distinct `code` + `location`.
+   *
+   * Not in `BLOCKING_KINDS`: the app crashing is the build's fault.
+   */
+  APP_CRASH: 'app-crash',
 });
 
 const KNOWN_KINDS = new Set(Object.values(FAILURE_KINDS));

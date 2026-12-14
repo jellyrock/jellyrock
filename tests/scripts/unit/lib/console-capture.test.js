@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  findAppCrashes,
   keepFailedConsole,
+  readAppCrashes,
   KEEP_FAILED_CONSOLES,
   pruneConsoles,
 } from '../../../../scripts/lib/console-capture.js';
@@ -77,5 +79,64 @@ describe('pruneConsoles', () => {
       'console-failed-c.log',
       'other.log',
     ]);
+  });
+});
+
+describe('findAppCrashes', () => {
+  const RELAUNCH = "------ Running dev 'JellyRock' main ------";
+  const EXIT = "[scrpt.ctx.run.exit] UI: Exiting 'JellyRock', id 'dev', EXIT_USER_NAV";
+  const CRASH =
+    "'Dot' Operator attempted with invalid BrightScript Component or interface reference. (runtime error &hEC) in pkg:/components/ui/label/sizes/ScrollingLabelSmaller.brs(2)";
+
+  it('ignores the debugger banner of a harness exit', () => {
+    const text = [RELAUNCH, 'BrightScript Micro Debugger.', EXIT, RELAUNCH].join('\n');
+    expect(findAppCrashes(text)).toEqual([]);
+  });
+
+  it('finds a crash in a closing app, ended by the exit', () => {
+    const text = [RELAUNCH, CRASH, 'Backtrace:', 'Thread detached', EXIT, RELAUNCH].join('\n');
+    expect(findAppCrashes(text)).toEqual([
+      {
+        error: CRASH,
+        code: '&hec',
+        location: 'pkg:/components/ui/label/sizes/ScrollingLabelSmaller.brs(2)',
+        endedBy: 'exit',
+      },
+    ]);
+  });
+
+  it('gives endedBy null when nothing follows the crash but its backtrace', () => {
+    const text = [RELAUNCH, CRASH, 'Backtrace:', '#0 Function init() As Void'].join('\n');
+    expect(findAppCrashes(text)[0].endedBy).toBeNull();
+  });
+
+  it('gives endedBy relaunch for a crash followed by a relaunch and no exit', () => {
+    const text = [RELAUNCH, CRASH, 'Backtrace:', RELAUNCH].join('\n');
+    expect(findAppCrashes(text)[0].endedBy).toBe('relaunch');
+  });
+
+  it('ignores a previous run crash replayed before the first launch line', () => {
+    const text = [
+      CRASH,
+      "[scrpt.ctx.run.exit] UI: Exiting 'JellyRock', id 'dev', EXIT_BRIGHTSCRIPT_CRASH",
+      RELAUNCH,
+      'ok',
+    ].join('\n');
+    expect(findAppCrashes(text)).toEqual([]);
+  });
+
+  it('gives [] for a runtime error with no launch line anywhere', () => {
+    expect(findAppCrashes([CRASH, 'Backtrace:'].join('\n'))).toEqual([]);
+  });
+
+  it('returns [] for empty or non-string input', () => {
+    expect(findAppCrashes('')).toEqual([]);
+    expect(findAppCrashes(undefined)).toEqual([]);
+  });
+});
+
+describe('readAppCrashes', () => {
+  it('returns [] for a missing file', () => {
+    expect(readAppCrashes(path.join(dir, 'nope.log'))).toEqual([]);
   });
 });
