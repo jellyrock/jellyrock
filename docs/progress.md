@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-14: test(rta): Keep one copy of the search hints wait
 - 2026-12-14: refactor(navigation): Route keys lost in a screen swap to the scene
 - 2026-12-14: chore(screenshots): Bundle store frames from the screenshots repo
 - 2026-12-13: test(rta): Blame the stepped drop wait only when the index moved
