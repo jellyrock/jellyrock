@@ -456,7 +456,6 @@ it('Play on a movie while in a group goes to the group, whose answer starts the 
   // Focus is on the icon after the join: Down returns it to Home's rows, where the walk starts.
   await pressFor(Key.Down, {
     causes: home.content,
-    resend: true,
     label: 'back in Home content before the movie walk',
   });
   await home.playHeroMovie(ctx);
