@@ -137,45 +137,6 @@ describe('press', () => {
     ).rejects.toThrow();
     expect(sendKeypress).toHaveBeenCalledTimes(1);
   });
-
-  it('with resend: true re-sends while focus is at the starting keyPath, and stops once it moved', async () => {
-    let presses = 0;
-    sendKeypress.mockImplementation(async () => {
-      presses += 1;
-    });
-    // The first press is lost; the second one lands.
-    getFocusedNode.mockImplementation(async () => ({
-      keyPath: presses >= 2 ? 'scene.#buttons.0' : 'scene.#itemGrid.0',
-    }));
-    await press(Key.Ok, { causes: focusIn('#buttons'), resend: true, ...FAST });
-    expect(sendKeypress).toHaveBeenCalledTimes(2);
-  });
-
-  it('with resend: true does not re-send on the first tick', async () => {
-    focusedAt('scene.#itemGrid.0');
-    await expect(
-      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 30, interval: 1000 }),
-    ).rejects.toThrow();
-    expect(sendKeypress).toHaveBeenCalledTimes(1);
-  });
-
-  it('with fieldIs and resend: true re-sends while focus has not moved', async () => {
-    focusedAt('scene.#itemGrid.0');
-    getValue.mockResolvedValue({ found: true, value: '' });
-    const cause = fieldIs('#videoTitle.text', nonEmpty);
-    await expect(
-      press(Key.Ok, { causes: cause, resend: true, timeout: 120, interval: 20 }),
-    ).rejects.toThrow();
-    expect(sendKeypress.mock.calls.length).toBeGreaterThan(1);
-  });
-
-  it('with resend: true sends nothing more when the focus read before the press fails', async () => {
-    getFocusedNode.mockRejectedValue(new Error('odc down'));
-    await expect(
-      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 120, interval: 20 }),
-    ).rejects.toThrow();
-    expect(sendKeypress).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe('press with times', () => {
@@ -197,14 +158,6 @@ describe('press with times', () => {
     await expect(press(Key.Right, { times, causes: focusIn('#buttons'), ...FAST })).rejects.toThrow(
       TypeError,
     );
-    expect(sendKeypress).not.toHaveBeenCalled();
-  });
-
-  it('throws on times with resend: true and sends nothing', async () => {
-    focusedAt('scene.#itemGrid.0');
-    await expect(
-      press(Key.Right, { times: 2, resend: true, causes: focusIn('#buttons'), ...FAST }),
-    ).rejects.toThrow(/cannot be combined with times/);
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
@@ -247,6 +200,13 @@ describe('press with keeps', () => {
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
+  it('throws on an option it does not take, and sends nothing', async () => {
+    await expect(press(Key.Ok, { causes: focusIn('#buttons'), resend: true })).rejects.toThrow(
+      /unknown option resend/,
+    );
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
   it('needs exactly one of causes and keeps, and sends nothing', async () => {
     const state = { value: true };
     await expect(
@@ -257,7 +217,6 @@ describe('press with keeps', () => {
   });
 
   it.each([
-    ['resend', { resend: true }],
     ['while', { while: { label: 'x', met: async () => true, wait: async () => undefined } }],
     ['timeout', { timeout: 100 }],
   ])('throws on keeps with %s and sends nothing', async (_name, extra) => {
@@ -604,19 +563,6 @@ describe('press with while', () => {
     expect(sendKeypress).toHaveBeenCalledTimes(1);
     expect(sendKeypress).toHaveBeenCalledWith('Ok');
   });
-
-  it('throws on while with resend: true and sends nothing', async () => {
-    focusedAt('scene.#itemGrid.0');
-    await expect(
-      press(Key.Ok, {
-        causes: flag('the answer', { value: false }),
-        while: flag('the guard', { value: true }),
-        resend: true,
-        ...FAST,
-      }),
-    ).rejects.toThrow(/resend cannot be combined with while/);
-    expect(sendKeypress).not.toHaveBeenCalled();
-  });
 });
 
 describe('focusOn', () => {
@@ -790,33 +736,6 @@ describe('press re-sends keys the app counted as dropped', () => {
       },
     });
     await press(Key.Ok, { causes: own, interval: 20, timeout: 600 });
-    expect(sendKeypress).toHaveBeenCalledTimes(2);
-  });
-
-  it('resend: true does not re-send a key the guess already re-sent', async () => {
-    let count = 5;
-    let presses = 0;
-    getValue.mockImplementation(async (args) =>
-      args.keyPath === 'rtaDroppedKeys' ? { found: true, value: count } : { found: false },
-    );
-    sendKeypress.mockImplementation(async () => {
-      presses += 1;
-      // The first send was dropped but is counted only after the guess has re-sent.
-      if (presses === 2) setTimeout(() => (count += 1), 30);
-    });
-    focusedAt('scene.#itemGrid.0');
-    await expect(
-      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 300, interval: 20 }),
-    ).rejects.toThrow();
-    expect(sendKeypress).toHaveBeenCalledTimes(2);
-  });
-
-  it('resend: true sends nothing more after a counted re-send', async () => {
-    arrangeCounter();
-    focusedAt('scene.#itemGrid.0');
-    await expect(
-      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 200, interval: 20 }),
-    ).rejects.toThrow();
     expect(sendKeypress).toHaveBeenCalledTimes(2);
   });
 });

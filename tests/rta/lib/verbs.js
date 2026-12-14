@@ -11,8 +11,7 @@
  * names itself. `press(key, { causes })` takes one, so it knows the effect to confirm, and
  * `press(key, { keeps })` takes one a key must leave alone. It
  * re-sends each key the scene counted as dropped on purpose, on its own tick beside the
- * condition's wait, and re-sends on a focus guess only
- * when the spec passes `resend: true`. The conditions are `focusIn`,
+ * condition's wait. The conditions are `focusIn`,
  * `focusOn`, `focusId`, `focusText`, `homeContent`, `fieldIs`, `fieldFrom`, `toast`,
  * `mediaPlaying` and `nothingPlaying`.
  */
@@ -26,7 +25,6 @@ import {
   getVal,
   getVals,
   PLAYING_STATES,
-  resendWhileFocusAt,
   sendCounted,
   sleep,
   STEPPED_DROP_WAIT_MS,
@@ -192,9 +190,7 @@ async function tickWhile(waiting, action, intervalMs) {
  * so a slow screen is never pressed twice. Two drops are not counted on purpose: a covered screen
  * still takes keys during a forward navigation, and `AppWaitHost` swallows every key but Back
  * while an app wait holds the remote, which specs assert with `keeps: appWait.holdsRemote`.
- * `resend: true` adds a focus-based guess for a key the app drops without counting: the key is
- * re-sent while focus is still where it started (see `resendWhileFocusAt`), and the guess
- * stands down once the counter has acted. It is refused with `times`, `while` and `keeps`.
+ * It refuses an option it does not take.
  *
  * `times` sends a burst of the same key, each send awaited in turn, then waits for `causes`
  * once. Each counted drop in the burst is re-sent.
@@ -208,8 +204,8 @@ async function tickWhile(waiting, action, intervalMs) {
  * milliseconds and defaults to `STEPPED_DROP_WAIT_MS`, the one recorded bound on how long a
  * key takes to show. A dropped key looks the same as an ignored one, so a later step that
  * proves the key arrived is preferred where one exists. Pass exactly one of `causes` and
- * `keeps`; `keeps` combines with `times`, `interval` and `label`, never with `resend`,
- * `while` or `timeout`.
+ * `keeps`; `keeps` combines with `times`, `interval` and `label`, never with `while`
+ * or `timeout`.
  */
 export async function press(
   key,
@@ -217,14 +213,18 @@ export async function press(
     causes,
     keeps,
     for: holdMs,
-    resend = false,
     times = 1,
     timeout,
     interval,
     label,
     while: invariant,
+    ...unknown
   } = {},
 ) {
+  const unknownNames = Object.keys(unknown);
+  if (unknownNames.length > 0) {
+    throw new TypeError(`press(): unknown option ${unknownNames.join(', ')}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  }
   if (causes !== undefined && keeps !== undefined) {
     throw new TypeError('press() takes exactly one of causes and keeps, not both'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
@@ -240,32 +240,14 @@ export async function press(
   if (!Number.isInteger(times) || times < 1) {
     throw new TypeError(`press(): times must be a whole number of 1 or more, got ${String(times)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
-  if (times > 1 && resend) {
-    throw new TypeError('press(): resend re-sends one key; it cannot be combined with times'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
-  }
-  if (invariant !== undefined && resend) {
-    throw new TypeError('press(): resend cannot be combined with while'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
-  }
   if (keeps !== undefined) {
-    return pressKeeping(key, keeps, { holdMs, resend, times, timeout, invariant, interval, label });
+    return pressKeeping(key, keeps, { holdMs, times, timeout, invariant, interval, label });
   }
-  const focusBefore = await readFocus();
   await refuseIfHeld(`press(${key})`, causes, 'the press', 'the key');
   const counted = await sendCounted(key, times);
-  const before = focusBefore?.keyPath;
-  const guessed =
-    resend && typeof before === 'string' ? resendWhileFocusAt(key, before) : undefined;
-  const action = guessed
-    ? async () => {
-        if ((await counted()) > 0 || counted.resent() > 0) return 0;
-        const n = await guessed();
-        if (n > 0) counted.credit(n);
-        return n;
-      }
-    : counted;
   if (invariant !== undefined)
-    return see(causes, { while: invariant, timeout, interval, label, action });
-  return tickWhile(causes.wait({ timeout, interval, label }), action, interval ?? TICK_MS);
+    return see(causes, { while: invariant, timeout, interval, label, action: counted });
+  return tickWhile(causes.wait({ timeout, interval, label }), counted, interval ?? TICK_MS);
 }
 
 /**
@@ -286,10 +268,10 @@ export async function refuseIfHeld(action, causes, moment, noun) {
 async function pressKeeping(
   key,
   keeps,
-  { holdMs = STEPPED_DROP_WAIT_MS, resend, times, timeout, invariant, interval, label },
+  { holdMs = STEPPED_DROP_WAIT_MS, times, timeout, invariant, interval, label },
 ) {
-  if (resend || invariant !== undefined || timeout !== undefined) {
-    throw new TypeError('press(): keeps cannot be combined with resend, while or timeout'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
+  if (invariant !== undefined || timeout !== undefined) {
+    throw new TypeError('press(): keeps cannot be combined with while or timeout'); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
   }
   if (!Number.isInteger(holdMs) || holdMs < 1) {
     throw new TypeError(`press(): for must be a whole number of 1 or more, got ${String(holdMs)}`); // eslint-disable-line no-restricted-syntax -- a fail-fast that names its cause: no key was sent
