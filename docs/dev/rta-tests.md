@@ -256,6 +256,17 @@ Taking a series:
 - **Don't `git pull` during a series.** `commit` is stamped per run, so a pull splits one series into two, silently.
 - **Check `npm run device:status` between runs.** A failed registry restore is not in the run record: `rta-run` folds the record before it restores. A restore that doesn't converge spoils every later run, and those are the ones that look normal in the ledger.
 
+### Read a spec's history
+
+A local `test:rta` run ends by printing each spec's clean-run history. It shows two numbers, because one rate across every commit counts a branch's broken code as flakiness:
+
+- **This commit:** how many clean runs of the spec passed at the commit you are on.
+- **Merged code:** how many of the last runs at commits on `origin/main`'s history passed, with the 95% upper bound on the failure rate.
+
+A spec that passed and failed at one commit is named as flaky, since the code did not change. The failed tests are named from the failure records. Specs with no failure fold into one line.
+
+Ask for one spec with `npm run flake-baseline -- --spec <file> --device <key>`; it prints in full even with no failure. The history reads the ledger of every checkout (`git worktree list`), read-only, so a removed worktree's runs are gone from it. It counts runs on the one device, on a clean tree, whose runner arguments are file paths only.
+
 ### Where a baseline runs
 
 | Device | Reached through | Can you deploy to it? |

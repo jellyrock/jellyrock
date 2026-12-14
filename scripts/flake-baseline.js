@@ -254,6 +254,193 @@ export function hourCrossings(samples) {
   return { crossed, unknown };
 }
 
+/**
+ * The variants whose spec files each ran in full: the run-to-run series and the affected
+ * subset. An allowlist, so a new variant (a probe, a capture) stays out until someone
+ * decides it measures the same thing.
+ */
+export const SPEC_VARIANTS = [...FLAKE_VARIANTS, AFFECTED_VARIANT];
+
+/** How many of a spec's most recent runs on merged code its history counts. */
+export const SPEC_HISTORY_RUNS = 20;
+
+/** Every checkout of this repo (`git worktree list`), the main clone first. */
+export function listCheckouts(git = (args) => execFileSync('git', args, { encoding: 'utf8' })) {
+  return git(['worktree', 'list', '--porcelain'])
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length));
+}
+
+/**
+ * One ledger read from every checkout, since each keeps its own. A run seen twice (a
+ * copied ledger) counts once: no two runs share a device and a start time.
+ */
+export function readPooledRuns(relative, checkouts = listCheckouts()) {
+  const seen = new Set();
+  const runs = [];
+  for (const file of new Set(checkouts.map((checkout) => path.join(checkout, relative)))) {
+    for (const r of readRuns(file)) {
+      const key = `${r.deviceKey}|${r.startedAt}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      runs.push(r);
+    }
+  }
+  return runs;
+}
+
+/**
+ * A spec's clean runs on one device, newest first. A run counts when it reached a verdict on
+ * a clean tree and the spec file passed or failed in it. A positional runner argument only
+ * picks files, so a one-spec run is a full sample of that spec; any flag can pick cases
+ * inside the file (`-t`), so a run with one is not.
+ */
+export function specSamples(runs, { spec, deviceKey }) {
+  const samples = [];
+  for (const r of runs) {
+    if (r.deviceKey !== deviceKey || r.dirty !== false) continue;
+    if (!SPEC_VARIANTS.includes(r.variant) || !SAMPLE_OUTCOMES.has(r.outcome)) continue;
+    if (r.runnerArgs?.some((arg) => arg.startsWith('-'))) continue;
+    const entry = r.timings?.find((timing) => timing.name === spec);
+    if (entry?.state !== 'passed' && entry?.state !== 'failed') continue;
+    const tests =
+      entry.state === 'failed'
+        ? (r.failures ?? []).filter((f) => f.file === spec && f.test).map((f) => f.test)
+        : [];
+    samples.push({ commit: r.commit, startedAt: r.startedAt, state: entry.state, tests });
+  }
+  return samples.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+}
+
+/**
+ * Where each ledger commit sits: `isHead`, and `onMain`, which is `null` for a commit this
+ * clone does not have. One `cat-file` call resolves every short SHA, and one `rev-list`
+ * lists the default branch's history.
+ */
+export function placeCommits(
+  commits,
+  git = (args, input) => execFileSync('git', args, { encoding: 'utf8', input }),
+) {
+  const head = git(['rev-parse', 'HEAD']).trim();
+  const base = ['origin/main', 'main'].find((ref) => {
+    try {
+      git(['rev-parse', '--verify', '--quiet', ref]);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const onMainShas = new Set(base ? git(['rev-list', base]).split('\n') : []);
+  const unique = [...new Set(commits.filter(Boolean))];
+  const full = new Map();
+  if (unique.length) {
+    const lines = git(['cat-file', '--batch-check'], unique.map((c) => `${c}^{commit}\n`).join(''))
+      .trim()
+      .split('\n');
+    unique.forEach((commit, i) => {
+      const [sha, type] = (lines[i] ?? '').split(' ');
+      if (type === 'commit') full.set(commit, sha);
+    });
+  }
+  return {
+    isHead: (commit) => full.get(commit) === head,
+    onMain: (commit) => (full.has(commit) ? onMainShas.has(full.get(commit)) : null),
+  };
+}
+
+const countStates = (samples) => {
+  const failed = samples.filter((s) => s.state === 'failed').length;
+  return { runs: samples.length, failed };
+};
+
+/** What a spec's samples show: this commit, merged code, same-commit splits, failed tests. */
+export function specHistory(samples, { isHead, onMain }) {
+  const atHead = samples.filter((s) => isHead(s.commit));
+  const merged = samples.filter((s) => onMain(s.commit) === true).slice(0, SPEC_HISTORY_RUNS);
+  const byCommit = new Map();
+  for (const s of samples) {
+    const counts = byCommit.get(s.commit) ?? { passed: 0, failed: 0 };
+    counts[s.state]++;
+    byCommit.set(s.commit, counts);
+  }
+  const splits = [...byCommit]
+    .filter(([, counts]) => counts.passed && counts.failed)
+    .map(([commit, counts]) => ({ commit, ...counts }));
+  const failedTests = new Map();
+  for (const s of new Set([...atHead, ...merged])) {
+    for (const test of s.tests) failedTests.set(test, (failedTests.get(test) ?? 0) + 1);
+  }
+  return {
+    atHead: countStates(atHead),
+    merged: countStates(merged),
+    splits,
+    failedTests: [...failedTests].sort((a, b) => b[1] - a[1]),
+    unplaced: samples.filter((s) => onMain(s.commit) === null).length,
+  };
+}
+
+/**
+ * Lines for each spec's clean history. Two numbers are printed, never one cross-commit rate,
+ * because a rate over every commit counts a branch's broken code as flakiness: this commit
+ * says what the code under review does, merged code says what the spec does when the code is
+ * known good. A spec that passed and failed at one commit is named, since the code did not
+ * change. A spec with no failure folds into one line so a red spec stays easy to find.
+ */
+export function reportSpecHistory(rows, { full = false } = {}) {
+  const lines = ['Spec history: clean runs on this device, from every checkout of this repo'];
+  let quiet = 0;
+  let none = 0;
+  let unplaced = 0;
+  for (const { spec, history } of rows) {
+    unplaced += history.unplaced;
+    const { atHead, merged, splits, failedTests } = history;
+    if (!atHead.runs && !merged.runs) {
+      none++;
+      if (!full) continue;
+    }
+    const failing = atHead.failed || merged.failed || splits.length;
+    if (!failing && !full) {
+      if (atHead.runs || merged.runs) quiet++;
+      continue;
+    }
+    lines.push(path.basename(spec));
+    lines.push(
+      atHead.runs
+        ? `  this commit   ${atHead.runs - atHead.failed} of ${atHead.runs} passed`
+        : '  this commit   no clean runs yet',
+    );
+    lines.push(
+      merged.runs
+        ? `  merged code   ${merged.runs - merged.failed} of ${merged.runs} passed, ${merged.failed} failed; 95% upper bound on the failure rate ${pct(flakeUpperBound(merged.failed, merged.runs))}`
+        : '  merged code   no clean runs yet',
+    );
+    for (const split of splits) {
+      lines.push(
+        `  passed and failed at ${split.commit.slice(0, 9)} (${split.passed} passed, ${split.failed} failed): a flaky test, since the code did not change`,
+      );
+    }
+    if (failedTests.length) {
+      lines.push(
+        `  failed tests  ${failedTests
+          .slice(0, 3)
+          .map(([test, count]) => `"${test}" ×${count}`)
+          .join(' · ')}`,
+      );
+    }
+  }
+  const shownNone = full ? 0 : none;
+  if (quiet) lines.push(`${quiet} other spec(s): no failure in their clean history`);
+  if (shownNone) lines.push(`${shownNone} spec(s) with no clean history yet`);
+  if (unplaced) {
+    lines.push(
+      `${unplaced} run(s) at commits this clone does not have are counted in neither number`,
+    );
+  }
+  lines.push('One spec on demand: npm run flake-baseline -- --spec <file> --device <key>');
+  return lines;
+}
+
 /** Lines reporting a selected series: what counted, what did not, and the rate. */
 export function reportBaseline(result) {
   const { samples, passed, failed, rate, excluded, nonSampleOutcomes, scopedArgs = [] } = result;
@@ -353,6 +540,28 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
   // invocation's job is to show you what is in the ledger before you filter it.
   if (commit === 'HEAD') {
     commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  }
+
+  const specArg = arg('spec');
+  if (specArg !== undefined) {
+    if (!deviceKey) {
+      console.log('--spec needs --device <key>; device keys come from npm run device:status.');
+      process.exit(1);
+    }
+    const pooled = readPooledRuns(ledgerFor(run));
+    const spec = pooled
+      .flatMap((r) => r.timings ?? [])
+      .map((timing) => timing.name)
+      .find((name) => name?.endsWith(specArg));
+    const samples = spec ? specSamples(pooled, { spec, deviceKey }) : [];
+    if (!samples.length) {
+      console.log(`no clean run of ${specArg} on ${deviceKey}`);
+      process.exit(0);
+    }
+    const placed = placeCommits(samples.map((s) => s.commit));
+    const rows = [{ spec, history: specHistory(samples, placed) }];
+    for (const line of reportSpecHistory(rows, { full: true })) console.log(line);
+    process.exit(0);
   }
 
   const file = ledgerFor(run);
