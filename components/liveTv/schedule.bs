@@ -980,13 +980,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     detailsGrp.setFocus(false)
     gridGrp.setFocus(true)
     return true
-  else if key = "back"
-    ' The TV guide lives inside the router-owned library view: leave it via the router (back
-    ' to Home / the previous routed view).
-    sgRouter.goBack()
-    return true
   end if
 
+  ' Any other Back goes on to the router's outlet, which leaves the guide's library view, and a Back it
+  ' refuses mid-navigation reaches JRScene, which drops it (and counts it in RTA builds).
   return false
 end function
 

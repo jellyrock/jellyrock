@@ -51,7 +51,10 @@ describe('key handlers and the dropped-key count', () => {
         .split('\n')
         .map((l) => l.trim());
       lines.forEach((l, i) => {
-        if (l === 'sgrouter.goBack()' && lines[i + 1] === 'return true') {
+        if (
+          l.toLowerCase() === 'sgrouter.goback()' &&
+          (lines[i + 1] ?? '').toLowerCase() === 'return true'
+        ) {
           offenders.push(`${path.relative(root, file)}:${i + 1}`);
         }
       });
