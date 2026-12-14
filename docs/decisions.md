@@ -3140,6 +3140,7 @@ Ruled out: refreshing an existing guide from `loadView()`, because `applyFilters
 
 **date**: 2026-12-01
 **status**: accepted
+**partially-superseded-by**: `store-frames-in-screenshots-repo` (where the store frames are kept)
 **related-files**: `scripts/capture-screenshots.js`, `scripts/screenshots-store.js`, `scripts/lib/screenshot-gallery.js`, `docs/dev/rta-tests.md`
 
 Gallery screenshots are lossy WebP at quality 95, and the store PNGs come from the Roku's own frame. The Roku saves each screenshot as a baseline JPEG at about quality 75, so lossless WebP only stored that JPEG's artifacts at 3 to 6 times the size: the 30 en_US images were 16.0 MB lossless and 5.2 MB at quality 95, measured 2026-12-01 with sharp 0.35.6. The operator chose quality 95 from a side-by-side because quality 90 visibly degrades the watched check mark. The capture keeps each store screen's device frame in the gitignored `.store-frames/` folder at the repo root, outside `out/`, which every build clears, and `npm run screenshots:store` makes the PNGs from those frames, not from the gallery WebP, so the store listing never takes a second lossy step and the gallery's quality never affects it. The store step fails, naming each missing frame, when a store screen's frame is absent.
@@ -3247,6 +3248,17 @@ A committed seek resumes a paused song, and the RTA spec pins that rather than a
 The bslint rule `prefer-dot-access`, new in 1.0.0-alpha.59 at `warn`, is off. It asks for `aa.key` in place of `aa["key"]` only where the key's case cannot matter (reads and lowercase sets; it skips an uppercase set on an AA), so it catches no bug. On arrival it flagged 135 sites in 25 files. The key-casing bugs this repo has had were writes it exempts: an unquoted literal key sent the session socket's keep-alive as `messagetype` (#974), and a dot-assignment lowercased `conditions` and was harmless only because that endpoint ignores case (#870). The guard for that class stays the one in code-style.md's Associative array keys section: quoted keys, and a test that checks the casing through `FormatJson()`.
 
 Ruled out: fixing every site and raising the rule to `error`, a 25-file churn for style alone, where 2 of the 135 suggested rewrites fail the BrighterScript type check (`dialog.items` collides with the node's `Items()` method, and dot access on a field added at runtime to a typed `roSGNodeNode`) and the message points at neither `setFields()` nor `getField()`. Also ruled out: fixing the sites and keeping `warn`, since nothing fails on a warning and they come back. Check it again when the rule leaves alpha, or if it starts to catch a write whose case reaches the outside.
+
+## decision-id: store-frames-in-screenshots-repo
+
+**date**: 2026-12-13
+**status**: accepted
+**partially-supersedes**: `screenshot-lossy-webp-store-frames` (where the store frames are kept)
+**related-files**: `scripts/capture-screenshots.js`, `scripts/screenshots-store.js`, `scripts/lib/screenshot-gallery.js`, `scripts/screenshots-index.js`, `docs/dev/rta-tests.md`
+
+The capture keeps each store screen's device frame in the screenshots repo, as `store/<locale>/<screen>.jpg`, and `npm run screenshots:publish` commits it with the gallery. `npm run screenshots:store` reads only published frames from the clone: it fast-forwards a clean main and refuses unpublished frames, local commits or another branch. It copies each frame unchanged: the store takes a 1920 by 1080 JPEG or PNG, and the Roku's JPEG converted to PNG has identical pixels at 5 to 12 times the size, measured 2026-12-13 on the 30 seed frames. The gitignored `.store-frames/` lived in the checkout that ran the capture, so a capture in a worktree left the main checkout with nothing to bundle, and the frames died with the worktree. The cost is repo growth on each store re-capture: 4.8 MB for 30 frames, measured 2026-12-13 with `du -sh`. jellyrock.app clones the repo blob-less and sparse, so its build skips them.
+
+Ruled out: preferring local frames when their file times are newer (two sources, file times are unreliable, and an unpublished capture could ship), the gallery WebP (a second lossy step), converting the frames to PNG (no gain, and a bigger upload), and a per-user frame folder (one machine only, and unreviewed).
 
 ## Migrated to ADRs
 

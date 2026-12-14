@@ -47,3 +47,18 @@ describe('generateIndex server and credits lines', () => {
     expect(readme()).not.toContain(CREDITS_LINE);
   });
 });
+
+describe('generateIndex store frames', () => {
+  const STORE_LINE = 'The `store/` folder holds';
+  it('explains the store folder when it holds frames', () => {
+    fs.mkdirSync(path.join(dir, 'store', 'en_US'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'store', 'en_US', 'home.jpg'), '');
+    const md = readme();
+    expect(md).toContain(STORE_LINE);
+    expect(md).not.toContain('](store/)');
+  });
+
+  it('leaves the store line out when there is no store folder', () => {
+    expect(readme()).not.toContain(STORE_LINE);
+  });
+});

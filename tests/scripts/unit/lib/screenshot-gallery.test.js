@@ -11,6 +11,7 @@ import {
   nonGalleryNames,
   frameExt,
   storeFrameDir,
+  storeSourceAction,
   manifestScreens,
   defaultScreenshotsDir,
   isScreenshotsRemote,
@@ -205,9 +206,48 @@ describe('frameExt', () => {
 });
 
 describe('storeFrameDir', () => {
-  it('is outside out/, which every build clears', () => {
-    expect(storeFrameDir('/repo')).toBe(path.join('/repo', '.store-frames'));
-    expect(storeFrameDir('/repo').startsWith(path.join('/repo', 'out'))).toBe(false);
+  it('is the store folder of the screenshots clone, so publish commits the frames', () => {
+    expect(storeFrameDir('/clone')).toBe(path.join('/clone', 'store'));
+  });
+});
+
+describe('storeSourceAction', () => {
+  const clean = {
+    dir: '/clone',
+    branch: 'main',
+    frameChanges: 0,
+    dirty: false,
+    behind: 0,
+    ahead: 0,
+  };
+  it('reads a clean main that matches origin', () => {
+    expect(storeSourceAction(clean)).toEqual({ action: 'read' });
+  });
+  it('reads when only gallery files are uncommitted and main matches origin', () => {
+    expect(storeSourceAction({ ...clean, dirty: true })).toEqual({ action: 'read' });
+  });
+  it('fast-forwards a clean main that is behind origin', () => {
+    expect(storeSourceAction({ ...clean, behind: 2 })).toEqual({ action: 'fast-forward' });
+  });
+  it('refuses another branch', () => {
+    const r = storeSourceAction({ ...clean, branch: 'refresh/x' });
+    expect(r.action).toBe('refuse');
+    expect(r.reason).toMatch(/refresh\/x/);
+  });
+  it('refuses store frames that are not published, naming the publish step', () => {
+    const r = storeSourceAction({ ...clean, frameChanges: 3, dirty: true });
+    expect(r.action).toBe('refuse');
+    expect(r.reason).toMatch(/screenshots:publish/);
+  });
+  it('refuses commits that are not on origin', () => {
+    const r = storeSourceAction({ ...clean, ahead: 1 });
+    expect(r.action).toBe('refuse');
+    expect(r.reason).toMatch(/origin\/main/);
+  });
+  it('refuses to fast-forward over uncommitted files, naming the pull', () => {
+    const r = storeSourceAction({ ...clean, dirty: true, behind: 1 });
+    expect(r.action).toBe('refuse');
+    expect(r.reason).toMatch(/pull --ff-only/);
   });
 });
 

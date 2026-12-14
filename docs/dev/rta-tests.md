@@ -475,7 +475,7 @@ The images live in their own repository, [`jellyrock/screenshots`](https://githu
 
 ### Image format and size
 
-Committed images are lossy WebP at quality 95, because the device frame is already a JPEG and quality 90 visibly softens small marks such as the watched check ([decision `screenshot-lossy-webp-store-frames`](../decisions.md)). The capture also keeps each store screen's device frame in `.store-frames/<locale>/`, which builds do not clear, and `npm run screenshots:store` turns those into PNGs in `out/store/<lang>/`. It fails with the list of missing frames when a store screen has none, so run a capture on the same machine first. Only the `galleryLocale` (en_US) folder holds every screen; other store locales hold only the store screens. The manifest records `format` and `galleryLocale` so the website can find `<locale>/<screen>.<format>`.
+Committed images are lossy WebP at quality 95, because the device frame is already a JPEG and quality 90 visibly softens small marks such as the watched check ([decision `screenshot-lossy-webp-store-frames`](../decisions.md)). The capture also keeps each store screen's device frame in the clone's `store/<locale>/` folder, and publish commits it with the gallery. `npm run screenshots:store` copies the published frames, unchanged, into `out/store/<lang>/` from any checkout or machine: the store takes a 1920 by 1080 JPEG or PNG, and a re-encode would only add artifacts. It fast-forwards a clean clone to `origin/main` first. It refuses frames that are not merged yet: publish, merge the PR, then run it. It fails with the list of missing frames when a store screen has none. Only the `galleryLocale` (en_US) folder holds every screen; other store locales hold only the store screens. The manifest records `format` and `galleryLocale` so the website can find `<locale>/<screen>.<format>`.
 
 ### Two capture tiers
 
@@ -507,7 +507,7 @@ DEPLOY=1 node scripts/capture-screenshots.js --screens=serverSelect,settings
 
 ### Store languages
 
-`screenshots:capture` writes every locale in `RTA_CONFIG.languages`. Only `RTA_CONFIG.storeLanguages`, the one hand-kept list of what ships, goes in the store listing. `npm run screenshots:store` copies those into `out/store/<lang>/` for upload. To add a store language, add it to `storeLanguages` and run it again; `storeLocales` in `screenshots.json` tells the website which they are.
+`screenshots:capture` writes every locale in `RTA_CONFIG.languages`. Only `RTA_CONFIG.storeLanguages`, the one hand-kept list of what ships, goes in the store listing. `npm run screenshots:store` copies those into `out/store/<lang>/` for upload. To add a store language, add it to `storeLanguages`, then capture and publish again; `storeLocales` in `screenshots.json` tells the website which they are.
 
 ## Load windows, and testing on a second device
 

@@ -10,23 +10,27 @@
  *    are bundled. The locale folders also hold website-gallery-only screens, which
  *    must not end up in the store upload.
  *
- * The Roku Developer Portal wants PNG. The PNGs come from the device frames the capture
- * keeps in .store-frames/ (gitignored), not from the gallery's lossy WebP, so the store
- * listing never takes the gallery's lossy step. They land in out/store/<lang>/, ready to
- * upload. A store screen with no kept frame fails the run: run `npm run screenshots:capture`
- * on this machine first. Adding a store language = add it to storeLanguages and re-capture.
+ * The store takes 1920x1080 JPEG or PNG, so each device frame the capture keeps in the
+ * screenshots clone's store/<locale>/ folder is copied byte for byte, never re-encoded: the
+ * Roku's own JPEG is the best copy there is, and a re-encode would add artifacts. The frames are
+ * not the gallery's lossy WebP either. Only published frames ship: the run fast-forwards a clean
+ * clone to origin/main, and refuses frames that are not merged yet. The frames land in
+ * out/store/<lang>/, ready to upload. A store screen with no frame fails the run.
+ * Adding a store language = add it to storeLanguages, capture and publish.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 import { RTA_CONFIG } from '../tests/rta/config.js';
 import { SCREENS } from '../tests/rta/screens.js';
 import {
   STORE_FRAME_EXTS,
+  resolveScreenshotsDir,
+  runGit,
   storeFrameDir,
   storeBundle,
   storeScreenNames,
+  storeSourceAction,
 } from './lib/screenshot-gallery.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -46,9 +50,37 @@ if (notCaptured.length) {
   process.exit(1);
 }
 
+let shotsDir;
+try {
+  shotsDir = resolveScreenshotsDir();
+} catch (e) {
+  console.error(e.message);
+  process.exit(1);
+}
+const git = (...args) => runGit(['-C', shotsDir, ...args]);
+const status = (...paths) =>
+  git('status', '--porcelain', '--untracked-files=all', '--', ...paths)
+    .split('\n')
+    .filter(Boolean);
+git('fetch', 'origin');
+const source = storeSourceAction({
+  dir: shotsDir,
+  branch: git('rev-parse', '--abbrev-ref', 'HEAD'),
+  frameChanges: status('store').length,
+  dirty: status().length > 0,
+  behind: Number(git('rev-list', '--count', 'HEAD..origin/main')),
+  ahead: Number(git('rev-list', '--count', 'origin/main..HEAD')),
+});
+if (source.action === 'refuse') {
+  console.error(source.reason);
+  process.exit(1);
+}
+if (source.action === 'fast-forward') git('merge', '--ff-only', 'origin/main');
+console.log(`Store frames from ${shotsDir} at ${git('rev-parse', '--short', 'HEAD')}`);
+
 const frameFor = (lang, name) => {
   for (const ext of STORE_FRAME_EXTS) {
-    const p = path.join(storeFrameDir(repoRoot), lang, `${name}.${ext}`);
+    const p = path.join(storeFrameDir(shotsDir), lang, `${name}.${ext}`);
     if (fs.existsSync(p)) return p;
   }
   return null;
@@ -61,12 +93,10 @@ const { jobs, missing } = storeBundle({
 
 fs.rmSync(outDir, { recursive: true, force: true });
 const counts = new Map();
-for (const { lang, name, src } of jobs) {
+for (const { lang, src } of jobs) {
   const to = path.join(outDir, lang);
   fs.mkdirSync(to, { recursive: true });
-  await sharp(src)
-    .png()
-    .toFile(path.join(to, `${name}.png`));
+  fs.copyFileSync(src, path.join(to, path.basename(src)));
   counts.set(lang, (counts.get(lang) ?? 0) + 1);
 }
 for (const [lang, n] of counts) console.log(`  ${lang}: ${n} screens`);
@@ -75,8 +105,8 @@ console.log(`\nBundled ${jobs.length} screenshots -> ${path.relative(repoRoot, o
 if (missing.length) {
   console.error(`\nMissing store frames:\n  ${missing.join('\n  ')}`);
   console.error(
-    '\nThe store set is incomplete. Run `npm run screenshots:capture` on this machine first ' +
-      '(frames are kept only by a capture here).',
+    '\nThe store set is incomplete. Run `npm run screenshots:capture`, then ' +
+      '`npm run screenshots:publish`, merge its PR, and run this again.',
   );
   process.exit(1);
 }
