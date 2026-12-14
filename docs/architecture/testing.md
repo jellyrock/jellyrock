@@ -8,7 +8,7 @@ related-files:
   - bsconfig-tests.json
   - bsconfig-tests-unit.json
   - bsconfig-tests-integration.json
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-14
 ---
 
 # Testing
@@ -77,7 +77,7 @@ Each has a `build:` twin that only builds (`build:tdd`, `build:tests-unit`, `bui
 
 **Each run leaves a record.** The runner opens a run through [`scripts/run-record.js`](../../scripts/run-record.js), which writes `run-meta.json` under `.device-runs/device/runs/<device key>/` for this run (who held the lock, and the start and end times) and appends one line, lock state included, to `.device-runs/device/runs.jsonl`, a ledger that is never reset. RTA uses the same record. The Rooibos runner needs it too because of [#800](https://github.com/jellyrock/jellyrock/issues/800): a Rooibos test that used the shared demo server went red when a run crossed the top of the hour, and the server reset under it. The record's time window shows that. It also keeps each suite's wall time, read from the console as the suite starts. The folder is `out/device/`, not `out/rta/`, so the Rooibos runner never pulls in the RTA client. Details: [`device-runs.md`](device-runs.md#one-record-directory-per-run-kind).
 
-Each ledger line carries an `outcome` from `RUN_OUTCOMES` in [`scripts/run-record.js`](../../scripts/run-record.js): `passed`, `failed`, `interrupted`, `blocked`, `stopped-early` or `crashed`, where `crashed` is the default when nothing closed the run. Only `passed` and `failed` reached a verdict and count as evidence about the app. The others never did, so a flake rate leaves them out entirely; `npm run flake-baseline` applies that split ([`device-runs.md`](device-runs.md#how-a-flake-baseline-chooses-and-why)).
+Each ledger line carries an `outcome` from `RUN_OUTCOMES` in [`scripts/run-record.js`](../../scripts/run-record.js): `passed`, `failed`, `interrupted`, `blocked`, `stopped-early` or `crashed`, where `crashed` is the default when nothing closed the run. The Rooibos runner leaves a run whose build never started open, so it is `crashed` too. Only `passed` and `failed` reached a verdict and count as evidence about the app. The others never did, so a flake rate leaves them out entirely; `npm run flake-baseline` applies that split ([`device-runs.md`](device-runs.md#how-a-flake-baseline-chooses-and-why)).
 
 ### Agents run the suites too
 
