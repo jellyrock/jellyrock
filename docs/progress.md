@@ -435,6 +435,12 @@ Not checked: GitHub's create-after-delete behavior. Not measured.
 
 `scripts/rta-run.js` prints a scoped run's skip reasons ("No executed cases (…)") only under `if (affected || passthrough.length)`. A probe run (`npm run rta:probe -- <name>`, added on branch `test/rta-probe-command`) forwards no passthrough args, so a probe whose case skips says nothing about why. Found in the review of that branch's work commit `6acf1f089`; the PR went up without the fix on the operator's call. Close it by adding `probe` to that condition, with a check that a probe whose only case skips prints its note (the condition sits in the runner's main flow, so the check is a device run of a probe that calls `ctx.skip()` with a reason on `PUBLIC_SKIP_NOTES`, or a refactor that makes the condition testable).
 
+#### A removed worktree takes its device-run ledger with it `[fid: device-runs-ledger-lost-with-worktree]` `[captured 2026-12-14]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: scripts/lib/device-state-path.cjs#deviceStateRoot]`
+
+Each local checkout keeps its device-run state in its own `.device-runs/` folder, so removing a finished worktree deletes its run ledger, and with it the history a per-spec pass rate reads. Measured 2026-12-14: the 168 clean RTA runs with per-spec results were spread over 12 checkouts, and this project's worktree held 38 of them. The per-spec pass rate pools every checkout that still exists (decided 2026-12-14, option `pool`), so history in a removed worktree is gone for good.
+
+CI already keeps one ledger outside the checkout through `RTA_STATE_ROOT` (`deviceStateRoot()` in `scripts/lib/device-state-path.cjs`). Closes by giving local runs one per-user root outside every checkout, the same way, and merging the existing ledgers into it once. Not now: the root also holds the lock residue, registry snapshots and per-run files that every device entry point reads, so it needs its own plan and a device check. Related: `device-runs-dir-no-operator-verb` (no verb to prune or clean the same folder).
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
