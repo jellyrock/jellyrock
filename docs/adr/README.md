@@ -81,3 +81,4 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0067](0067-flac-seek-refused-without-transcoding.md) | Without audio transcoding, a FLAC seek is refused (partially supersedes 0052) | Accepted | 2026-12-03 |
 | [0068](0068-readiness-flag-and-per-screen-signal.md) | Screen readiness has its own build flag, and each screen publishes it (partially supersedes 0027) | Accepted | 2026-12-07 |
 | [0069](0069-rta-verbs-and-screen-objects.md) | RTA specs drive the device through verbs and screen objects | Accepted | 2026-12-10 |
+| [0070](0070-keys-during-a-screen-swap-end-at-the-scene.md) | Keys sent during a screen swap end at the scene, which drops and counts them | Accepted | 2026-12-13 |

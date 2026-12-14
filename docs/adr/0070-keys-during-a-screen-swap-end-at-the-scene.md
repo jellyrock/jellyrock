@@ -1,0 +1,10 @@
+# ADR 0070: Keys sent during a screen swap end at the scene, which drops and counts them
+
+**Status:** Accepted
+**Date:** 2026-12-13
+
+**related-files**: `components/JRScreen.bs`, `components/JRScene.bs`, `components/ItemGrid/BaseGridView.bs`, `source/utils/globals.bs`, `tests/rta/lib/steps.js`, `tests/rta/lib/verbs.js`, `tests/rta/lib/dropped-keys.test.js`
+
+During a screen swap, every key that cannot take effect ends at one place, `JRScene`, which drops it on purpose. `JRScreen.beforeViewClose()` clears the focused node and then focuses the scene. The router removes a closing view without moving focus, so a key sent then would reach no handler. The scene takes focus only once the node holding it lets go, and clearing focus alone leaves nothing focused, so a Back then exits the app. `JRScene.onKeyEvent` drops a key in three cases: input is blocked, Back or Options arrive while the router navigates, or any key reaches the scene while the scene itself holds focus mid-navigation. A key a screen acted on (a grid's OK that starts a navigation) bubbles up with focus on that screen, so it is never dropped. Grids leave Back to the router's outlet, so a Back the router refuses reaches the scene instead of being consumed. In RTA builds `dropKey()` counts each drop in `m.global.rtaDroppedKeys`, and `press` re-sends exactly the counted keys ([ADR 0069](0069-rta-verbs-and-screen-objects.md), amended 2026-12-13).
+
+Two alternatives were ruled out. A focus-based guess per test site, the old `resend: true`, reads a slow screen the same as a lost key, and it double-pressed Play on 2026-12-10. Patching the vendored router to move focus fixes only the close window, and leaves a patch to carry. Measured on the main test device on 2026-12-13: with this in place, a burst of two Backs from details reached Home in 20 of 20 rounds with every drop counted, against 10 of 16 counted before the close-time focus move. A plain Back sent the moment focus lands reached Home in 20 of 20 with no false drops.
