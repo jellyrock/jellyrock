@@ -2189,10 +2189,6 @@ Options: `check` (recommended): a Vitest file in `tests/scripts/unit/` that read
 
 Not checked: whether a mismatch has ever reached a release; I searched commit messages only, not issues.
 
-#### The search hints wait exists twice: the search screen object and nav.js `[fid: rta-search-hints-wait-two-copies]` `[captured 2026-12-12]` `[touches: tests/rta/lib/nav.js#typeAndWaitForHints, tests/rta/lib/screens/search.js]`
-
-`search.typeForHints` in `tests/rta/lib/screens/search.js` (Search migration, 2026-12-11) carries a copy of the hints wait in `typeAndWaitForHints` in `tests/rta/lib/nav.js`: wait until the first suggestion differs from the recent list's first row. The `nav.js` copy stays because `navSearchTyping` (the screen registry's typing nav) still calls it, so the two can drift. Close by moving `navSearchTyping` onto `search.typeForHints` once the screen registry's navs reach the standard, then deleting `typeAndWaitForHints` from `nav.js`.
-
 #### Tests cannot run the same fixture on every supported Jellyfin version `[fid: test-fixture-every-server-version]` `[captured 2026-12-12]` `[prompt: /start-project test-fixture-matrix fid:test-fixture-every-server-version]` `[related: fid:live-tv-restart-wiring-untested]`
 
 Device TDD, integration and RTA runs cannot test JellyRock the same way on every supported Jellyfin version. The RTA fixture server is one version (12.4) by design. The version-line servers the maintainer runs for cross-version checks are a local setup outside version control that reads its media from network storage, and that media lacks what the app needs tested (local trailers, multiple versions and the rest). The Live TV guide, playable HLS channels and 4K clips are scripts in that same setup, so a test that needs one cannot run the same way on every version, or in CI. Found 2026-12-12 in the `rta-standard-way` session that set out to move RTA to the always-on fixture.
