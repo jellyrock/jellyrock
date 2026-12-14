@@ -40,6 +40,9 @@ const readCellCounts = vi.fn();
 const scrollFocus = vi.fn();
 const readReadiness = vi.fn();
 const waitSettled = vi.fn();
+const walkHomeToFirstRow = vi.fn();
+const walkOverhangRowTo = vi.fn();
+const readDroppedKeys = vi.fn();
 
 // nav.js's own imports from verbs.js, stubbed at that seam like steps.js, so a change inside verbs.js cannot break these cases.
 vi.mock('./verbs.js', () => ({ focusIn: vi.fn(), type: vi.fn() }));
@@ -56,7 +59,9 @@ vi.mock('./steps.js', () => ({
   waitFocusInHomeContent: (...a) => waitFocusInHomeContent(...a),
   homeListId: (...a) => homeListId(...a),
   waitHome: (...a) => waitHome(...a),
-  walkHomeToFirstRow: vi.fn(),
+  walkHomeToFirstRow: (...a) => walkHomeToFirstRow(...a),
+  walkOverhangRowTo: (...a) => walkOverhangRowTo(...a),
+  readDroppedKeys: (...a) => readDroppedKeys(...a),
   overhangWalkKey: vi.fn(),
   hasChildren: (v) => typeof v === 'number' && v > 0,
   sendCounted: vi.fn(async () => vi.fn(async () => 0)),
@@ -108,6 +113,7 @@ const {
   menuImagesPainted,
   firstTileWithImage,
   openChildDetailByRowType,
+  focusOverhangIcon,
 } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
@@ -836,5 +842,65 @@ describe('openChildDetailByRowType — the Down waits for the rows (#1142)', () 
       record: { kind: FAILURE_KINDS.DETAIL_ROW_NOT_FOUND },
     });
     expect(press.mock.calls.some(([key]) => key === 'Down')).toBe(false);
+  });
+});
+
+describe('focusOverhangIcon — a lost first Up is recorded, not only printed', () => {
+  let warn;
+  beforeEach(() => {
+    recordRecovery.mockReset();
+    press.mockReset();
+    waitHome.mockReset().mockResolvedValue(undefined);
+    walkHomeToFirstRow.mockReset().mockResolvedValue({ walked: 0, from: null });
+    walkOverhangRowTo.mockReset().mockResolvedValue({ upPresses: 0 });
+    readDroppedKeys.mockReset().mockResolvedValue(3);
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  it('records a re-pressed first Up with where focus was and the keys the app dropped', async () => {
+    walkOverhangRowTo.mockResolvedValue({
+      upPresses: 1,
+      firstUp: { at: Date.now() + 50, keyPath: '#routerOutlet.#viewTarget.#abc.#homeRows' },
+    });
+    readDroppedKeys.mockReset().mockResolvedValueOnce(3).mockResolvedValueOnce(4);
+    await focusOverhangIcon('settingsIcon');
+    expect(recordRecovery).toHaveBeenCalledTimes(1);
+    const entry = recordRecovery.mock.calls[0][0];
+    expect(entry.what).toBe('first Up did not leave Home');
+    expect(entry.observed).toMatchObject({
+      iconId: 'settingsIcon',
+      upResent: 1,
+      focusAtResend: '#routerOutlet.#viewTarget.#abc.#homeRows',
+      keysDroppedSinceUp: 1,
+      msToResend: expect.any(Number),
+    });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('re-pressed 1'));
+  });
+
+  it('records nothing when the first Up left Home', async () => {
+    await focusOverhangIcon('settingsIcon');
+    expect(recordRecovery).not.toHaveBeenCalled();
+  });
+
+  it('records Home resting off row 0 before the escape', async () => {
+    walkHomeToFirstRow.mockResolvedValue({ walked: 2, from: 2 });
+    await focusOverhangIcon('settingsIcon');
+    expect(recordRecovery).toHaveBeenCalledTimes(1);
+    const entry = recordRecovery.mock.calls[0][0];
+    expect(entry.what).toBe('Home off row 0 before the overhang');
+    expect(entry.observed).toEqual({ iconId: 'settingsIcon', from: 2, walked: 2 });
+  });
+
+  it('leaves the drop count out when the build has no counter', async () => {
+    readDroppedKeys.mockReset().mockResolvedValue(undefined);
+    walkOverhangRowTo.mockResolvedValue({ upPresses: 1 });
+    await focusOverhangIcon('settingsIcon');
+    const { observed } = recordRecovery.mock.calls[0][0];
+    expect(observed.keysDroppedSinceUp).toBeUndefined();
+    expect(observed.msToResend).toBeUndefined();
+    expect(observed.upResent).toBe(1);
   });
 });

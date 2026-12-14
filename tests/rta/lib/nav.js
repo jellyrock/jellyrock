@@ -37,6 +37,7 @@ import {
   waitOsdUp,
   walkFocusUntil,
   walkHomeToFirstRow,
+  readDroppedKeys,
   hasChildren,
   sendCounted,
   resendUntilFocusInside,
@@ -76,31 +77,55 @@ export async function focusOverhangIcon(iconId) {
   // recovers from one can mask the very regression a run exists to catch.
   const { walked, from } = await walkHomeToFirstRow();
   if (walked > 0) {
-    console.warn(
-      `[nav] Home was resting on row ${from}, not row 0 — walked up ${walked} time(s) ` +
-        'before reaching the overhang. Up cannot leave Home from any other row, so this ' +
-        'would previously have failed as "screen never loaded". Worth investigating why ' +
-        'the first row was not focused after a relaunch.',
-    );
+    const detail =
+      `Home was resting on row ${from}, not row 0 — walked up ${walked} time(s) ` +
+      'before reaching the overhang. Up cannot leave Home from any other row, so this ' +
+      'would previously have failed as "screen never loaded". Worth investigating why ' +
+      'the first row was not focused after a relaunch.';
+    recordRecovery({
+      at: new Date().toISOString(),
+      what: 'Home off row 0 before the overhang',
+      detail,
+      observed: { iconId, from, walked },
+    });
+    console.warn(`[nav] ${detail}`);
   }
+  const droppedBefore = await readDroppedKeys();
+  const sentAt = Date.now();
   await press(ecp.Key.Up); // home content -> overhang
   // The key is chosen from where focus IS, not from where the walk assumes it got to: while
   // focus is still in Home's rows the escape has not happened and Right can only walk the row.
   // See `overhangWalkKey`, which carries the recorded failures this rule comes from.
-  const { upPresses: escapeRetries } = await walkOverhangRowTo(iconId, {
+  const { upPresses: escapeRetries, firstUp } = await walkOverhangRowTo(iconId, {
     timeout: 15000,
     interval: 400,
     label: `overhang ${iconId}`,
   });
   if (escapeRetries > 0) {
-    // Announced, not swallowed. A retry that succeeds means the FIRST Up was lost while Home
-    // was still settling (the open half of #789). This line is the only thing that says so,
-    // and a run that prints it is the run worth capturing.
-    console.warn(
-      `[nav] overhang ${iconId}: the first Up did not leave Home — re-pressed ${escapeRetries} ` +
-        "time(s) before the escape took. Focus was still inside Home's rows, where Right " +
-        'cannot help. Worth investigating why Up was lost (see #789).',
-    );
+    // The ledger keeps what the console line loses. `keysDroppedSinceUp` above zero means the
+    // app dropped a key on purpose (a screen swap, ADR 0070), and it counts every key dropped
+    // through the walk, re-sent Ups included. `msToResend` tells a lost Up from a slow one.
+    const droppedAfter = await readDroppedKeys();
+    const detail =
+      `overhang ${iconId}: the first Up did not leave Home — re-pressed ${escapeRetries} ` +
+      "time(s) before the escape took. Focus was still inside Home's rows, where Right " +
+      'cannot help. Worth investigating why Up was lost (see #789).';
+    recordRecovery({
+      at: new Date().toISOString(),
+      what: 'first Up did not leave Home',
+      detail,
+      observed: {
+        iconId,
+        upResent: escapeRetries,
+        msToResend: firstUp ? firstUp.at - sentAt : undefined,
+        focusAtResend: firstUp?.keyPath,
+        keysDroppedSinceUp:
+          droppedBefore === undefined || droppedAfter === undefined
+            ? undefined
+            : droppedAfter - droppedBefore,
+      },
+    });
+    console.warn(`[nav] ${detail}`);
   }
 }
 

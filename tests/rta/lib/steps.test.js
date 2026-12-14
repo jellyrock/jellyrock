@@ -868,9 +868,10 @@ describe('walkOverhangRowTo — the one row walk, key per tick from where focus 
     sendKeypress.mockImplementation(async () => {
       i += 1;
     });
-    await expect(walkOverhangRowTo('searchIcon', { interval: 1 })).resolves.toEqual({
-      upPresses: 2,
-    });
+    const result = await walkOverhangRowTo('searchIcon', { interval: 1 });
+    expect(result.upPresses).toBe(2);
+    expect(result.firstUp.keyPath).toBe(inHomeRows.keyPath);
+    expect(result.firstUp.at).toEqual(expect.any(Number));
     expect(sendKeypress.mock.calls.map(([k]) => k)).toEqual(['Up', 'Up', 'Right']);
   });
 
