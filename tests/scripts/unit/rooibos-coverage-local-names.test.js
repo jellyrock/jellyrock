@@ -2,12 +2,14 @@
 //
 // BrighterScript finds a local by statement position: while validating it records where in a
 // block each local becomes known. The coverage processor then inserts a line-report call before
-// each statement, which shifts every later statement. Unpatched, a statement could end up where
+// each statement, which shifts every later statement. Before the fix, a statement could end up where
 // its local was not known yet, and a local that shares its name with a namespace member was
 // written as that member (`user.settings.x` as `user_settings_x`), which fails on the device.
 // Each fixture is a shape that crashed `npm run test:complete`.
 //
-// brighterscript 1.0.0-alpha.59 fixes this in the compiler (brighterscript PR #1998, reported as rooibos#462), and the local patch that worked around it is gone. These cases run the installed Rooibos and brighterscript, so a release that brings the bug back fails here.
+// brighterscript 1.0.0-alpha.59 fixes this in the compiler (brighterscript PR #1998, reported as
+// rooibos#462), and the local patch that worked around it is gone. These cases run the installed
+// Rooibos and brighterscript, so a release that brings the bug back fails here.
 
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
