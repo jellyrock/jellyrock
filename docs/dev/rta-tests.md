@@ -527,7 +527,7 @@ Every RTA entry point checks the on-device component is there before its first O
 
 Why the run refuses rather than waiting longer: [Why the ODC check is a gate](../architecture/device-runs.md#why-the-odc-check-is-a-gate-not-a-longer-timeout).
 
-A port that is open while the component never answers is a separate case: *"the ODC port is open but the component never answered ... within 60 s"*, an upstream defect (followup `rta-odc-connect-hang` in [`progress.md`](../progress.md)). Kill the run and deploy again.
+A port that is open while the component never answers is a separate case: *"the ODC port is open but the component never answered ... within 60 s"*, an upstream defect, described at `REGISTRY_READ_TIMEOUT_MS` in [`registry.js`](../../tests/rta/lib/registry.js). Kill the run and deploy again.
 
 ## Leaving the device as you found it
 
