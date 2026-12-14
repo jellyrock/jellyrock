@@ -296,6 +296,18 @@ export function recordFailure(entry, file = failuresPath()) {
   appendJsonLine(file, entry);
 }
 
+/** The property a throw site sets on an error it has already written a failure record for. */
+export const RECORDED_FAILURE = 'rtaFailureKind';
+
+/** Mark `error` as recorded under `kind`, so the run-record reporter does not record it again. Returns `error`. */
+export function markRecorded(error, kind) {
+  error[RECORDED_FAILURE] = kind;
+  return error;
+}
+
+/** True when a throw site already wrote a failure record for this (serialized) error. */
+export const isRecordedFailure = (error) => typeof error?.[RECORDED_FAILURE] === 'string';
+
 /** Drop any records left by a previous run, so a fold can only ever see this one's. */
 export function resetFailures(file = failuresPath()) {
   try {
@@ -830,6 +842,17 @@ export const FAILURE_KINDS = Object.freeze({
    * Not in `BLOCKING_KINDS`: the app crashing is the build's fault.
    */
   APP_CRASH: 'app-crash',
+  /**
+   * A case failed on an error no throw site recorded (a plain `expect`, a `TypeError`, a
+   * Vitest timeout). Written by the run-record reporter, so it carries no device state,
+   * only the test, the spec file and the error's message.
+   */
+  TEST_FAILED: 'test-failed',
+  /**
+   * A suite hook (`beforeAll`, `afterAll`) threw, or the spec file failed to load. Its
+   * cases come back skipped with no error, so without this record nothing names the failure.
+   */
+  SUITE_FAILED: 'suite-failed',
 });
 
 const KNOWN_KINDS = new Set(Object.values(FAILURE_KINDS));
@@ -1282,9 +1305,7 @@ export function formatRunSummary(summary, file = failuresPath()) {
   }
   if (failures.length) {
     const scope = cumulative ? `this watch session (${window})` : 'this run';
-    lines.push(
-      `${tag} ${failures.length} failure(s) captured with device state in ${scope} → ${file}`,
-    );
+    lines.push(`${tag} ${failures.length} failure(s) recorded in ${scope} → ${file}`);
     for (const f of failures) {
       // `context` covers the two entry points Vitest cannot label: a screenshot
       // screen and a demo take. Without the take name a demo failure reads as a
@@ -1304,7 +1325,8 @@ export function formatRunSummary(summary, file = failuresPath()) {
             ? ` dialog=${dialog.subtype ?? '?'}${dialog.title ? `("${dialog.title}")` : ''}`
             : '') +
           (f.state?.shell?.isRemoteDisabled === true ? ' input=BLOCKED' : '') +
-          (f.afterHourBoundary && resets ? ' [AFTER the hourly reset]' : ''),
+          (f.afterHourBoundary && resets ? ' [AFTER the hourly reset]' : '') +
+          (f.message && !f.state ? `; ${String(f.message).split('\n')[0]}` : ''),
       );
       if (f.known) {
         lines.push(`${tag}     known: ${f.known.ref}${f.known.title ? ` (${f.known.title})` : ''}`);

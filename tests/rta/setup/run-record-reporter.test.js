@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import RunRecordReporter from './run-record-reporter.js';
-import { readTimings } from '../../../scripts/run-record.js';
+import { readFailures, readTimings } from '../../../scripts/run-record.js';
 
 let dir;
 beforeEach(() => {
@@ -19,7 +19,9 @@ const fakeModule = (overrides = {}) => ({
   moduleId: path.join(process.cwd(), 'tests/rta/specs/home.spec.js'),
   diagnostic: () => ({ duration: 1234.4 }),
   state: () => 'passed',
+  errors: () => [],
   children: {
+    allSuites: () => [],
     allTests: () => [
       {
         fullName: 'home > a',
@@ -86,6 +88,103 @@ describe('run-record reporter', () => {
     });
     expect(read[1]).toMatchObject({ kind: 'test', file: read[0].name, name: 'home > a', ms: 11 });
     expect(read[2]).toMatchObject({ kind: 'test', ms: 0, state: 'skipped' });
+  });
+
+  const failedCase = (errors, fullName = 'grp > plain expect') => ({
+    fullName,
+    diagnostic: () => undefined,
+    result: () => ({ state: 'failed', errors }),
+  });
+  const failures = () => readFailures(path.join(dir, 'failures.jsonl'));
+  const moduleWith = (overrides) =>
+    fakeModule({ children: { allSuites: () => [], allTests: () => [], ...overrides } });
+
+  it('records a failed case', () => {
+    new RunRecordReporter().onTestModuleEnd(
+      moduleWith({
+        allTests: () => [failedCase([{ name: 'AssertionError', message: 'expected 1 to be 2' }])],
+      }),
+    );
+    expect(failures()).toEqual([
+      expect.objectContaining({
+        kind: 'test-failed',
+        test: 'grp > plain expect',
+        file: 'tests/rta/specs/home.spec.js',
+        message: 'expected 1 to be 2',
+        error: 'AssertionError',
+      }),
+    ]);
+  });
+
+  it('skips a failure a throw site recorded', () => {
+    new RunRecordReporter().onTestModuleEnd(
+      moduleWith({
+        allTests: () => [
+          failedCase([{ name: 'Error', message: 'x', rtaFailureKind: 'wait-for-timeout' }]),
+        ],
+      }),
+    );
+    expect(failures()).toEqual([]);
+  });
+
+  it('records a suite whose hook threw', () => {
+    new RunRecordReporter().onTestModuleEnd(
+      moduleWith({
+        allSuites: () => [
+          { fullName: 'hookgrp', errors: () => [{ name: 'Error', message: 'hook broke' }] },
+        ],
+        allTests: () => [
+          {
+            fullName: 'hookgrp > a',
+            diagnostic: () => undefined,
+            result: () => ({ state: 'skipped' }),
+          },
+        ],
+      }),
+    );
+    expect(failures()).toEqual([
+      expect.objectContaining({ kind: 'suite-failed', test: 'hookgrp', message: 'hook broke' }),
+    ]);
+  });
+
+  it('records a spec file that failed to load', () => {
+    new RunRecordReporter().onTestModuleEnd(
+      fakeModule({
+        errors: () => [{ name: 'Error', message: 'Cannot find module' }],
+        children: { allSuites: () => [], allTests: () => [] },
+      }),
+    );
+    const [record, ...rest] = failures();
+    expect(rest).toEqual([]);
+    expect(record).toMatchObject({ kind: 'suite-failed', message: 'Cannot find module' });
+    expect(record.test).toBeUndefined();
+  });
+
+  it('writes nothing for a passing file', () => {
+    new RunRecordReporter().onTestModuleEnd(fakeModule());
+    expect(failures()).toEqual([]);
+  });
+
+  it('cuts a long message', () => {
+    new RunRecordReporter().onTestModuleEnd(
+      moduleWith({ allTests: () => [failedCase([{ name: 'Error', message: 'a'.repeat(600) }])] }),
+    );
+    expect(failures()[0].message).toBe(`${'a'.repeat(500)}…`);
+  });
+
+  it('keeps timing records when the failure write throws', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const module = fakeModule();
+    module.children.allSuites = () => {
+      throw new Error('boom');
+    };
+    expect(() => new RunRecordReporter().onTestModuleEnd(module)).not.toThrow();
+    expect(readTimings(path.join(dir, 'timings.jsonl'))).toHaveLength(3);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('could not record failures'),
+      expect.anything(),
+    );
+    warn.mockRestore();
   });
 
   it('records nothing and does not throw when the module cannot be read', () => {

@@ -32,6 +32,8 @@ import {
   FAILURE_KINDS,
   BLOCKING_KINDS,
   isUnknownKind,
+  markRecorded,
+  isRecordedFailure,
   wasBlocked,
   rtaRunOutcome,
   foldAssertions,
@@ -1383,6 +1385,27 @@ describe('formatRunSummary', () => {
     expect(lines.join('\n')).toContain('re-run it inside one hour before debugging it');
   });
 
+  it('prints a recorded test failure with its message, cut to the first line', () => {
+    const text = formatRunSummary(
+      rta({
+        startedAt: '2026-08-10T14:02:00Z',
+        endedAt: '2026-08-10T14:14:00Z',
+        failures: [
+          {
+            kind: 'test-failed',
+            test: 'grp > a',
+            message: 'expected 1 to be 2\nmore',
+            at: '2026-08-10T14:05:00Z',
+          },
+        ],
+      }),
+    ).join('\n');
+    expect(text).toContain('1 failure(s) recorded in this run');
+    expect(text).toContain('grp > a — test-failed');
+    expect(text).toContain('expected 1 to be 2');
+    expect(text).not.toContain('more');
+  });
+
   it('tags each line with the RUN KIND, not with the RTA harness', () => {
     // This module is shared with the Rooibos runner, so a hardcoded `[rta]` would
     // print over `npm run test:unit`: the same "named for the other harness"
@@ -1842,5 +1865,13 @@ describe('known failures in the run summary', () => {
     const text = formatRunSummary({ ...summary, run: 'test:rta' }, 'x.jsonl').join('\n');
     expect(text).not.toContain('known-failures.json');
     expect(text).not.toContain('known:');
+  });
+});
+
+describe('markRecorded', () => {
+  it('marks an error as recorded; a plain one or none is not', () => {
+    expect(isRecordedFailure(markRecorded(new Error('x'), 'wait-for-timeout'))).toBe(true);
+    expect(isRecordedFailure(new Error('x'))).toBe(false);
+    expect(isRecordedFailure(undefined)).toBe(false);
   });
 });

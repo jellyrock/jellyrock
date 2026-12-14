@@ -29,7 +29,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
-import { FAILURE_KINDS, recordFailure } from '../../../scripts/run-record.js';
+import { FAILURE_KINDS, markRecorded, recordFailure } from '../../../scripts/run-record.js';
 import { RTA_CONFIG, isPrivateServer } from '../config.js';
 import { timed } from './step-timing.js';
 import {
@@ -92,6 +92,7 @@ function fail(err) {
       url: err.url,
       isAuth: err.isAuth || undefined,
     });
+    markRecorded(err, FAILURE_KINDS.SERVER_REQUEST_FAILED);
   } catch {
     /* the error we return is the signal that matters */
   }

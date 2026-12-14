@@ -238,6 +238,12 @@ describe('a failed request is never an empty result', () => {
     expect(recorded[0].isAuth).toBe(true);
   });
 
+  it('marks the error it throws, so the run-record reporter does not record it again', async () => {
+    routes['/Users/'] = [401, {}];
+    const error = await getLibraries(session()).catch((e) => e);
+    expect(error.rtaFailureKind).toBe('server-request-failed');
+  });
+
   it('types getBuffer failures too, so the module rule has no exception', async () => {
     // Its only caller discards the error, so nothing reads the type today. The point
     // is that "every request in this file throws JellyfinRequestError" stays true:
