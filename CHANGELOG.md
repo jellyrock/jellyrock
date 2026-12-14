@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.6.1](https://github.com/jellyrock/jellyrock/compare/v3.6.0...v3.6.1) - 2026-12-14
+
 ### Fixed
 
 - (livetv) Open the TV guide on the half hour and keep it there ([#1562](https://github.com/jellyrock/jellyrock/pull/1562)) by [@cewert](https://github.com/cewert)

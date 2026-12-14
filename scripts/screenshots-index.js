@@ -23,6 +23,7 @@ import {
   assertRegistry,
   galleryGroups,
   resolveScreenshotsDir,
+  storeFrameDir,
   wantedList,
 } from './lib/screenshot-gallery.js';
 
@@ -92,6 +93,11 @@ export function generateIndex(shotsDir) {
       ' hold only the 6 store screenshots, not the full gallery.';
   }
   md += '\n\n';
+  if (fs.existsSync(storeFrameDir(shotsDir))) {
+    md +=
+      "The `store/` folder holds the Roku's original frame for each store screenshot, per language." +
+      ' `npm run screenshots:store` bundles them, unchanged, for upload to the store listing.\n\n';
+  }
 
   let serverVersion;
   try {
