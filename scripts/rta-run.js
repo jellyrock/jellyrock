@@ -53,6 +53,7 @@ import {
   signalGroup,
   spawnOutsideTree,
 } from './lib/process-group.js';
+import { stopBeforeSuite } from './lib/rta-early-exit.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { loadKnownFailures } from './lib/known-failures.js';
 import {
@@ -335,16 +336,22 @@ let child = null;
 // The restore helper's pid once `handOff()` has started it. Declared here for the same
 // reason as `child`: the crash handler below reads it.
 let helperPid = null;
+// The run record, for the same reason: the handlers below read it, and a stop or crash
+// before `beginRun` finds it `null`.
+let run = null;
 // Until the spawn below there is no child and no restore to run, so a stop only has to free
 // the lock. Without this the default signal action exits and leaves the device claimed by a
 // dead pid until the lease expires.
 const stopBeforeSpawn = onStopOnce(
   ['SIGINT', 'SIGTERM', 'SIGHUP'],
-  async (signal) => {
-    console.log(`\n[rta] ${signal} before the suite started: releasing the device lock.`);
-    await lock.release();
-    process.exit(130);
-  },
+  (signal) =>
+    stopBeforeSuite({
+      run,
+      releaseLock: () => lock.release(),
+      exit: process.exit,
+      log: console.log,
+      signal,
+    }),
   {
     onAbandon: () => {
       console.log(
@@ -431,7 +438,7 @@ async function recordHost(phase) {
 // purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
 const known = loadKnownFailures();
 for (const warning of known.warnings) console.warn(`[rta] ${warning}`);
-const run = beginRun({
+run = beginRun({
   knownFailures: known.entries,
   lock,
   run: runName,
