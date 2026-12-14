@@ -4,6 +4,9 @@
 // afterwards finds nothing there. Unpatched, `handleClientSocketEvent()` and `closeSocket()` call
 // a method on that missing socket and the task crashes with `runtime error &hec`.
 // `patches/roku-test-automation+*.patch` makes both functions check the lookup first.
+// When a `roku-test-automation` release after 2.2.2 guards both functions itself, a Renovate bump
+// fails the patch step: delete the patch and this test, then check the guard is still there in
+// the new release's `RTA_OnDeviceComponentTask.brs`.
 
 import { createRequire } from 'node:module';
 import fs from 'node:fs';

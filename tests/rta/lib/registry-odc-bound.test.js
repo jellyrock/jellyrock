@@ -80,7 +80,7 @@ describe('readRegistryBounded — the first ODC call of a run cannot hang, or cr
     const err = await _internals
       .readRegistryBounded('the snapshot read', { timeoutMs: 40 })
       .catch((e) => e);
-    expect(err.message).toMatch(/rta-odc-connect-hang/); // where the upstream watch lives
+    expect(err.message).toMatch(/REGISTRY_READ_TIMEOUT_MS/); // where the upstream watch lives
     expect(err.message).toMatch(/npm run test:rta/); //     what to actually do about it
   });
 

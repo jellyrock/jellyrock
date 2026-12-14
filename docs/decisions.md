@@ -3260,6 +3260,14 @@ The capture keeps each store screen's device frame in the screenshots repo, as `
 
 Ruled out: preferring local frames when their file times are newer (two sources, file times are unreliable, and an unpublished capture could ship), the gallery WebP (a second lossy step), converting the frames to PNG (no gain, and a bigger upload), and a per-user frame folder (one machine only, and unreviewed).
 
+## decision-id: rta-failure-records-throw-site-tag
+
+**date**: 2026-12-14
+**status**: accepted
+**related-files**: tests/rta/setup/run-record-reporter.js, scripts/run-record.js, tests/rta/lib/diagnostics.js, tests/rta/lib/jellyfin.js
+
+Every failed RTA test leaves exactly one failure record. A throw site that writes its own record (`diagnosedError()`, a failed server request in `jellyfin.js`) marks the error it throws with `markRecorded()`. The run-record reporter, renamed from the timing reporter because it already writes the run record as each spec file ends and every run includes it, records the rest: a failed case as `test-failed`, and a failed suite hook or a spec file that failed to load as `suite-failed`. The hook case is needed because a failing `beforeAll` leaves its cases skipped with no error, so a reporter that read only cases would record nothing. Ruled out: recording every failed case even when its throw site already recorded one, which doubles the line and the count for every wait timeout; matching cases against `failures.jsonl` by test name, which ties two name formats together across processes; and a separate reporter, which a run passing `--reporter` drops unless it is also forced into the run. Evidence: on 2026-12-14, 180 of 501 failed runs across every checkout's ledger had an empty failure list, and a Vitest 5.1.2 probe showed that a property set on a thrown error reaches the reporter intact.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

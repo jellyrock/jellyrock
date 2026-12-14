@@ -169,10 +169,10 @@ A screensaver starts only after the device's idle timeout, which a healthy run n
 
 `readErrors=<n>` is in the `observed` payload too. ODC answers `found: false` for a path it resolved and didn't find, and fails only when the request did, so an ordinary "not there yet" timeout reports `readErrors=0`.
 
-Each failure also lands as a line in the run's `failures.jsonl`, which [`endRun`](../../scripts/run-record.js) folds into `run-meta.json` when the suite exits, then summarizes:
+Each failure also lands as a line in the run's `failures.jsonl`, and so does a failed test the wait capture does not cover, as `test-failed` with its test, spec file and the error's message. [`endRun`](../../scripts/run-record.js) folds the file into `run-meta.json` when the suite exits, then summarizes:
 
 ```text
-[rta] 2 failure(s) captured with device state in this run → out/rta/failures.jsonl
+[rta] 2 failure(s) recorded in this run → out/rta/failures.jsonl
 [rta]   00:55 probe B: forced timeout on ItemDetails — wait-for-timeout; view=ItemDetails focus=ResumeButton
 [rta]   00:56 probe C: forced timeout on a library grid — wait-for-timeout; view=BaseGridView loadState=loaded focus=JRMarkupGrid
 ```
@@ -291,7 +291,7 @@ An entry names where the failure is tracked and which failure it is:
 - **`ref`** is `fid:<slug>` for an open followup in `docs/progress.md`, or `#<number>` for a GitHub issue. The reason and history live there, never in the file.
 - **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record in the failures file the run summary names after the arrow (every run's records also stay in `.device-runs/rta/runs.jsonl`), not from the spec source: the summary line never shows `file`, and Vitest records a test inside a `describe` block as `<group> > <test>`.
 - **At least one of `file`, `test` or `label`** is required. `kind` alone would mark every timeout of that kind as known.
-- **An entry matches only a captured failure:** one the run summary lists under "failure(s) captured with device state". Today that is a wait timeout reported through `diagnosedError()`. A plain `expect` failure and a failed server request are never captured, so no entry can match them.
+- **An entry matches any recorded failure:** a wait timeout (with device state), a failed server request, a plain `expect` failure (`test-failed`), a failed suite hook or a spec file that failed to load (`suite-failed`). Every failed test leaves one record.
 
 Whoever investigates a recurring failure and files or finds its followup or issue adds the entry. The change that closes the followup removes it: `npm run lint:known-failures` fails when a `fid:` is not an open followup or a `file` is not a spec path that exists. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
 
@@ -527,7 +527,7 @@ Every RTA entry point checks the on-device component is there before its first O
 
 Why the run refuses rather than waiting longer: [Why the ODC check is a gate](../architecture/device-runs.md#why-the-odc-check-is-a-gate-not-a-longer-timeout).
 
-A port that is open while the component never answers is a separate case: *"the ODC port is open but the component never answered ... within 60 s"*, an upstream defect (followup `rta-odc-connect-hang` in [`progress.md`](../progress.md)). Kill the run and deploy again.
+A port that is open while the component never answers is a separate case: *"the ODC port is open but the component never answered ... within 60 s"*, an upstream defect, described at `REGISTRY_READ_TIMEOUT_MS` in [`registry.js`](../../tests/rta/lib/registry.js). Kill the run and deploy again.
 
 ## Leaving the device as you found it
 

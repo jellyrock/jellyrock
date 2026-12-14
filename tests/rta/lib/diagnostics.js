@@ -90,6 +90,7 @@ import {
   FAILURE_KINDS,
   HOURLY_RESET_NOTE,
   isUnknownKind,
+  markRecorded,
   recordFailure,
   runIsCumulative,
   runServerResetsHourly,
@@ -512,5 +513,5 @@ export async function diagnosedError(message, { kind, label, waitedMs, observed 
     afterHourBoundary && runServerResetsHourly()
       ? `\n        ↳ this run has crossed the top of the hour: ${HOURLY_RESET_NOTE}`
       : '';
-  return new Error(`${message}\n${formatState(state, observed)}${reset}`);
+  return markRecorded(new Error(`${message}\n${formatState(state, observed)}${reset}`), kind);
 }

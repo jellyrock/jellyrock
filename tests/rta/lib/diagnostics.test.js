@@ -140,6 +140,11 @@ describe('diagnosedError — the message a human reads and the record a baseline
 
   const BASE = { kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT, label: 'home rows', waitedMs: 20000 };
 
+  it('marks the error it returns with the kind it recorded', async () => {
+    const { error } = await diagnose('home rows never loaded', BASE);
+    expect(error.rtaFailureKind).toBe(FAILURE_KINDS.WAIT_FOR_TIMEOUT);
+  });
+
   it('names a stalled stream, which every other field in the record hides', async () => {
     // REGRESSION. A run whose video never left `buffer` reported only
     // "osd visible (last=false)": the app's stateAllowsOSD() swallows the keypress

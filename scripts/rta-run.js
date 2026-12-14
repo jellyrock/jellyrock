@@ -700,10 +700,9 @@ if (affected || passthrough.length) {
 // In watch mode the record opened once at session start and folds once here, so
 // the window spans every iteration rather than one run, which is why the open
 // declared `cumulative` and the formatter drops the hour flag for it.
-// The child exit code and execution result give the suite verdict. Only the
-// throw sites that go through `diagnosedError()`, and a failed Jellyfin request, write
-// failure records, and the specs also assert with plain `expect()`, so a red run can
-// fold with an EMPTY failure list. Reading `failures` as the outcome would score that
+// The child exit code and execution result give the suite verdict. Failure records
+// diagnose; they do not decide the verdict. A run can still go red with an empty list
+// (an error outside every test), so reading `failures` as the outcome would score that
 // run green.
 //
 // The fixture's pulse again, taken before the close so the reading lands in this run's row

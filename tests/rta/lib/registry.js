@@ -59,8 +59,11 @@ import {
  * leaves every later ODC call awaiting a promise that never settles, and no RTA timeout can
  * fire (the per-request one wraps the request, not the socket setup). Measured 2026-09-06:
  * still pending at 45 s against a socket that accepts and never replies. Observed for real
- * once, on `.178` after a SIGINT, at 8+ minutes. See followup `rta-odc-connect-hang` in
- * `docs/progress.md`.
+ * once, on `.178` after a SIGINT, at 8+ minutes. When `roku-test-automation` moves past the
+ * pinned 2.2.2, read `setupClientSocket`'s `connect` handler: if the rejection arm of its
+ * handshake `.then()` now rejects, or the socket setup has a timeout, this bound and the
+ * recovery note in `docs/dev/rta-tests.md` can go. The orphaned `.finally()` in the same
+ * function is a separate defect; see `ensureOdcReachable` in `driver.js`.
  *
  * 60 s is ~10,000x a healthy ODC round trip (~5.4 ms on the slower of the two devices), so
  * it bounds the hang without being reachable by a slow-but-working read. It is a diagnosis,
@@ -76,7 +79,7 @@ const REGISTRY_READ_TIMEOUT_MS = 60 * 1000;
 const readTimedOut = (what, timeoutMs) =>
   `the ODC port is open but the component never answered ${what} within ` +
   `${timeoutMs / 1000}s. This is roku-test-automation's setupClientSocket ` +
-  'defect (followup rta-odc-connect-hang in docs/progress.md): a failed post-connect ' +
+  'defect (see REGISTRY_READ_TIMEOUT_MS in tests/rta/lib/registry.js): a failed post-connect ' +
   'handshake leaves the cached socket promise unsettled, so every later ODC call awaits a ' +
   'dead promise and no RTA timeout can fire. Recovery is a kill plus a re-deploy — ' +
   '`npm run test:rta` does it for you, since snapshotRegistry restores from the stranded ' +

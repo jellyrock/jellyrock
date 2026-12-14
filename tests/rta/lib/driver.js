@@ -277,6 +277,15 @@ const ODC_REACHABLE_POLL_MS = 500;
  * So the first two are answered by not making the call at all, which is both faster (~1 ms
  * / 2 s instead of 10 s / forever) and the only thing that avoids the crash.
  *
+ * ## When `roku-test-automation` moves past 2.2.2
+ *
+ * Read `setupClientSocket` in `client/dist/OnDeviceComponent.js`. It attaches a `.finally()` to
+ * clear its cached socket promise and never handles the promise that `.finally()` returns, so
+ * any connect rejection is an unhandled rejection and exits the process. If a release handles
+ * it, this gate's reason narrows but stays: it still turns a 10 s refusal into a 1 ms one and
+ * names the cause. The handshake that never settles is the other half; see
+ * `REGISTRY_READ_TIMEOUT_MS` in `registry.js`.
+ *
  * ## What it must not do
  *
  * Report a device that is merely still booting. `odcIsResident` answers `false` the instant
