@@ -317,6 +317,18 @@ export function specSamples(runs, { spec, deviceKey }) {
   return samples.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
 }
 
+/**
+ * The spec file a `--spec` argument names: a whole repo-relative path or a whole file name,
+ * never a longer name that merely ends with it (`page-settings.spec.js` is not
+ * `home-page-settings.spec.js`).
+ */
+export function resolveSpec(runs, specArg) {
+  return runs
+    .flatMap((r) => r.timings ?? [])
+    .map((timing) => timing.name)
+    .find((name) => name === specArg || name?.endsWith(`/${specArg}`));
+}
+
 /** Whether a ledger commit (a short SHA) is the checked-out commit. */
 export function headMatcher(git = (args) => execFileSync('git', args, { encoding: 'utf8' })) {
   const head = git(['rev-parse', 'HEAD']).trim();
@@ -520,10 +532,7 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
       process.exit(1);
     }
     const pooled = readPooledRuns(ledgerFor(run));
-    const spec = pooled
-      .flatMap((r) => r.timings ?? [])
-      .map((timing) => timing.name)
-      .find((name) => name?.endsWith(specArg));
+    const spec = resolveSpec(pooled, specArg);
     const samples = spec ? specSamples(pooled, { spec, deviceKey }) : [];
     if (!samples.length) {
       console.log(`no clean run of ${specArg} on ${deviceKey}`);

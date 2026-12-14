@@ -21,6 +21,7 @@ import {
   headMatcher,
   listCheckouts,
   readPooledRuns,
+  resolveSpec,
   reportBaseline,
   reportSpecHistory,
   selectBaseline,
@@ -538,5 +539,17 @@ describe("a spec's clean history", () => {
     expect(lines.some((l) => l.startsWith('  this commit   1 of 1 passed; 95% upper bound'))).toBe(
       true,
     );
+  });
+
+  it('resolves a spec by its whole file name, never a longer name that ends with it', () => {
+    const longer = 'tests/rta/specs/home-page-settings.spec.js';
+    const exact = 'tests/rta/specs/page-settings.spec.js';
+    const rows = [
+      row({ timings: [{ name: longer, ms: 1, state: 'passed' }] }),
+      row({ timings: [{ name: exact, ms: 1, state: 'passed' }] }),
+    ];
+    expect(resolveSpec(rows, 'page-settings.spec.js')).toBe(exact);
+    expect(resolveSpec(rows, exact)).toBe(exact);
+    expect(resolveSpec(rows, 'settings.spec.js')).toBeUndefined();
   });
 });
