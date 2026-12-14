@@ -3,6 +3,9 @@
 //
 // Spawned from an empty folder, so no checkout `.env` is read; `JELLYROCK_USER_ENV=off`
 // (vitest.config.js) keeps the per-user file and the linked file out.
+//
+// The last case checks that every `package.json` script that starts an RTA run runs this
+// check first, so each run's output names its server.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -68,5 +71,24 @@ describe('rta-server-check', () => {
       await check({ RTA_SERVER_URL: '192.0.2.10:8096', RTA_SERVER_USER: 'u' }),
       'RTA_SERVER_URL',
     );
+  });
+});
+
+describe('package.json RTA entry points', () => {
+  it('every script that runs rta-run.js runs the server check before it', () => {
+    const pkg = JSON.parse(
+      fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
+    );
+    const runners = Object.entries(pkg.scripts).filter(([, cmd]) =>
+      cmd.includes('scripts/rta-run.js'),
+    );
+    expect(runners.length, 'package.json has scripts that run rta-run.js').toBeGreaterThan(0);
+    const missing = runners
+      .filter(([, cmd]) => {
+        const check = cmd.indexOf('scripts/rta-server-check.js');
+        return check === -1 || check > cmd.indexOf('scripts/rta-run.js');
+      })
+      .map(([name]) => name);
+    expect(missing, 'scripts that run rta-run.js without the server check first').toEqual([]);
   });
 });
