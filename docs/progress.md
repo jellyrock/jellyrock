@@ -2178,6 +2178,10 @@ Options: `hunt` (recommended): run the folder many times with full logs kept, un
 
 Not checked: which test failed, and whether CI's history shows other one-off fails in this folder.
 
+#### After an app crash, the RTA runner's restore advice fails until a working build is deployed `[fid: rta-restore-after-app-crash-needs-clean-build]` `[captured 2026-12-14]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/rta-run.js]`
+
+When a run's app crashes (at launch, or in the middle of the suite), the run ends with `the device registry restore failed` and the advice `Recover: npm run rta:restore`. That advice fails while the crashing build is still installed, because the restore reads and writes the registry through the app. Recovery needs a working RTA build deployed first, then `npm run rta:restore`. Seen twice on 2026-12-14 on the Streaming Stick 4K, in the device checks of the branch that added the `app-crash` failure record (`scripts/rta-run.js`, the registry restore after the suite): both the launch-crash and the crash-in-the-suite runs left the registry as the suite had set it, and the restore came back clean once a build without the crash was deployed. Not done in that branch: whether the runner should deploy a working build itself, or only say to when the run recorded an `app-crash`, is a design choice. Close when a run that recorded an `app-crash` leaves the device restored, or tells the operator the exact steps that restore it.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
