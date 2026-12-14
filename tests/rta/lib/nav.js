@@ -38,7 +38,7 @@ import {
   walkFocusUntil,
   walkHomeToFirstRow,
   hasChildren,
-  resendIfSwallowed,
+  sendCounted,
   resendUntilFocusInside,
   scrollFocus,
   waitCellsQuiet,
@@ -852,7 +852,7 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  *
  * A bare `press(Back)` is not enough. `sgrouter_showView`'s `finally` restores focus
  * BEFORE dispatching `NavigationEnd`, so a key sent in that window is rejected by
- * `_goBack` and swallowed, measured twice on `.178` (see `resendIfSwallowed`, which
+ * `_goBack` and swallowed, measured twice on `.178` (see `resendDroppedKeys`, which
  * exists for exactly this).
  *
  * **What is different about this helper is the RECOVERY, not the detection.** `waitHome()`
@@ -2196,48 +2196,35 @@ export async function navHomeReturn(ctx, detailCount = 0) {
 
   for (let i = 0; i < detailCount; i++) {
     await focusGridTile(i);
-    // GUARDED press, not a bare one. `focusGridTile` ends on a focus gate, and focus is a
-    // PROXY for "the router is idle": sgrouter_showView's finally restores focus BEFORE it
-    // dispatches NavigationEnd, so an OK sent the instant the grid regains focus can land
-    // mid-navigation, be rejected, and vanish, after which this wait times out with
-    // `#videoTitle` never resolving (`last=undefined`). Observed on detail 1, 2026-08-15.
-    //
-    // Re-pressing only while the GRID still holds focus is what makes the retry safe: once
-    // the detail opens, focus has left #itemGrid, so this cannot double-press into it.
-    // Same mechanism and same idiom as the second back press in focus.spec.js.
-    await press(ecp.Key.Ok);
+    // The app retries an OK the router refused (`refusedNavigation`), so this OK is counted
+    // only when the scene drops it (input blocked, or the scene holding focus mid-navigation),
+    // and it is re-sent exactly once per counted drop. The site re-sends because an OK sent as
+    // a navigation ends once vanished and this wait timed out with `#videoTitle` never
+    // resolving (`last=undefined`, detail 1, 2026-08-15).
+    const resendOk = await sendCounted(ecp.Key.Ok);
     await waitFor('#videoTitle.text', (t) => typeof t === 'string' && t.length > 0, {
       label: `homeReturn detail ${i} title`,
       timeout: 20000,
       interval: 500,
-      action: resendIfSwallowed(ecp.Key.Ok, '#itemGrid'),
+      action: resendOk,
     });
-    await press(ecp.Key.Back);
+    const resendDetailBack = await sendCounted(ecp.Key.Back);
     // Back on the grid. `loadState` is already "loaded" (the grid was suspended, not
     // destroyed) so it cannot gate this: focus returning INTO the grid is the state
     // that makes the next walk's `itemFocused` read meaningful.
-    await waitFocusInside('#itemGrid');
+    await waitFocusInside('#itemGrid', { action: resendDetailBack });
   }
 
-  // GUARDED, like the OK press in the loop above and the Back in `navCellSweepExtras`,
-  // and it is the same window for the same reason: this press is sent the instant focus
-  // returns to the grid, and `sgrouter_showView`'s finally restores focus BEFORE it
-  // dispatches NavigationEnd, so a key arriving there is rejected by `_goBack` and
-  // vanishes. Unguarded, that cost the whole 45 s of `waitHome` with the app sitting
-  // motionless on the grid: focus still inside `#itemGrid`, view still `BaseGridView`
-  // (`.177`, 2026-09-08). It was the last unguarded press of the three in this file.
-  //
-  // ORIGIN-gated: `resendIfSwallowed` presses only while focus is STILL inside `#itemGrid`,
-  // so the moment the Back lands it stops and cannot press on into whatever opened. A
-  // DESTINATION-gated resend keeps pressing until focus ARRIVES, and routing this very
-  // function through one (the older `backToHome`) on 2026-09-06 signed the device out. See
-  // `backToHome`'s JSDoc. Different guard, opposite failure mode.
-  await press(ecp.Key.Back);
+  // This Back is sent the instant focus returns to the grid, so it can arrive as a navigation
+  // ends and be dropped: unguarded, that cost the whole 45 s of `waitHome` with the app
+  // motionless on the grid (`.177`, 2026-09-08). The app counts the drop, so the key is
+  // re-sent exactly once per drop and never pressed on into whatever opened.
+  const resendBack = await sendCounted(ecp.Key.Back);
   await waitFocusInHomeContent({
     label: 'homeReturn back on Home',
     timeout: 20000,
     interval: 500,
-    action: resendIfSwallowed(ecp.Key.Back, '#itemGrid'),
+    action: resendBack,
   });
   await waitHome();
 }
@@ -2786,15 +2773,15 @@ export async function navCellSweepExtras(ctx) {
   const quiet = await waitCellsQuiet('#extrasGrid', { read: getActiveVal });
   reportSweep('cellSweepExtras', legs, quiet);
   // Back is not intercepted in the extras panel (`ItemDetails.onKeyEvent` handles only Up
-  // and Down there), so one press pops the whole screen and lands back on the grid. Guarded
-  // for the swallow `resendIfSwallowed` documents: the router restores focus before it
-  // dispatches NavigationEnd, and a Back that arrives in that gap vanishes.
-  await press(ecp.Key.Back);
+  // and Down there), so one press pops the whole screen and lands back on the grid. The key
+  // can arrive as a navigation ends and be dropped, and the app counts the drop, so it is
+  // re-sent exactly once per drop.
+  const resendBack = await sendCounted(ecp.Key.Back);
   await waitFocusInside('#itemGrid', {
     label: 'cellSweepExtras back on the grid',
     timeout: 20000,
     interval: 500,
-    action: resendIfSwallowed(ecp.Key.Back, '#extrasGrid'),
+    action: resendBack,
   });
 }
 

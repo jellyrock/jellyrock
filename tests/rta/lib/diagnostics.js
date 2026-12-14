@@ -99,6 +99,9 @@ import {
 /** Both candidate keyPaths for Home's row count. See `homeRowCount` below. */
 const HOME_ROW_COUNT_PATHS = homeListKeyPaths('content.getChildCount()');
 
+/** The RTA-only count of keys JRScene dropped on purpose (`dropKey()` in components/JRScene.bs). */
+export const DROPPED_KEYS_FIELD = 'rtaDroppedKeys';
+
 /**
  * The fixed part of the dump: the questions worth asking about ANY failure.
  *
@@ -119,6 +122,8 @@ const CORE_REQUESTS = {
   isLoading: { base: 'scene', keyPath: 'isLoading' },
   loadingText: { base: 'scene', keyPath: 'loadingText' },
   isRemoteDisabled: { base: 'scene', keyPath: 'isRemoteDisabled' },
+  // Keys JRScene dropped on purpose this launch (`dropKey()`), each re-sent by `press`.
+  droppedKeys: { base: 'global', keyPath: DROPPED_KEYS_FIELD },
   // What the viewer actually sees. `isLoading` is only the scene's OWN spinner; a screen's
   // named waits (`screenWaits`) show it too, and are listed from the active view.
   spinnerVisible: { base: 'scene', keyPath: '#spinner.visible' },
@@ -275,6 +280,7 @@ export async function captureFailureState() {
       isLoading: unwrap(results, 'isLoading'),
       loadingText: unwrap(results, 'loadingText'),
       isRemoteDisabled: unwrap(results, 'isRemoteDisabled'),
+      droppedKeys: unwrap(results, 'droppedKeys'),
       spinnerVisible: unwrap(results, 'spinnerVisible'),
       // Names only: each wait's value is its kind and start time, which the name already
       // locates in the screen that opened it.
@@ -408,6 +414,7 @@ function formatState(state, observed) {
   const shellBits = [
     // The app was returning true for every key we sent (JRScene.onKeyEvent).
     shell.isRemoteDisabled === true ? 'input=BLOCKED' : null,
+    shell.droppedKeys > 0 ? `dropped=${shell.droppedKeys}` : null,
     shell.isLoading === true
       ? `spinner=on${shell.loadingText ? `("${shell.loadingText}")` : ''}`
       : null,

@@ -46,7 +46,7 @@ const {
   nothingPlaying,
 } = await import('./verbs.js');
 const { overlayDialog } = await import('./screens/overlayDialog.js');
-const { STEPPED_DROP_WAIT_MS } = await import('./steps.js');
+const { STEPPED_DROP_WAIT_MS, sendCounted } = await import('./steps.js');
 
 const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
 const FAST = { timeout: 600, interval: 20 };
@@ -691,5 +691,154 @@ describe('focusText', () => {
 
   it('names itself by default', () => {
     expect(focusText('Play').label).toBe('focus on the "Play" button');
+  });
+});
+
+describe('press re-sends keys the app counted as dropped', () => {
+  // The app's counter: a send listed in `dropOn` is dropped and counted `delayMs` later.
+  function arrangeCounter({ dropOn = [1], delayMs = 0 } = {}) {
+    const state = { count: 5, presses: 0 };
+    getValue.mockImplementation(async (args) =>
+      args.keyPath === 'rtaDroppedKeys' ? { found: true, value: state.count } : { found: false },
+    );
+    const onSend = vi.fn();
+    sendKeypress.mockImplementation(async () => {
+      state.presses += 1;
+      onSend(state.presses);
+      if (dropOn.includes(state.presses)) {
+        if (delayMs) setTimeout(() => (state.count += 1), delayMs);
+        else state.count += 1;
+      }
+    });
+    return { state, onSend };
+  }
+  const focusFollows = (state, needed) =>
+    getFocusedNode.mockImplementation(async () => ({
+      keyPath: state.presses >= needed ? 'scene.#buttons.0' : 'scene.#itemGrid.0',
+    }));
+
+  it('re-sends a counted drop on a single press with no resend option', async () => {
+    const { state } = arrangeCounter();
+    focusFollows(state, 2);
+    await press(Key.Ok, { causes: focusIn('#buttons'), ...FAST });
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends one more key when one of a times burst is counted dropped', async () => {
+    const { state } = arrangeCounter();
+    focusFollows(state, 4);
+    await press(Key.Right, { times: 3, causes: focusIn('#buttons'), ...FAST });
+    expect(sendKeypress).toHaveBeenCalledTimes(4);
+  });
+
+  it('while re-sends a counted drop', async () => {
+    const { state } = arrangeCounter();
+    focusFollows(state, 2);
+    await press(Key.Ok, {
+      causes: focusIn('#buttons'),
+      while: flag('the guard', { value: true }),
+      ...FAST,
+    });
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps restarts its window after a re-send', async () => {
+    const held = { value: true };
+    const { onSend } = arrangeCounter({ dropOn: [1], delayMs: 150 });
+    onSend.mockImplementation((n) => {
+      // The break lands after the original window ends but inside the restarted one.
+      if (n === 2) setTimeout(() => (held.value = false), 220);
+    });
+    await expect(
+      press(Key.Right, { keeps: flag('the strip stays', held), for: 300, interval: 20 }),
+    ).rejects.toThrow(/stopped holding/);
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-sends a counted drop for a condition whose wait takes no action', async () => {
+    const { state } = arrangeCounter();
+    const own = Object.freeze({
+      label: 'a condition with its own wait',
+      met: async () => state.presses >= 2,
+      wait: async () => {
+        while (state.presses < 2) await new Promise((resolve) => setTimeout(resolve, 5));
+      },
+    });
+    await press(Key.Ok, { causes: own, ...FAST });
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for an in-flight re-send before returning', async () => {
+    const count = 5;
+    let reads = 0;
+    getValue.mockImplementation(async (args) => {
+      if (args.keyPath !== 'rtaDroppedKeys') return { found: false };
+      reads += 1;
+      if (reads === 1) return { found: true, value: count };
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return { found: true, value: count + 1 };
+    });
+    let sent = 0;
+    sendKeypress.mockImplementation(async () => {
+      sent += 1;
+    });
+    const own = Object.freeze({
+      label: 'met soon after the send',
+      met: async () => sent >= 1,
+      wait: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      },
+    });
+    await press(Key.Ok, { causes: own, interval: 20, timeout: 600 });
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('resend: true does not re-send a key the guess already re-sent', async () => {
+    let count = 5;
+    let presses = 0;
+    getValue.mockImplementation(async (args) =>
+      args.keyPath === 'rtaDroppedKeys' ? { found: true, value: count } : { found: false },
+    );
+    sendKeypress.mockImplementation(async () => {
+      presses += 1;
+      // The first send was dropped but is counted only after the guess has re-sent.
+      if (presses === 2) setTimeout(() => (count += 1), 30);
+    });
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 300, interval: 20 }),
+    ).rejects.toThrow();
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('resend: true sends nothing more after a counted re-send', async () => {
+    arrangeCounter();
+    focusedAt('scene.#itemGrid.0');
+    await expect(
+      press(Key.Ok, { causes: focusIn('#buttons'), resend: true, timeout: 200, interval: 20 }),
+    ).rejects.toThrow();
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('keeps with a key the app keeps dropping', () => {
+  it('keeps fails once the app keeps dropping the key past the limit', async () => {
+    let count = 5;
+    getValue.mockImplementation(async (args) =>
+      args.keyPath === 'rtaDroppedKeys' ? { found: true, value: count } : { found: false },
+    );
+    // Every send is dropped and counted at once, so every tick owes another re-send.
+    sendKeypress.mockImplementation(async () => {
+      count += 1;
+    });
+    const counted = await sendCounted(Key.Right);
+    await expect(
+      see(flag('the strip stays', { value: true }), {
+        for: 500,
+        interval: 20,
+        action: counted,
+        dropLimitMs: 100,
+      }),
+    ).rejects.toThrow(/the app kept dropping the key/);
   });
 });

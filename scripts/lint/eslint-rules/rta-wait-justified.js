@@ -29,7 +29,7 @@
 //   ABS    the predicate tests `=== undefined` / `=== null`. The node is gone, and a
 //          departed node has no field to observe.
 //   ACT    an `action` option is present. The per-tick re-press IS the mechanism (see
-//          `resendIfSwallowed` in `tests/rta/lib/steps.js`); an observer would sit and
+//          `resendDroppedKeys` in `tests/rta/lib/steps.js`); an observer would sit and
 //          watch for a key that never landed.
 //
 // The fourth cannot. "This field is not a pulse" is a claim about how the APP writes it,

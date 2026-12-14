@@ -805,8 +805,9 @@ sub onLanguagePickerSelected()
   end if
 end sub
 
-' Perform the settings exit: reload Home when a theme or language changed, go back otherwise
-sub performSettingsExit()
+' Perform the settings exit: reload Home when a theme or language changed, go back otherwise.
+' False when the router refused the Back, as it does mid-navigation.
+function performSettingsExit() as boolean
   if m.themeColorsChanged or m.languageChanged
     if m.themeColorsChanged
       applyThemeColorOverrides(m.global.user.settings)
@@ -816,17 +817,17 @@ sub performSettingsExit()
     ' re-themed/re-translated Home, and on to the screen Settings was opened from
     ' (JRScene.reloadRoutedHome).
     m.global.sceneManager.callFunc("reloadHome")
-  else
-    ' Settings is a routed view: pop it via the router (back to the screen it was opened from).
-    sgrouter.goBack()
+    return true
   end if
-end sub
+  ' Settings is a routed view: pop it via the router (back to the screen it was opened from).
+  return sgrouter.goBack() = true
+end function
 
 ' Leaving Settings reloads Home when a theme or language changed, and goes back otherwise.
 ' JRScene calls this on Back from the overhang row, and the top-level Back and the Options key share it.
+' A Back the router refuses is passed on, so it reaches JRScene, which drops it (and counts it in RTA builds).
 function leaveScreen() as boolean
-  performSettingsExit()
-  return true
+  return performSettingsExit()
 end function
 
 ' JRScreen hook: Star closes Settings, from the overhang row as from the screen.

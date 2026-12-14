@@ -356,7 +356,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
   #end if
 
   if not press then return false
-  if m.top.isRemoteDisabled then return true
+  if m.top.isRemoteDisabled then return dropKey()
 
   if key = "back"
     ' Back arbiter. The whole app is routed: a routed view's back is intercepted by the outlet
@@ -380,7 +380,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
       cancelDeepLinkResolve()
       return true
     end if
-    if isRouterNavigating() then return true
+    if isRouterNavigating() then return dropKey()
     ' A playback start hiding the screen it was pressed on holds the focus (AppWaitHost), so its
     ' Back lands here: cancel the start and show that screen again, as Back from the player
     ' would. Mid-navigation it was swallowed above: the settling navigation mounts the player.
@@ -405,7 +405,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     ' Mid-navigation the key is dropped, as Back is above: Back from a library runs its onDestroy
     ' at once, but Home becomes the active view only a turn later, so in between the active view
     ' is a screen already torn down.
-    if isRouterNavigating() then return true
+    if isRouterNavigating() then return dropKey()
     returnFocusFromOverhangRow()
     ' The navigation check above covers the close the router is still working through;
     ' activeOpenScreen covers any other.
@@ -414,7 +414,21 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return true
   end if
 
+  ' A key that reaches the scene while it holds focus mid-navigation was seen by no screen (focus moves here
+  ' when a screen closes): drop it. A key a screen acted on bubbles here with focus on that screen, so it is never counted.
+  if m.top.hasFocus() and isRouterNavigating() then return dropKey()
+
   return false
+end function
+
+' A key this scene throws away on purpose: input is blocked, Back or Options arrived while the router
+' navigates, or any key reached the scene while the scene itself holds focus mid-navigation.
+' RTA builds count it, so a test re-sends exactly the keys dropped.
+function dropKey() as boolean
+  #if ENABLE_RTA
+    m.global.rtaDroppedKeys = m.global.rtaDroppedKeys + 1
+  #end if
+  return true
 end function
 
 ' ===========================================================================

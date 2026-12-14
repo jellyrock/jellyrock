@@ -72,7 +72,9 @@ const {
   waitFocusInside,
   waitDialogClosed,
   waitOsdUp,
-  resendIfSwallowed,
+  resendDroppedKeys,
+  sendCounted,
+  DROPPED_KEYS_FIELD,
   resendWhileFocusAt,
   resendUntilFocusInside,
   resendUntilFocused,
@@ -436,7 +438,9 @@ describe('waitFocusInside', () => {
     await waitFocusInside('#itemGrid', {
       timeout: 80,
       interval: 10,
-      action: resendIfSwallowed('back', '#extrasGrid'),
+      action: vi.fn(async () => {
+        await press('back');
+      }),
     }).catch(() => {});
     expect(sendKeypress).toHaveBeenCalledWith('back');
   });
@@ -514,106 +518,119 @@ describe('waitDialogClosed', () => {
 });
 
 /**
- * The resend guard, gated without hardware.
- *
- * Two behaviours carry the whole helper and neither is visible by reading a call site:
- * it must not press on the first tick (waitFor invokes `action` before its first read,
- * and the caller has already pressed, so resending there is a double-press into a screen
- * that is still mounting), and it must STOP once focus has left the container (or the
- * retry becomes the overshoot it was meant to avoid).
- *
- * Both were regressions waiting to happen: the two call sites this replaced were
- * hand-rolled and had the first-tick bug, which no on-device run would report as
- * anything but an occasional mystery.
+ * The app counts each key it drops on purpose, and the action re-sends exactly the keys owed.
+ * The count is read through ODC's `getValue`; a read that fails or a build with no counter
+ * re-sends nothing.
  */
-describe('resendIfSwallowed', () => {
+describe('resendDroppedKeys', () => {
   beforeEach(() => {
-    getFocusedNode.mockReset();
-    sendKeypress.mockReset();
+    getValue.mockReset();
+    sendKeypress.mockReset().mockResolvedValue(undefined);
   });
 
-  const focusedAt = (keyPath) => getFocusedNode.mockResolvedValue({ keyPath });
+  const countIs = (n) => getValue.mockResolvedValue({ found: true, value: n });
 
-  it('does not press on the first tick — the caller just pressed', async () => {
-    focusedAt('scene.#itemGrid.0');
-    const action = resendIfSwallowed('back', '#itemGrid');
-    await action();
+  it('re-sends nothing when the count stays at its baseline', async () => {
+    countIs(5);
+    const action = resendDroppedKeys('back', 5);
+    expect(await action()).toBe(0);
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
-  it('resends once focus is still inside the container on a later tick', async () => {
-    focusedAt('scene.#itemGrid.0');
-    const action = resendIfSwallowed('back', '#itemGrid');
-    await action(); // first tick, sits out
-    await action();
-    await action();
-    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  it('re-sends once when the count rises by one', async () => {
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
+    expect(await action()).toBe(1);
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
     expect(sendKeypress).toHaveBeenCalledWith('back');
   });
 
-  it('stops pressing once focus has left the container', async () => {
-    focusedAt('scene.#itemGrid.0');
-    const action = resendIfSwallowed('back', '#itemGrid');
+  it('does not re-send again at the same count', async () => {
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
     await action();
-    await action();
-    expect(sendKeypress).toHaveBeenCalledTimes(1);
-    focusedAt('scene.#homeRows.2'); // the press landed; we navigated away
     await action();
     await action();
     expect(sendKeypress).toHaveBeenCalledTimes(1);
+    expect(action.resent()).toBe(1);
   });
 
-  it('does not press when the focus read fails — an unknown state is not a swallow', async () => {
-    getFocusedNode.mockRejectedValue(new Error('odc down'));
-    const action = resendIfSwallowed('back', '#itemGrid');
+  it('re-sends twice when the count rises by two at once', async () => {
+    countIs(7);
+    const action = resendDroppedKeys('back', 5);
+    expect(await action()).toBe(2);
+    expect(sendKeypress).toHaveBeenCalledTimes(2);
+  });
+
+  it('owes a further re-send when a re-sent key is dropped again', async () => {
+    countIs(7);
+    const action = resendDroppedKeys('back', 5);
     await action();
-    await action();
+    countIs(8);
+    expect(await action()).toBe(1);
+    expect(sendKeypress).toHaveBeenCalledTimes(3);
+  });
+
+  it('re-sends nothing without a baseline or when the read fails', async () => {
+    countIs(9);
+    const noBaseline = resendDroppedKeys('back', undefined);
+    expect(await noBaseline()).toBe(0);
+    getValue.mockRejectedValue(new Error('odc down'));
+    const failing = resendDroppedKeys('back', 5);
+    expect(await failing()).toBe(0);
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
-  it('RECORDS the resend, so a silent recovery cannot look like the event never happening', async () => {
-    // Read back through the module's own accessor rather than a mock: with no run context
-    // `recordDir()` returns a throwaway per-pid tmpdir and keeps read/write symmetric,
-    // which is the property that makes this assertable without stubbing the writer.
+  it('two overlapping ticks re-send a drop once', async () => {
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
+    const [a, b] = await Promise.all([action(), action()]);
+    expect(a + b).toBe(1);
+    expect(sendKeypress).toHaveBeenCalledTimes(1);
+  });
+
+  it('credit counts a key re-sent by another guard', async () => {
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
+    action.credit(1);
+    expect(await action()).toBe(0);
+    expect(sendKeypress).not.toHaveBeenCalled();
+    expect(action.resent()).toBe(1);
+  });
+
+  it('records one recovery per tick that re-sent', async () => {
     const before = readRecoveries().length;
-    focusedAt('scene.#itemGrid.0');
-    const action = resendIfSwallowed('back', '#itemGrid');
-    await action(); // first tick, sits out
-    await action(); // swallow detected -> re-send
+    countIs(6);
+    const action = resendDroppedKeys('back', 5);
+    await action();
+    await action();
+    countIs(7);
+    await action();
     const added = readRecoveries().slice(before);
-    expect(added).toHaveLength(1);
-    expect(added[0].what).toBe('swallowed back at #itemGrid');
-    expect(added[0].observed).toMatchObject({
-      key: 'back',
-      containerId: '#itemGrid',
-      resends: 1,
-      keyPath: 'scene.#itemGrid.0',
+    expect(added).toHaveLength(2);
+    expect(added[0].what).toBe('dropped back');
+    expect(added[0].observed).toMatchObject({ key: 'back', dropped: 1, resent: 1 });
+  });
+});
+
+describe('sendCounted', () => {
+  beforeEach(() => {
+    getValue.mockReset();
+    sendKeypress.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('reads the baseline before the first send', async () => {
+    const order = [];
+    getValue.mockImplementation(async (args) => {
+      order.push(`read:${args.keyPath}`);
+      return { found: true, value: 3 };
     });
-  });
-
-  it('records NOTHING when the press landed — the guard is silent on the happy path', async () => {
-    // The counterpart that matters: an instrument firing on every wait would drown the
-    // signal it exists to carry. Verified on device 2026-09-08 (a full green suite recorded
-    // `recoveries: 0`), and pinned here so it stays true.
-    focusedAt('scene.#homeRows.2'); // focus already left the grid: the Back landed
-    const before = readRecoveries().length;
-    const action = resendIfSwallowed('back', '#itemGrid');
-    await action();
-    await action();
-    expect(sendKeypress).not.toHaveBeenCalled();
-    expect(readRecoveries()).toHaveLength(before);
-  });
-
-  it('gives each wait its own first-tick budget', async () => {
-    focusedAt('scene.#itemGrid.0');
-    const first = resendIfSwallowed('back', '#itemGrid');
-    await first();
-    await first();
-    expect(sendKeypress).toHaveBeenCalledTimes(1);
-    // A second wait must sit out its OWN first tick rather than inherit the first's state.
-    const second = resendIfSwallowed('back', '#itemGrid');
-    await second();
-    expect(sendKeypress).toHaveBeenCalledTimes(1);
+    sendKeypress.mockImplementation(async (k) => {
+      order.push(`send:${k}`);
+    });
+    await sendCounted('back', 2);
+    expect(order[0]).toBe(`read:${DROPPED_KEYS_FIELD}`);
+    expect(order.slice(1)).toEqual(['send:back', 'send:back']);
   });
 });
 
@@ -628,16 +645,16 @@ describe('resendWhileFocusAt', () => {
   it('does not press on the first tick, the caller just pressed', async () => {
     focusedAt('scene.#itemGrid.0');
     const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
-    await action();
+    expect(await action()).toBe(0);
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 
   it('resends while focus is still at the starting keyPath on a later tick', async () => {
     focusedAt('scene.#itemGrid.0');
     const action = resendWhileFocusAt('back', 'scene.#itemGrid.0');
-    await action();
-    await action();
-    await action();
+    expect(await action()).toBe(0);
+    expect(await action()).toBe(1);
+    expect(await action()).toBe(1);
     expect(sendKeypress).toHaveBeenCalledTimes(2);
     expect(sendKeypress).toHaveBeenCalledWith('back');
   });
@@ -1348,7 +1365,7 @@ describe('scrollFocus', () => {
 
   it('re-presses once the index has STOPPED short — a dropped key is recoverable', async () => {
     // A device modelled rather than a read sequence scripted: it applies every press except
-    // the third, which is exactly the swallow `resendIfSwallowed` documents. The index then
+    // the third, which is exactly a dropped key. The index then
     // stalls one short and STAYS there, and no amount of further waiting fixes it. That is the
     // distinction the corrective press turns on.
     let pressed = 0;
@@ -2524,19 +2541,6 @@ describe('resendUntilFocusInside', () => {
     const action = resendUntilFocusInside('back', '#homeRows');
     await action();
     await action();
-    expect(sendKeypress).not.toHaveBeenCalled();
-  });
-
-  it('is the INVERSE of resendIfSwallowed on the same reading', async () => {
-    // The pair must never both press, or a caller that picked the wrong one would still
-    // appear to work while pressing at the wrong end of the move.
-    focusedAt('scene.#homeRows.2');
-    const leaving = resendIfSwallowed('back', '#itemGrid');
-    const arriving = resendUntilFocusInside('back', '#homeRows');
-    await leaving();
-    await arriving();
-    await leaving();
-    await arriving();
     expect(sendKeypress).not.toHaveBeenCalled();
   });
 

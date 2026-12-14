@@ -37,7 +37,7 @@ describe('rta-wait-justified', () => {
       // ACT: the per-tick re-press is the mechanism. Justified whatever the keyPath is,
       // which is why it is checked before the keyPath is even read.
       {
-        code: `waitFor('#never.verified.field', (v) => v === 1, { action: resendIfSwallowed('back', '#x') })`,
+        code: `waitFor('#never.verified.field', (v) => v === 1, { action: resendDroppedKeys('back', 0) })`,
       },
 
       // SETTLE: a keyPath verified non-pulsing. The allowlist is what makes this pass.

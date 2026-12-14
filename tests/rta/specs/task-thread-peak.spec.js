@@ -126,11 +126,10 @@ it("keeps peak live Task threads far below Roku's cap across a real journey", as
     [
       'search-round-trip',
       async () => {
-        // Re-sent because the sweep ends the moment focus returns to the grid, where a Back sent
-        // before NavigationEnd can be swallowed; the re-send stops once focus leaves the grid.
+        // The sweep ends the moment focus returns to the grid, where a Back sent before
+        // NavigationEnd is dropped. The app counts that drop, and `press` re-sends it.
         await press(Key.Back, {
           causes: home.content,
-          resend: true,
           timeout: 20000,
           interval: 500,
           label: 'Back from the grid to Home',

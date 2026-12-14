@@ -21,7 +21,7 @@ related-files:
   - source/utils/appWaits.bs
   - components/AppWaitHost.bs
   - components/AppWaitHost.xml
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-13
 ---
 
 # Navigation (sgRouter)
@@ -94,7 +94,7 @@ sgRouter drives its views through `onViewOpen`, `onViewResume`, `onViewSuspend` 
 | `onViewResume` (back on top after being covered) | The same, except that between the two it hands `onSettingsChanged()` the settings written since it last took note, when there are any ([a setting changed while covered](#a-setting-changed-while-a-screen-was-covered)) |
 | `onViewSuspend` (covered by a new view) | `saveLastFocus()` stores the deepest focused node in `lastFocus`, then marks the view covered. The view is still visible, so `onScreenHidden()` waits for `hideCovered()` |
 | `hideCovered()` (called by `JRScene`, not the router) | Hides the view. If it was covered, ends the open dialog the view or a component inside it opened ([dialogs.md](dialogs.md#presenting-and-tearing-down)), then runs `onScreenHidden()` ([the screen swap](#the-screen-swap)) |
-| `beforeViewClose` (closed for good) | `onScreenHidden()`, then `onDestroy()`, then abandons an open dialog the view or a component inside it opened, unless it has answered ([dialogs.md](dialogs.md#presenting-and-tearing-down)) |
+| `beforeViewClose` (closed for good) | `onScreenHidden()`, then `onDestroy()`, then abandons an open dialog the view or a component inside it opened, unless it has answered ([dialogs.md](dialogs.md#presenting-and-tearing-down)). It first moves focus to the scene, because the router removes the view without moving focus and a key sent to a removed node reaches no handler |
 | `handleFocus` | `restoreScreenFocus()`, unless the call is only a notice ([focus management](#focus-management)) |
 
 `activeRoutedView` is set before `onScreenShown()` runs, because the overhang controller, the playback code and the options key all find the screen on show through it. `getActiveView()` in `source/utils/misc.bs` returns it.
@@ -266,6 +266,10 @@ The outlet takes a routed view's Back first and calls `sgrouter.goBack()`. Back 
 | Otherwise | `showExitConfirmation()` |
 
 `isRouterNavigating()` reads the router's `routerState.type` field. No router, an empty type, `NavigationEnd`, `NavigationError` or `NavigationCancel` means idle; anything else means a navigation is running. The field is read, never observed: a `routerState` observer coalesces quick writes and drops the final `NavigationEnd`, which once left a mirrored "navigating" flag stuck true so Back never offered to exit. A read always sees the latest value.
+
+A screen that takes Back itself passes a refused one on, so it reaches the scene. Grids leave Back to the outlet, and Settings' `leaveScreen()` returns what `goBack` answered. The sign-in screens are the exception: `UserSelect` and `LoginScene` hand Back to the pre-login coordinator (`preLoginIntent`), not to the router, and keep it.
+
+A key other than Back or Options that reaches `JRScene` while the scene itself holds focus and the router navigates is dropped too. `JRScreen.beforeViewClose()` gives the scene focus when a screen closes, so a key sent during the swap lands here and not on a removed node. A key a screen acted on reaches the scene with focus on that screen, so it is never dropped. In RTA builds each drop is counted (`dropKey()`), and `press` re-sends the counted keys ([ADR 0070](../adr/0070-keys-during-a-screen-swap-end-at-the-scene.md)).
 
 `showExitConfirmation()` shows a `showConfirmDialog` and handles the answer itself, in the scoped observer `onExitConfirmResult`, which sets `m.top.exit = true` on yes. `main.bs` sees only the `exit` field it already observes. Answering on `main.bs`'s message port instead would cross threads for every field write and gain nothing.
 
