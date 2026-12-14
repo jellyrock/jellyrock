@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
   createSummaryCollector,
@@ -172,6 +173,8 @@ describe('createSuiteTimer', () => {
   });
 });
 
+const ROOT = resolve(import.meta.dirname, '../../../..');
+
 describe('suite names', () => {
   const reporter = '? rooibos.common.fillText("> SUITE: " + event.suite.name, ">", 80)';
   const cutRule = 'if len(text) >= numChars then';
@@ -195,7 +198,7 @@ describe('suite names', () => {
   });
 
   it('keeps every suite name short enough for Rooibos to print whole', () => {
-    const base = 'node_modules/rooibos-roku/dist/lib/framework/source/rooibos';
+    const base = `${ROOT}/node_modules/rooibos-roku/dist/lib/framework/source/rooibos`;
     const limit = suiteNameLimit(
       readFileSync(`${base}/ConsoleTestReporter.bs`, 'utf8'),
       readFileSync(`${base}/CommonUtils.bs`, 'utf8'),
@@ -204,13 +207,13 @@ describe('suite names', () => {
       limit,
       'Rooibos changed how it prints a suite line, so createSuiteTimer and this limit need a re-check',
     ).not.toBeNull();
-    const specs = readdirSync('tests', { recursive: true }).filter((file) =>
+    const specs = readdirSync(resolve(ROOT, 'tests'), { recursive: true }).filter((file) =>
       String(file).endsWith('.spec.bs'),
     );
     let total = 0;
     const tooLong = [];
     for (const file of specs) {
-      const source = readFileSync(`tests/${file}`, 'utf8');
+      const source = readFileSync(resolve(ROOT, 'tests', file), 'utf8');
       total += suiteNames(source).length;
       for (const name of suiteNamesTooLong(source, limit)) tooLong.push(`${file}: ${name}`);
     }
