@@ -252,7 +252,7 @@ const [
     rtaRunOutcome,
   },
   { acquireDeviceLock },
-  { ledgerFor, placeCommits, readPooledRuns, reportSpecHistory, specHistory, specSamples },
+  { ledgerFor, headMatcher, readPooledRuns, reportSpecHistory, specHistory, specSamples },
 ] = await Promise.all([
   import('../tests/rta/lib/driver.js'),
   import('../tests/rta/lib/registry.js'),
@@ -742,12 +742,10 @@ if (!ci && !watch && closed?.timings?.length) {
       spec,
       specSamples(runs, { spec, deviceKey: closed.deviceKey }),
     ]);
-    const placed = placeCommits(
-      samplesBySpec.flatMap(([, samples]) => samples.map((s) => s.commit)),
-    );
+    const isHead = headMatcher();
     const rows = samplesBySpec.map(([spec, samples]) => ({
       spec,
-      history: specHistory(samples, placed),
+      history: specHistory(samples, isHead),
     }));
     for (const line of reportSpecHistory(rows)) console.log(`[rta] ${line}`);
   } catch (error) {

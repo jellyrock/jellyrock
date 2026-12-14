@@ -18,8 +18,8 @@ import {
   flakeUpperBound,
   ledgerFor,
   hourCrossings,
+  headMatcher,
   listCheckouts,
-  placeCommits,
   readPooledRuns,
   reportBaseline,
   reportSpecHistory,
@@ -386,46 +386,18 @@ const specRow = (state, over = {}) =>
   });
 
 const SPEC_CRITERIA = { spec: SPEC, deviceKey: 'dev-a' };
-
-const placed = (mainCommits = [], head = 'h') => ({
-  isHead: (commit) => commit === head,
-  onMain: (commit) => (commit === 'unknown' ? null : mainCommits.includes(commit)),
-});
-
-/** A fake git: `rev-list` returns the given full SHAs, `cat-file` resolves short SHAs. */
-const fakeGit =
-  ({ known = {}, mainShas = [], head = 'headsha', refs = ['origin/main'] } = {}) =>
-  (args, input) => {
-    if (args[0] === 'rev-parse' && args[1] === 'HEAD') return `${head}\n`;
-    if (args[0] === 'rev-parse') {
-      if (refs.includes(args[3])) return '';
-      throw new Error('no ref');
-    }
-    if (args[0] === 'rev-list') return `${mainShas.join('\n')}\n`;
-    if (args[0] === 'cat-file') {
-      return (
-        input
-          .trim()
-          .split('\n')
-          .map((l) => {
-            const short = l.replace('^{commit}', '');
-            return known[short] ? `${known[short]} commit 100` : `${short}^{commit} missing`;
-          })
-          .join('\n') + '\n'
-      );
-    }
-    throw new Error(`unexpected git ${args.join(' ')}`);
-  };
+const isHead = (commit) => commit === 'head1';
+const historyOf = (rows) => specHistory(specSamples(rows, SPEC_CRITERIA), isHead);
 
 describe("a spec's clean history", () => {
-  it('counts a one-spec run, whose positional argument only picks files', () => {
-    const r = specRow('passed', { runnerArgs: ['tests/rta/specs/a.spec.js'] });
-    expect(specSamples([r], SPEC_CRITERIA)).toHaveLength(1);
+  it('counts a one-spec run at this commit, whose positional argument only picks files', () => {
+    const r = specRow('passed', { commit: 'head1', runnerArgs: [SPEC] });
+    expect(historyOf([r]).atHead).toEqual({ runs: 1, failed: 0 });
   });
 
-  it('drops a run whose flag can pick cases inside the spec', () => {
-    const r = specRow('passed', { runnerArgs: ['a.spec.js', '-t', 'one'] });
-    expect(specSamples([r], SPEC_CRITERIA)).toHaveLength(0);
+  it("leaves a run with a flag out of this commit's count", () => {
+    const r = specRow('failed', { commit: 'head1', runnerArgs: [SPEC, '-t', 'one'] });
+    expect(historyOf([r]).atHead).toEqual({ runs: 0, failed: 0 });
   });
 
   it('drops a dirty run and a run that reached no verdict', () => {
@@ -443,77 +415,72 @@ describe("a spec's clean history", () => {
     expect(specSamples([probe], SPEC_CRITERIA)).toHaveLength(0);
   });
 
-  it("keeps a branch commit's failures out of merged code", () => {
-    const samples = specSamples(
-      [specRow('failed', { commit: 'branch' }), specRow('passed', { commit: 'main1' })],
-      SPEC_CRITERIA,
-    );
-    const history = specHistory(samples, placed(['main1']));
-    expect(history.merged).toEqual({ runs: 1, failed: 0 });
-  });
-
-  it('counts at most the last 20 merged-code runs, newest first', () => {
-    const rows = Array.from({ length: 21 }, (_, i) =>
-      specRow(i === 0 ? 'failed' : 'passed', {
-        commit: 'main1',
-        startedAt: `2026-12-01T10:${String(i).padStart(2, '0')}:00Z`,
-      }),
-    );
-    const samples = specSamples(rows, SPEC_CRITERIA);
-    expect(samples[0].startedAt).toBe('2026-12-01T10:20:00Z');
-    // The oldest run is the one failure, and it falls outside the window of 20.
-    expect(specHistory(samples, placed(['main1'])).merged).toEqual({ runs: 20, failed: 0 });
-  });
-
-  it('names a spec that passed and failed at one commit', () => {
-    const samples = specSamples(
-      [specRow('passed', { commit: 'main1' }), specRow('failed', { commit: 'main1' })],
-      SPEC_CRITERIA,
-    );
-    expect(specHistory(samples, placed(['main1'])).splits).toEqual([
-      { commit: 'main1', passed: 1, failed: 1 },
+  it('names a spec that passed and failed at one commit with the same arguments', () => {
+    const history = historyOf([
+      specRow('passed', { commit: 'c1' }),
+      specRow('failed', { commit: 'c1' }),
     ]);
+    expect(history.splits).toMatchObject([{ commit: 'c1', args: '', passed: 1, failed: 1 }]);
+  });
+
+  it('counts a split among runs with the same flag', () => {
+    const args = [SPEC, '-t', 'All filter'];
+    const history = historyOf([
+      specRow('passed', { commit: 'c1', runnerArgs: args }),
+      specRow('failed', { commit: 'c1', runnerArgs: args }),
+    ]);
+    expect(history.splits).toMatchObject([{ commit: 'c1', args: `${SPEC} -t All filter` }]);
+  });
+
+  it('does not call two different selections at one commit a split', () => {
+    const history = historyOf([
+      specRow('passed', { commit: 'c1', runnerArgs: [SPEC, '-t', 'one'] }),
+      specRow('failed', { commit: 'c1', runnerArgs: [SPEC, '-t', 'two'] }),
+    ]);
+    expect(history.splits).toEqual([]);
+  });
+
+  it('does not call failures at one commit and passes at another a split', () => {
+    const history = historyOf([
+      specRow('failed', { commit: 'c1' }),
+      specRow('passed', { commit: 'c2' }),
+    ]);
+    expect(history.splits).toEqual([]);
+  });
+
+  it('shows the newest split first, and counts the others', () => {
+    const at = (commit, state, time) =>
+      specRow(state, { commit, startedAt: `2026-12-0${time}T10:00:00Z` });
+    const history = historyOf([
+      at('old', 'passed', 1),
+      at('old', 'failed', 1),
+      at('new', 'passed', 5),
+      at('new', 'failed', 5),
+    ]);
+    expect(history.splits.map((x) => x.commit)).toEqual(['new', 'old']);
+    const lines = reportSpecHistory([{ spec: SPEC, history }]);
+    const flaky = lines.find((l) => l.startsWith('  flaky'));
+    expect(flaky).toContain('at new on 2026-12-05');
+    expect(flaky).toContain('and at 1 other commit(s)');
   });
 
   it('names the failed tests from the failure records of that spec only', () => {
     const r = specRow('failed', {
-      commit: 'main1',
+      commit: 'head1',
       failures: [
         { file: SPEC, test: 'opens the menu' },
         { file: OTHER, test: 'someone else' },
         { file: SPEC },
       ],
     });
-    const history = specHistory(specSamples([r], SPEC_CRITERIA), placed(['main1']));
-    expect(history.failedTests).toEqual([['opens the menu', 1]]);
+    expect(historyOf([r]).failedTests).toEqual([['opens the menu', 1]]);
   });
 
-  it('counts a run at a commit this clone lacks in neither number', () => {
-    const samples = specSamples([specRow('failed', { commit: 'unknown' })], SPEC_CRITERIA);
-    const history = specHistory(samples, placed([]));
-    expect(history.atHead.runs).toBe(0);
-    expect(history.merged.runs).toBe(0);
-    expect(history.unplaced).toBe(1);
-  });
-
-  it('resolves short commits with one cat-file call, and returns null onMain for a missing one', () => {
-    const calls = [];
-    const base = fakeGit({ known: { abc: 'abcfull', def: 'headsha' }, mainShas: ['abcfull'] });
-    const git = (args, input) => {
-      calls.push(args[0]);
-      return base(args, input);
-    };
-    const place = placeCommits(['abc', 'def', 'gone', 'abc'], git);
-    expect(calls.filter((c) => c === 'cat-file')).toHaveLength(1);
-    expect(place.onMain('abc')).toBe(true);
-    expect(place.onMain('def')).toBe(false);
-    expect(place.onMain('gone')).toBeNull();
-    expect(place.isHead('def')).toBe(true);
-  });
-
-  it('falls back to main when origin/main does not resolve', () => {
-    const git = fakeGit({ known: { abc: 'abcfull' }, mainShas: ['abcfull'], refs: ['main'] });
-    expect(placeCommits(['abc'], git).onMain('abc')).toBe(true);
+  it('matches a short ledger commit against the full HEAD', () => {
+    const isHeadNow = headMatcher(() => 'abcdef0123456789\n');
+    expect(isHeadNow('abcdef012')).toBe(true);
+    expect(isHeadNow('abcdef999')).toBe(false);
+    expect(isHeadNow(undefined)).toBe(false);
   });
 
   it("reads every checkout's ledger once and counts a copied run once", () => {
@@ -543,31 +510,33 @@ describe("a spec's clean history", () => {
     expect(listCheckouts(git)).toEqual(['/one', '/two']);
   });
 
-  it('folds specs with no failure into one line and shows a failing one in full', () => {
-    const green = specHistory(
-      specSamples([specRow('passed', { commit: 'main1' })], SPEC_CRITERIA),
-      placed(['main1']),
-    );
-    const red = specHistory(
-      specSamples(
-        [specRow('failed', { commit: 'main1', failures: [{ file: OTHER, test: 'boom' }] })],
-        { spec: SPEC, deviceKey: 'dev-a' },
-      ),
-      placed(['main1']),
-    );
+  it('folds specs that passed at this commit and never split into one line, and shows a split one in full', () => {
+    const green = historyOf([specRow('passed', { commit: 'head1' })]);
+    const split = historyOf([
+      specRow('passed', { commit: 'c1', failures: [] }),
+      specRow('failed', { commit: 'c1', failures: [{ file: SPEC, test: 'boom' }] }),
+    ]);
     const lines = reportSpecHistory([
       { spec: 'x/green.spec.js', history: green },
-      { spec: 'x/red.spec.js', history: red },
+      { spec: 'x/red.spec.js', history: split },
     ]);
     expect(lines).toContain('red.spec.js');
     expect(lines).not.toContain('green.spec.js');
-    expect(lines).toContain('1 other spec(s): no failure in their clean history');
-    expect(lines.some((l) => l.startsWith('  merged code   0 of 1 passed, 1 failed'))).toBe(true);
+    expect(lines).toContain('1 other spec(s): passed every clean run at this commit, never split');
+    expect(lines.some((l) => l.includes('"boom" ×1'))).toBe(true);
   });
 
-  it('says so when a spec has no clean history yet', () => {
-    const none = specHistory([], placed());
-    const lines = reportSpecHistory([{ spec: 'x/new.spec.js', history: none }]);
-    expect(lines).toContain('1 spec(s) with no clean history yet');
+  it('folds specs with no full-file run at this commit into their own line', () => {
+    const lines = reportSpecHistory([{ spec: 'x/new.spec.js', history: historyOf([]) }]);
+    expect(lines).toContain('1 spec(s): no clean full-file run at this commit, never split');
+  });
+
+  it('shows a requested spec in full even when it never failed', () => {
+    const green = historyOf([specRow('passed', { commit: 'head1' })]);
+    const lines = reportSpecHistory([{ spec: 'x/green.spec.js', history: green }], { full: true });
+    expect(lines).toContain('green.spec.js');
+    expect(lines.some((l) => l.startsWith('  this commit   1 of 1 passed; 95% upper bound'))).toBe(
+      true,
+    );
   });
 });

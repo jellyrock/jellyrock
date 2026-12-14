@@ -258,14 +258,14 @@ Taking a series:
 
 ### Read a spec's history
 
-A local `test:rta` run ends by printing each spec's clean-run history. It shows two numbers, because one rate across every commit counts a branch's broken code as flakiness:
+A local `test:rta` run ends by printing each spec's clean-run history. A spec shows in full when it failed at this commit or split. There are two parts:
 
-- **This commit:** how many clean runs of the spec passed at the commit you are on.
-- **Merged code:** how many of the last runs at commits on `origin/main`'s history passed, with the 95% upper bound on the failure rate.
+- **This commit:** how many clean full-file runs of the spec passed at the commit you are on, with the 95% upper bound on its failure rate. A run with a flag such as `-t` does not run the whole file, so it stays out of this count.
+- **Flaky:** the spec passed and failed at one commit, on one device, with the same runner arguments. The code and the selection were the same, so they did not decide the result. A `-t` run counts here, since the same filter ran the same tests. The newest such commit is named with its arguments.
 
-A spec that passed and failed at one commit is named as flaky, since the code did not change. The failed tests are named from the failure records. Specs with no failure fold into one line.
+The failed tests are named from the failure records. There is no rate across commits: this repo squash-merges, so no set of commits is known to hold the same code, and a rate across commits would count a branch's broken code as flakiness. A spec with no failure folds into one line.
 
-Ask for one spec with `npm run flake-baseline -- --spec <file> --device <key>`; it prints in full even with no failure. The history reads the ledger of every checkout (`git worktree list`), read-only, so a removed worktree's runs are gone from it. It counts runs on the one device, on a clean tree, whose runner arguments are file paths only.
+Ask for one spec with `npm run flake-baseline -- --spec <file> --device <key>`; it prints in full even with no failure. The history reads the ledger of every checkout (`git worktree list`), read-only, so a removed worktree's runs are gone from it. It counts runs on the one device, on a clean tree.
 
 ### Where a baseline runs
 
