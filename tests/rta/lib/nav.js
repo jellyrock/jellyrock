@@ -56,6 +56,7 @@ import {
   waitSettled,
   readReadiness,
 } from './steps.js';
+import { focusIn, type } from './verbs.js';
 
 /**
  * From Home, move focus into the overhang and onto the icon with id `iconId`.
@@ -500,11 +501,12 @@ export async function navSearch({ query = RTA_CONFIG.searchQuery } = {}) {
  * Types the query and waits until its hints, not the recent searches, fill the list. Typing
  * switches the header to Suggestions at once, but the recent rows stay until the hints
  * arrive and replace them, which also puts focus back on row 0. So "the list has rows" is
- * true too early: wait for the first row to change from the recent list's first row.
+ * true too early: wait for the first row to change from the recent list's first row. Typing
+ * confirms the search box shows the query before the hints wait starts.
  */
 export async function typeAndWaitForHints(query = RTA_CONFIG.searchQuery) {
   const recentFirst = await getActiveVal('#suggestions.#list.content.0.description');
-  await ecp.sendText(query);
+  await type(query, { into: focusIn('#kbd'), shows: 'query' });
   await waitFor(
     '#suggestions.#list.content.0.description',
     (v) => typeof v === 'string' && v !== '' && v !== recentFirst,

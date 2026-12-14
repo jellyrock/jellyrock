@@ -41,6 +41,9 @@ const scrollFocus = vi.fn();
 const readReadiness = vi.fn();
 const waitSettled = vi.fn();
 
+// nav.js's own imports from verbs.js, stubbed at that seam like steps.js, so a change inside verbs.js cannot break these cases.
+vi.mock('./verbs.js', () => ({ focusIn: vi.fn(), type: vi.fn() }));
+
 vi.mock('./steps.js', () => ({
   press: (...a) => press(...a),
   getVal: (...a) => getVal(...a),
