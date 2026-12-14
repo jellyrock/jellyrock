@@ -257,8 +257,6 @@ The spinner is one widget, but the waits it covers are not alike, and each kind 
 
 The outlet takes a routed view's Back first and calls `sgrouter.goBack()`. Back reaches `JRScene.onKeyEvent()` only when `goBack` did nothing. That happens at the root of the history, and also while a navigation is running, because sgRouter refuses `goBack` mid-transition. `JRScene` then decides, in this order:
 
-Every routed screen leaves Back to the outlet: grids do not call `goBack` themselves, so a Back the router refuses always reaches the scene.
-
 | Check | Then |
 |---|---|
 | The remote is disabled (`isRemoteDisabled`, a plain blocking spinner) | Swallow every key |
@@ -268,6 +266,8 @@ Every routed screen leaves Back to the outlet: grids do not call `goBack` themse
 | Otherwise | `showExitConfirmation()` |
 
 `isRouterNavigating()` reads the router's `routerState.type` field. No router, an empty type, `NavigationEnd`, `NavigationError` or `NavigationCancel` means idle; anything else means a navigation is running. The field is read, never observed: a `routerState` observer coalesces quick writes and drops the final `NavigationEnd`, which once left a mirrored "navigating" flag stuck true so Back never offered to exit. A read always sees the latest value.
+
+A screen that takes Back itself passes a refused one on, so it reaches the scene. Grids leave Back to the outlet, and Settings' `leaveScreen()` returns what `goBack` answered. The sign-in screens are the exception: `UserSelect` and `LoginScene` hand Back to the pre-login coordinator (`preLoginIntent`), not to the router, and keep it.
 
 A key other than Back or Options that reaches `JRScene` while the scene itself holds focus and the router navigates is dropped too. `JRScreen.beforeViewClose()` gives the scene focus when a screen closes, so a key sent during the swap lands here and not on a removed node. A key a screen acted on reaches the scene with focus on that screen, so it is never dropped. In RTA builds each drop is counted (`dropKey()`), and `press` re-sends the counted keys ([ADR 0070](../adr/0070-keys-during-a-screen-swap-end-at-the-scene.md)).
 

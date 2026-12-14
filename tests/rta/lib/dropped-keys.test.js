@@ -1,6 +1,7 @@
 /**
- * Pins the app side of the dropped-key count to the harness side: a rename on either side, or a
- * fourth drop site that skips the counter, fails here without a device.
+ * Pins the app side of the dropped-key count to the harness side, without a device: a rename on
+ * either side, a change in the number of counted drop sites, or a key handler that swallows a
+ * Back the router refused fails here. A new drop site that skips the counter is not caught.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -56,5 +57,32 @@ describe('key handlers and the dropped-key count', () => {
       });
     }
     expect(offenders).toEqual([]);
+  });
+
+  // A screen's key handler returns leaveScreen(), so a leaveScreen that answers true whatever
+  // the router did swallows a refused Back as the grid's handler once did.
+  function bodyOf(source, signature) {
+    const start = source.indexOf(signature);
+    if (start === -1) return undefined;
+    const rest = source.slice(start);
+    return rest.slice(0, rest.search(/^end (function|sub)/m));
+  }
+
+  it('no leaveScreen answers true whatever the router said', () => {
+    const offenders = bsFiles(path.join(root, 'components'))
+      .filter((file) => {
+        const body = bodyOf(fs.readFileSync(file, 'utf8'), 'function leaveScreen(');
+        return body !== undefined && /^\s*return true\s*$/m.test(body);
+      })
+      .map((file) => path.relative(root, file));
+    expect(offenders).toEqual([]);
+  });
+
+  it("Settings' exit passes on the router's answer", () => {
+    const settings = read('components/settings/settings.bs');
+    expect(bodyOf(settings, 'function leaveScreen(')).toContain('return performSettingsExit()');
+    expect(bodyOf(settings, 'function performSettingsExit(')).toContain(
+      'return sgrouter.goBack() = true',
+    );
   });
 });
