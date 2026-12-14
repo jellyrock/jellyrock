@@ -71,6 +71,7 @@ Two waits look like gates and are not:
 
 ## Rules
 
+- **Check a `lib/` change on the device with a spec whose call path reaches the changed function,** traced from the spec through `screens/` to the nav, because two paths often reach one screen: `overhang.walkTo` reaches the gear without `focusOverhangIcon`, so a spec that only visits the screen can pass without running the change.
 - **Every wait lands in a justified category** ([Why every wait polls](../../../docs/architecture/rta-harness.md#why-every-wait-polls)). For a new plain-field wait on a keyPath `jellyrock-rta/wait-justified` doesn't know, read where the app writes that field, confirm the target state is not a one-shot pulse, then add it to `VERIFIED_SETTLE_KEYPATHS`. Never add a keyPath you haven't checked: an unchecked entry is worse than a red lint, because it looks checked.
 - **A fixed `sleep` is never the fix for a flake** ([Why the surviving sleeps are not arbitrary waits](../../../docs/architecture/rta-harness.md#why-the-surviving-sleeps-are-not-arbitrary-waits)). The wait was succeeding too early, so gate on the state that makes the next step meaningful. `jellyrock-rta/sleep-budgeted` makes a new arbitrary wait a change to its budget table, and removing one fails the rule until the budget is lowered.
 - **`waitFor` and `waitFocused` throw on timeout: that is the assertion.** Don't wrap them in `expect`. Use `expect` only for value checks (label text, focus subtype).
