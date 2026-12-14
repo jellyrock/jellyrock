@@ -10,7 +10,7 @@ namespace tests
   ' the node publishes, the gates it applies before anything reaches a player, and the wiring
   ' around the comparison (the models fed, the halt, the viewer's pause). The decisions themselves
   ' are syncPlayConverge.spec.bs's and the simulator's.
-  @suite("SyncPlayManager - frames, published state, plays handed to the group and the halt")
+  @suite("SyncPlayManager - frames, published state, group plays and the halt")
   class SyncPlayManagerTests extends tests.BaseTestSuite
 
     private manager as object

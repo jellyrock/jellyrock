@@ -129,6 +129,7 @@ end function
 
 - Check that `bsconfig-tdd.json` exists. The sample isn't used.
 - Check that `files` includes your test file and `BaseTestSuite.spec.bs`.
+- To check that a suite ran, find its `> SUITE:` line in the output, or its name in the `timings` of the run's line in `.device-runs/device/runs.jsonl`. Both list passing suites when `showOnlyFailures` is on.
 
 ### Builds are slow
 

@@ -3,7 +3,7 @@ import "pkg:/source/utils/misc.bs"
 
 namespace tests
 
-  @suite("deviceCapabilities.bs - Audio direct play + audio-file codec conditions")
+  @suite("deviceCapabilities.bs - audio direct play and audio-file codec rules")
   class AudioDirectPlayTests extends tests.BaseTestSuite
 
     protected override function setup()

@@ -3268,6 +3268,14 @@ Ruled out: preferring local frames when their file times are newer (two sources,
 
 Every failed RTA test leaves exactly one failure record. A throw site that writes its own record (`diagnosedError()`, a failed server request in `jellyfin.js`) marks the error it throws with `markRecorded()`. The run-record reporter, renamed from the timing reporter because it already writes the run record as each spec file ends and every run includes it, records the rest: a failed case as `test-failed`, and a failed suite hook or a spec file that failed to load as `suite-failed`. The hook case is needed because a failing `beforeAll` leaves its cases skipped with no error, so a reporter that read only cases would record nothing. Ruled out: recording every failed case even when its throw site already recorded one, which doubles the line and the count for every wait timeout; matching cases against `failures.jsonl` by test name, which ties two name formats together across processes; and a separate reporter, which a run passing `--reporter` drops unless it is also forced into the run. Evidence: on 2026-12-14, 180 of 501 failed runs across every checkout's ledger had an empty failure list, and a Vitest 5.1.2 probe showed that a property set on a thrown error reaches the reporter intact.
 
+## decision-id: suite-names-capped-by-test
+
+**date**: 2026-12-14
+**status**: accepted
+**related-files**: scripts/lib/rooibos-summary.cjs, tests/scripts/unit/lib/rooibos-summary.test.js
+
+A `test:scripts` case fails any Rooibos `@suite` name too long for Rooibos to print whole. The Rooibos console reporter prints each suite on a fixed-width `> SUITE:` line that our `lineWidth` setting does not reach, and cuts a longer line to its start and `...`. A cut name cannot be found by grepping the console, `roku-test-output.log` or the run record's `timings` for the full name. The case reads the width and the cut rule from the source of Rooibos itself, so it follows a Rooibos change and fails when that source changes shape. Ruled out: having the runner swap cut names back to full ones in the run record, which leaves the console and log cut and depends on the exact output format; a docs-only note, which relies on being read; and patching Rooibos, whose only local patch was deleted in #1598. Evidence: on 2026-12-14, 12 suite names on `main` were cut, and a `test:all` run named all 342 suites it selects, so the cut was the only gap left.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

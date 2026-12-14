@@ -3,7 +3,7 @@ import "pkg:/source/utils/misc.bs"
 
 namespace tests
 
-  @suite("deviceCapabilities.bs - Subtitle profile ORDER decides the delivered format")
+  @suite("deviceCapabilities.bs - subtitle profile order decides the format")
   class SubtitleProfileOrderTests extends tests.BaseTestSuite
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

@@ -1,7 +1,7 @@
 
 namespace tests
 
-  @suite("misc.bs - computeProgramBroadcastProgress() Live Program Elapsed Percentage")
+  @suite("misc.bs - computeProgramBroadcastProgress() live program elapsed")
   class ComputeProgramBroadcastProgressTests extends tests.BaseTestSuite
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

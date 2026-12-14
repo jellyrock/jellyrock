@@ -1797,10 +1797,6 @@ Hit twice on 2026-08-26: an `npm run measure` running in the background was kill
 
 `provenPresentIn(enclosingBody(node))` runs inside the `CallExpression:exit` handler, so a test block with N ordering assertions does N full walks of the same body — O(N x body) instead of O(body) — on every lint run. Deferred in the same audit for a measured reason: the whole JS lint is 2.3 s, so this is invisible today. **Fix shape:** cache the per-body result in a `WeakMap` keyed on the body node. Revisit only if lint time becomes a complaint.
 
-#### A device test run cannot tell you whether a NEW spec actually executed. `[fid: device-run-cannot-tell-new-spec-ran]` `[captured 2026-09-14]` `[touches: scripts/run-roku-tests.js]` `[related: fid:two-roku-console-readers]`
-
-Two things combine: `scripts/run-roku-tests.js` opens its console socket at port 8085 only after the app has already begun printing, so `roku-test-output.log` loses its head and starts mid-line; and `bsconfig-tdd.json` sets Rooibos `showOnlyFailures: true`, which keeps passing suites out of the report entirely. A passing suite therefore appears NOWHERE in the log. Cost a wrong conclusion on 2026-09-04: a new spec was compiled into `build/source/tests/…` and counted in the run total, but grepping the log for its suite name found nothing, so it read as never having run — and the only way to prove it had was to invert an assertion and watch the run go red at that file. **Cheap fixes to weigh:** print the discovered suite names at run start, or have the runner assert the report's total against the number of built `*.spec.brs` files and fail loudly when they disagree.
-
 #### `demo.jellyfin.org/stable` now runs 12.1.0: default RTA + `SessionManagement.spec` no longer exercise 10.11 (only local servers do) `[fid: demo-server-12-1-no-10-11-coverage]` `[captured 2026-09-15]`
 
 #### RTA's `screens.spec` intermittently fails `nav timed out waiting for <type> grid (last=undefined)`, and it is NOT branch-specific. `[fid: screens-spec-grid-timeout-flaky]` `[captured 2026-09-19]`

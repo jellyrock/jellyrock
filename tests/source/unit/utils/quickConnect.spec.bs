@@ -15,7 +15,7 @@ namespace tests
   ' single-version ones. The original 404 finding came from probing one live
   ' server, which is exactly how the infinite-poll bug this module fixes got
   ' shipped; the spec sweep is what turned it into a claim about all of them.
-  @suite("quickConnect - poll outcomes, give-up policy, session parsing, spoken code")
+  @suite("quickConnect - polls, give-up policy, session parsing, spoken code")
   class QuickConnectTests extends tests.BaseTestSuite
 
     ' Shape of one pool response AA, as apiPromise hands it to a .then callback.
