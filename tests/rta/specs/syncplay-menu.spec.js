@@ -453,7 +453,9 @@ it('Play on a movie while in a group goes to the group, whose answer starts the 
     timeout: 20000,
   });
 
-  // Focus is on the icon after the join: Down returns it to Home's rows, where the walk starts.
+  // The movie walk starts in Home's rows: from the icon, Down returns focus there. The icon walk
+  // presses nothing when the case before left focus on the icon, and lets this case run alone.
+  await syncPlayMenu.focusIcon();
   await pressFor(Key.Down, {
     causes: home.content,
     label: 'back in Home content before the movie walk',
