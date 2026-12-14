@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   createSummaryCollector,
@@ -5,6 +6,9 @@ import {
   stampManifestTitle,
   createRunGate,
   createSuiteTimer,
+  suiteNameLimit,
+  suiteNames,
+  suiteNamesTooLong,
 } from '../../../../scripts/lib/rooibos-summary.cjs';
 
 // The shape Rooibos's console reporter prints (leading spaces included; the runner
@@ -165,5 +169,52 @@ describe('createSuiteTimer', () => {
     timer.addLine('[START TEST REPORT]');
     expect(timer.addLine('> SUITE: Late')).toBeNull();
     expect(timer.addLine('more')).toBeNull();
+  });
+});
+
+describe('suite names', () => {
+  const reporter = '? rooibos.common.fillText("> SUITE: " + event.suite.name, ">", 80)';
+  const cutRule = 'if len(text) >= numChars then';
+
+  it('reads the limit from the reporter width and the cut rule', () => {
+    expect(suiteNameLimit(reporter, cutRule)).toBe(70);
+  });
+
+  it('returns null when the reporter or the cut rule changed', () => {
+    expect(suiteNameLimit('? print "x"', cutRule)).toBeNull();
+    expect(suiteNameLimit(reporter, 'if len(text) > numChars then')).toBeNull();
+  });
+
+  it('lists only the names past the limit', () => {
+    const source = `@suite("${'a'.repeat(70)}")\n@suite("${'b'.repeat(71)}")\n@suite("short")`;
+    expect(suiteNamesTooLong(source, 70)).toEqual(['b'.repeat(71)]);
+  });
+
+  it('reads every @suite in a file', () => {
+    expect(suiteNames('@suite("First")\n@suite("Second")')).toEqual(['First', 'Second']);
+  });
+
+  it('keeps every suite name short enough for Rooibos to print whole', () => {
+    const base = 'node_modules/rooibos-roku/dist/lib/framework/source/rooibos';
+    const limit = suiteNameLimit(
+      readFileSync(`${base}/ConsoleTestReporter.bs`, 'utf8'),
+      readFileSync(`${base}/CommonUtils.bs`, 'utf8'),
+    );
+    expect(
+      limit,
+      'Rooibos changed how it prints a suite line, so createSuiteTimer and this limit need a re-check',
+    ).not.toBeNull();
+    const specs = readdirSync('tests', { recursive: true }).filter((file) =>
+      String(file).endsWith('.spec.bs'),
+    );
+    let total = 0;
+    const tooLong = [];
+    for (const file of specs) {
+      const source = readFileSync(`tests/${file}`, 'utf8');
+      total += suiteNames(source).length;
+      for (const name of suiteNamesTooLong(source, limit)) tooLong.push(`${file}: ${name}`);
+    }
+    expect(total).toBeGreaterThan(0);
+    expect(tooLong).toEqual([]);
   });
 });

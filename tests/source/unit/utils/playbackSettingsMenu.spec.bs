@@ -7,7 +7,7 @@ import "pkg:/source/utils/translate.bs"
 
 namespace tests
 
-  @suite("playbackSettingsMenu.bs - the OSD gear menu and its Maximum Bitrate choices")
+  @suite("playbackSettingsMenu.bs - the OSD gear menu and its bitrate choices")
   class PlaybackSettingsMenuTests extends tests.BaseTestSuite
 
     ' The playbackResolutionMax entry's shape in settings.json, cut to three options.

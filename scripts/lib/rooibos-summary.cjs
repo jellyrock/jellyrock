@@ -100,7 +100,36 @@ function createSuiteTimer(now = Date.now) {
   };
 }
 
+const SUITE_PREFIX = '> SUITE: ';
+
+/**
+ * The longest suite name Rooibos prints whole on its `> SUITE:` line, read from its own
+ * source: the console reporter pads that line to a fixed width with `fillText`, which cuts
+ * a line that reaches the width to its start and `...`. A cut name is not found by a grep
+ * of the log or the run record for the suite's full name. Null when either source no
+ * longer has the shape read here.
+ */
+function suiteNameLimit(reporterSource, commonUtilsSource) {
+  const width = /fillText\("> SUITE: " \+ event\.suite\.name, ">", (\d+)\)/.exec(reporterSource);
+  const cutsAtWidth = /if len\(text\) >= numChars then/.test(commonUtilsSource);
+  if (!width || !cutsAtWidth) return null;
+  return Number(width[1]) - SUITE_PREFIX.length - 1;
+}
+
+/** Every `@suite("…")` name in a spec file's source, in order. */
+function suiteNames(specSource) {
+  return [...specSource.matchAll(/@suite\("([^"]*)"\)/g)].map((match) => match[1]);
+}
+
+/** The suite names in a spec file's source that Rooibos would print cut. */
+function suiteNamesTooLong(specSource, limit) {
+  return suiteNames(specSource).filter((name) => [...name].length > limit);
+}
+
 module.exports = {
+  suiteNameLimit,
+  suiteNames,
+  suiteNamesTooLong,
   createSuiteTimer,
   createSummaryCollector,
   unaccountedTests,

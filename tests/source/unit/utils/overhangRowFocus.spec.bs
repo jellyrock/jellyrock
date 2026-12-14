@@ -3,7 +3,7 @@ namespace tests
   ' overhangRow.nextFocus: Left and Right walk the row's shown elements in order and wrap at
   ' both ends. Home shows all three; a screen with only a title shows the dropdown, the
   ' cluster or neither, which is where a hand-written chain of ifs went untested.
-  @suite("overhangRow.nextFocus - where Left and Right take focus in the overhang row")
+  @suite("overhangRow.nextFocus - where Left and Right go in the overhang row")
   class OverhangRowFocusTests extends tests.BaseTestSuite
 
     private function shown(tabs as boolean, dropdown as boolean, cluster as boolean) as object

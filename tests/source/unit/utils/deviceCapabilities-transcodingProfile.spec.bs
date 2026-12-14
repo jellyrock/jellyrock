@@ -3,7 +3,7 @@ import "pkg:/source/utils/misc.bs"
 
 namespace tests
 
-  @suite("deviceCapabilities.bs - Video Transcoding Profile Construction (issue #573 audit)")
+  @suite("deviceCapabilities.bs - video transcoding profile (issue #573 audit)")
   class TranscodingProfileBuildTests extends tests.BaseTestSuite
 
     protected override function setup()

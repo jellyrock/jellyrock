@@ -3,7 +3,7 @@ import "pkg:/source/utils/misc.bs"
 
 namespace tests
 
-  @suite("deviceCapabilities.bs - user caps reach every direct-played video codec")
+  @suite("deviceCapabilities.bs - user caps reach every direct-played codec")
   class DeviceCapabilitiesUserCapsTests extends tests.BaseTestSuite
 
     protected savedResolutionMax as dynamic

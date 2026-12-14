@@ -2,7 +2,7 @@ import "pkg:/source/utils/dropdownTrigger.bs"
 
 namespace tests
 
-  @suite("dropdownTrigger.labelWidth - the trigger's name within the box's maxWidth")
+  @suite("dropdownTrigger.labelWidth - the trigger name within the maxWidth")
   class DropdownTriggerLabelWidthTests extends tests.BaseTestSuite
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

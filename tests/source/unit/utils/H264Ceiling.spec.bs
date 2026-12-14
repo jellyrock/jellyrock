@@ -2,7 +2,7 @@ import "pkg:/source/utils/deviceCapabilities.bs"
 
 namespace tests
 
-  @suite("deviceCapabilities.bs - exceedsH264Ceiling(), prefersHevcTranscode() and hevcRangeTypesOfProfile()")
+  @suite("deviceCapabilities.bs - H.264 ceiling, HEVC transcode and range types")
   class H264CeilingTests extends tests.BaseTestSuite
 
     private function stream(width as integer, height as integer, rangeType = "SDR" as string, range = "SDR" as string) as object

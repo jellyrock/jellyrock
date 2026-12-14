@@ -12,7 +12,7 @@ namespace tests
   ' nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The
   ' default builds leave it out for time.
   @tags("sweep")
-  @suite("syncPlayConverge: the seeded fault sweep against a simulated node and server")
+  @suite("syncPlayConverge: seeded fault sweep on a simulated node and server")
   class SyncPlayConvergeSweepTests extends tests.BaseTestSuite
 
     ' A seed whose every event and action is printed to the console, to read a failing run; 0
