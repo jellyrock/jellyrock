@@ -1091,11 +1091,13 @@ export async function homeListId({ timeout = 5000, interval = 300 } = {}) {
  * was rebuilt in between (Favorites trims its skeleton, one row per type, to the types that
  * loaded, in one callback), so the first count indexes rows that no longer exist.
  *
+ * @param {{list?: string}} [opts] `list` is the active list's `#id` when the caller already
+ *   resolved it (`homeListId()`), which saves that lookup on every poll
  * @returns {Promise<{rows: object[], results: object}|undefined>} undefined while the active
  *   list has no content to count, or when it changed mid-read (a poll reads again)
  */
-export async function readHomeRows() {
-  const list = await homeListId();
+export async function readHomeRows({ list: given } = {}) {
+  const list = given ?? (await homeListId());
   const count = await getVal(`${list}.content.getChildCount()`);
   if (typeof count !== 'number') return undefined;
   const paths = [`${list}.rtaSectionResults`];
@@ -1143,6 +1145,32 @@ export async function waitHomeRows(predicate, { label, timeout = 20000, interval
 /** The row with `sectionId` in a `readHomeRows` snapshot, or undefined. */
 export function homeRow(snapshot, sectionId) {
   return snapshot?.rows.find((r) => r.sectionId === sectionId);
+}
+
+/**
+ * One field of every tile in some of Home's rows, in ONE batch, so every tile describes the
+ * same frame.
+ *
+ * `rows` comes from a `readHomeRows` snapshot: each row's index and the tile count it showed.
+ * The batch reads each row's count again, and returns undefined when any count moved since
+ * the snapshot, because the tiles read would no longer line up with it (a poll reads again).
+ *
+ * @param {string} list the active row list's `#id`, as `homeListId()` returns it
+ * @param {{row: number, items: number}[]} rows the rows to read and their tile counts
+ * @param {string} field the tile field to read, for example `id`
+ * @returns {Promise<unknown[][]|undefined>} each row's values in tile order, aligned with `rows`
+ */
+export async function readHomeTiles(list, rows, field) {
+  const paths = [];
+  for (const { row, items } of rows) {
+    for (let col = 0; col < items; col++) paths.push(`${list}.content.${row}.${col}.${field}`);
+  }
+  for (const { row } of rows) paths.push(`${list}.content.${row}.getChildCount()`);
+  const values = await getVals(paths);
+  const counts = values.splice(values.length - rows.length);
+  if (rows.some(({ items }, i) => counts[i] !== items)) return undefined;
+  let at = 0;
+  return rows.map(({ items }) => values.slice((at += items) - items, at));
 }
 
 /**

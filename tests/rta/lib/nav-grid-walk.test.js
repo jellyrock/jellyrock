@@ -97,8 +97,19 @@ function installDevice({
     const covered = coveredGrid
       ? { '#itemGrid.numColumns': coveredGrid.columns, '#itemGrid.itemFocused': coveredGrid.index }
       : shown;
+    // The one-library-tile Home the `getValue` fake below also serves, for the batched scan.
+    const home = {
+      '#homeRows.content.getChildCount()': 1,
+      '#homeRows.rtaSectionResults': {},
+      '#homeRows.content.0.sectionId': 'library',
+      '#homeRows.content.0.getChildCount()': 1,
+      '#homeRows.content.0.0.type': 'CollectionFolder',
+      '#homeRows.content.0.0.loadFailed': false,
+      '#homeRows.content.0.0.collectionType': 'movies',
+    };
     const results = Object.fromEntries(
       Object.entries(requests).map(([id, { base, keyPath }]) => {
+        if (Object.hasOwn(home, keyPath)) return [id, { found: true, value: home[keyPath] }];
         let fields = {};
         let key = keyPath;
         if (base === 'scene') fields = covered;

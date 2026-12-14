@@ -56,6 +56,8 @@ import {
   waitDialogClosed,
   waitSettled,
   readReadiness,
+  readHomeRows,
+  readHomeTiles,
 } from './steps.js';
 import { focusIn, type } from './verbs.js';
 
@@ -661,34 +663,44 @@ const LIBRARY_OPEN_ATTEMPTS = 3;
  * `collectionType` matches collected so far. Never throws: the caller decides when
  * an empty result is "not there yet" versus "not there".
  *
- * `rows` retains the shape this pass actually saw (section ids and tile counts).
- * It is read from values the scan already fetched, so it adds no device calls,
- * and it is what turns a `tile not found` into "Home held 4 rows, the library row
- * had 1 tile", which is the difference between a skeleton-window race and a Home
- * that never populated.
+ * `rows` is the shape this pass saw (each row's section id; for the library row also its
+ * tile count and its first tile's type and load state), built from the snapshot the scan
+ * already read, so it adds no device calls. A library row of one `Loading` tile is a Home
+ * whose library row never loaded, which tells it from a server with one library.
  */
 async function scanHomeLibraryTiles(list, collectionType, libraryId) {
-  const rowCount = (await getVal(`${list}.content.getChildCount()`)) || 0;
   // Collected rather than returned on first hit, so the no-id path can tell
   // "one match" from "several" (see the ambiguity guard below).
   const matches = [];
-  const rows = [];
-  for (let r = 0; r < rowCount; r++) {
-    const sectionId = await getVal(`${list}.content.${r}.sectionId`);
-    if (sectionId !== 'library') {
-      rows.push(`${r}:${sectionId ?? '?'}`);
-      continue;
-    }
-    const tiles = (await getVal(`${list}.content.${r}.getChildCount()`)) || 0;
-    rows.push(`${r}:library(${tiles})`);
-    for (let c = 0; c < tiles; c++) {
+  let snap;
+  try {
+    snap = await readHomeRows({ list });
+  } catch {
+    return { tile: null, matches, rows: ['unread: the device read failed'] };
+  }
+  if (!snap)
+    return { tile: null, matches, rows: ['unread: no rows yet, or they changed mid-read'] };
+  const rows = snap.rows.map((row, r) =>
+    row.sectionId === 'library'
+      ? `${r}:library(${row.items ?? 0}, first=${row.firstType ?? '?'}${row.loadFailed ? ', load failed' : ''})`
+      : `${r}:${row.sectionId ?? '?'}`,
+  );
+  const library = snap.rows.flatMap((row, r) =>
+    row.sectionId === 'library' ? [{ row: r, items: row.items || 0 }] : [],
+  );
+  if (!library.length) return { tile: null, matches, rows };
+  let tiles;
+  try {
+    tiles = await readHomeTiles(list, library, libraryId ? 'id' : 'collectionType');
+  } catch {
+    tiles = undefined;
+  }
+  if (!tiles) return { tile: null, matches, rows };
+  for (const [i, { row }] of library.entries()) {
+    for (const [col, value] of tiles[i].entries()) {
       if (libraryId) {
-        if ((await getVal(`${list}.content.${r}.${c}.id`)) === libraryId)
-          return { tile: { row: r, col: c }, matches, rows };
-        continue;
-      }
-      const ct = await getVal(`${list}.content.${r}.${c}.collectionType`);
-      if (ct === collectionType) matches.push({ row: r, col: c });
+        if (value === libraryId) return { tile: { row, col }, matches, rows };
+      } else if (value === collectionType) matches.push({ row, col });
     }
   }
   return { tile: null, matches, rows };

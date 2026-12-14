@@ -80,6 +80,7 @@ const {
   resendUntilFocused,
   homeListId,
   readHomeRows,
+  readHomeTiles,
   waitFocusInHomeContent,
   walkFocusInto,
   walkHomeToFirstRow,
@@ -2840,6 +2841,58 @@ describe('readHomeRows — one snapshot describes one frame', () => {
       ],
       results: { favorites: { status: 'ok', count: 2 } },
     });
+  });
+
+  it('reads the list it is given, not the one homeListId finds', async () => {
+    const table = {
+      '#favoritesRows.subtype()': 'FavoritesRows',
+      '#homeRows.content.0.sectionId': 'library',
+      '#homeRows.content.0.getChildCount()': 1,
+      '#homeRows.content.getChildCount()': 1,
+      ...NOW,
+    };
+    getValues.mockReset().mockImplementation(async ({ requests }) => ({
+      results: Object.fromEntries(
+        Object.entries(requests).map(([k, { keyPath }]) =>
+          keyPath in table ? [k, { found: true, value: table[keyPath] }] : [k, { found: false }],
+        ),
+      ),
+    }));
+    getValue.mockReset().mockResolvedValue({ found: true, value: 1 });
+
+    expect((await readHomeRows({ list: '#homeRows' })).rows[0].sectionId).toBe('library');
+  });
+});
+
+describe('readHomeTiles — tiles from one frame', () => {
+  const answerFrom = (table) =>
+    getValues.mockReset().mockImplementation(async ({ requests }) => ({
+      results: Object.fromEntries(
+        Object.entries(requests).map(([k, { keyPath }]) =>
+          keyPath in table ? [k, { found: true, value: table[keyPath] }] : [k, { found: false }],
+        ),
+      ),
+    }));
+  const TABLE = {
+    '#homeRows.content.0.0.id': 'a',
+    '#homeRows.content.0.1.id': 'b',
+    '#homeRows.content.2.0.id': 'c',
+    '#homeRows.content.0.getChildCount()': 2,
+    '#homeRows.content.2.getChildCount()': 1,
+  };
+  const ROWS = [
+    { row: 0, items: 2 },
+    { row: 2, items: 1 },
+  ];
+
+  it("returns each row's tiles in order when the counts held", async () => {
+    answerFrom(TABLE);
+    await expect(readHomeTiles('#homeRows', ROWS, 'id')).resolves.toEqual([['a', 'b'], ['c']]);
+  });
+
+  it("reads nothing when a row's count changed since the snapshot", async () => {
+    answerFrom({ ...TABLE, '#homeRows.content.0.getChildCount()': 3 });
+    await expect(readHomeTiles('#homeRows', ROWS, 'id')).resolves.toBeUndefined();
   });
 });
 

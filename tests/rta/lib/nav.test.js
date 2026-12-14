@@ -43,6 +43,8 @@ const waitSettled = vi.fn();
 const walkHomeToFirstRow = vi.fn();
 const walkOverhangRowTo = vi.fn();
 const readDroppedKeys = vi.fn();
+const readHomeRows = vi.fn();
+const readHomeTiles = vi.fn();
 
 // nav.js's own imports from verbs.js, stubbed at that seam like steps.js, so a change inside verbs.js cannot break these cases.
 vi.mock('./verbs.js', () => ({ focusIn: vi.fn(), type: vi.fn() }));
@@ -76,6 +78,8 @@ vi.mock('./steps.js', () => ({
   sleep: (...a) => sleep(...a),
   waitSettled: (...a) => waitSettled(...a),
   readReadiness: (...a) => readReadiness(...a),
+  readHomeRows: (...a) => readHomeRows(...a),
+  readHomeTiles: (...a) => readHomeTiles(...a),
 }));
 
 // `ecp.Key` carries the real values, not invented ones, the same rule `steps.test.js`
@@ -134,6 +138,21 @@ function homeWithShowsAt(row, col) {
   waitFor.mockResolvedValue(undefined);
   scrollFocus.mockResolvedValue({ from: 0, to: col, pressed: col, recovered: 0 });
   getVals.mockResolvedValue([[row, col], col + 1]);
+  readHomeRows.mockResolvedValue({
+    rows: Array.from({ length: row + 1 }, (_, r) =>
+      r === row
+        ? { sectionId: 'library', items: col + 1, firstType: 'CollectionFolder', loadFailed: false }
+        : { sectionId: 'resume', items: 1, firstType: 'Movie', loadFailed: false },
+    ),
+    results: {},
+  });
+  readHomeTiles.mockImplementation(async (_list, rows, field) =>
+    rows.map(({ items }) =>
+      Array.from({ length: items }, (_, c) =>
+        field === 'id' ? (c === col ? SHOWS : MOVIES) : c === col ? 'tvshows' : 'movies',
+      ),
+    ),
+  );
 }
 
 /** The `scrollFocus` calls a nav issued: rows first (Down/Up), then columns (Right/Left). */
@@ -182,6 +201,50 @@ describe('navLibraryByType poster paint wait', () => {
     await navLibraryByType('tvshows', SHOWS);
 
     expect(sleep.mock.calls.filter(([ms]) => ms === 1200)).toHaveLength(waits ? 1 : 0);
+  });
+});
+
+describe('the Home tile scan — one consistent reading per poll', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('finds the tile by id from one batched read of the library row', async () => {
+    homeWithShowsAt(2, 3);
+    opensInOrder(SHOWS);
+    await navLibraryByType('tvshows', SHOWS);
+    expect(readHomeRows).toHaveBeenCalledWith({ list: '#homeRows' });
+    expect(readHomeTiles).toHaveBeenCalledWith('#homeRows', [{ row: 2, items: 4 }], 'id');
+    expect(columnWalk()[0].target).toBe(3);
+  });
+
+  it('polls again when a read fails or Home changed mid-read', async () => {
+    readHomeRows.mockRejectedValueOnce(new Error('odc timeout')).mockResolvedValueOnce(undefined);
+    opensInOrder(SHOWS);
+    await navLibraryByType('tvshows', SHOWS);
+    expect(readHomeRows).toHaveBeenCalledTimes(3);
+  });
+
+  it("names the library row's first tile when the tile never appears", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    sleep.mockImplementation(async (ms) => vi.setSystemTime(Date.now() + ms));
+    readHomeRows.mockResolvedValue({
+      rows: [{ sectionId: 'library', items: 1, firstType: 'Loading', loadFailed: false }],
+      results: {},
+    });
+    readHomeTiles.mockResolvedValue([[undefined]]);
+    const err = await navLibraryByType('tvshows', SHOWS).catch((e) => e);
+    expect(err.record.kind).toBe(FAILURE_KINDS.HOME_LIBRARY_TILE_NOT_FOUND);
+    expect(err.record.observed.rows).toEqual(['0:library(1, first=Loading)']);
+  });
+
+  it('refuses to guess when two libraries share the type and no id is given', async () => {
+    readHomeRows.mockResolvedValue({
+      rows: [{ sectionId: 'library', items: 2, firstType: 'CollectionFolder', loadFailed: false }],
+      results: {},
+    });
+    readHomeTiles.mockResolvedValue([['movies', 'movies']]);
+    const err = await navLibraryByType('movies').catch((e) => e);
+    expect(err.message).toContain('AMBIGUOUS');
+    expect(err.message).toContain('2 libraries match');
   });
 });
 
