@@ -45,7 +45,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { probeFixture } from './lib/fixture-probe.js';
 import { isThisMachine, probeHost } from './lib/host-probe.js';
-import { startConsoleCapture, keepFailedConsole } from './lib/console-capture.js';
+import { startConsoleCapture, keepFailedConsole, readAppCrashes } from './lib/console-capture.js';
 import {
   interruptGate,
   onStopOnce,
@@ -53,6 +53,7 @@ import {
   signalGroup,
   spawnOutsideTree,
 } from './lib/process-group.js';
+import { stopBeforeSuite, crashedAtLaunch, reportAppCrashes } from './lib/rta-early-exit.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { loadKnownFailures } from './lib/known-failures.js';
 import {
@@ -335,16 +336,24 @@ let child = null;
 // The restore helper's pid once `handOff()` has started it. Declared here for the same
 // reason as `child`: the crash handler below reads it.
 let helperPid = null;
+// The run record, for the same reason: the handlers below read it, and a stop or crash
+// before `beginRun` finds it `null`.
+let run = null;
+// The device console's path, for the crash handler. `null` until the capture starts.
+let consoleFile = null;
 // Until the spawn below there is no child and no restore to run, so a stop only has to free
 // the lock. Without this the default signal action exits and leaves the device claimed by a
 // dead pid until the lease expires.
 const stopBeforeSpawn = onStopOnce(
   ['SIGINT', 'SIGTERM', 'SIGHUP'],
-  async (signal) => {
-    console.log(`\n[rta] ${signal} before the suite started: releasing the device lock.`);
-    await lock.release();
-    process.exit(130);
-  },
+  (signal) =>
+    stopBeforeSuite({
+      run,
+      releaseLock: () => lock.release(),
+      exit: process.exit,
+      log: console.log,
+      signal,
+    }),
   {
     onAbandon: () => {
       console.log(
@@ -357,6 +366,19 @@ const stopBeforeSpawn = onStopOnce(
 for (const event of ['uncaughtException', 'unhandledRejection']) {
   process.on(event, async (err) => {
     console.error(`\n[rta] ${event}: stopping the run.\n${err?.stack || err?.message || err}`);
+    // An app that crashed at launch is a build that cannot start: count it failed, not
+    // crashed. Any other crash is left to the exit net. Never let this block the release below.
+    try {
+      if (run && consoleFile) {
+        const crashes = readAppCrashes(consoleFile);
+        if (crashedAtLaunch(crashes)) {
+          reportAppCrashes({ crashes, consoleFile, record: recordFailure, log: console.log });
+          run.close(RUN_OUTCOMES.FAILED);
+        }
+      }
+    } catch {
+      /* the release path below must run */
+    }
     // Kill the child FIRST, then release. Releasing admits the next contender, and a
     // Vitest that outlives its parent keeps driving the device. Measured 2026-08-10:
     // an orphan re-seeded the demo server underneath three restore attempts. Handing
@@ -431,7 +453,7 @@ async function recordHost(phase) {
 // purpose: this file consumes that one itself, and it is already recorded as `cumulative`.
 const known = loadKnownFailures();
 for (const warning of known.warnings) console.warn(`[rta] ${warning}`);
-const run = beginRun({
+run = beginRun({
   knownFailures: known.entries,
   lock,
   run: runName,
@@ -506,7 +528,7 @@ await recordHost('start');
 // Copy the device console to a file for the whole run (the deploy included, so the new
 // build's first lines are kept). `RTA_CONSOLE_LOG` lets a wrapper choose the path.
 // Closed on every exit path: the socket must not outlive the process.
-const consoleFile = process.env.RTA_CONSOLE_LOG || path.join(run.recordDir, 'console.log');
+consoleFile = process.env.RTA_CONSOLE_LOG || path.join(run.recordDir, 'console.log');
 const consoleCapture = startConsoleCapture({ host: process.env.ROKU_IP, file: consoleFile });
 process.on('exit', () => consoleCapture.close());
 
@@ -689,6 +711,16 @@ if (affected || passthrough.length) {
 // the shape that most often reads as "the app broke halfway through".
 recordFixtureReading(await probeFixture(server.url, { phase: 'end' }));
 await recordHost('end');
+
+// A red run reads its console for app crashes; a passed run never does, since the harness's
+// own exits can crash a closing app.
+if (childExitCode !== 0 && !interrupting) {
+  reportAppCrashes({
+    crashes: readAppCrashes(consoleFile),
+    record: recordFailure,
+    log: console.log,
+  });
+}
 
 // Only a nonzero child verdict needs the failure records to classify it.
 run.close(
