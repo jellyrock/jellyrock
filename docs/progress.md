@@ -440,6 +440,10 @@ Not checked: GitHub's create-after-delete behavior. Not measured.
 
 `scripts/rta-run.js` prints a scoped run's skip reasons ("No executed cases (…)") only under `if (affected || passthrough.length)`. A probe run (`npm run rta:probe -- <name>`, added on branch `test/rta-probe-command`) forwards no passthrough args, so a probe whose case skips says nothing about why. Found in the review of that branch's work commit `6acf1f089`; the PR went up without the fix on the operator's call. Close it by adding `probe` to that condition, with a check that a probe whose only case skips prints its note (the condition sits in the runner's main flow, so the check is a device run of a probe that calls `ctx.skip()` with a reason on `PUBLIC_SKIP_NOTES`, or a refactor that makes the condition testable).
 
+#### A fast RTA run never prints which server it used `[fid: rta-fast-run-no-server-line]` `[captured 2026-12-14]` `[project: device-tests-reliable]` `[touches: scripts/rta-run.js]` `[ride-along]`
+
+`npm run test:rta:fast` (`RTA_NO_DEPLOY=1 node scripts/rta-run.js`) skips `scripts/rta-server-check.js`, the one place that prints `[rta] Server: <host> (from <source>)`, so a fast run's output never says which Jellyfin server it used. `docs/dev/rta-tests.md` and the device-tests project's kickoff tell you to check that line names the local test server, not the demo, before counting a run; on a fast run that check cannot be made. Found 2026-12-14 while verifying `rta-search-hints-wait-two-copies`: the fast run's server had to be proven from its run record (fixture probe latency) instead. Close by printing the same server line on the no-deploy path in `scripts/rta-run.js` (reuse `rta-server-check.js`'s resolution, not a second copy), with a unit case. Not done then: outside that item's scope.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
@@ -2188,10 +2192,6 @@ Each setting's name and type are written twice: as the entry in `settings/settin
 Options: `check` (recommended): a Vitest file in `tests/scripts/unit/` that reads both files and fails on a missing field, a wrong field type, a missing `default` or a wrong `global` prefix; CI runs `test:scripts` on every PR; then an agent-only PR replaces `/new-setting`'s Watch-for line with the check's name. Pre-push runs `test:scripts` only when the push range has JS, so a `settings.json`-only change is caught in CI, not locally. `lint`: the same rules as a `scripts/lint/` script in `npm run lint`, with a CI home and a `ci-parity` entry (four places to wire). `generate`: build the XML's setting fields from `settings.json` at build time, which removes the second copy but rewires a SceneGraph interface that also holds state fields and `alwaysNotify` (several sessions). It should land before `fid:positive-setting-names` renames settings, the change most likely to break the pairing.
 
 Not checked: whether a mismatch has ever reached a release; I searched commit messages only, not issues.
-
-#### The search hints wait exists twice: the search screen object and nav.js `[fid: rta-search-hints-wait-two-copies]` `[captured 2026-12-12]` `[touches: tests/rta/lib/nav.js#typeAndWaitForHints, tests/rta/lib/screens/search.js]`
-
-`search.typeForHints` in `tests/rta/lib/screens/search.js` (Search migration, 2026-12-11) carries a copy of the hints wait in `typeAndWaitForHints` in `tests/rta/lib/nav.js`: wait until the first suggestion differs from the recent list's first row. The `nav.js` copy stays because `navSearchTyping` (the screen registry's typing nav) still calls it, so the two can drift. Close by moving `navSearchTyping` onto `search.typeForHints` once the screen registry's navs reach the standard, then deleting `typeAndWaitForHints` from `nav.js`.
 
 #### Tests cannot run the same fixture on every supported Jellyfin version `[fid: test-fixture-every-server-version]` `[captured 2026-12-12]` `[prompt: /start-project test-fixture-matrix fid:test-fixture-every-server-version]` `[related: fid:live-tv-restart-wiring-untested]`
 

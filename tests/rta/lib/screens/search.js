@@ -8,12 +8,12 @@
  * submit leaves the overlay for the results with Down, and a failed one moves focus on to Try
  * again.
  */
-import { RTA_CONFIG } from '../../config.js';
 import {
   navSearch,
   openSearchKeyboard,
   SKELETON_TYPE,
   submitSearchFromKeyboard,
+  typeAndWaitForHints,
   waitSearchResults,
 } from '../nav.js';
 import {
@@ -24,7 +24,7 @@ import {
   waitFor,
   walkFocusUntil,
 } from '../steps.js';
-import { fieldFrom, fieldIs, focusId, focusIn, focusText, Key, see, type } from '../verbs.js';
+import { fieldFrom, fieldIs, focusId, focusIn, focusText, Key, type } from '../verbs.js';
 
 export { SKELETON_TYPE };
 
@@ -42,13 +42,6 @@ const suggestions = Object.freeze({
     return getActiveVal(`#suggestions.#list.content.${index}.description`);
   },
 });
-
-/** The typed query's hints wait: the first suggestion has changed from `recentFirst`. */
-const hintsInPlaceOf = (recentFirst) =>
-  fieldIs(
-    '#suggestions.#list.content.0.description',
-    (v) => typeof v === 'string' && v !== '' && v !== recentFirst,
-  );
 
 const typeQuery = (text) => type(text, { into: keyboard, shows: 'query' });
 
@@ -97,20 +90,10 @@ export const search = Object.freeze({
   /** Type `text` into the keyboard and confirm the query shows the old text plus `text`. */
   typeQuery,
   /**
-   * Type the query and wait until its hints, not the recent searches, fill the column. Typing
-   * switches the header to Suggestions at once, but the recent rows stay until the hints arrive
-   * and replace them, so "the list has rows" is true too early: wait for the first row to change
-   * from the recent list's first row.
+   * Type the query and wait until its hints, not the recent searches, fill the column. The wait
+   * lives in `nav.js`, so the screen registry and the specs share one copy.
    */
-  async typeForHints(query = RTA_CONFIG.searchQuery) {
-    const recentFirst = await getActiveVal('#suggestions.#list.content.0.description');
-    await typeQuery(query);
-    await see(hintsInPlaceOf(recentFirst), {
-      timeout: 20000,
-      interval: 250,
-      label: `hints for "${query}" in place of the recent searches`,
-    });
-  },
+  typeForHints: (query) => typeAndWaitForHints(query),
   /** Wait for a search's results and return how many rows they fill. */
   waitResults: ({ label, timeout } = {}) => waitSearchResults({ label, timeout }),
   /**
