@@ -1348,7 +1348,7 @@ describe('scrollFocus', () => {
 
   it('re-presses once the index has STOPPED short — a dropped key is recoverable', async () => {
     // A device modelled rather than a read sequence scripted: it applies every press except
-    // the third, which is exactly the swallow `resendDroppedKeys` documents. The index then
+    // the third, which is exactly a dropped key. The index then
     // stalls one short and STAYS there, and no amount of further waiting fixes it. That is the
     // distinction the corrective press turns on.
     let pressed = 0;

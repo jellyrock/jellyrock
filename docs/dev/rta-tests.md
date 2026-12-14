@@ -140,7 +140,7 @@ The app shell's fields answer on every screen. Each prints only when set:
 | --- | --- | --- |
 | `spinner=on("…")` | `isLoading` / `loadingText` | The app was still waiting on a fetch, and which |
 | `input=BLOCKED` | `isRemoteDisabled` | **The app was swallowing our key presses** |
-| `dropped=<n>` | `rtaDroppedKeys` | The app dropped n keys on purpose since launch, each re-sent |
+| `dropped=<n>` | `rtaDroppedKeys` | The app dropped n keys on purpose since launch. The verb `press` re-sent each one it sent; a plain `press` in `lib/` is not re-sent |
 | `waits=[…]` | The active view's `loadingWaits` | The screen's own named waits still open (`screenWaits`). They show the spinner without `isLoading` |
 | `player=<state>` | The OS media player (`ecp.getMediaPlayer()`) | What the Roku player thinks is happening. `buffer` counts as playing while the app may still refuse to open the OSD |
 | `videoNode=<state>` | The app's Video node | The app's side, so a mismatch with `player` says which side an unopened OSD is stuck on |
