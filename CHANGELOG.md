@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- (navigation) Route keys lost in a screen swap to the scene ([#1587](https://github.com/jellyrock/jellyrock/pull/1587)) by [@cewert](https://github.com/cewert)
+
 ## [3.6.1](https://github.com/jellyrock/jellyrock/compare/v3.6.0...v3.6.1) - 2026-12-14
 
 ### Fixed
