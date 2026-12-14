@@ -1430,7 +1430,7 @@ export async function walkHomeToFirstRow({ timeout = 10000, interval = 400 } = {
  * exercises it.
  *
  * Kept pure, and here rather than in `nav.js`, so it can be unit-tested directly: `nav.js`
- * IS importable under a mocked device, but its walk is wrapped in the unexported
+ * IS importable under a mocked device, but its walk is wrapped in the
  * `focusOverhangIcon`, and a test that drove it through `navSettings` would be asserting on
  * a nav rather than on this rule.
  *
@@ -1483,14 +1483,17 @@ export async function enterOverhangRow(label) {
  *
  * @param {string} iconId the overhang icon to reach
  * @param {{timeout?: number, interval?: number, label?: string}} [opts] `waitFocused`'s
- * @returns {Promise<{upPresses: number}>} how many Up keys were sent, counted only once a
- * press resolved: `focusOverhangIcon` reports an Up re-sent after its own as a lost escape.
+ * @returns {Promise<{upPresses: number, firstUp?: {at: number, keyPath?: string}}>} how many Up keys
+ * were sent, counted only once a press resolved: `focusOverhangIcon` reports an Up re-sent after
+ * its own as a lost escape. `firstUp` is when the walk sent its first Up and the focused keyPath it
+ * read before it, which `focusOverhangIcon` records.
  */
 export async function walkOverhangRowTo(
   iconId,
   { timeout = 8000, interval = 250, label = `overhang ${iconId}` } = {},
 ) {
   let upPresses = 0;
+  let firstUp;
   await waitFocused((f) => f?.node?.id === iconId, {
     timeout,
     interval,
@@ -1498,12 +1501,16 @@ export async function walkOverhangRowTo(
       const f = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
       const key = overhangWalkKey(f, iconId);
       if (!key) return;
+      const at = Date.now();
       await press(key);
-      if (key === ecp.Key.Up) upPresses++;
+      if (key === ecp.Key.Up) {
+        upPresses++;
+        firstUp ??= { at, keyPath: f?.keyPath };
+      }
     },
     label,
   });
-  return { upPresses };
+  return { upPresses, firstUp };
 }
 
 /** Roku media-player states that mean playback is live. Frozen: it is a shared registry now. */
