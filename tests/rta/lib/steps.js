@@ -713,7 +713,7 @@ export async function sendCounted(key, times = 1) {
  *
  * @param {string} key - an `ecp.Key` value to re-send
  * @param {number | undefined} baseline - the dropped-key count read before the first send
- * @returns {(() => Promise<number>) & { resent: () => number, credit: (n: number) => void }} an
+ * @returns {(() => Promise<number>) & { resent: () => number }} an
  *   action returning the number of keys it re-sent this tick; `resent()` is the total so far
  */
 export function resendDroppedKeys(key, baseline) {
@@ -737,64 +737,7 @@ export function resendDroppedKeys(key, baseline) {
     return owed;
   };
   action.resent = () => resent;
-  // A key re-sent by another guard counts against what is owed.
-  action.credit = (n) => {
-    resent += n;
-  };
   return action;
-}
-
-/**
- * The focus-based guess behind `press`'s `resend: true`, for a key the app drops without
- * counting it: the origin is the focused keyPath read before the press, for a key whose
- * effect is "focus moves to another node".
- *
- * It compares the WHOLE keyPath: a key that moves focus out of the node changes the keyPath,
- * so an unchanged keyPath a tick later means the key was lost. Same first-tick skip as its
- * siblings, and the same recorded recovery. Once focus has been seen anywhere else it never
- * sends again within this wait, even if focus comes back, so a late arrival cannot be
- * double-pressed.
- *
- * The caller decides it applies: an unchanged keyPath a tick later also describes a screen
- * that is still loading, and re-sending then presses the key twice.
- *
- * The limit: a key that moves focus inside one node (a RowList index) leaves the keyPath
- * unchanged, so this helper is only for keys whose stated effect moves focus to another
- * node. Walks inside a list go through `scrollFocus`.
- *
- * @param {string} key - an `ecp.Key` value to re-send
- * @param {string} keyPath - the focused keyPath read before the press
- * @returns {() => Promise<number>} a fresh, single-use action (it carries per-wait state),
- *   returning the number of keys it sent this tick
- */
-export function resendWhileFocusAt(key, keyPath) {
-  let ticked = false;
-  let moved = false;
-  let resends = 0;
-  return async () => {
-    if (!ticked) {
-      ticked = true;
-      return 0;
-    }
-    if (moved) return 0;
-    const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
-    if (typeof focused?.keyPath !== 'string') return 0;
-    if (focused.keyPath !== keyPath) {
-      moved = true;
-      return 0;
-    }
-    resends += 1;
-    recordRecovery({
-      at: new Date().toISOString(),
-      what: `swallowed ${key} at ${keyPath}`,
-      detail:
-        `focus was still at ${keyPath} a full tick after ${key} was sent, so the ` +
-        `press was swallowed and has been re-sent (resend ${resends} within this wait).`,
-      observed: { key, keyPath, resends },
-    });
-    await press(key);
-    return 1;
-  };
 }
 
 /**
@@ -1776,8 +1719,7 @@ export const STEPPED_DROP_WAIT_MS = 1000;
  * corrective press there is sent on top of one already in flight and overshoots, after which
  * the correction reverses and oscillates. So a press is only sent once the index has been
  * observed UNCHANGED across a tick: still-moving means wait, stuck-and-short means a key
- * really was dropped. Same shape as `resendWhileFocusAt`, and the same reason it sits out
- * its first tick.
+ * really was dropped. It sits out its first tick for the same reason.
  *
  * **That rule has to be re-armed after every corrective press, not only the first.** A
  * correction is itself a key in flight, so the tick after one fires sees the index still

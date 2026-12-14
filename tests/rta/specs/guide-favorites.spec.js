@@ -219,7 +219,6 @@ it('Favorites filter: unfavoriting a channel from its page drops it and the focu
   await press(Key.Back, { causes: overlayDialog.closed, label: 'Back closed the Filter menu' });
   await press(Key.Down, {
     causes: guide.focused,
-    resend: true,
     timeout: 15000,
     label: 'the guide, back from the chip',
   });
