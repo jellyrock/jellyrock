@@ -236,6 +236,10 @@ function startCapture(runId) {
     cancel() {
       settle(rejectResult, new Error('Console capture cancelled'));
     },
+    /** True once this run's `Running dev` line arrived, so the build started. */
+    get buildStarted() {
+      return markerSeen;
+    },
   };
 }
 
@@ -264,20 +268,21 @@ async function main() {
   // Ctrl-C arriving while the release is in flight would otherwise re-enter and
   // release twice. The fold itself is idempotent, so the guard is about the lock.
   let exiting = false;
-  const done = async (code) => {
+  const done = async (code, { buildStarted = true } = {}) => {
     if (exiting) return;
     exiting = true;
-    // `done` is the single exit for this runner, so its code IS the outcome. Worth
-    // recording here specifically: #800 went red on a ROOIBOS test against the same
-    // fixture, and re-deriving that from the ledger needs the red run to be
-    // identifiable as red.
-    run.close(
-      code === 0
-        ? RUN_OUTCOMES.PASSED
-        : code === 130
-          ? RUN_OUTCOMES.INTERRUPTED
-          : RUN_OUTCOMES.FAILED,
-    );
+    // A run whose build never started reached no verdict, so it stays open and the exit net in
+    // run-record.js closes it `crashed`, as it does an RTA run whose deploy throws. Otherwise the
+    // exit code is the outcome: #800 went red on a Rooibos test, and the ledger has to show it.
+    if (buildStarted) {
+      run.close(
+        code === 0
+          ? RUN_OUTCOMES.PASSED
+          : code === 130
+            ? RUN_OUTCOMES.INTERRUPTED
+            : RUN_OUTCOMES.FAILED,
+      );
+    }
     await lock.release();
     process.exit(code);
   };
@@ -285,9 +290,10 @@ async function main() {
     process.on(signal, () => done(130));
   }
 
+  let capture = null;
   try {
     const runId = randomBytes(4).toString('hex');
-    const capture = startCapture(runId);
+    capture = startCapture(runId);
     await capture.connected;
     try {
       await deployToRoku(runId);
@@ -321,7 +327,7 @@ async function main() {
     }
   } catch (error) {
     console.error('❌ Test execution failed:', error.message);
-    await done(1);
+    await done(1, { buildStarted: capture?.buildStarted === true });
   }
 }
 

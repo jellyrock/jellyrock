@@ -2,9 +2,13 @@
 //
 // The script deploys a build to a real Roku device. Full coverage would
 // require either a Roku at test time or extensive mocking of roku-deploy.
-// This test verifies the env-var guard: missing ROKU_IP / ROKU_PASSWORD
-// should fail fast with exit 1 and a clear message.
+// These tests verify the env-var guard (missing ROKU_IP / ROKU_PASSWORD
+// fails fast with exit 1 and a clear message) and how a run that never
+// reached the device is recorded.
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { spawnScript } from './_helpers/spawn-script.js';
 
@@ -38,5 +42,31 @@ describe('run-roku-tests (smoke)', () => {
     expect(exitCode).toBe(1);
     expect(stdout).toMatch(/\.vscode\/launch\.json: error: Device lock required but unavailable/);
     expect(stderr).not.toMatch(/^\s+at /m);
+  });
+
+  it('records a run whose build never started as crashed, not failed', () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-roku-tests-'));
+    try {
+      const { exitCode, stdout } = spawnScript('scripts/run-roku-tests.js', [], {
+        cwd,
+        env: {
+          ROKU_IP: '127.0.0.1',
+          ROKU_PASSWORD: 'secret',
+          RTA_SKIP_LOCK: '1',
+          RTA_REQUIRE_LOCK: '',
+          PATH: process.env.PATH,
+        },
+      });
+      expect(exitCode).toBe(1);
+      const ledger = fs
+        .readFileSync(path.join(cwd, '.device-runs', 'device', 'runs.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(ledger.map((entry) => entry.outcome)).toEqual(['crashed']);
+      expect(stdout).toMatch(/Nobody closed it/);
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });
