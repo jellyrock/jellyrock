@@ -17,7 +17,8 @@ export const CONSOLE_CAPTURE_GAP = '[rta] console capture disconnected';
 export const CONSOLE_RUN_STARTS = '[rta] console capture: this run starts';
 // Chosen limits, not measurements. The device replays its recent output as one burst right
 // after a socket connects, so the replay is over once no data has arrived for the quiet
-// period. The cap keeps a console that never goes quiet from holding the run back.
+// period. The cap bounds the wait from the moment the capture starts, so a console that
+// never goes quiet, never connects or drops mid-replay cannot hold the run back.
 const REPLAY_QUIET_MS = 300;
 const REPLAY_CAP_MS = 3000;
 const RECONNECT_DELAY_MS = 1000;
@@ -162,7 +163,8 @@ export function readAppCrashes(file) {
  * @param {(host: string, port: number) => import('node:net').Socket} [opts.connect]
  * @param {(msg: string) => void} [opts.log]
  * @returns {{ close: () => void, file: string, ready: Promise<void> }} `ready` never rejects: it
- *   resolves once the marker is written, after the replay goes quiet or the cap passes
+ *   resolves once the marker is written, after the replay goes quiet or the cap passes,
+ *   counted from the start of the capture
  */
 export function startConsoleCapture({
   host,
@@ -202,6 +204,11 @@ export function startConsoleCapture({
     resolveReady();
   }
 
+  // The cap is ref'd on purpose: the quiet timer and the reconnect timer are unref'd, so with
+  // the socket gone nothing else keeps Node alive, and an unsettled `await ready` would exit
+  // the process with code 13.
+  capTimer = setTimeout(finishReady, REPLAY_CAP_MS);
+
   const armQuiet = () => {
     clearTimeout(quietTimer);
     quietTimer = setTimeout(finishReady, REPLAY_QUIET_MS);
@@ -237,8 +244,6 @@ export function startConsoleCapture({
       attempt = 0;
       if (markerWritten) return;
       armQuiet();
-      capTimer ??= setTimeout(finishReady, REPLAY_CAP_MS);
-      capTimer.unref?.();
     });
     s.on('data', (chunk) => {
       append(chunk);

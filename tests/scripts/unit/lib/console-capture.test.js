@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   findAppCrashes,
   keepFailedConsole,
@@ -256,5 +258,46 @@ describe('startConsoleCapture ready marker', () => {
     });
     await expect(cap.ready).resolves.toBeUndefined();
     expect(read(file)).toContain(CONSOLE_RUN_STARTS);
+  });
+});
+
+describe('startConsoleCapture in a real process', () => {
+  const modulePath = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../../../scripts/lib/console-capture.js',
+  );
+
+  // Fake timers hide `unref`, so this runs the capture in its own Node process. The device is
+  // not in the process's event loop, so the server is unref'd: once the socket closes, only
+  // the capture's own timers can keep Node alive until `ready` settles.
+  it('settles ready and exits 0 when the console closes during the replay window', () => {
+    const file = path.join(dir, 'c.log');
+    const script = path.join(dir, 'child.mjs');
+    fs.writeFileSync(
+      script,
+      `import net from 'node:net';
+const { startConsoleCapture } = await import(${JSON.stringify(pathToFileURL(modulePath).href)});
+const server = net.createServer((s) => {
+  s.write('replayed line\\n');
+  setTimeout(() => s.destroy(), 100);
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+server.unref();
+const port = server.address().port;
+const cap = startConsoleCapture({
+  host: '127.0.0.1',
+  file: ${JSON.stringify(file)},
+  connect: (h) => net.connect({ host: h, port }),
+  log: () => {},
+});
+await cap.ready;
+console.log('ready settled');
+cap.close();
+`,
+    );
+    const r = spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 20000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('ready settled');
+    expect(fs.readFileSync(file, 'utf8')).toContain(CONSOLE_RUN_STARTS);
   });
 });
