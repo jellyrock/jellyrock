@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-15: ci(device-tests): Flag a PR whose device tests run slower than main
 - 2026-12-15: test(rta): Record the tree each device run tested
 - 2026-12-15: test(rta): Print each spec's clean-run history and name its splits
 - 2026-12-14: test: Keep Rooibos suite names short enough to print whole
