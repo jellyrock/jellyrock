@@ -9,6 +9,7 @@ import { readTimings } from '../../../scripts/run-record.js';
 import {
   assessExecution,
   executionArgs,
+  specTimes,
   summarizeFailure,
   RUN_RECORD_REPORTER,
 } from '../../../scripts/lib/rta-execution.js';
@@ -216,6 +217,30 @@ it('gets case records for a module containing only declared skips', async () => 
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+it("specTimes() takes each spec's time and case counts from the run's records", () => {
+  const a = 'tests/rta/specs/a.spec.js';
+  const b = 'tests/rta/specs/b.spec.js';
+  const c = 'tests/rta/specs/c.spec.js';
+  const d = 'tests/rta/specs/d.spec.js';
+  const e = 'tests/rta/specs/e.spec.js';
+  const records = [
+    { kind: 'file', name: b, ms: 50, state: 'failed' },
+    { kind: 'test', file: b, name: 'x', ms: 1, state: 'failed' },
+    { kind: 'file', name: a, ms: 120, state: 'passed' },
+    { kind: 'test', file: a, name: 'x', ms: 1, state: 'passed' },
+    { kind: 'test', file: a, name: 'y', ms: 1, state: 'skipped' },
+    { kind: 'file', name: 'tests/rta/specs/other.spec.js', ms: 9, state: 'passed' },
+    { kind: 'file', name: c, ms: 1, state: 'passed' },
+    { kind: 'file', name: c, ms: 2, state: 'passed' },
+    null,
+    { kind: 'file', name: d, ms: 'x', state: 'passed' },
+  ];
+  expect(specTimes(records, [a, b, c, d, e])).toEqual([
+    { path: a, ms: 120, passed: 1, failed: 0, skipped: 1, pending: 0 },
+    { path: b, ms: 50, passed: 0, failed: 1, skipped: 0, pending: 0 },
+  ]);
 });
 
 it('summarizes a red run from the per-file and per-case records', () => {

@@ -71,6 +71,7 @@ import {
   AFFECTED_VARIANT,
   assessExecution,
   executionArgs,
+  specTimes,
   summarizeFailure,
 } from './lib/rta-execution.js';
 import { REQUIRED_FIXTURE_CASES } from '../tests/rta/lib/fixture-contract.js';
@@ -510,6 +511,7 @@ try {
               cases: [],
               missingRequired: [],
             },
+            specTimes: [],
           },
           { names: publicNames(repoRoot) },
         ),
@@ -805,6 +807,12 @@ if (ci) {
             ?.reason ?? null,
       })
     : null;
+  let ciSpecTimes = [];
+  try {
+    ciSpecTimes = specTimes(readTimings(), ci.expectedSpecs);
+  } catch {
+    // Spec times are extra evidence and never fail the report.
+  }
   const verdict = suiteVerdict({
     execution,
     interrupted: interrupting || childExitCode === 130,
@@ -828,6 +836,7 @@ if (ci) {
           restore: Math.round(performance.now() - suiteEnded),
         },
         failures: summary?.failures ?? null,
+        specTimes: ciSpecTimes,
       },
       { names: publicNames(repoRoot) },
     ),

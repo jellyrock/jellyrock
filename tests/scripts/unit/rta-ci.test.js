@@ -206,7 +206,7 @@ it('projects only public fields and refuses stale, noncanonical or incomplete su
   const input = { ...completed, error: sentinel, coverage: { ...coverage, name: sentinel } };
   const report = formatCiReport(identity, { ...input, verdict: suiteVerdict(input) });
   expect(report).toEqual({
-    version: 2,
+    version: 3,
     ...identity,
     verdict: 'passed',
     coverage,
@@ -214,6 +214,7 @@ it('projects only public fields and refuses stale, noncanonical or incomplete su
     lockReleased: true,
     elapsedMs,
     failures: null,
+    specTimes: [],
   });
   writeCiReport(file, report);
   expect(fs.readFileSync(file, 'utf8')).not.toContain(sentinel);
@@ -236,6 +237,50 @@ it('projects only public fields and refuses stale, noncanonical or incomplete su
 
 const names = publicNames(repo);
 const specs = (name) => `tests/rta/specs/${name}.spec.js`;
+it('reads a version 2 report written before spec times', () => {
+  const v2 = {
+    version: 2,
+    ...identity,
+    verdict: 'passed',
+    coverage,
+    restored: true,
+    lockReleased: true,
+    elapsedMs,
+    failures: null,
+  };
+  writeCiReport(file, v2);
+  expect(readCiReport(file, identity)).toEqual(v2);
+  expect(readCiReport(file, identity)).not.toHaveProperty('specTimes');
+  writeCiReport(file, { ...v2, specTimes: [] });
+  expect(readCiVerdict(file, identity)).toBe('unverified');
+});
+
+it('publishes spec times only for public spec files and never fails a pass on them', () => {
+  const counts = { passed: 2, failed: 0, skipped: 1, pending: 0 };
+  const report = formatCiReport(
+    identity,
+    {
+      ...completed,
+      coverage,
+      verdict: suiteVerdict(completed),
+      specTimes: [
+        { path: specs('dialogs'), ms: 1200, ...counts },
+        { path: 'scripts/private.js', ms: 5, ...counts },
+        { path: specs('screens'), ms: -1, ...counts },
+      ],
+    },
+    { names },
+  );
+  expect(report.specTimes).toEqual([{ path: specs('dialogs'), ms: 1200, ...counts }]);
+  const bad = formatCiReport(
+    identity,
+    { ...completed, coverage, verdict: 'passed', specTimes: 'not an array' },
+    { names },
+  );
+  expect(bad.specTimes).toEqual([]);
+  expect(bad.verdict).toBe('passed');
+});
+
 const redRun = (failures) => ({
   ...completed,
   verdict: 'suite-failed',

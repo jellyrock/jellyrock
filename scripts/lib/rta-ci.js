@@ -376,6 +376,12 @@ function projectCases(list, names) {
     .map(({ spec, name }) => ({ spec, name: names.isPublic(spec, name) ? name : null }));
 }
 
+function projectSpecTimes(entries, names) {
+  return (Array.isArray(entries) ? entries : [])
+    .filter((entry) => names.isSpec(entry?.path) && isCount(entry?.ms))
+    .map((entry) => ({ path: entry.path, ms: entry.ms, ...selectCounts(entry, CASE_STATES) }));
+}
+
 function projectFailures(failures, names) {
   if (failures === null || typeof failures !== 'object' || Array.isArray(failures)) return null;
   const cases = projectCases(failures.cases, names);
@@ -400,16 +406,16 @@ function projectFailures(failures, names) {
 // name passes only the `publicNames()` proof against the checkout.
 export function formatCiReport(
   identity,
-  { verdict, coverage, restored, lockReleased, elapsedMs, failures = null },
-  { names } = {},
+  { verdict, coverage, restored, lockReleased, elapsedMs, failures = null, specTimes = [] },
+  { names, version = 3 } = {},
 ) {
-  if (!validIdentity(identity) || !VERDICTS.includes(verdict)) {
+  if (!validIdentity(identity) || !VERDICTS.includes(verdict) || ![2, 3].includes(version)) {
     throw new Error('Invalid RTA CI result identity or verdict.');
   }
   const selected = selectCounts(coverage, COVERAGE_FIELDS);
   const phases = selectCounts(elapsedMs, PHASES);
-  const failed =
-    failures === null ? null : projectFailures(failures, names ?? publicNames(process.cwd()));
+  const publicSet = names ?? publicNames(process.cwd());
+  const failed = failures === null ? null : projectFailures(failures, publicSet);
   if (
     verdict === 'passed' &&
     (failed !== null ||
@@ -424,8 +430,8 @@ export function formatCiReport(
   ) {
     throw new Error('RTA CI success requires complete coverage and verified recovery.');
   }
-  return {
-    version: 2,
+  const report = {
+    version,
     commit: identity.commit,
     runId: identity.runId,
     attempt: identity.attempt,
@@ -436,6 +442,8 @@ export function formatCiReport(
     elapsedMs: phases,
     failures: failed,
   };
+  if (version === 3) report.specTimes = projectSpecTimes(specTimes, publicSet);
+  return report;
 }
 
 export function writeCiReport(file, report) {
@@ -457,7 +465,10 @@ export function readCiReport(file, identity, options) {
     if (!fs.lstatSync(file).isFile()) return null;
     const raw = fs.readFileSync(file, 'utf8');
     const report = JSON.parse(raw);
-    const projected = formatCiReport(identity, report, options);
+    const projected = formatCiReport(identity, report, {
+      ...options,
+      version: report.version === 2 ? 2 : 3,
+    });
     // Check the exact bytes before approving the file for upload. Even unused
     // fields, duplicate keys and trailing whitespace could carry private data.
     if (raw === `${JSON.stringify(projected, null, 2)}\n`) return projected;
