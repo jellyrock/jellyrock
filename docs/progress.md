@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-15
+last-updated: 2026-12-14
 ---
 
 # Progress
@@ -440,6 +440,10 @@ Not checked: GitHub's create-after-delete behavior. Not measured.
 Each local checkout keeps its device-run state in its own `.device-runs/` folder, so removing a finished worktree deletes its run ledger, and with it the history a per-spec pass rate reads. Measured 2026-12-14: the 168 clean RTA runs with per-spec results were spread over 12 checkouts, and this project's worktree held 38 of them. The per-spec pass rate pools every checkout that still exists (decided 2026-12-14, option `pool`), so history in a removed worktree is gone for good.
 
 CI already keeps one ledger outside the checkout through `RTA_STATE_ROOT` (`deviceStateRoot()` in `scripts/lib/device-state-path.cjs`). Closes by giving local runs one per-user root outside every checkout, the same way, and merging the existing ledgers into it once. Not now: the root also holds the lock residue, registry snapshots and per-run files that every device entry point reads, so it needs its own plan and a device check. Related: `device-runs-dir-no-operator-verb` (no verb to prune or clean the same folder).
+
+#### The flake check drops dirty runs whose recorded tree matches a commit `[fid: flake-check-counts-matching-dirty-tree]` `[captured 2026-12-14]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: scripts/flake-baseline.js#specHistory]`
+
+The flake check and the spec history skip every dirty run (`excluded.dirty` and `specHistory` in `scripts/flake-baseline.js`), because `dirty: true` alone cannot say what code ran. Most ledger runs are dirty: 1,614 of 2,293 pooled runs, counted 2026-12-14. Once each run records `tree` (the git tree hash of the code it tested, from the device-tests-reliable `tree` PR), a dirty run whose `tree` equals `git rev-parse <commit>^{tree}` tested exactly that commit's code. Close by counting such a run as a sample of that commit in both readers, which adds samples without new device time. Not done in the `tree` PR itself, to keep that change to recording and printing.
 
 ### components
 
