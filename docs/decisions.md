@@ -3292,6 +3292,14 @@ A spec's clean-run history calls a spec flaky only when it split at one commit: 
 
 Each device run records `tree`, the git tree hash of the code it tested, in place of a free-text note beside `dirty`. Epic #945 asked for a `--note` after a reviewer of #1354 counted a run made with its fixes disabled on purpose as a failure of the branch: `dirty: true` was its only sign, and 1,615 of 2,294 runs in every checkout's ledger carry it (counted 2026-12-14). A note helps only when someone remembers to type it. The tree is derived: a run tested commit X exactly when `git rev-parse X^{tree}` prints its `tree`, and it can later let a dirty run count for the commit it matches (followup `flake-check-counts-matching-dirty-tree`). It is hashed through a copy of the index, so the real index is never written. Ruled out: a `--note` flag (`rta-run.js` forwards every argument to Vitest, and three other entry points parse their own), a `RUN_NOTE` variable (it relies on memory), and closing the item by audit (someone reading the raw ledger could still be misled).
 
+## decision-id: device-time-check-limits
+
+**date**: 2026-12-14
+**status**: accepted
+**related-files**: scripts/device-time-check.js, .github/workflows/device-unit-tests.yml, docs/architecture/device-runs.md
+
+A PR whose device unit tests run slower than `main` turns the non-required `device-time` check red, and the job summary names the slow suites; the merge is not blocked (#915). The check compares per suite: a suite is slow when it is both 3 s and 25% over its median across the newest 10 clean passed `test:all` runs from `main` pushes on the same device, and the total is slow when the suites present on both sides sum to 10% over their medians. A suite without a baseline is listed and never flagged, so added tests never count as a slowdown, and under 5 baseline runs the check passes. The limits sit above the wobble of 25 clean `main` runs measured 2026-12-14 (totals 207.8 to 217.3 s, the largest suite excess +1.9 s, suites of 2 s or more at most +11%). Ruled out: a warning annotation (missed unless someone opens the run), a PR comment (a write token in a `pull_request_target` workflow), a total-only comparison (it flags added tests and hides one suite doubling), and a rank test per suite (with 342 suites, some cross by chance on every PR).
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

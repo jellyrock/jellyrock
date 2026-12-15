@@ -12,6 +12,8 @@ related-files:
   - scripts/measure-matrix.js
   - scripts/lib/odc-probe.js
   - tests/scripts/unit/run-record.test.js
+  - scripts/device-time-check.js
+  - scripts/ci/device-time-baseline.sh
 last-reviewed: 2026-12-14
 ---
 
@@ -79,6 +81,14 @@ On macOS, stdout from an `exit` handler is asynchronous for pipes, so a piped, i
 The summary reports the run's window and flags a run that crossed the top of the hour, but only on a server that resets hourly, which is the public demo. That server resets its content (playlists, and anything the run marked watched). A change landing mid-run fails as an unrelated nav timeout. Each failure carries `afterHourBoundary`, so you can tell which side of the reset it landed on.
 
 In watch mode (`test:rta:tdd`) the window spans the whole session, so both the run flag and the per-failure stamp are off, and `afterHourBoundary` is absent rather than `false`: the reset may well have happened. `beginRun` writes `cumulative` into the record at open time so the Vitest child can see it.
+
+### The PR time check
+
+The `device-time` job in [`device-unit-tests.yml`](../../.github/workflows/device-unit-tests.yml) runs [`device-time-check.js`](../../scripts/device-time-check.js) on each PR. It compares each Rooibos suite in both runs with its median over the newest 10 clean passed `test:all` runs from `main` pushes on the same device, and fails a non-required check when a suite is slower than its limit or the suites in both sum to 10% over theirs. It never blocks the merge.
+
+- **It compares per suite** because a total flags added tests and hides one suite doubling. A suite new in the run, or in under 5 baseline runs, is listed with its time and never flagged.
+- **The limits sit above the run-to-run wobble of `main`'s runs:** a suite is slow at 3 s and 25% over its median, the total at 10%. The measurement behind them is in the commit message.
+- **It runs from the base checkout on a GitHub-hosted runner.** The workflow is `pull_request_target`, so the job gets `main`'s copy of the scripts, and the token that reads other runs' artifacts never meets PR code. The PR's run record is data the PR's code wrote: suite names come from the PR, so the summary escapes them and the output runs inside `stop-commands`.
 
 ## The registry lifecycle
 
