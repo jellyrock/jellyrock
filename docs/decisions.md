@@ -3276,6 +3276,14 @@ Every failed RTA test leaves exactly one failure record. A throw site that write
 
 A `test:scripts` case fails any Rooibos `@suite` name too long for Rooibos to print whole. The Rooibos console reporter prints each suite on a fixed-width `> SUITE:` line that our `lineWidth` setting does not reach, and cuts a longer line to its start and `...`. A cut name cannot be found by grepping the console, `roku-test-output.log` or the run record's `timings` for the full name. The case reads the width and the cut rule from the source of Rooibos itself, so it follows a Rooibos change and fails when that source changes shape. Ruled out: having the runner swap cut names back to full ones in the run record, which leaves the console and log cut and depends on the exact output format; a docs-only note, which relies on being read; and patching Rooibos, whose only local patch was deleted in #1598. Evidence: on 2026-12-14, 12 suite names on `main` were cut, and a `test:all` run named all 342 suites it selects, so the cut was the only gap left.
 
+## decision-id: spec-flake-proof-is-split
+
+**date**: 2026-12-14
+**status**: accepted
+**related-files**: scripts/flake-baseline.js, scripts/rta-run.js
+
+A spec's clean-run history calls a spec flaky only when it split at one commit: it passed and failed there on the same device, with the same runner arguments and a clean tree. That matches the usual definition of a flake (same code, different result). There is no pass rate across commits: this repo squash-merges, so branch commits never reach `main`, and a rate over "merged code" would skip most clean runs. A rate across commits would also mix code changes in with flakiness. `specHistory()` in `scripts/flake-baseline.js` reads the run ledger of every checkout without changing it. Per-run ledgers are lost when a worktree is removed; followup `device-runs-ledger-lost-with-worktree` tracks that.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
