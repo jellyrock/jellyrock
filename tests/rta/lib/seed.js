@@ -300,6 +300,26 @@ export async function heldDefaultTab(libraryId) {
   return read?.found === false ? undefined : read?.value;
 }
 
+/** A library landing's display keys, without their `display.<libraryId>.` prefix. */
+function landingKeys(view, { layout, columns, sort } = {}) {
+  const keys = { defaultTab: view };
+  if (layout) keys[`layout_${view}`] = layout;
+  if (sort) keys[`sort_${view}`] = sort;
+  if (columns !== undefined) keys[`columns_${view}`] = String(columns);
+  return keys;
+}
+
+/**
+ * A library landing as `startFrom`'s `live` settings (ADR 0071): the keys `seedLibraryLanding`
+ * writes, held in `user.settings.displaySettings` under the library id, and `titles` as
+ * `itemGridShowTitles`. The app reads them when the library opens, so no restart is needed.
+ */
+export function liveLanding(libraryId, view, { layout, columns, sort, titles } = {}) {
+  const live = { displaySettings: { [libraryId]: landingKeys(view, { layout, columns, sort }) } };
+  if (titles !== undefined) live.itemGridShowTitles = titles;
+  return live;
+}
+
 /**
  * Seed a deterministic DEFAULT TAB for a library so a capture doesn't depend on what
  * the device or the server picked. The Roku's choice is kept per library in the user's
@@ -336,10 +356,12 @@ export async function seedLibraryLanding(
   { layout, columns, titles, clearSort, sort, extra } = {},
 ) {
   if (!libraryId || !view) return null;
-  const keys = { [`display.${libraryId}.defaultTab`]: view };
-  if (layout) keys[`display.${libraryId}.layout_${view}`] = layout;
-  if (sort) keys[`display.${libraryId}.sort_${view}`] = sort;
-  if (columns !== undefined) keys[`display.${libraryId}.columns_${view}`] = String(columns);
+  const keys = Object.fromEntries(
+    Object.entries(landingKeys(view, { layout, columns, sort })).map(([k, v]) => [
+      `display.${libraryId}.${k}`,
+      v,
+    ]),
+  );
   if (titles !== undefined) keys.itemGridShowTitles = titles ? 'true' : 'false';
   Object.assign(keys, extra);
   await odc.writeRegistry({ values: { [session.userId]: keys } });

@@ -45,6 +45,26 @@ export const LIVE_REGISTRY_KEYS = {
     'SearchScreen.renderRecentSuggestions() reads it through searchHistory.load() each time it fills the panel',
 };
 
+/**
+ * Settings the app reads from `m.global.user.settings` when a screen opens or on use, never
+ * only at sign-in, so `startFrom` writes them live (its `live`) instead of restarting
+ * (ADR 0071). Each entry names the app code that reads it; a setting goes here only with
+ * that reader named. The app's auto-sync saves each to the registry (`display.<libraryId>.<key>`
+ * for `displaySettings`), so the reuse check ignores those registry keys.
+ */
+export const LIVE_SETTINGS = {
+  displaySettings:
+    "BaseGridView reads a library's saved tab (savedDefaultTab()), layout, sort and columns when the library opens",
+  itemGridShowTitles: 'BaseGridView.configureGrid() reads it when a library opens',
+};
+
+/** Whether a registry key is the saved copy of a live setting, which the next start rewrites. */
+function isLiveSettingKey(key) {
+  return (
+    key.startsWith('display.') || (key !== 'displaySettings' && Object.hasOwn(LIVE_SETTINGS, key))
+  );
+}
+
 const MAX_NAMED_KEYS = 5;
 
 /** The last cold start in this test file (Vitest isolates modules per file). */
@@ -95,6 +115,7 @@ export function reuseVerdict(prev, cur) {
   for (const path of changedRegistryKeys(prev.registry, cur.registry)) {
     const i = path.indexOf('/');
     const key = i < 0 ? '' : path.slice(i + 1);
+    if (i >= 0 && isLiveSettingKey(key)) continue;
     if (i >= 0 && Object.hasOwn(LIVE_REGISTRY_KEYS, key))
       restore.push({ section: path.slice(0, i), key });
     else keys.push(path);
@@ -111,20 +132,22 @@ export function reuseVerdict(prev, cur) {
   return { reason: null, restore };
 }
 
-async function readHooks() {
-  const requests = Object.fromEntries(
-    RTA_HOOK_FIELDS.map((f) => [f, { base: 'global', keyPath: f }]),
-  );
-  const { results } = await odc.getValues({ requests });
-  return Object.fromEntries(
-    RTA_HOOK_FIELDS.map((f) => [f, results?.[f]?.found ? results[f].value : null]),
-  );
-}
-
 async function readCurrent() {
   const registry = await readRegistryValues();
-  const hooks = await readHooks();
-  return { registry, hooks };
+  const requests = Object.fromEntries([
+    ...RTA_HOOK_FIELDS.map((f) => [f, { base: 'global', keyPath: f }]),
+    ...Object.keys(LIVE_SETTINGS).map((s) => [
+      `live:${s}`,
+      { base: 'global', keyPath: `user.settings.${s}` },
+    ]),
+  ]);
+  const { results } = await odc.getValues({ requests });
+  const value = (k) => (results?.[k]?.found ? results[k].value : null);
+  return {
+    registry,
+    hooks: Object.fromEntries(RTA_HOOK_FIELDS.map((f) => [f, value(f)])),
+    live: Object.fromEntries(Object.keys(LIVE_SETTINGS).map((s) => [s, value(`live:${s}`)])),
+  };
 }
 
 /**
@@ -171,6 +194,35 @@ async function assertHomeStart(label) {
 }
 
 /**
+ * Write this start's live settings: the test's own, and every setting the last start named
+ * that this one does not put back to its value at the last cold start, so no test's setting
+ * reaches the next. Then read them back, since the test acts on them next.
+ */
+async function applyLive(live, label) {
+  const names = new Set([...Object.keys(live), ...(last.liveNamed ?? [])]);
+  const values = {};
+  for (const name of names) {
+    const value = Object.hasOwn(live, name) ? live[name] : last.live?.[name];
+    if (value === null || value === undefined) {
+      throw new Error(`${label}: no value of the live setting ${name} to write`);
+    }
+    values[name] = value;
+  }
+  for (const [name, value] of Object.entries(values)) {
+    await odc.setValue({ base: 'global', keyPath: `user.settings.${name}`, value });
+  }
+  if (names.size) {
+    const requests = Object.fromEntries(
+      [...names].map((n) => [n, { base: 'global', keyPath: `user.settings.${n}` }]),
+    );
+    const { results } = await odc.getValues({ requests });
+    const wrong = [...names].filter((n) => stable(results?.[n]?.value) !== stable(values[n]));
+    if (wrong.length) throw new Error(`${label}: live settings did not hold: ${wrong.join(', ')}`);
+  }
+  last.liveNamed = Object.keys(live);
+}
+
+/**
  * Put the app on Home's Home tab, with focus at row 0, column 0.
  *
  * @param {object} opts
@@ -178,9 +230,17 @@ async function assertHomeStart(label) {
  * @param {() => Promise<unknown>} opts.seed writes the registry (cold path only)
  * @param {string} opts.expectedServer the server the seed must have set
  * @param {object|null} [opts.landing] passed to `assertSeedTookEffect`
+ * @param {object} [opts.live] settings in LIVE_SETTINGS to write live at this start (ADR 0071)
  * @param {string} opts.label names the caller in logs and errors
  */
-export async function startFrom({ key, seed, expectedServer, landing = null, label }) {
+export async function startFrom({ key, seed, expectedServer, landing = null, live = {}, label }) {
+  for (const name of Object.keys(live)) {
+    if (!Object.hasOwn(LIVE_SETTINGS, name)) {
+      throw new TypeError(
+        `startFrom(): ${name} is not in LIVE_SETTINGS, so it needs a seed and a restart`,
+      );
+    }
+  }
   const site = callerSite();
   let reason;
   let restore = [];
@@ -221,6 +281,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
         await focusHomeRow(0, label);
         await assertHomeStart(label);
       });
+      await applyLive(live, label);
       const putBack = restore.map((r) => `${r.section}/${r.key}`);
       const put = putBack.join(', ');
       console.log(`[rta] launch reused (${label})${put ? `, put back: ${put}` : ''}`);
@@ -238,6 +299,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, lab
   await assertSeedTookEffect(expectedServer, label, { landing });
   await assertHomeStart(label);
   last = { key, ...(await readCurrent()), at: new Date().toISOString() };
+  await applyLive(live, label);
 }
 
 /**

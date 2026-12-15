@@ -18,6 +18,7 @@ import {
   seedUserSelect,
   seedServerSelect,
   seedLibraryLanding,
+  liveLanding,
   assertSeedTookEffect,
 } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -82,13 +83,10 @@ for (const screen of SCREENS) {
       try {
         if (screen.state === 'home') {
           await startFrom({
-            key: JSON.stringify({ state: 'home', landing, ...options }),
-            seed: async () => {
-              await seedHome(session, LOCALE);
-              if (landing) await seedLibraryLanding(session, libraryId, view, options);
-            },
+            key: 'home',
+            seed: () => seedHome(session, LOCALE),
             expectedServer: session.serverUrl,
-            landing,
+            live: landing ? liveLanding(libraryId, view, options) : {},
             label: screen.name,
           });
         } else {

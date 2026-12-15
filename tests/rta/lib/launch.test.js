@@ -7,6 +7,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getValues: vi.fn(),
+  setValue: vi.fn(),
   getFocusedNode: vi.fn(),
   hardRelaunch: vi.fn(),
   backToHome: vi.fn(),
@@ -20,7 +21,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('roku-test-automation', () => ({
-  odc: { getValues: mocks.getValues, getFocusedNode: mocks.getFocusedNode },
+  odc: {
+    getValues: mocks.getValues,
+    setValue: mocks.setValue,
+    getFocusedNode: mocks.getFocusedNode,
+  },
   ecp: {
     sendInput: mocks.sendInput,
     sendLaunchChannel: mocks.sendLaunchChannel,
@@ -45,8 +50,23 @@ vi.mock('./steps.js', async (importOriginal) => ({
   getActiveVals: mocks.getActiveVals,
 }));
 
-const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS, deepLink, launchLink } =
+const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS, LIVE_SETTINGS, deepLink, launchLink } =
   await import('./launch.js');
+
+/** A settings node the fake device holds: getValues reads `user.settings.<name>`, setValue writes it. */
+function fakeSettings(store, { holds = true } = {}) {
+  mocks.getValues.mockImplementation(async ({ requests }) => ({
+    results: Object.fromEntries(
+      Object.entries(requests).map(([k, r]) => {
+        const name = r.keyPath.startsWith('user.settings.') ? r.keyPath.slice(14) : null;
+        return [k, name && name in store ? { found: true, value: store[name] } : { found: false }];
+      }),
+    ),
+  }));
+  mocks.setValue.mockImplementation(async ({ keyPath, value }) => {
+    if (holds) store[keyPath.slice(14)] = value;
+  });
+}
 
 describe('startFrom', () => {
   let startFrom;
@@ -132,6 +152,46 @@ describe('startFrom', () => {
     await startFrom(opts);
     expect(mocks.backToHome).not.toHaveBeenCalled();
     expect(mocks.hardRelaunch).toHaveBeenCalledTimes(3);
+  });
+
+  it("writes a test's live settings after a cold start and reads them back", async () => {
+    const store = { displaySettings: {}, itemGridShowTitles: true };
+    fakeSettings(store);
+    const display = { lib1: { defaultTab: 'studios' } };
+    await startFrom({ ...opts, live: { displaySettings: display } });
+    expect(mocks.setValue).toHaveBeenCalledExactlyOnceWith({
+      base: 'global',
+      keyPath: 'user.settings.displaySettings',
+      value: display,
+    });
+    expect(store.displaySettings).toEqual(display);
+  });
+
+  it('puts back on a reused start a live setting the last test named and this one did not', async () => {
+    const store = { displaySettings: {}, itemGridShowTitles: true };
+    fakeSettings(store);
+    await startFrom({ ...opts, live: { itemGridShowTitles: false } });
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
+    expect(mocks.setValue).toHaveBeenLastCalledWith({
+      base: 'global',
+      keyPath: 'user.settings.itemGridShowTitles',
+      value: true,
+    });
+    expect(store.itemGridShowTitles).toBe(true);
+  });
+
+  it('refuses a live setting LIVE_SETTINGS does not list, before touching the device', async () => {
+    await expect(startFrom({ ...opts, live: { uiTheme: 'dark' } })).rejects.toThrow(TypeError);
+    expect(mocks.getValues).not.toHaveBeenCalled();
+    expect(mocks.hardRelaunch).not.toHaveBeenCalled();
+  });
+
+  it('fails when a live setting does not read back as written', async () => {
+    fakeSettings({ displaySettings: {}, itemGridShowTitles: true }, { holds: false });
+    await expect(startFrom({ ...opts, live: { itemGridShowTitles: false } })).rejects.toThrow(
+      'live settings did not hold: itemGridShowTitles',
+    );
   });
 });
 
@@ -315,6 +375,31 @@ describe('live-read registry keys', () => {
     const v = reuseVerdict(
       last({ registry: { u1: { searchRecent: 'x', server: 'a' } } }),
       current({ registry: { u1: { searchRecent: 'y', server: 'b' } } }),
+    );
+    expect(v.reason).toBe('registry changed: u1/server');
+  });
+});
+
+describe('live settings', () => {
+  it('names the app code that reads each one', () => {
+    expect(LIVE_SETTINGS.displaySettings).toContain('savedDefaultTab()');
+    expect(LIVE_SETTINGS.itemGridShowTitles).toContain('configureGrid()');
+  });
+  it('reuses when only live settings changed in the registry', () => {
+    const v = reuseVerdict(
+      last({ registry: { u1: { server: 'a' } } }),
+      current({
+        registry: {
+          u1: { server: 'a', 'display.lib1.defaultTab': 'studios', itemGridShowTitles: 'false' },
+        },
+      }),
+    );
+    expect(v).toEqual({ reason: null, restore: [] });
+  });
+  it('still restarts for another changed key beside a live setting', () => {
+    const v = reuseVerdict(
+      last({ registry: { u1: { server: 'a' } } }),
+      current({ registry: { u1: { server: 'b', 'display.lib1.defaultTab': 'studios' } } }),
     );
     expect(v.reason).toBe('registry changed: u1/server');
   });
