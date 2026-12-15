@@ -1242,7 +1242,7 @@ export async function waitHome({ viewTimeout = 45000, rowsTimeout = 20000 } = {}
 
 /**
  * After a cold start, wait for the first screen the app routes to and, when it is Home, for
- * Home's rows to stop changing. The landing half of `hardRelaunch()` in `driver.js`.
+ * Home to report its rows settled. The landing half of `hardRelaunch()` in `driver.js`.
  *
  * ## Why it asks for any view, where `waitHome()` asks for Home by name
  *
@@ -1253,22 +1253,26 @@ export async function waitHome({ viewTimeout = 45000, rowsTimeout = 20000 } = {}
  * earlier view to find. This does not judge WHICH screen landed: the caller seeded it, and
  * asserts it.
  *
- * ## Why Home gets a second wait
+ * ## Why Home gets a second wait, and why it reads the ledger
  *
- * `waitHome()` passes on the first row, while `HomeRows` is still inserting the latest-media
- * rows mid-list. Measured 2026-10-20 on a Stick 4K (20 cold starts), the rows kept changing for
- * about 2.5 s after it passed. The fixed sleep this replaces outlasted that window, so every
- * caller of `hardRelaunch()` was handed a settled Home; this keeps that true.
+ * `waitHome()` passes on the first row, while `HomeRows` is still filling rows and inserting
+ * the latest-media rows mid-list. `HomeRows` declares a readiness fill per row and resolves
+ * each when its data lands, failed or empty included (`source/utils/screenReadiness.bs`), and
+ * publishes the ledger as `rtaReady` on its own node, so `settled` is the app's own answer to
+ * "have the rows stopped changing". It replaced a quiet window over the row structure, which
+ * returned only after a fixed wait past the last change and could return early on a pause
+ * between two rows. The record is read on the active list, not through `waitSettled()`, which
+ * reads the active routed view's record (Home's has none) and skips its read under `measure`.
  *
- * A Home that never holds still is reported, not thrown: the caller's own gates still run, and
- * `waitRowsSettled` already treats "never settled" as a finding to print rather than a failure.
+ * A Home that never reports settled is reported, not thrown: the caller's own gates still
+ * run, and the warning names which of `readinessCause()`'s causes applies.
  *
  * @param {object} [options]
  * @param {number} [options.viewTimeout] budget for the login flow to mount a screen. Bounded by
  *   a remote login, so it matches `waitHome()`'s login budget.
- * @param {object} [options.settle] passed to `waitRowsSettled` (its defaults otherwise).
- *   Exposed, like `waitHome()`'s budgets, so the hardware-free gate in `steps.test.js` can
- *   drive a settle in milliseconds instead of its 1.5 s quiet window.
+ * @param {object} [options.settle] { timeout, interval } for the ledger poll (20000 and 100 ms
+ *   by default). Exposed, like `waitHome()`'s budgets, so the hardware-free gate in
+ *   `steps.test.js` can drive it in milliseconds.
  */
 export async function waitLandingSettled({ viewTimeout = 45000, settle: settleOptions = {} } = {}) {
   const view = await waitFor('subtype()', (v) => typeof v === 'string' && v.length > 0, {
@@ -1280,19 +1284,19 @@ export async function waitLandingSettled({ viewTimeout = 45000, settle: settleOp
   if (view !== 'Home') return;
   await waitHome();
   const list = await homeListId();
-  const settle = await waitRowsSettled(list, { ...settleOptions, warn: false });
-  if (!settle.resolved) {
-    console.warn(
-      `[relaunch] Home's row list (${list}) did not answer after Home appeared, so the restart ` +
-        'returned without knowing whether Home had settled.',
-    );
-  } else if (!settle.settled) {
-    console.warn(
-      `[relaunch] Home's rows were still changing ${settle.waitedMs} ms after Home appeared ` +
-        `(last ${settle.rows} row(s), ${settle.items} item(s)); returning anyway, so the next ` +
-        'step starts on a Home that may still be inserting rows.',
-    );
+  const { timeout = 20000, interval = 100 } = settleOptions;
+  const start = Date.now();
+  let rec;
+  while (Date.now() - start < timeout) {
+    rec = await getActiveVal(`${list}.rtaReady`);
+    if (readinessSettled(rec, { component: 'homeRows' })) return;
+    await sleep(interval);
   }
+  console.warn(
+    `[relaunch] Home (${list}) did not report its rows settled within ${timeout} ms after it ` +
+      `appeared (rtaReady=${JSON.stringify(rec)}; ${readinessCause(await getGlobalVal('rtaReadyLoad'))}); ` +
+      'returning anyway, so the next step starts on a Home that may still be loading rows.',
+  );
 }
 
 /**

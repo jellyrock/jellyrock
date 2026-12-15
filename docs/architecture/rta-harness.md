@@ -9,7 +9,7 @@ related-files:
   - scripts/lint/rta-wait-inventory.js
   - scripts/lint/eslint-rules/rta-wait-justified.js
   - scripts/lint/eslint-rules/rta-sleep-budgeted.js
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-15
 ---
 
 # The RTA harness
@@ -211,7 +211,7 @@ Use `waitSettled()` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) instead of 
 
 A nav serves three callers, and each needs something different after its last press. A test waits for the screen to settle. A capture waits for it to settle, then for its images to paint. `measure` waits for nothing: the span is the number it records, so it sets `RTA_MEASURE=1` and `waitSettled()` returns without reading (`isMeasuring()`).
 
-`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. Its `readiness=` line says which fix applies: redeploy, when the build lacks the hook or has `readiness` off, or instrument the screen. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
+`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read: the Home landing after a cold start reads the row list's record itself (`waitLandingSettled()`), and the video player's is not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. Its `readiness=` line says which fix applies: redeploy, when the build lacks the hook or has `readiness` off, or instrument the screen. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
 
 ## The incidents behind the rules
 
@@ -255,7 +255,7 @@ Measured 2026-10-20, a launch restarted a running app cold on Roku OS 15.3.4 and
 
 ### `hardRelaunch()` returns on a settled landing screen
 
-Home's rows having stopped changing is the state its old 14 s sleep handed every caller. Measured 2026-10-20 on a Stick 4K (20 cold starts), waiting on signals took 8 s at the median against the 14 s of fixed sleep it replaced.
+Home's rows having stopped changing is the state its old 14 s sleep handed every caller; since 2026-12-15 the landing reads it from Home's readiness ledger rather than waiting out a quiet window. Measured 2026-10-20 on a Stick 4K (20 cold starts), waiting on signals took 8 s at the median against the 14 s of fixed sleep it replaced.
 
 ### Never put the device-registry lifecycle in a spec
 
