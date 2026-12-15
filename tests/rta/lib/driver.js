@@ -540,8 +540,9 @@ export function hardRelaunch(...args) {
  *
  * The last step keeps the state every caller got from the sleep. After 14 s Home had long
  * settled (the `waitHome()` that followed returned in 20 ms), while a polled restart reaches
- * Home about 2.5 s before its rows stop changing. Returning then would start every walk
- * inside the window the north star in `tests/rta/CLAUDE.md` describes.
+ * Home before its rows finish loading. So it waits for Home to report its rows settled through
+ * its readiness ledger (`waitLandingSettled()`); returning sooner would start every walk inside
+ * the window the north star in `tests/rta/CLAUDE.md` describes.
  *
  * ## `timing: 'fixed'`
  *

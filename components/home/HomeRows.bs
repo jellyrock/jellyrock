@@ -717,7 +717,7 @@ sub onLatestRowsReady(event as object)
   ' those so their skeleton stays, but the wait for them is over and an open fill would
   ' leave Home unsettled forever. Walked here rather than returned by drainReady so a
   ' release build does no extra work for the instrument.
-  #if perfTiming
+  #if readiness
     for i = drainStart to drained.nextIndex - 1
       delivered = m.latestRowsTask.getChild(i)
       if isValid(delivered) then resolveRowFill("latest_" + delivered.libId)
@@ -1082,7 +1082,7 @@ end sub
 '
 ' @param {string} sectionId - The sectionId the fill was declared under
 sub resolveRowFill(sectionId as string)
-  #if perfTiming
+  #if readiness
     ledger = screenLoad.state()
     if not isValid(ledger) or not isValid(ledger.open[sectionId]) then return
     screenLoad.resolve(sectionId)
@@ -1097,7 +1097,7 @@ end sub
 ' be pushed down. Called after every resolve and after every structural change that can shift
 ' rows into the span. The decision itself is homeScreenLoad.visibleRowsResolved.
 sub checkVisibleRowsFilled()
-  #if perfTiming
+  #if readiness
     if not m.initialLoadComplete then return
     ledger = screenLoad.state()
     if not isValid(ledger) or ledger.painted then return

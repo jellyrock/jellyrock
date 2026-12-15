@@ -1100,7 +1100,7 @@ describe('waitHome — the login flow is a separate question, asked first', () =
 /**
  * `waitLandingSettled` is the landing half of a polled `hardRelaunch()`. The fixed sleep it
  * replaced handed every caller a SETTLED Home, so the property gated here is that it still
- * does: on Home it must not return while rows are still arriving, and on a login screen it
+ * does: on Home it must not return before `HomeRows` reports its rows settled, and on a login screen it
  * must not go looking for Home at all.
  */
 describe('waitLandingSettled — the first screen after a cold start, settled', () => {
@@ -1115,27 +1115,23 @@ describe('waitLandingSettled — the first screen after a cold start, settled', 
   });
 
   /**
-   * A device on Home whose rows walk through `shapes`, one step per complete
-   * `waitRowsSettled` sample. `waitHome`'s scene-rooted count read is answered from the
-   * current shape and never advances it.
+   * A device on Home whose `HomeRows` publishes `records` as `rtaReady`, one per read (the
+   * last repeating). An `undefined` entry is a read that finds nothing.
    */
-  const homeWithRows = (shapes) => {
-    let i = 0;
-    let rowReads = 0;
-    const reader = async ({ base, keyPath }) => {
+  const homeWithReadiness = (records) => {
+    let reads = 0;
+    const reader = async ({ keyPath }) => {
       if (keyPath === VIEW) return { found: true, value: 'Home' };
-      const shape = shapes[Math.min(i, shapes.length - 1)];
-      if (keyPath.endsWith('content.getChildCount()')) {
-        if (base === 'global') rowReads = 0;
-        return { found: true, value: shape.length };
+      if (keyPath.endsWith('content.getChildCount()')) return { found: true, value: 1 };
+      if (keyPath === 'rtaReadyLoad') return { found: true, value: 2 };
+      if (keyPath.endsWith('rtaReady')) {
+        const value = records[Math.min(reads, records.length - 1)];
+        reads++;
+        return value === undefined ? { found: false } : { found: true, value };
       }
-      const m = keyPath.match(/content\.(\d+)\.getChildCount\(\)$/);
-      if (!m) return { found: false };
-      rowReads++;
-      if (rowReads >= shape.length) i++;
-      return { found: true, value: shape[Number(m[1])] };
+      return { found: false };
     };
-    reader.step = () => i;
+    reader.reads = () => reads;
     return reader;
   };
 
@@ -1168,15 +1164,29 @@ describe('waitLandingSettled — the first screen after a cold start, settled', 
     expect(reads).toBe(3);
   });
 
-  it('on Home, does not return while rows are still arriving', async () => {
-    // The window the fixed sleep used to cover: `waitHome()` passes on the first row while
-    // `HomeRows` keeps inserting rows mid-list for about 2.5 s more (Stick 4K, 2026-10-20).
-    const reader = homeWithRows([[1], [1, 1], [1, 1, 1], [16, 1, 1], [16, 16, 16]]);
+  it('on Home, returns only once HomeRows reports its rows settled', async () => {
+    const reader = homeWithReadiness([
+      undefined,
+      { component: 'homeRows', painted: true, settled: false },
+      { component: 'homeRows', painted: true, settled: true },
+    ]);
     getValue.mockImplementation(reader);
 
-    await waitLandingSettled({ settle: { quietMs: 20, interval: 5, timeout: 3000 } });
+    await waitLandingSettled({ settle: { timeout: 3000, interval: 1 } });
 
-    expect(reader.step()).toBeGreaterThanOrEqual(4);
+    expect(reader.reads()).toBe(3);
+  });
+
+  it("on Home, does not take another screen's settled record", async () => {
+    const reader = homeWithReadiness([
+      { component: 'itemDetails', painted: true, settled: true },
+      { component: 'homeRows', painted: true, settled: true },
+    ]);
+    getValue.mockImplementation(reader);
+
+    await waitLandingSettled({ settle: { timeout: 3000, interval: 1 } });
+
+    expect(reader.reads()).toBe(2);
   });
 
   it('throws, naming the landing, when no screen ever mounts', async () => {
@@ -1192,17 +1202,16 @@ describe('waitLandingSettled — the first screen after a cold start, settled', 
     // would send the reader after a sweep that never ran.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      let n = 0;
-      getValue.mockImplementation(async ({ keyPath }) => {
-        if (keyPath === VIEW) return { found: true, value: 'Home' };
-        if (keyPath.endsWith('content.getChildCount()')) return { found: true, value: 1 };
-        return { found: true, value: ++n }; // the one row never stops filling
-      });
+      getValue.mockImplementation(
+        homeWithReadiness([{ component: 'homeRows', painted: true, settled: false }]),
+      );
 
-      await waitLandingSettled({ settle: { quietMs: 50, interval: 5, timeout: 100 } });
+      await waitLandingSettled({ settle: { timeout: 30, interval: 1 } });
 
       const messages = warn.mock.calls.map(([m]) => String(m));
-      expect(messages.some((m) => m.startsWith('[relaunch]'))).toBe(true);
+      expect(
+        messages.some((m) => m.startsWith('[relaunch]') && m.includes('2 ledgers opened')),
+      ).toBe(true);
       expect(messages.some((m) => /sweep/.test(m))).toBe(false);
     } finally {
       warn.mockRestore();
