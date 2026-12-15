@@ -1,0 +1,10 @@
+# ADR 0071: RTA tests put settings the app reads on use in place live, and cold-start only for state it reads once
+
+**Status:** Accepted
+**Date:** 2026-12-15
+
+**related-files**: `tests/rta/lib/launch.js`, `tests/rta/lib/seed.js`, `tests/rta/specs/screens.spec.js`, `components/data/jellyfin/JellyfinUserSettings.bs`, `source/utils/displaySettings.bs`
+
+An RTA test puts a setting in place the way the app's own menus do: it writes `m.global.user.settings`, and the app's auto-sync writes the registry. `startFrom()` takes these settings as `live` and writes them at every start, cold or reused. It writes the complete set each time: the values the last cold start held, overlaid with the test's own. A setting one test changed therefore never reaches the next. A setting may be written live only when `LIVE_SETTINGS` in `launch.js` names the app code that reads it, and that code reads it when a screen opens or on use. State the app reads once (server, user, token, locale, theme, `uiHomeUseWebArrangement`) is still seeded in the registry and part of the start key, which restarts the app when it changes. Settings Home reads when it is built stay in the start key too, because `startFrom()` ends with Home showing and a live write reaches Home only once it is covered and shown again. The reuse check ignores registry changes to live settings, since the next start rewrites them. Followup `every-setting-applies-live` tracks making the remaining settings apply live in the app.
+
+Ruled out: grouping a spec's tests by start key. That orders the restarts instead of removing them (it measured 24 cold starts in `screens.spec.js` against 38), and it leaves an ordering rule to maintain. Also ruled out: driving every setting through its menu, which makes every screen test depend on the settings UI. Measured on a Stick 4K on 2026-12-15 with a probe: a write by key path to one library's `defaultTab`, and a write of a whole new `displaySettings` object, each reached the next library open (tab and column count) with no restart. The auto-sync wrote each to the registry and deleted the keys the whole object left out.
