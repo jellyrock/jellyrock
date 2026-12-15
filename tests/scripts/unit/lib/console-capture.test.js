@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +9,9 @@ import {
   readAppCrashes,
   KEEP_FAILED_CONSOLES,
   pruneConsoles,
+  startConsoleCapture,
+  CONSOLE_RUN_STARTS,
+  CONSOLE_CAPTURE_GAP,
 } from '../../../../scripts/lib/console-capture.js';
 
 let dir;
@@ -129,6 +133,20 @@ describe('findAppCrashes', () => {
     expect(findAppCrashes([CRASH, 'Backtrace:'].join('\n'))).toEqual([]);
   });
 
+  it('ignores a replayed launch line and crash before the capture marker', () => {
+    const text = [RELAUNCH, CRASH, 'Backtrace:', CONSOLE_RUN_STARTS, RELAUNCH, 'ok'].join('\n');
+    expect(findAppCrashes(text)).toEqual([]);
+  });
+
+  it('still finds a crash after the launch that follows the marker', () => {
+    const text = [RELAUNCH, 'old', CONSOLE_RUN_STARTS, RELAUNCH, CRASH, 'Backtrace:'].join('\n');
+    expect(findAppCrashes(text).map((c) => c.code)).toEqual(['&hec']);
+  });
+
+  it('gives [] for a marker with no launch line after it', () => {
+    expect(findAppCrashes([RELAUNCH, CRASH, CONSOLE_RUN_STARTS, CRASH].join('\n'))).toEqual([]);
+  });
+
   it('returns [] for empty or non-string input', () => {
     expect(findAppCrashes('')).toEqual([]);
     expect(findAppCrashes(undefined)).toEqual([]);
@@ -138,5 +156,105 @@ describe('findAppCrashes', () => {
 describe('readAppCrashes', () => {
   it('returns [] for a missing file', () => {
     expect(readAppCrashes(path.join(dir, 'nope.log'))).toEqual([]);
+  });
+});
+
+describe('startConsoleCapture ready marker', () => {
+  const QUIET = 300;
+  const CAP = 3000;
+  const fakeSocket = () => {
+    const s = new EventEmitter();
+    s.destroy = vi.fn();
+    return s;
+  };
+  const start = (socket, file) =>
+    startConsoleCapture({ host: 'h', file, connect: () => socket, log: () => {} });
+  const read = (file) => fs.readFileSync(file, 'utf8');
+
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('stays pending while replay keeps arriving, then writes the marker after the quiet period', async () => {
+    const file = path.join(dir, 'c.log');
+    const s = fakeSocket();
+    const cap = start(s, file);
+    let done = false;
+    cap.ready.then(() => (done = true));
+    s.emit('connect');
+    s.emit('data', 'replay1\n');
+    await vi.advanceTimersByTimeAsync(QUIET - 50);
+    s.emit('data', 'replay2\n');
+    await vi.advanceTimersByTimeAsync(QUIET - 50);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(done).toBe(true);
+    s.emit('data', 'live\n');
+    expect(read(file)).toBe(`replay1\nreplay2\n\n${CONSOLE_RUN_STARTS}\nlive\n`);
+  });
+
+  it('resolves at the cap when data never stops', async () => {
+    const file = path.join(dir, 'c.log');
+    const s = fakeSocket();
+    const cap = start(s, file);
+    let done = false;
+    cap.ready.then(() => (done = true));
+    s.emit('connect');
+    for (let t = 0; t < CAP + 400; t += 100) {
+      s.emit('data', 'x\n');
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(done).toBe(true);
+    expect(read(file).split(CONSOLE_RUN_STARTS).length).toBe(2);
+  });
+
+  it('does not write a second marker after a reconnect', async () => {
+    const file = path.join(dir, 'c.log');
+    const sockets = [fakeSocket(), fakeSocket()];
+    const [first, second] = sockets;
+    const cap = startConsoleCapture({
+      host: 'h',
+      file,
+      connect: () => sockets.shift(),
+      log: () => {},
+    });
+    first.emit('connect');
+    await vi.advanceTimersByTimeAsync(QUIET + 10);
+    await cap.ready;
+    first.emit('close');
+    await vi.advanceTimersByTimeAsync(1100);
+    second.emit('connect');
+    second.emit('data', 'replay\n');
+    await vi.advanceTimersByTimeAsync(QUIET + 10);
+    expect(read(file)).toBe(`\n${CONSOLE_RUN_STARTS}\n\n${CONSOLE_CAPTURE_GAP}\nreplay\n`);
+    cap.close();
+  });
+
+  it('resolves at once when the file cannot be written', async () => {
+    const file = path.join(dir, 'missing-dir-is-a-file', 'x', 'c.log');
+    fs.writeFileSync(path.join(dir, 'missing-dir-is-a-file'), '');
+    const cap = start(fakeSocket(), file);
+    await expect(cap.ready).resolves.toBeUndefined();
+  });
+
+  it('resolves at once, with the marker, when close() comes before connect', async () => {
+    const file = path.join(dir, 'c.log');
+    const cap = start(fakeSocket(), file);
+    cap.close();
+    await expect(cap.ready).resolves.toBeUndefined();
+    expect(read(file)).toBe(`\n${CONSOLE_RUN_STARTS}\n`);
+  });
+
+  it('resolves at once when connect throws', async () => {
+    const file = path.join(dir, 'c.log');
+    const cap = startConsoleCapture({
+      host: 'h',
+      file,
+      connect: () => {
+        throw new Error('nope');
+      },
+      log: () => {},
+    });
+    await expect(cap.ready).resolves.toBeUndefined();
+    expect(read(file)).toContain(CONSOLE_RUN_STARTS);
   });
 });

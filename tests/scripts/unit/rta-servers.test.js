@@ -117,7 +117,8 @@ describe('console capture', () => {
     sock.emit('data', Buffer.from('hello\n'));
     sock.emit('error', Object.assign(new Error('x'), { code: 'ECONNREFUSED' }));
     sock.emit('error', new Error('again'));
-    expect(fs.readFileSync(file, 'utf8')).toBe('hello\n');
+    // A refusal before connect still writes the marker, so the reader has a boundary.
+    expect(fs.readFileSync(file, 'utf8')).toBe('hello\n\n[rta] console capture: this run starts\n');
     expect(log).toHaveBeenCalledTimes(1);
     cap.close();
     expect(sock.destroy).toHaveBeenCalled();

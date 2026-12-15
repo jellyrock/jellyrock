@@ -536,6 +536,8 @@ await recordHost('start');
 consoleFile = process.env.RTA_CONSOLE_LOG || path.join(run.recordDir, 'console.log');
 const consoleCapture = startConsoleCapture({ host: process.env.ROKU_IP, file: consoleFile });
 process.on('exit', () => consoleCapture.close());
+// The marker must sit between the replayed console and this run's launch line.
+await consoleCapture.ready;
 
 if (process.env.RTA_NO_DEPLOY === '1') {
   console.log('[rta] RTA_NO_DEPLOY=1 — skipping deploy, using the already-sideloaded build');
