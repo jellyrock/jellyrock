@@ -3308,6 +3308,16 @@ A PR whose device unit tests run slower than `main` turns the non-required `devi
 
 The nightly RTA report (version 3) carries each finished spec file's time and case counts, so the morning check can name the spec that slowed (#915's nightly half). The slow-night check and its limits come in a second change, once about 10 nights show the real spread: local ledgers held 3 clean full runs, on another device, so no limit could be measured first. A reader accepts a spec time by the shape of its path, never by the spec files where it reads, so a rename never makes an old passed report unverified; the release proof reads reports up to 30 days old, and a version 2 report still reads byte for byte. Measured 2026-12-14: 7 nights ran 55 specs with a suite phase of 4044 to 4270 s, so one average spec doubling moves the total under 2%, and 63 commits touched the specs in the month before. Ruled out: the phase total alone (it misses one spec doubling and goes silent after every spec-set change), per-test times (a spec's `beforeAll` time belongs to no test, and the tests build on each other), and limits set before the data.
 
+## decision-id: home-landing-reads-ledger
+
+**date**: 2026-12-15
+**status**: accepted
+**related-files**: tests/rta/lib/steps.js, components/home/HomeRows.bs
+
+After a cold start, `waitLandingSettled()` waits for Home's row list to publish a readiness record (`rtaReady`, component `homeRows`) that says `settled`, instead of waiting for the row structure to hold still for 1.5 s. `HomeRows` already declares a fill per row and resolves it when the row's data lands, failed or empty included, so `settled` is the app's own answer. Its three ledger blocks moved from `perfTiming` to `readiness`, the gate ADR 0068 set, so the screenshot build settles too. Measured 2026-12-15 on a Stick 4K, n=20: the rows last changed 4.55 to 5.15 s after the Home press, `settled` came at 4.5 to 5.0 s, and nothing changed after it on any start. A full `test:rta` then landed on Home 221 times at a mean of 4.55 s.
+
+Ruled out: keeping the 1.5 s window, about a quarter of each cold start. Lowering it, since a sampled pause of up to 0.7 s between two changes leaves no headroom. Sharing `home.arrive()` starts through `startFrom()`, which could reuse at most 32 starts, and `deeplink.spec.js` relies on a fresh router. Re-evaluate if `HomeRows` gains a load that declares no fill.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
