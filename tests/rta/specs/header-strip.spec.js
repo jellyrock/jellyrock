@@ -13,7 +13,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding } from '../lib/seed.js';
+import { seedHome, liveLanding } from '../lib/seed.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { arrange } from '../lib/arrange.js';
 import { Key, press, read, see, settled } from '../lib/verbs.js';
@@ -38,23 +38,19 @@ beforeAll(async () => {
   libraries = await getLibraries(session);
 });
 
+/**
+ * Start at Home with the library landing written live. `gridWithDefaultSort` picks the grid
+ * layout: the live landing replaces every saved display setting, so the tab opens on its default sort.
+ */
 async function startAtHome(label, libraryId, view, gridWithDefaultSort = false) {
-  const landing = libraryId && view ? { libraryId, view } : null;
   await startFrom({
-    key: JSON.stringify({ libraryId, view, gridWithDefaultSort }),
-    seed: async () => {
-      await seedHome(session, LOCALE);
-      if (landing) {
-        await seedLibraryLanding(
-          session,
-          libraryId,
-          view,
-          gridWithDefaultSort ? { layout: 'grid', clearSort: true } : {},
-        );
-      }
-    },
+    key: 'home',
+    seed: () => seedHome(session, LOCALE),
     expectedServer: session.serverUrl,
-    landing,
+    live:
+      libraryId && view
+        ? liveLanding(libraryId, view, gridWithDefaultSort ? { layout: 'grid' } : {})
+        : {},
     label,
   });
 }
