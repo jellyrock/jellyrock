@@ -46,8 +46,11 @@ A baseline is a filter over the ledger, never a deleted file. Each line carries 
 | `runnerArgs` | What the run passed to its test runner, verbatim; `[]` for a full suite | `test:rta:fast -- -t "moviesLibraryGenres"` runs one test, and without this its line matches a full suite's |
 | `commit` | Short SHA at the start of the run | Whether the runs tested the same code |
 | `dirty` | The tree was modified at that SHA, untracked files included | A bare SHA would claim more than it can |
+| `tree` | The git tree hash of the code the run tested: tracked edits and untracked files included, ignored files not | A run counts for commit X only when `git rev-parse X^{tree}` prints its `tree`; `dirty: true` alone can't say what ran |
 | `deviceKey` | Which Roku: the lock's `sha256(device-id)`, never an address | Devices are not interchangeable. `null` when the lock couldn't identify the device |
 | `outcome` | `passed`, `failed`, `interrupted`, `crashed`, `blocked` or `stopped-early` | The only key about the run itself, not the invocation |
+
+A dirty run also prints a line saying it tested uncommitted code, so its result is not its commit's.
 
 `assertions` (`{ <screen>: <count> }`) records how much each content assertion checked. A content assertion can check forty pairings or four and pass either way, so watch the count across a series; nothing asserts a floor on it, because fixture churn would make that fail for the wrong reason. A case can also land a number it measured there, under its own name: `resumeWithGroupJoinMs` is the time from the OK press on Resume with Group to the member being in step, taken on the test machine's clock.
 

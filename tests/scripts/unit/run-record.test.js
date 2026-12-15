@@ -15,9 +15,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { gitSafeEnv, GIT_REPO_ENV_VARS } from './_helpers/git-env.js';
 import {
   crossesHourBoundary,
   appendJsonLine,
@@ -642,11 +643,14 @@ describe('the run lifecycle — where a run s records actually land', () => {
       const [line] = ledger(runsLedgerPath());
       expect(line.commit).toBeNull();
       expect(line.dirty).toBeNull();
+      expect(line.tree).toBeNull();
     });
 
     /**
      * Run one `beginRun`/`close()` with `git status --porcelain` answering
-     * `statusOut`, and return the ledger line.
+     * `statusOut`, and return the ledger line. The other git calls answer by
+     * command: `rev-parse --git-path` names an index that does not exist, any other
+     * `rev-parse` gives a short SHA, `add` gives nothing and `write-tree` gives a tree.
      *
      * PARTIALLY mocked: `device-lock.js` (which `run-record.js` imports) promisifies
      * `execFile` at module load, so replacing the whole of `node:child_process`
@@ -656,7 +660,14 @@ describe('the run lifecycle — where a run s records actually land', () => {
       vi.resetModules();
       vi.doMock('node:child_process', async (importOriginal) => ({
         ...(await importOriginal()),
-        execFileSync: (_cmd, args) => (args[0] === 'rev-parse' ? 'deadbee\n' : statusOut),
+        execFileSync: (_cmd, args) => {
+          if (args[0] === 'rev-parse' && args.includes('--git-path'))
+            return path.join(os.tmpdir(), 'no-such-index');
+          if (args[0] === 'rev-parse') return 'deadbee\n';
+          if (args[0] === 'add') return '';
+          if (args[0] === 'write-tree') return 'abc123tree\n';
+          return statusOut;
+        },
       }));
       try {
         const {
@@ -680,6 +691,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       expect(await withGit(' M scripts/run-record.js\n')).toMatchObject({
         commit: 'deadbee',
         dirty: true,
+        tree: 'abc123tree',
       });
     });
 
@@ -696,6 +708,73 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // absence of one. Collapsing them would let an unanswerable git report as a
       // clean baseline.
       expect((await withGit('\n')).dirty).toBe(false);
+    });
+
+    describe('the tree a run tested', () => {
+      const saved = {};
+      beforeEach(() => {
+        // A hook in a linked worktree exports GIT_DIR, which would send the fixture's
+        // git calls at the real repository. See _helpers/git-env.js.
+        for (const k of GIT_REPO_ENV_VARS) {
+          saved[k] = process.env[k];
+          delete process.env[k];
+        }
+      });
+      afterEach(() => {
+        for (const k of GIT_REPO_ENV_VARS) {
+          if (saved[k] === undefined) delete process.env[k];
+          else process.env[k] = saved[k];
+        }
+      });
+
+      const makeRepo = () => {
+        const cwd = fs.mkdtempSync(path.join(tmpDir, 'repo-'));
+        const git = (...args) =>
+          execFileSync('git', args, { cwd, env: gitSafeEnv(), encoding: 'utf8' });
+        git('init', '-q');
+        git('config', 'user.email', 'test@example.com');
+        git('config', 'user.name', 'Test');
+        fs.writeFileSync(path.join(cwd, '.gitignore'), '.device-runs/\nout/\n');
+        fs.writeFileSync(path.join(cwd, 'a.txt'), 'a\n');
+        git('add', '-A');
+        git('commit', '-qm', 'init');
+        process.chdir(cwd);
+        return { cwd, git };
+      };
+
+      const runOnce = async () => {
+        const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
+        beginRun({ lock: LOCK, run: 'test:rta' }).close();
+        return ledger(runsLedgerPath())[0];
+      };
+
+      it("records the tree of a clean checkout as HEAD's tree", async () => {
+        const { git } = makeRepo();
+        const line = await runOnce();
+        expect(line.dirty).toBe(false);
+        expect(line.tree).toBe(git('rev-parse', 'HEAD^{tree}').trim());
+      });
+
+      it('records a dirty tree as the tree its commit will have', async () => {
+        const { cwd, git } = makeRepo();
+        fs.writeFileSync(path.join(cwd, 'b.txt'), 'b\n');
+        const line = await runOnce();
+        expect(line.dirty).toBe(true);
+        expect(line.tree).not.toBe(git('rev-parse', 'HEAD^{tree}').trim());
+        git('add', 'b.txt');
+        git('commit', '-qm', 'b');
+        expect(git('rev-parse', 'HEAD^{tree}').trim()).toBe(line.tree);
+      });
+
+      it('hashes the tree without touching the real index', async () => {
+        const { cwd, git } = makeRepo();
+        fs.writeFileSync(path.join(cwd, 'b.txt'), 'b\n');
+        fs.writeFileSync(path.join(cwd, 'a.txt'), 'changed\n');
+        const before = git('status', '--porcelain');
+        await runOnce();
+        expect(git('status', '--porcelain')).toBe(before);
+        expect(before).toBe(' M a.txt\n?? b.txt\n');
+      });
     });
 
     it('is resolved at the OPEN, so the exit net folds it too', async () => {
@@ -1265,9 +1344,10 @@ describe('summarizeRun', () => {
     expect(summary.variant).toBeNull();
     expect(summary.commit).toBeNull();
     expect(summary.dirty).toBeNull();
+    expect(summary.tree).toBeNull();
     expect(summary.deviceKey).toBeNull();
     expect(Object.keys(summary)).toEqual(
-      expect.arrayContaining(['variant', 'commit', 'dirty', 'deviceKey']),
+      expect.arrayContaining(['variant', 'commit', 'dirty', 'tree', 'deviceKey']),
     );
   });
 
@@ -1356,6 +1436,37 @@ describe('formatRunSummary', () => {
    * always supplies one. A `run`-less summary is not a shape this receives.
    */
   const rta = (fields) => summarizeRun({ run: 'test:rta', ...fields });
+
+  it('prints the tree of a run on uncommitted code', () => {
+    const lines = formatRunSummary(
+      rta({
+        startedAt: 'a',
+        endedAt: 'b',
+        outcome: 'passed',
+        commit: 'abc1234',
+        dirty: true,
+        tree: '2779af91998e5dd089f1ef3110b3a41ff991da2b',
+      }),
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('tested uncommitted code on abc1234 (tree 2779af9)');
+    expect(lines[0]).toContain('prints 2779af9');
+  });
+
+  it('says nothing about the tree for a clean run', () => {
+    expect(
+      formatRunSummary(
+        rta({
+          startedAt: 'a',
+          endedAt: 'b',
+          outcome: 'passed',
+          commit: 'abc1234',
+          dirty: false,
+          tree: '2779af91998e5dd089f1ef3110b3a41ff991da2b',
+        }),
+      ),
+    ).toEqual([]);
+  });
 
   it('says nothing about a clean run inside one hour', () => {
     // Silence on the happy path is the whole reason this can live in every run.
