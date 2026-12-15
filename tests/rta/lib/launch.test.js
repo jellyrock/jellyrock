@@ -313,6 +313,20 @@ describe('launchLink', () => {
 });
 
 describe('reuseVerdict', () => {
+  it('reuses when the session has no library filters', () => {
+    expect(reuseVerdict(last(), current({ filters: {} })).reason).toBeNull();
+    expect(reuseVerdict(last(), current({ filters: null })).reason).toBeNull();
+  });
+  it('restarts when the session has library filters', () => {
+    const filters = { 'lib/movies': { status: ['Unplayed'] } };
+    expect(reuseVerdict(last(), current({ filters })).reason).toBe(
+      'session filters set on 1 tab(s)',
+    );
+  });
+  it('names no filter value in the reason', () => {
+    const filters = { 'lib/movies': { status: ['Unplayed'] } };
+    expect(reuseVerdict(last(), current({ filters })).reason).not.toContain('Unplayed');
+  });
   it('reuses when nothing changed', () => {
     expect(reuseVerdict(last(), current())).toEqual({ reason: null, restore: [] });
   });

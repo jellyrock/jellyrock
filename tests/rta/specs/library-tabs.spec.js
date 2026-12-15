@@ -568,7 +568,6 @@ it('each tab keeps its own sort, across a tab switch and a restart', async (test
   expect(saved.sort_movies, 'and never copied to Movies').toBeUndefined();
 
   // The sort is in the registry, so a cold start reads it back.
-  invalidateLaunch('the persistence check restarts the app');
   await hardRelaunch();
   await settled(home);
   saved = await displaySettings(libraryId);
@@ -607,7 +606,6 @@ it('a filter lasts for the session, per tab, and a restart clears it', async (te
   expect(await sessionFilters(), 'kept across leaving the library').toEqual(picked);
 
   // A restart is a new session.
-  invalidateLaunch('the session filter check restarts the app');
   await hardRelaunch();
   await settled(home);
   expect(await sessionFilters(), 'cleared by a restart').toEqual({});
