@@ -2,9 +2,9 @@
  * Reuse the running app between tests that share a start, restart it when anything the
  * test depends on changed.
  *
- * A cold start costs seconds per test. When the registry, the test hooks and the hour are
- * what they were at the last cold start, the next test can begin by returning to the
- * Home tab with focus at row 0, column 0.
+ * A cold start costs seconds per test. When the registry, the test hooks (apart from
+ * `LIVE_HOOKS`, written back) and the hour are what they were at the last cold start, the
+ * next test can begin by returning to the Home tab with focus at row 0, column 0.
  */
 import path from 'node:path';
 import { expect } from 'vitest';
@@ -14,7 +14,14 @@ import { assertSeedTookEffect } from './seed.js';
 import { readRegistryValues } from './registry.js';
 import { backToHome, focusHomeRow, selectHomeTab } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
-import { waitFocused, resendUntilFocused, press, getActiveVal, getActiveVals } from './steps.js';
+import {
+  waitFocused,
+  resendUntilFocused,
+  press,
+  getActiveVal,
+  getActiveVals,
+  waitHomeRows,
+} from './steps.js';
 import { callerSite, timedAt } from './step-timing.js';
 import { refuseIfHeld } from './verbs.js';
 import {
@@ -34,6 +41,19 @@ export const RTA_HOOK_FIELDS = [
   'rtaSkeletonHoldMs',
   'rtaSyncPlaySeekBudgetMs',
 ];
+
+/** The count of slowed answers still holding a pool slot. An app counter, not a test hook, so it stays out of `RTA_HOOK_FIELDS`. */
+const HELD_ANSWERS = 'rtaHeldRequests';
+
+/**
+ * Test hooks the app reads on each change, not once at start, so a test's change to one is
+ * written back to its cold-start value instead of forcing a restart. Each entry names the app
+ * code that reads it; a hook goes here only with that reader named.
+ */
+export const LIVE_HOOKS = {
+  rtaFailRequests:
+    'ApiQueueTask and SideEffectTask observe m.global.rtaFailRequests and swap in the new rules on each change',
+};
 
 /**
  * Registry keys the app reads when it uses them, not once at start, so a test's change to
@@ -97,13 +117,14 @@ function changedRegistryKeys(a, b) {
 
 /**
  * Why the app must restart (`reason`, `null` when it can be reused) and which live-read
- * registry keys changed and must be put back first (`restore`).
+ * registry keys changed and must be put back first (`restore`). It also returns the live
+ * hooks to write back (`hooks`).
  *
  * @param {{key, registry, hooks, at, invalid?}|null} prev the last cold start
- * @param {{key, registry, hooks, filters, now}} cur what is true now
+ * @param {{key, registry, hooks, filters, heldAnswers, now}} cur what is true now
  */
 export function reuseVerdict(prev, cur) {
-  const restart = (reason) => ({ reason, restore: [] });
+  const restart = (reason) => ({ reason, restore: [], hooks: [] });
   if (!prev) return restart('first test in the file');
   if (prev.key !== cur.key) return restart('a different start');
   if (prev.invalid) return restart(prev.invalid);
@@ -124,15 +145,19 @@ export function reuseVerdict(prev, cur) {
     const more = keys.length > MAX_NAMED_KEYS ? ', …' : '';
     return restart(`registry changed: ${keys.slice(0, MAX_NAMED_KEYS).join(', ')}${more}`);
   }
+  if (cur.heldAnswers > 0) {
+    return restart(`${cur.heldAnswers} slowed answer(s) still hold a pool slot`);
+  }
+  const hooks = [];
   for (const f of RTA_HOOK_FIELDS) {
-    if (stable(prev.hooks?.[f]) !== stable(cur.hooks?.[f])) {
-      return restart(`test hook changed: ${f}`);
-    }
+    if (stable(prev.hooks?.[f]) === stable(cur.hooks?.[f])) continue;
+    if (Object.hasOwn(LIVE_HOOKS, f)) hooks.push(f);
+    else return restart(`test hook changed: ${f}`);
   }
   // Session filters live in app memory until sign-out (sessionFilters.bs); a cold start has none.
   const filtered = Object.keys(cur.filters ?? {}).length;
   if (filtered) return restart(`session filters set on ${filtered} tab(s)`);
-  return { reason: null, restore };
+  return { reason: null, restore, hooks };
 }
 
 async function readCurrent() {
@@ -144,12 +169,14 @@ async function readCurrent() {
       { base: 'global', keyPath: `user.settings.${s}` },
     ]),
     ['session:libraryFilters', { base: 'global', keyPath: 'user.libraryFilters' }],
+    ['held:answers', { base: 'global', keyPath: HELD_ANSWERS }],
   ]);
   const { results } = await odc.getValues({ requests });
   const value = (k) => (results?.[k]?.found ? results[k].value : null);
   return {
     registry,
     filters: value('session:libraryFilters'),
+    heldAnswers: value('held:answers'),
     hooks: Object.fromEntries(RTA_HOOK_FIELDS.map((f) => [f, value(f)])),
     live: Object.fromEntries(Object.keys(LIVE_SETTINGS).map((s) => [s, value(`live:${s}`)])),
   };
@@ -179,6 +206,42 @@ function recordLaunch(label, reused, reason, putBack = []) {
 /** Make the next `startFrom` restart, for a test that changed state the app caches. */
 export function invalidateLaunch(reason) {
   if (last) last.invalid = reason;
+}
+
+/** Write each live hook back to its value at the last cold start, and check it held. */
+async function putBackHooks(hooks, label) {
+  if (!hooks.length) return;
+  for (const f of hooks) {
+    const value = last.hooks?.[f];
+    if (value === null || value === undefined) {
+      throw new Error(`${label}: no cold-start value of the test hook ${f} to write back`);
+    }
+    await odc.setValue({ base: 'global', keyPath: f, value });
+  }
+  const requests = Object.fromEntries(hooks.map((f) => [f, { base: 'global', keyPath: f }]));
+  const { results } = await odc.getValues({ requests });
+  const wrong = hooks.filter((f) => stable(results?.[f]?.value) !== stable(last.hooks[f]));
+  if (wrong.length) throw new Error(`${label}: test hooks did not hold: ${wrong.join(', ')}`);
+}
+
+/**
+ * A reused start refuses a Home that a test's request fault left behind: a failed row, or a
+ * section whose last load did not answer `ok` (a failed refresh changes nothing on screen).
+ * A cold start shows neither. The caller falls back to a cold start.
+ */
+async function refuseFaultedHome(label) {
+  const snap = await waitHomeRows(() => true, {
+    label: `${label}: Home's rows readable on reuse`,
+    timeout: 8000,
+  });
+  const failed = snap.rows.filter((r) => r.loadFailed).map((r) => r.sectionId);
+  const unanswered = Object.entries(snap.results ?? {})
+    .filter(([, r]) => r?.status !== 'ok')
+    .map(([id]) => id);
+  const left = [...new Set([...failed, ...unanswered])];
+  if (left.length) {
+    throw new Error(`${label}: Home holds a fault a test left: ${left.join(', ')}`);
+  }
 }
 
 async function assertHomeStart(label) {
@@ -253,9 +316,10 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
   let reason;
   let held;
   let restore = [];
+  let hooks = [];
   try {
     held = await readCurrent();
-    ({ reason, restore } = reuseVerdict(last, {
+    ({ reason, restore, hooks } = reuseVerdict(last, {
       key,
       ...held,
       now: new Date().toISOString(),
@@ -271,6 +335,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
           const prevValue = last.registry?.[section]?.[k];
           await odc.writeRegistry({ values: { [section]: { [k]: prevValue ?? null } } });
         }
+        await putBackHooks(hooks, label);
         await backToHome(label);
         const focused = await odc.getFocusedNode({ includeNode: true });
         if (!focusIsInHomeContent(focused)) {
@@ -289,10 +354,11 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
           await selectHomeTab('home');
         }
         await focusHomeRow(0, label);
+        await refuseFaultedHome(label);
         await assertHomeStart(label);
       });
       await applyLive(live, label, held?.live);
-      const putBack = restore.map((r) => `${r.section}/${r.key}`);
+      const putBack = [...restore.map((r) => `${r.section}/${r.key}`), ...hooks];
       const put = putBack.join(', ');
       console.log(`[rta] launch reused (${label})${put ? `, put back: ${put}` : ''}`);
       recordLaunch(label, true, null, putBack);
