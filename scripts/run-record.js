@@ -681,6 +681,7 @@ export function runProvenance() {
     variant: meta.variant ?? null,
     commit: meta.commit ?? null,
     dirty: meta.dirty ?? null,
+    tree: meta.tree ?? null,
     deviceKey: meta.deviceKey ?? null,
     startedAt: meta.startedAt ?? null,
   };
@@ -1042,6 +1043,7 @@ export function summarizeRun({
   runnerArgs = [],
   commit,
   dirty,
+  tree,
   deviceKey,
   lockState = {},
   outcome,
@@ -1096,6 +1098,9 @@ export function summarizeRun({
     runnerArgs,
     commit: commit ?? null,
     dirty: dirty ?? null,
+    // The hash of the code the run tested, so a reader can check a run against a
+    // commit with `git rev-parse <commit>^{tree}`; `null` when git could not answer.
+    tree: tree ?? null,
     // WHICH Roku. There are three on this LAN and they are not interchangeable:
     // the flake baseline is specified on `.200` because it is quiet and gates a
     // release. Without this key a `.177` run joins a `.200` series and NOTHING in
@@ -1188,12 +1193,14 @@ export function formatRunSummary(summary, file = failuresPath()) {
   // is exactly why it printed NOTHING and slipped into the ledger unnoticed. Silence
   // is the right output for a clean run only.
   const flagOutcome = outcome && outcome !== RUN_OUTCOMES.PASSED;
+  const flagDirty = summary.dirty === true;
   const flagUnknownOutcome = Boolean(summary.outcomeUnknown);
   if (
     !failures.length &&
     !flagHour &&
     !unknownKinds.length &&
     !flagOutcome &&
+    !flagDirty &&
     !recoveries.length &&
     !resolutionAnomalies
   )
@@ -1201,6 +1208,17 @@ export function formatRunSummary(summary, file = failuresPath()) {
   const tag = `[${path.basename(runDir(summary.run))}]`;
   const window = `${clock(startedAt)}→${clock(endedAt)} UTC`;
   const lines = [];
+  if (flagDirty) {
+    const at = summary.commit ?? 'an unknown commit';
+    lines.push(
+      `${tag} tested uncommitted code on ${at}` +
+        (summary.tree ? ` (tree ${summary.tree.slice(0, 7)})` : '') +
+        `, so its result is not ${at}'s.` +
+        (summary.tree
+          ? ` It counts for a commit only when \`git rev-parse <commit>^{tree}\` prints ${summary.tree.slice(0, 7)}.`
+          : ''),
+    );
+  }
   if (flagOutcome) {
     // What the operator is told has to match the aggregation the docs prescribe.
     // See SAMPLE_OUTCOMES. A `failed` run IS evidence and counts; a `crashed` or
@@ -1372,6 +1390,11 @@ export function formatRunSummary(summary, file = failuresPath()) {
  * `process.on('exit')` handler, and spawning a subprocess from there is a far worse
  * idea than paying for one git subprocess at the top of a multi-minute device run.
  *
+ * `tree` is the git tree hash of the code the run tested, uncommitted edits and
+ * untracked files included. It is hashed from a copy of the index, so the real index
+ * is never written. `git rev-parse <commit>^{tree}` printing it means the run tested
+ * that commit.
+ *
  * Returns nulls rather than throwing: a checkout without git, or a tarball export,
  * is a fine place to run the device tests and a bad place to fail them over
  * bookkeeping.
@@ -1386,19 +1409,46 @@ export function formatRunSummary(summary, file = failuresPath()) {
 const GIT_TIMEOUT_MS = 5000;
 
 function codeState() {
-  const git = (args) =>
+  const git = (args, env) =>
     execFileSync('git', args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_TIMEOUT_MS,
+      ...(env ? { env } : {}),
     });
+  let commit;
+  let dirty;
   try {
-    return {
-      commit: git(['rev-parse', '--short', 'HEAD']).trim() || null,
-      dirty: git(['status', '--porcelain']).trim().length > 0,
-    };
+    commit = git(['rev-parse', '--short', 'HEAD']).trim() || null;
+    dirty = git(['status', '--porcelain']).trim().length > 0;
   } catch {
-    return { commit: null, dirty: null };
+    return { commit: null, dirty: null, tree: null };
+  }
+  return { commit, dirty, tree: testedTree(git) };
+}
+
+/**
+ * The git tree hash of the code a run tested, as `git write-tree` would give it
+ * after `git add -A`: tracked edits and untracked files included, ignored files not.
+ * A run tested commit X exactly when `git rev-parse X^{tree}` prints this.
+ *
+ * Hashed through a copy of the index (`GIT_INDEX_FILE`), so the real index and the
+ * working tree are never touched. Null when git cannot answer.
+ */
+function testedTree(git) {
+  let scratch;
+  try {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'run-tree-'));
+    const index = path.join(scratch, 'index');
+    const realIndex = path.resolve(git(['rev-parse', '--git-path', 'index']).trim());
+    if (fs.existsSync(realIndex)) fs.copyFileSync(realIndex, index);
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    git(['add', '-A'], env);
+    return git(['write-tree'], env).trim() || null;
+  } catch {
+    return null;
+  } finally {
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
   }
 }
 
@@ -1460,7 +1510,7 @@ export function beginRun({
   // `test:all` is a different suite from `test:unit`. Falls back to the run kind
   // when someone invokes the script by hand.
   const variant = process.env.npm_lifecycle_event || run;
-  const { commit, dirty } = codeState();
+  const { commit, dirty, tree } = codeState();
   // `cumulative` is stamped at the OPEN, not only into the closed summary, because
   // a spawned child needs it WHILE the run is in flight: it is what tells the
   // child its origin is a session's rather than an iteration's. Omitted when false,
@@ -1473,6 +1523,7 @@ export function beginRun({
       variant,
       commit,
       dirty,
+      tree,
       ...(cumulative ? { cumulative: true } : {}),
       ...(typeof serverResetsHourly === 'boolean' ? { serverResetsHourly } : {}),
     },
@@ -1529,6 +1580,7 @@ export function beginRun({
     runnerArgs,
     commit,
     dirty,
+    tree,
     knownFailures,
   };
   closeArgs = args;
@@ -1612,6 +1664,7 @@ export function endRun({
   runnerArgs = [],
   commit,
   dirty,
+  tree,
   knownFailures = [],
   outcome,
 }) {
@@ -1642,6 +1695,7 @@ export function endRun({
     runnerArgs,
     commit,
     dirty,
+    tree,
     startedAt,
     endedAt: new Date().toISOString(),
     failures: readFailures(),

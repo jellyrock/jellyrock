@@ -252,7 +252,7 @@ $ npm run flake-baseline -- --commit HEAD --device ac4701ca4a5d8a0b
 Taking a series:
 
 - **Run one `test:rta`, then `test:rta:fast` for the rest,** so the series tests one binary. The tool includes both variants for the RTA ledger by default. Compare durations within one variant: `:fast` skips the deploy.
-- **Commit first.** A dirty tree is excluded, because `dirty` carries no content hash.
+- **Commit first.** A dirty tree is excluded: the baseline does not yet match a run's `tree` to a commit.
 - **Don't `git pull` during a series.** `commit` is stamped per run, so a pull splits one series into two, silently.
 - **Check `npm run device:status` between runs.** A failed registry restore is not in the run record: `rta-run` folds the record before it restores. A restore that doesn't converge spoils every later run, and those are the ones that look normal in the ledger.
 
