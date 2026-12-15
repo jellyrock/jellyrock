@@ -194,12 +194,16 @@ async function assertHomeStart(label) {
 }
 
 /**
- * Write this start's live settings: the test's own, and every setting the last start named
- * that this one does not put back to its value at the last cold start, so no test's setting
- * reaches the next. Then read them back, since the test acts on them next.
+ * Write this start's live settings: the test's own, and every other live setting that no longer
+ * holds its value at the last cold start (a test named it, or changed it through the app), put
+ * back to that value, so no test's setting reaches the next. Then read them back, since the test
+ * acts on them next.
  */
-async function applyLive(live, label) {
-  const names = new Set([...Object.keys(live), ...(last.liveNamed ?? [])]);
+async function applyLive(live, label, current) {
+  const changed = Object.keys(LIVE_SETTINGS).filter(
+    (n) => stable(current?.[n]) !== stable(last.live?.[n]),
+  );
+  const names = new Set([...Object.keys(live), ...changed]);
   const values = {};
   for (const name of names) {
     const value = Object.hasOwn(live, name) ? live[name] : last.live?.[name];
@@ -219,7 +223,6 @@ async function applyLive(live, label) {
     const wrong = [...names].filter((n) => stable(results?.[n]?.value) !== stable(values[n]));
     if (wrong.length) throw new Error(`${label}: live settings did not hold: ${wrong.join(', ')}`);
   }
-  last.liveNamed = Object.keys(live);
 }
 
 /**
@@ -243,11 +246,13 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
   }
   const site = callerSite();
   let reason;
+  let held;
   let restore = [];
   try {
+    held = await readCurrent();
     ({ reason, restore } = reuseVerdict(last, {
       key,
-      ...(await readCurrent()),
+      ...held,
       now: new Date().toISOString(),
       resetsHourly: runServerResetsHourly(),
     }));
@@ -281,7 +286,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
         await focusHomeRow(0, label);
         await assertHomeStart(label);
       });
-      await applyLive(live, label);
+      await applyLive(live, label, held?.live);
       const putBack = restore.map((r) => `${r.section}/${r.key}`);
       const put = putBack.join(', ');
       console.log(`[rta] launch reused (${label})${put ? `, put back: ${put}` : ''}`);
@@ -299,7 +304,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
   await assertSeedTookEffect(expectedServer, label, { landing });
   await assertHomeStart(label);
   last = { key, ...(await readCurrent()), at: new Date().toISOString() };
-  await applyLive(live, label);
+  await applyLive(live, label, last.live);
 }
 
 /**

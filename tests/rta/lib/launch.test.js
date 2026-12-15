@@ -181,6 +181,21 @@ describe('startFrom', () => {
     expect(store.itemGridShowTitles).toBe(true);
   });
 
+  it('puts back on a reused start a live setting a test changed in the app without naming it', async () => {
+    const store = { displaySettings: {}, itemGridShowTitles: true };
+    fakeSettings(store);
+    await startFrom(opts);
+    store.displaySettings = { lib1: { sort_movies: 'SortName' } };
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
+    expect(mocks.setValue).toHaveBeenCalledExactlyOnceWith({
+      base: 'global',
+      keyPath: 'user.settings.displaySettings',
+      value: {},
+    });
+    expect(store.displaySettings).toEqual({});
+  });
+
   it('refuses a live setting LIVE_SETTINGS does not list, before touching the device', async () => {
     await expect(startFrom({ ...opts, live: { uiTheme: 'dark' } })).rejects.toThrow(TypeError);
     expect(mocks.getValues).not.toHaveBeenCalled();
