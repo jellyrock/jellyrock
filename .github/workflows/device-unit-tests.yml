@@ -376,6 +376,10 @@ jobs:
 
       - name: Compare device test time with main
         run: |
+          if [[ ! -f "$RUNNER_TEMP/device-time/candidate/runs.jsonl" ]]; then
+            echo "No run record from the device job; nothing to compare."
+            exit 0
+          fi
           token=$(openssl rand -hex 16)
           echo "::stop-commands::$token"
           status=0

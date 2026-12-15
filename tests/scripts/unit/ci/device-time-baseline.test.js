@@ -90,6 +90,15 @@ describe('device-time-baseline.sh', () => {
     expect(r.stdout).toContain('1 baseline records');
   });
 
+  it('passes when this run left no run record', () => {
+    const r = run({ env: { FAIL_RUN: '99' } });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(
+      'device-time-baseline: this run left no run record; nothing to compare',
+    );
+    expect(readFileSync(log, 'utf8')).not.toMatch(/^api /m);
+  });
+
   it('refuses to start without GH_REPO', () => {
     const r = run({ env: { GH_REPO: '' } });
     expect(r.status).toBe(2);

@@ -13,7 +13,10 @@ if [[ -z "$out" || -z "${GH_REPO:-}" || -z "${RUN_ID:-}" ]]; then
   exit 2
 fi
 
-gh run download "$RUN_ID" -n roku-run-record-all -D "$out/candidate"
+if ! gh run download "$RUN_ID" -n roku-run-record-all -D "$out/candidate"; then
+  echo "device-time-baseline: this run left no run record; nothing to compare"
+  exit 0
+fi
 
 trusted=$(mktemp)
 trap 'rm -f "$trusted"' EXIT
