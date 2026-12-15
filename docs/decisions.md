@@ -3151,6 +3151,7 @@ Ruled out: quality 90 (the check mark), and decoding the lossy gallery WebP for 
 
 **date**: 2026-12-01
 **status**: accepted
+**partially-superseded-by**: `rta-reuse-reads-session-filters` (session filters are read, not declared)
 **related-files**: tests/rta/lib/launch.js, tests/rta/lib/nav.js
 
 RTA tests that share a start reuse the running app through `startFrom()` and cold-restart only when something they depend on changed: the first test in a file, a different start, a registry key outside `LIVE_REGISTRY_KEYS`, a changed test hook (`RTA_HOOK_FIELDS`, gated against the specs by a scan), a passed hourly demo reset, or a failed previous test. Otherwise it writes live-read keys back to their post-start values, returns to Home with Back (`backToHome()` never presses Back on Home, where it opens the exit prompt), and reuses only when focus is on Home's row 0, column 0, the state a cold start gives. Measured on the Ultra test device on 2026-12-01: cold restarts were 52% of the seven slowest spec files (129 restarts in 128 tests, about 7 s each), and `search-navigation` went from 4.1 minutes and 18 restarts to 1.97 minutes and 3, all 18 tests passing.
@@ -3317,6 +3318,17 @@ The nightly RTA report (version 3) carries each finished spec file's time and ca
 After a cold start, `waitLandingSettled()` waits for Home's row list to publish a readiness record (`rtaReady`, component `homeRows`) that says `settled`, instead of waiting for the row structure to hold still for 1.5 s. `HomeRows` already declares a fill per row and resolves it when the row's data lands, failed or empty included, so `settled` is the app's own answer. Its three ledger blocks moved from `perfTiming` to `readiness`, the gate ADR 0068 set, so the screenshot build settles too. Measured 2026-12-15 on a Stick 4K, n=20: the rows last changed 4.55 to 5.15 s after the Home press, `settled` came at 4.5 to 5.0 s, and nothing changed after it on any start. A full `test:rta` then landed on Home 221 times at a mean of 4.55 s.
 
 Ruled out: keeping the 1.5 s window, about a quarter of each cold start. Lowering it, since a sampled pause of up to 0.7 s between two changes leaves no headroom. Sharing `home.arrive()` starts through `startFrom()`, which could reuse at most 32 starts, and `deeplink.spec.js` relies on a fresh router. Re-evaluate if `HomeRows` gains a load that declares no fill.
+
+## decision-id: rta-reuse-reads-session-filters
+
+**date**: 2026-12-15
+**status**: accepted
+**partially-supersedes**: `rta-launch-reuse` (session filters are read, not declared)
+**related-files**: tests/rta/lib/launch.js, tests/rta/specs/header-strip.spec.js, tests/rta/specs/library-tabs.spec.js
+
+`startFrom()` reads the session's library filters (`user.libraryFilters`) with the rest of the app state and restarts only when a test left one set, since a cold start has none. Tests no longer call `invalidateLaunch()` for filters. State the library view owns, the letter rail and the voice box, needs no restart at all: Back destroys the view (ADR 0029), and `header-strip`'s open helper asserts each library opens with nothing narrowing it. A test that restarts the app itself no longer forces another restart, because the reuse check still restarts on any registry or hook change. Measured 2026-12-15 on a Stick 4K: `header-strip` went from 7 cold starts to 1 (107.9 s to 88.3 s), and `library-tabs` from 6 to 4 (151.8 s to 142.9 s).
+
+Ruled out: resetting the filters live at each start (it writes app-internal state outside the settings ADR 0071 covers), and keeping one `invalidateLaunch()` per test (a declaration a later edit can make wrong; the letter-rail call had already outlived its reason).
 
 ## Migrated to ADRs
 
