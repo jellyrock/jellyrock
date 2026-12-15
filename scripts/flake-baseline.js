@@ -254,6 +254,176 @@ export function hourCrossings(samples) {
   return { crossed, unknown };
 }
 
+/**
+ * The variants whose spec files each ran in full: the run-to-run series and the affected
+ * subset. An allowlist, so a new variant (a probe, a capture) stays out until someone
+ * decides it measures the same thing.
+ */
+export const SPEC_VARIANTS = [...FLAKE_VARIANTS, AFFECTED_VARIANT];
+
+/** Every checkout of this repo (`git worktree list`), the main clone first. */
+export function listCheckouts(git = (args) => execFileSync('git', args, { encoding: 'utf8' })) {
+  return git(['worktree', 'list', '--porcelain'])
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length));
+}
+
+/**
+ * One ledger read from every checkout, since each keeps its own. A run seen twice (a
+ * copied ledger) counts once: no two runs share a device and a start time.
+ */
+export function readPooledRuns(relative, checkouts = listCheckouts()) {
+  const seen = new Set();
+  const runs = [];
+  for (const file of new Set(checkouts.map((checkout) => path.join(checkout, relative)))) {
+    for (const r of readRuns(file)) {
+      const key = `${r.deviceKey}|${r.startedAt}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      runs.push(r);
+    }
+  }
+  return runs;
+}
+
+/**
+ * A spec's clean runs on one device, newest first. A run counts when it reached a verdict on
+ * a clean tree and the spec file passed or failed in it. `full` says whether the run ran the
+ * whole file: a positional runner argument only picks files, while any flag can pick cases
+ * inside one (`-t`). `args` keeps the exact arguments, so two runs compare as the same
+ * selection only when they match.
+ */
+export function specSamples(runs, { spec, deviceKey }) {
+  const samples = [];
+  for (const r of runs) {
+    if (r.deviceKey !== deviceKey || r.dirty !== false) continue;
+    if (!SPEC_VARIANTS.includes(r.variant) || !SAMPLE_OUTCOMES.has(r.outcome)) continue;
+    const entry = r.timings?.find((timing) => timing.name === spec);
+    if (entry?.state !== 'passed' && entry?.state !== 'failed') continue;
+    const tests =
+      entry.state === 'failed'
+        ? (r.failures ?? []).filter((f) => f.file === spec && f.test).map((f) => f.test)
+        : [];
+    samples.push({
+      commit: r.commit,
+      startedAt: r.startedAt,
+      state: entry.state,
+      args: (r.runnerArgs ?? []).join(' '),
+      full: !r.runnerArgs?.some((arg) => arg.startsWith('-')),
+      tests,
+    });
+  }
+  return samples.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+}
+
+/**
+ * The spec file a `--spec` argument names: a whole repo-relative path or a whole file name,
+ * never a longer name that merely ends with it (`page-settings.spec.js` is not
+ * `home-page-settings.spec.js`).
+ */
+export function resolveSpec(runs, specArg) {
+  return runs
+    .flatMap((r) => r.timings ?? [])
+    .map((timing) => timing.name)
+    .find((name) => name === specArg || name?.endsWith(`/${specArg}`));
+}
+
+/** Whether a ledger commit (a short SHA) is the checked-out commit. */
+export function headMatcher(git = (args) => execFileSync('git', args, { encoding: 'utf8' })) {
+  const head = git(['rev-parse', 'HEAD']).trim();
+  return (commit) => Boolean(commit) && head.startsWith(commit);
+}
+
+/**
+ * What a spec's samples show: the full-file runs at this commit, and every commit where the
+ * same arguments both passed and failed, newest first. A split is the proof of a flaky test
+ * that needs no guess about which commits hold the same code: it is one commit.
+ */
+export function specHistory(samples, isHead) {
+  const atHead = samples.filter((s) => s.full && isHead(s.commit));
+  const groups = new Map();
+  for (const s of samples) {
+    const key = `${s.commit}|${s.args}`;
+    const group = groups.get(key) ?? {
+      commit: s.commit,
+      args: s.args,
+      passed: 0,
+      failed: 0,
+      samples: [],
+    };
+    group[s.state]++;
+    group.samples.push(s);
+    groups.set(key, group);
+  }
+  const splits = [...groups.values()].filter((group) => group.passed && group.failed);
+  const failedTests = new Map();
+  for (const s of new Set([...atHead, ...splits.flatMap((group) => group.samples)])) {
+    for (const test of s.tests) failedTests.set(test, (failedTests.get(test) ?? 0) + 1);
+  }
+  return {
+    atHead: { runs: atHead.length, failed: atHead.filter((s) => s.state === 'failed').length },
+    splits: splits.map(({ commit, args, passed, failed, samples: grouped }) => ({
+      commit,
+      args,
+      passed,
+      failed,
+      at: grouped[0].startedAt,
+    })),
+    failedTests: [...failedTests].sort((a, b) => b[1] - a[1]),
+  };
+}
+
+/**
+ * Lines for each spec's clean history. There is no rate across commits, because this repo
+ * squash-merges and so no set of commits is known to hold the same code. A spec that passed
+ * and failed at one commit with the same arguments needs no such guess: the code and the
+ * selection were the same, so they did not decide the result. A spec that never failed folds
+ * into one line so a red spec stays easy to find.
+ */
+export function reportSpecHistory(rows, { full = false } = {}) {
+  const lines = ['Spec history: clean runs on this device, from every checkout of this repo'];
+  let passedAtHead = 0;
+  let noRun = 0;
+  for (const { spec, history } of rows) {
+    const { atHead, splits, failedTests } = history;
+    if (!full && !atHead.failed && !splits.length) {
+      if (atHead.runs) passedAtHead++;
+      else noRun++;
+      continue;
+    }
+    lines.push(path.basename(spec));
+    lines.push(
+      atHead.runs
+        ? `  this commit   ${atHead.runs - atHead.failed} of ${atHead.runs} passed; 95% upper bound on the failure rate ${pct(flakeUpperBound(atHead.failed, atHead.runs))}`
+        : '  this commit   no clean full-file run yet',
+    );
+    if (splits.length) {
+      const [newest, ...others] = splits;
+      lines.push(
+        `  flaky         passed and failed at ${newest.commit.slice(0, 9)} on ${String(newest.at).slice(0, 10)} with the same arguments (${newest.passed} passed, ${newest.failed} failed)${
+          others.length ? `, and at ${others.length} other commit(s)` : ''
+        }`,
+      );
+      if (newest.args) lines.push(`                arguments: ${newest.args}`);
+    }
+    if (failedTests.length) {
+      lines.push(
+        `  failed tests  ${failedTests
+          .slice(0, 3)
+          .map(([test, count]) => `"${test}" ×${count}`)
+          .join(' · ')}`,
+      );
+    }
+  }
+  if (passedAtHead) {
+    lines.push(`${passedAtHead} other spec(s): passed every clean run at this commit, never split`);
+  }
+  if (noRun) lines.push(`${noRun} spec(s): no clean full-file run at this commit, never split`);
+  lines.push('One spec on demand: npm run flake-baseline -- --spec <file> --device <key>');
+  return lines;
+}
+
 /** Lines reporting a selected series: what counted, what did not, and the rate. */
 export function reportBaseline(result) {
   const { samples, passed, failed, rate, excluded, nonSampleOutcomes, scopedArgs = [] } = result;
@@ -353,6 +523,24 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
   // invocation's job is to show you what is in the ledger before you filter it.
   if (commit === 'HEAD') {
     commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  }
+
+  const specArg = arg('spec');
+  if (specArg !== undefined) {
+    if (!deviceKey) {
+      console.log('--spec needs --device <key>; device keys come from npm run device:status.');
+      process.exit(1);
+    }
+    const pooled = readPooledRuns(ledgerFor(run));
+    const spec = resolveSpec(pooled, specArg);
+    const samples = spec ? specSamples(pooled, { spec, deviceKey }) : [];
+    if (!samples.length) {
+      console.log(`no clean run of ${specArg} on ${deviceKey}`);
+      process.exit(0);
+    }
+    const rows = [{ spec, history: specHistory(samples, headMatcher()) }];
+    for (const line of reportSpecHistory(rows, { full: true })) console.log(line);
+    process.exit(0);
   }
 
   const file = ledgerFor(run);

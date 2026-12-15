@@ -7,6 +7,9 @@
  * plausible number rather than an error, which is the whole reason the selection
  * moved into code, so the cases that used to be prose caveats are asserted here.
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -15,8 +18,15 @@ import {
   flakeUpperBound,
   ledgerFor,
   hourCrossings,
+  headMatcher,
+  listCheckouts,
+  readPooledRuns,
+  resolveSpec,
   reportBaseline,
+  reportSpecHistory,
   selectBaseline,
+  specHistory,
+  specSamples,
 } from '../../../scripts/flake-baseline.js';
 
 /** A ledger row with everything a baseline needs, overridable per case. */
@@ -362,5 +372,184 @@ describe('which ledger a run kind reads', () => {
   it('derives the path from the record module, with no second mapping', () => {
     expect(ledgerFor('test:rta')).toBe('.device-runs/rta/runs.jsonl');
     expect(ledgerFor('run-roku-tests')).toBe('.device-runs/device/runs.jsonl');
+  });
+});
+
+const SPEC = 'tests/rta/specs/a.spec.js';
+const OTHER = 'tests/rta/specs/b.spec.js';
+
+/** A ledger row whose run executed `SPEC` with the given state. */
+const specRow = (state, over = {}) =>
+  row({
+    startedAt: '2026-12-01T10:00:00Z',
+    timings: [{ name: SPEC, ms: 10, state }],
+    ...over,
+  });
+
+const SPEC_CRITERIA = { spec: SPEC, deviceKey: 'dev-a' };
+const isHead = (commit) => commit === 'head1';
+const historyOf = (rows) => specHistory(specSamples(rows, SPEC_CRITERIA), isHead);
+
+describe("a spec's clean history", () => {
+  it('counts a one-spec run at this commit, whose positional argument only picks files', () => {
+    const r = specRow('passed', { commit: 'head1', runnerArgs: [SPEC] });
+    expect(historyOf([r]).atHead).toEqual({ runs: 1, failed: 0 });
+  });
+
+  it("leaves a run with a flag out of this commit's count", () => {
+    const r = specRow('failed', { commit: 'head1', runnerArgs: [SPEC, '-t', 'one'] });
+    expect(historyOf([r]).atHead).toEqual({ runs: 0, failed: 0 });
+  });
+
+  it('drops a dirty run and a run that reached no verdict', () => {
+    const dirty = specRow('passed', { dirty: true });
+    const crashed = specRow('passed', { outcome: 'crashed' });
+    expect(specSamples([dirty, crashed], SPEC_CRITERIA)).toHaveLength(0);
+  });
+
+  it('drops a run on another device', () => {
+    expect(specSamples([specRow('passed', { deviceKey: 'dev-b' })], SPEC_CRITERIA)).toHaveLength(0);
+  });
+
+  it('drops a probe or capture run, which the variant allowlist does not name', () => {
+    const probe = specRow('passed', { variant: 'test:rta:capture' });
+    expect(specSamples([probe], SPEC_CRITERIA)).toHaveLength(0);
+  });
+
+  it('names a spec that passed and failed at one commit with the same arguments', () => {
+    const history = historyOf([
+      specRow('passed', { commit: 'c1' }),
+      specRow('failed', { commit: 'c1' }),
+    ]);
+    expect(history.splits).toMatchObject([{ commit: 'c1', args: '', passed: 1, failed: 1 }]);
+  });
+
+  it('counts a split among runs with the same flag', () => {
+    const args = [SPEC, '-t', 'All filter'];
+    const history = historyOf([
+      specRow('passed', { commit: 'c1', runnerArgs: args }),
+      specRow('failed', { commit: 'c1', runnerArgs: args }),
+    ]);
+    expect(history.splits).toMatchObject([{ commit: 'c1', args: `${SPEC} -t All filter` }]);
+  });
+
+  it('does not call two different selections at one commit a split', () => {
+    const history = historyOf([
+      specRow('passed', { commit: 'c1', runnerArgs: [SPEC, '-t', 'one'] }),
+      specRow('failed', { commit: 'c1', runnerArgs: [SPEC, '-t', 'two'] }),
+    ]);
+    expect(history.splits).toEqual([]);
+  });
+
+  it('does not call failures at one commit and passes at another a split', () => {
+    const history = historyOf([
+      specRow('failed', { commit: 'c1' }),
+      specRow('passed', { commit: 'c2' }),
+    ]);
+    expect(history.splits).toEqual([]);
+  });
+
+  it('shows the newest split first, and counts the others', () => {
+    const at = (commit, state, time) =>
+      specRow(state, { commit, startedAt: `2026-12-0${time}T10:00:00Z` });
+    const history = historyOf([
+      at('old', 'passed', 1),
+      at('old', 'failed', 1),
+      at('new', 'passed', 5),
+      at('new', 'failed', 5),
+    ]);
+    expect(history.splits.map((x) => x.commit)).toEqual(['new', 'old']);
+    const lines = reportSpecHistory([{ spec: SPEC, history }]);
+    const flaky = lines.find((l) => l.startsWith('  flaky'));
+    expect(flaky).toContain('at new on 2026-12-05');
+    expect(flaky).toContain('and at 1 other commit(s)');
+  });
+
+  it('names the failed tests from the failure records of that spec only', () => {
+    const r = specRow('failed', {
+      commit: 'head1',
+      failures: [
+        { file: SPEC, test: 'opens the menu' },
+        { file: OTHER, test: 'someone else' },
+        { file: SPEC },
+      ],
+    });
+    expect(historyOf([r]).failedTests).toEqual([['opens the menu', 1]]);
+  });
+
+  it('matches a short ledger commit against the full HEAD', () => {
+    const isHeadNow = headMatcher(() => 'abcdef0123456789\n');
+    expect(isHeadNow('abcdef012')).toBe(true);
+    expect(isHeadNow('abcdef999')).toBe(false);
+    expect(isHeadNow(undefined)).toBe(false);
+  });
+
+  it("reads every checkout's ledger once and counts a copied run once", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flake-pool-'));
+    try {
+      const relative = path.join('.device-runs', 'rta', 'runs.jsonl');
+      const write = (name, rows) => {
+        const dir = path.join(root, name, '.device-runs', 'rta');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(
+          path.join(dir, 'runs.jsonl'),
+          rows.map((r) => JSON.stringify(r)).join('\n') + '\n',
+        );
+        return path.join(root, name);
+      };
+      const shared = specRow('passed', { startedAt: 'T1' });
+      const a = write('a', [shared]);
+      const b = write('b', [shared, specRow('failed', { startedAt: 'T2' })]);
+      expect(readPooledRuns(relative, [a, b, a])).toHaveLength(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('lists checkouts from git worktree list', () => {
+    const git = () => 'worktree /one\nHEAD abc\nbranch refs/heads/x\n\nworktree /two\nHEAD def\n';
+    expect(listCheckouts(git)).toEqual(['/one', '/two']);
+  });
+
+  it('folds specs that passed at this commit and never split into one line, and shows a split one in full', () => {
+    const green = historyOf([specRow('passed', { commit: 'head1' })]);
+    const split = historyOf([
+      specRow('passed', { commit: 'c1', failures: [] }),
+      specRow('failed', { commit: 'c1', failures: [{ file: SPEC, test: 'boom' }] }),
+    ]);
+    const lines = reportSpecHistory([
+      { spec: 'x/green.spec.js', history: green },
+      { spec: 'x/red.spec.js', history: split },
+    ]);
+    expect(lines).toContain('red.spec.js');
+    expect(lines).not.toContain('green.spec.js');
+    expect(lines).toContain('1 other spec(s): passed every clean run at this commit, never split');
+    expect(lines.some((l) => l.includes('"boom" ×1'))).toBe(true);
+  });
+
+  it('folds specs with no full-file run at this commit into their own line', () => {
+    const lines = reportSpecHistory([{ spec: 'x/new.spec.js', history: historyOf([]) }]);
+    expect(lines).toContain('1 spec(s): no clean full-file run at this commit, never split');
+  });
+
+  it('shows a requested spec in full even when it never failed', () => {
+    const green = historyOf([specRow('passed', { commit: 'head1' })]);
+    const lines = reportSpecHistory([{ spec: 'x/green.spec.js', history: green }], { full: true });
+    expect(lines).toContain('green.spec.js');
+    expect(lines.some((l) => l.startsWith('  this commit   1 of 1 passed; 95% upper bound'))).toBe(
+      true,
+    );
+  });
+
+  it('resolves a spec by its whole file name, never a longer name that ends with it', () => {
+    const longer = 'tests/rta/specs/home-page-settings.spec.js';
+    const exact = 'tests/rta/specs/page-settings.spec.js';
+    const rows = [
+      row({ timings: [{ name: longer, ms: 1, state: 'passed' }] }),
+      row({ timings: [{ name: exact, ms: 1, state: 'passed' }] }),
+    ];
+    expect(resolveSpec(rows, 'page-settings.spec.js')).toBe(exact);
+    expect(resolveSpec(rows, exact)).toBe(exact);
+    expect(resolveSpec(rows, 'settings.spec.js')).toBeUndefined();
   });
 });

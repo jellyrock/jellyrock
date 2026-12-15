@@ -244,6 +244,7 @@ const [
     FAILURE_KINDS,
     recordFailure,
     readFailures,
+    readRuns,
     readTimings,
     recordFixtureReading,
     recordHostReading,
@@ -251,6 +252,7 @@ const [
     rtaRunOutcome,
   },
   { acquireDeviceLock },
+  { ledgerFor, headMatcher, readPooledRuns, reportSpecHistory, specHistory, specSamples },
 ] = await Promise.all([
   import('../tests/rta/lib/driver.js'),
   import('../tests/rta/lib/registry.js'),
@@ -258,6 +260,7 @@ const [
   import('../tests/rta/config.js'),
   import('./run-record.js'),
   import('./device-lock.js'),
+  import('./flake-baseline.js'),
 ]);
 
 // Read the server before anything takes the device, so a run with none set refuses here.
@@ -722,10 +725,33 @@ if (childExitCode !== 0 && !interrupting) {
 }
 
 // Only a nonzero child verdict needs the failure records to classify it.
-run.close(
+const closed = run.close(
   (!interrupting && execution.outcome) ||
     rtaRunOutcome(exitCode, interrupting, childExitCode === 0 ? [] : readFailures()),
 );
+
+// Each spec's clean history, so a red spec reads as flaky or broken before anyone reruns it.
+// Local runs only: CI keeps one private ledger of its own, and its job log carries no RTA output.
+if (!ci && !watch && closed?.timings?.length) {
+  try {
+    const runs = process.env.RTA_STATE_ROOT ? readRuns() : readPooledRuns(ledgerFor('test:rta'));
+    const specs = closed.timings
+      .map((timing) => timing.name)
+      .filter((name) => name.endsWith('.spec.js'));
+    const samplesBySpec = specs.map((spec) => [
+      spec,
+      specSamples(runs, { spec, deviceKey: closed.deviceKey }),
+    ]);
+    const isHead = headMatcher();
+    const rows = samplesBySpec.map(([spec, samples]) => ({
+      spec,
+      history: specHistory(samples, isHead),
+    }));
+    for (const line of reportSpecHistory(rows)) console.log(`[rta] ${line}`);
+  } catch (error) {
+    console.warn(`[rta] spec history skipped: ${error?.message ?? error}`);
+  }
+}
 
 if (exitCode !== 0) {
   // The next run on this device overwrites console.log, so keep a copy of a red run's.
