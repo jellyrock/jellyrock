@@ -3300,6 +3300,14 @@ Each device run records `tree`, the git tree hash of the code it tested, in plac
 
 A PR whose device unit tests run slower than `main` turns the non-required `device-time` check red, and the job summary names the slow suites; the merge is not blocked (#915). The check compares per suite: a suite is slow when it is both 3 s and 25% over its median across the newest 10 clean passed `test:all` runs from `main` pushes on the same device, and the total is slow when the suites present on both sides sum to 10% over their medians. A suite without a baseline is listed and never flagged, so added tests never count as a slowdown, and under 5 baseline runs the check passes. The limits sit above the wobble of 25 clean `main` runs measured 2026-12-14 (totals 207.8 to 217.3 s, the largest suite excess +1.9 s, suites of 2 s or more at most +11%). Ruled out: a warning annotation (missed unless someone opens the run), a PR comment (a write token in a `pull_request_target` workflow), a total-only comparison (it flags added tests and hides one suite doubling), and a rank test per suite (with 342 suites, some cross by chance on every PR).
 
+## decision-id: rta-spec-times-record-first
+
+**date**: 2026-12-14
+**status**: accepted
+**related-files**: scripts/lib/rta-ci.js, scripts/lib/rta-execution.js, scripts/rta-run.js
+
+The nightly RTA report (version 3) carries each finished spec file's time and case counts, so the morning check can name the spec that slowed (#915's nightly half). The slow-night check and its limits come in a second change, once about 10 nights show the real spread: local ledgers held 3 clean full runs, on another device, so no limit could be measured first. A reader accepts a spec time by the shape of its path, never by the spec files where it reads, so a rename never makes an old passed report unverified; the release proof reads reports up to 30 days old, and a version 2 report still reads byte for byte. Measured 2026-12-14: 7 nights ran 55 specs with a suite phase of 4044 to 4270 s, so one average spec doubling moves the total under 2%, and 63 commits touched the specs in the month before. Ruled out: the phase total alone (it misses one spec doubling and goes silent after every spec-set change), per-test times (a spec's `beforeAll` time belongs to no test, and the tests build on each other), and limits set before the data.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
