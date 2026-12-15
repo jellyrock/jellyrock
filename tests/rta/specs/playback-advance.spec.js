@@ -104,12 +104,30 @@ async function seekNearEnd() {
   return seekTo;
 }
 
-// The id of the first intro the server serves for an item, or undefined when it serves none
-// (the public demo has no Intros plugin).
-async function introIdFor(itemId) {
+// Seeks the intro to SECONDS_BEFORE_END before its end, once it plays, so it still ends on
+// its own and the wait after it is not spent watching the trailer.
+async function seekIntroNearEnd(intro) {
+  await see(videoPlayer.playing(episode.id), {
+    timeout: 30000,
+    interval: 1000,
+    label: `intro playing before its seek (${episode.seriesName})`,
+  });
+  await arrangeVideoSeek(episode.id, intro.runTimeSeconds - SECONDS_BEFORE_END);
+}
+
+// The id and runtime in seconds of the first intro the server serves for an item, or undefined
+// when it serves none (the public demo has no Intros plugin).
+async function introFor(itemId) {
   const introsUrl = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}/Intros`;
   const intros = (await getJson(introsUrl, tokenHeader(session.token)))?.Items ?? [];
-  return intros[0]?.Id;
+  const intro = intros[0];
+  if (!intro) return undefined;
+  if (!(intro.RunTimeTicks > 0)) {
+    throw new Error(
+      `intro ${intro.Id} from ${session.serverUrl} has no positive RunTimeTicks, so the case cannot seek it`,
+    );
+  }
+  return { id: intro.Id, runTimeSeconds: Math.floor(intro.RunTimeTicks / 10000000) };
 }
 
 // Seeds Home with Cinema Mode on and the next episode queued, cold-starts the app so it reads
@@ -265,8 +283,8 @@ it('a remote Previous on Repeat All wraps from the first episode to the last', a
 // drops the slot). Needs a server whose Intros plugin answers for the episode; the public
 // demo does not, so the case skips there with the server named.
 it('an episode behind a Cinema Mode intro has no stale slot before it', async (testCtx) => {
-  const introId = await introIdFor(episode.id);
-  if (!introId) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
+  const intro = await introFor(episode.id);
+  if (!intro) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
   // The advance case above leaves the episode with a resume position, so reset it first.
   await setPlaybackPosition(session, episode.id, 0);
 
@@ -277,7 +295,7 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
     // The player node carries the queue item's id while it plays the intro; its videoId
     // carries the intro's. Both mounts are read by the episode's id.
     await see(
-      videoPlayer.videoIdIs(episode.id, (v) => v === introId),
+      videoPlayer.videoIdIs(episode.id, (v) => v === intro.id),
       {
         timeout: 90000,
         interval: 1000,
@@ -303,7 +321,8 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
       },
     );
     const { videoId } = await videoPlayer.read(episode.id, { videoId: 'videoId' });
-    expect(videoId, 'the reload loads the intro again').toBe(introId);
+    expect(videoId, 'the reload loads the intro again').toBe(intro.id);
+    await seekIntroNearEnd(intro);
     await see(
       videoPlayer.videoIdIs(episode.id, (v) => v === episode.id),
       {
@@ -329,8 +348,8 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
 // while the tagged copy stayed behind it (QueueManager.advanceTo drops the slot on arrival).
 // Needs a server whose Intros plugin answers for the episode, so the case skips elsewhere.
 it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no slot before it', async (testCtx) => {
-  const introId = await introIdFor(episode.id);
-  if (!introId) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
+  const intro = await introFor(episode.id);
+  if (!intro) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
   await setPlaybackPosition(session, episode.id, 0);
 
   await relaunchWithCinemaMode('playback-advance cinema mode repeat one');
@@ -338,7 +357,7 @@ it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no
   try {
     await videoPlayer.cast(episode.id);
     await see(
-      videoPlayer.videoIdIs(episode.id, (v) => v === introId),
+      videoPlayer.videoIdIs(episode.id, (v) => v === intro.id),
       {
         timeout: 90000,
         interval: 1000,
@@ -350,6 +369,7 @@ it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no
       timeout: 10000,
       label: 'Repeat One recorded on the queue',
     });
+    await seekIntroNearEnd(intro);
     await see(
       videoPlayer.videoIdIs(episode.id, (v) => v === episode.id),
       {
@@ -389,7 +409,7 @@ it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no
 // episode the queue reaches plays an intro mid-binge. Needs a server whose Intros plugin
 // answers for the next episode, so the case skips elsewhere with the server named.
 it('a resumed launch spends Cinema Mode, so the next episode plays no intro', async (testCtx) => {
-  if (!(await introIdFor(episode.nextId)))
+  if (!(await introFor(episode.nextId)))
     testCtx.skip(`${session.serverUrl} serves no intro for the next episode`);
   // Resume the launched episode near its end, and play the next one from the start, so the
   // only reason the next episode could get an intro is a Cinema Mode flag left armed.
