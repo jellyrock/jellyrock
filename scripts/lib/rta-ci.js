@@ -6,6 +6,7 @@ import { FULL_COMMIT_ID, validateMap } from '../rta-selection.js';
 import { REQUIRED_FIXTURE_CASES } from '../../tests/rta/lib/fixture-contract.js';
 import { CASE_STATES } from './rta-execution.js';
 import { git } from './git-safe.cjs';
+import { RTA_SPEC_DIR } from '../../tests/rta/areas.js';
 import {
   assertBuildPreservesSnapshots,
   ciAttemptDir,
@@ -376,9 +377,18 @@ function projectCases(list, names) {
     .map(({ spec, name }) => ({ spec, name: names.isPublic(spec, name) ? name : null }));
 }
 
-function projectSpecTimes(entries, names) {
+// A spec path is accepted by its shape, never by the spec files on disk where the report is
+// read: a later rename must not make an old passed report unverified.
+const SPEC_PATH = new RegExp(
+  `^${RTA_SPEC_DIR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[\\w-][\\w.-]*/)*[\\w-][\\w.-]*\\.spec\\.js$`,
+);
+
+function projectSpecTimes(entries) {
   return (Array.isArray(entries) ? entries : [])
-    .filter((entry) => names.isSpec(entry?.path) && isCount(entry?.ms))
+    .filter(
+      (entry) =>
+        typeof entry?.path === 'string' && SPEC_PATH.test(entry.path) && isCount(entry?.ms),
+    )
     .map((entry) => ({ path: entry.path, ms: entry.ms, ...selectCounts(entry, CASE_STATES) }));
 }
 
@@ -414,8 +424,8 @@ export function formatCiReport(
   }
   const selected = selectCounts(coverage, COVERAGE_FIELDS);
   const phases = selectCounts(elapsedMs, PHASES);
-  const publicSet = names ?? publicNames(process.cwd());
-  const failed = failures === null ? null : projectFailures(failures, publicSet);
+  const failed =
+    failures === null ? null : projectFailures(failures, names ?? publicNames(process.cwd()));
   if (
     verdict === 'passed' &&
     (failed !== null ||
@@ -442,7 +452,7 @@ export function formatCiReport(
     elapsedMs: phases,
     failures: failed,
   };
-  if (version === 3) report.specTimes = projectSpecTimes(specTimes, publicSet);
+  if (version === 3) report.specTimes = projectSpecTimes(specTimes);
   return report;
 }
 

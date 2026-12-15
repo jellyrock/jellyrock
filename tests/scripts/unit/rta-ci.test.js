@@ -267,6 +267,7 @@ it('publishes spec times only for public spec files and never fails a pass on th
         { path: specs('dialogs'), ms: 1200, ...counts },
         { path: 'scripts/private.js', ms: 5, ...counts },
         { path: specs('screens'), ms: -1, ...counts },
+        { path: 'tests/rta/specs/../x.spec.js', ms: 5, ...counts },
       ],
     },
     { names },
@@ -279,6 +280,26 @@ it('publishes spec times only for public spec files and never fails a pass on th
   );
   expect(bad.specTimes).toEqual([]);
   expect(bad.verdict).toBe('passed');
+});
+
+it('reads a version 3 report naming a spec the checkout no longer has', () => {
+  const gone = specs('renamed-away');
+  const counts = { passed: 1, failed: 0, skipped: 0, pending: 0 };
+  const stub = { ...names, isSpec: (p) => p === gone || names.isSpec(p) };
+  const report = formatCiReport(
+    identity,
+    {
+      ...completed,
+      coverage,
+      verdict: suiteVerdict(completed),
+      specTimes: [{ path: gone, ms: 7, ...counts }],
+    },
+    { names: stub },
+  );
+  writeCiReport(file, report);
+  const read = readCiReport(file, identity);
+  expect(read.verdict).toBe('passed');
+  expect(read.specTimes).toEqual([{ path: gone, ms: 7, ...counts }]);
 });
 
 const redRun = (failures) => ({
