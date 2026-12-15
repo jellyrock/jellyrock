@@ -82,3 +82,4 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0068](0068-readiness-flag-and-per-screen-signal.md) | Screen readiness has its own build flag, and each screen publishes it (partially supersedes 0027) | Accepted | 2026-12-07 |
 | [0069](0069-rta-verbs-and-screen-objects.md) | RTA specs drive the device through verbs and screen objects | Accepted | 2026-12-10 |
 | [0070](0070-keys-during-a-screen-swap-end-at-the-scene.md) | Keys sent during a screen swap end at the scene, which drops and counts them | Accepted | 2026-12-13 |
+| [0071](0071-rta-settings-applied-live.md) | RTA tests put settings the app reads on use in place live, and cold-start only for state it reads once | Accepted | 2026-12-15 |

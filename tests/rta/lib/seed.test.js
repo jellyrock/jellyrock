@@ -10,6 +10,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   seedHome,
   seedLibraryLanding,
+  liveLanding,
   settingKeys,
   UNSAVED_FIELDS,
   unlistedUserSections,
@@ -134,5 +135,31 @@ describe('unlistedUserSections', () => {
 
   it('keeps everything when every saved user is listed', () => {
     expect(unlistedUserSections(['x1', 'JellyRock'], ['X1'])).toEqual([]);
+  });
+});
+
+describe('liveLanding', () => {
+  it('holds the display keys seedLibraryLanding writes, under the library id', async () => {
+    writeRegistry.mockClear();
+    const opts = { layout: 'grid', columns: 9, sort: 'SortName,Ascending', titles: false };
+    await seedLibraryLanding({ userId: 'test-user' }, 'lib1', 'movies', opts);
+    expect(liveLanding('lib1', 'movies', opts)).toEqual({
+      displaySettings: {
+        lib1: {
+          defaultTab: 'movies',
+          layout_movies: 'grid',
+          sort_movies: 'SortName,Ascending',
+          columns_movies: '9',
+        },
+      },
+      itemGridShowTitles: false,
+    });
+    expect(writeRegistry.mock.calls[0][0].values['test-user']).toEqual({
+      'display.lib1.defaultTab': 'movies',
+      'display.lib1.layout_movies': 'grid',
+      'display.lib1.sort_movies': 'SortName,Ascending',
+      'display.lib1.columns_movies': '9',
+      itemGridShowTitles: 'false',
+    });
   });
 });
