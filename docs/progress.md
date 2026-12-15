@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-14
+last-updated: 2026-12-15
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-15: test(rta): Print each spec's clean-run history and name its splits
 - 2026-12-14: test: Keep Rooibos suite names short enough to print whole
 - 2026-12-14: chore: Delete the Rooibos coverage patch brighterscript made redundant
 - 2026-12-14: test: Record a Rooibos run whose build never started as `crashed`
@@ -112,7 +113,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-12-02: test(rta): Time device tests and reuse the app between tests
 - 2026-12-01: fix(livetv): Move the guide to now when your program has ended
 - 2026-12-01: fix: Keep voice search scope, end it on All, refresh guide in place
-- 2026-11-30: fix: Stop a stuck chip focus and the audio player's title underline
 
 ## Open followups
 
