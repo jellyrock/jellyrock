@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-15: test(rta): Write library settings live, so screens share one start
 - 2026-12-15: test(rta): Wait for Home's own settled signal after a cold start
 - 2026-12-15: test(rta): Bound the console capture's ready wait with a deadline
 - 2026-12-15: test(rta): Skip to the end of the Cinema Mode intro in `playback-advance`
