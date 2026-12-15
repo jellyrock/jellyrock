@@ -100,7 +100,7 @@ function changedRegistryKeys(a, b) {
  * registry keys changed and must be put back first (`restore`).
  *
  * @param {{key, registry, hooks, at, invalid?}|null} prev the last cold start
- * @param {{key, registry, hooks, now}} cur what is true now
+ * @param {{key, registry, hooks, filters, now}} cur what is true now
  */
 export function reuseVerdict(prev, cur) {
   const restart = (reason) => ({ reason, restore: [] });
@@ -129,6 +129,9 @@ export function reuseVerdict(prev, cur) {
       return restart(`test hook changed: ${f}`);
     }
   }
+  // Session filters live in app memory until sign-out (sessionFilters.bs); a cold start has none.
+  const filtered = Object.keys(cur.filters ?? {}).length;
+  if (filtered) return restart(`session filters set on ${filtered} tab(s)`);
   return { reason: null, restore };
 }
 
@@ -140,11 +143,13 @@ async function readCurrent() {
       `live:${s}`,
       { base: 'global', keyPath: `user.settings.${s}` },
     ]),
+    ['session:libraryFilters', { base: 'global', keyPath: 'user.libraryFilters' }],
   ]);
   const { results } = await odc.getValues({ requests });
   const value = (k) => (results?.[k]?.found ? results[k].value : null);
   return {
     registry,
+    filters: value('session:libraryFilters'),
     hooks: Object.fromEntries(RTA_HOOK_FIELDS.map((f) => [f, value(f)])),
     live: Object.fromEntries(Object.keys(LIVE_SETTINGS).map((s) => [s, value(`live:${s}`)])),
   };

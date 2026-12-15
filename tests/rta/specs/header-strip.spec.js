@@ -14,7 +14,7 @@ import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { seedHome, liveLanding } from '../lib/seed.js';
-import { invalidateLaunch, startFrom } from '../lib/launch.js';
+import { startFrom } from '../lib/launch.js';
 import { arrange } from '../lib/arrange.js';
 import { Key, press, read, see, settled } from '../lib/verbs.js';
 import {
@@ -66,6 +66,10 @@ async function openLibraryTab(collectionType, label, tab, testCtx, content = lib
   await settled(home);
   await libraryGrid.arrive({ collectionType, libraryId });
   await settled(libraryGrid, { label });
+  expect(
+    await headerStrip.text('narrowedBy'),
+    `${label}: the library opens with nothing narrowing it`,
+  ).toBe('');
   await see(content, { label: `${label}: focus on the content`, timeout: 8000 });
   return libraryId;
 }
@@ -86,7 +90,6 @@ async function openTabWithNoFilterCategory(label, testCtx) {
 
 /** Pick the rail's first letter ("A") from the content, and wait for the narrowed load. */
 async function pickFirstLetter(label) {
-  invalidateLaunch('the letter rail changes the session filter');
   await headerStrip.pickFirstLetter(label);
 }
 
@@ -185,7 +188,6 @@ it('Sort opens under its chip, marks the field in force, and the Order row flips
 
 it('filters combine: a status and a checklist category, and Clear filters removes both', async (testCtx) => {
   const libraryId = await openMovies('header strip filters', 'movies', testCtx);
-  invalidateLaunch('the test changes session filters');
   expect(await headerStrip.text('filter'), 'no filter yet').toBe('Filter');
 
   await headerStrip.applyFilter('Status', 'Unplayed');
@@ -311,7 +313,6 @@ it('Clear filters moves the focus off a Filter chip it takes away', async (testC
 
 it('a voice search brings the Filter chip to a tab with no filter category', async (testCtx) => {
   await openTabWithNoFilterCategory('header strip voice on genres', testCtx);
-  invalidateLaunch('the test leaves the scene voice input set');
 
   // The firmware writes the spoken text to the voice box; the screen observes that field
   await arrange('#VoiceBox.text', 'a', { from: 'scene' });
@@ -324,7 +325,6 @@ it('a voice search brings the Filter chip to a tab with no filter category', asy
 
 it('saying "All" ends a voice search and lists the tab again', async (testCtx) => {
   await openTabWithNoFilterCategory('header strip voice all', testCtx);
-  invalidateLaunch('the test changes the session voice filter');
   const { before } = await read({ before: '#genreList.content.getChildCount()' });
   expect(before, 'the Genres tab lists genres').toBeGreaterThan(0);
 
