@@ -338,3 +338,53 @@ jobs:
             .device-runs/device/runs.jsonl
           retention-days: 30
           if-no-files-found: warn
+
+  # Compares the PR's device test time with `main` and fails, without blocking the
+  # merge, on a slowdown (#915). It runs on a GitHub-hosted runner from the base
+  # checkout, so the `actions: read` token never meets PR code. The suite names it
+  # prints come from the PR, so the output runs inside `stop-commands`.
+  device-time:
+    needs: all-tests
+    if: >-
+      !cancelled()
+      && github.event_name == 'pull_request_target'
+      && (needs.all-tests.result == 'success' || needs.all-tests.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "lts/*"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Fetch the run records
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: bash scripts/ci/device-time-baseline.sh "$RUNNER_TEMP/device-time"
+
+      - name: Compare device test time with main
+        run: |
+          token=$(openssl rand -hex 16)
+          echo "::stop-commands::$token"
+          status=0
+          node scripts/device-time-check.js \
+            --run "$RUNNER_TEMP/device-time/candidate/runs.jsonl" \
+            --baseline "$RUNNER_TEMP/device-time/baseline" \
+            --summary "$GITHUB_STEP_SUMMARY" || status=$?
+          echo "::$token::"
+          if [[ $status -eq 1 ]]; then
+            echo "::error title=Device test time::This PR's device tests ran slower than main. The job summary names the suites."
+          fi
+          exit "$status"
