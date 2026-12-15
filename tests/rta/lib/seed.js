@@ -74,7 +74,8 @@ async function writeSignedInSeed(userId, globalValues, userValues) {
   await odc.writeRegistry({
     values: {
       [GLOBAL]: { ...defaults[GLOBAL], ...globalValues },
-      [userId]: { ...defaults[userId], ...userValues },
+      // Recent searches are not a setting, so the defaults never cover them: a cold start must begin with none.
+      [userId]: { ...defaults[userId], searchRecent: null, ...userValues },
     },
   });
 }

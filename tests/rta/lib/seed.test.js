@@ -37,6 +37,12 @@ it('writes Home settings once, over defaults and under identity fields', async (
   });
 });
 
+it('deletes the recent searches so a cold start begins with none', async () => {
+  writeRegistry.mockClear();
+  await seedHome({ userId: 'test-user', token: 'test-token' }, 'en_US');
+  expect(writeRegistry.mock.calls[0][0].values['test-user'].searchRecent).toBeNull();
+});
+
 describe('seedLibraryLanding clearSort', () => {
   const session = { userId: 'test-user' };
 
