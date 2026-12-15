@@ -22,7 +22,7 @@ import {
   setFavorite,
   tokenHeader,
 } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding, heldDefaultTab } from '../lib/seed.js';
+import { seedHome, liveLanding, heldDefaultTab } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
@@ -50,15 +50,11 @@ beforeAll(async () => {
 });
 
 async function startAtHome(label, libraryId, view) {
-  const landing = libraryId && view ? { libraryId, view } : null;
   await startFrom({
-    key: JSON.stringify({ libraryId, view }),
-    seed: async () => {
-      await seedHome(session, LOCALE);
-      if (landing) await seedLibraryLanding(session, libraryId, view);
-    },
+    key: 'home',
+    seed: () => seedHome(session, LOCALE),
     expectedServer: session.serverUrl,
-    landing,
+    live: libraryId && view ? liveLanding(libraryId, view) : {},
     label,
   });
 }
