@@ -23,11 +23,11 @@ Every feature a user can see has one page in [`docs/user/features/`](../user/fea
 1. Create `docs/user/features/<feature>.md`, named for what the user does: `manage-subtitles.md`, not `subtitle-panel.md`.
 2. Start it with the frontmatter below, then a sentence-case `#` title.
 3. Write these parts, and leave out one that has nothing to say:
-   - An opening paragraph: what the feature does for the viewer.
+   - An opening paragraph: what the feature does for the viewer. The feature's page on jellyrock.app shows it under the pitch, so it has to stand on its own. Keep it to plain text and **bold**: links in it show as their text there.
    - `## What you need`: the server version, any plugin, account permissions and Roku models it depends on.
    - How to use it, under a heading in the user's words.
    - `## Settings`: the settings that change it, each linked to its entry in [App settings](../user/app-settings.md).
-   - `## Troubleshooting`: what goes wrong and how to tell why.
+   - `## Troubleshooting`: what goes wrong and how to tell why. Start each bullet with what the user sees, in bold, as one sentence, or put it in a table's first column. The [Troubleshooting](../user/troubleshooting.md) page lists those, each linked to this section.
 4. Link the other user pages one folder up, for example `../app-settings.md#playback-media-segments`. The docs site rewrites the links, so they work on GitHub and on the site.
 5. Run `npm run lint:docs`.
 
@@ -58,10 +58,13 @@ Write one `key: value` per line, with no quotes and no nesting. `npm run lint:do
 
 ## What the catalog adds
 
-`npm run docs:features` writes the pages' facts to `docs/feature-catalog.json`, which the website reads. It adds two facts no page holds, so never write them in frontmatter:
+`npm run docs:features` writes the pages' facts to `docs/feature-catalog.json`, which the website reads. Each feature's `intro` is its opening paragraph. The website builds a page for each released feature from these facts, at `jellyrock.app/features/<file name>/`. The catalog adds facts no page holds, so never write them in frontmatter:
 
 - `sinceDate`: the date of the feature's `since` release, read from that release's heading in `CHANGELOG.md`, or `null` while the page says `unreleased`. The website marks a feature new for a while after this date.
 - `app.serverNewest`: the `newest:` line in the version map. See [Claim a new major line](jellyfin-server-versioning.md#claim-a-new-major-line).
+- `app.rokuOsFloor`: the oldest Roku OS, from [`roku-os-floor.yml`](roku-os-floor.yml). `npm run lint:docs` fails while the README or the store listing names another version.
+
+The same command writes the features index, the feature list in the README and the [Troubleshooting](../user/troubleshooting.md) page, so never edit those by hand.
 
 ## Move or rename a page
 
