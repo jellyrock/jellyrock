@@ -14,6 +14,12 @@ import path from 'node:path';
 
 export const CONSOLE_PORT = 8085;
 export const CONSOLE_CAPTURE_GAP = '[rta] console capture disconnected';
+export const CONSOLE_RUN_STARTS = '[rta] console capture: this run starts';
+// Chosen limits, not measurements. The device replays its recent output as one burst right
+// after a socket connects, so the replay is over once no data has arrived for the quiet
+// period. The cap keeps a console that never goes quiet from holding the run back.
+const REPLAY_QUIET_MS = 300;
+const REPLAY_CAP_MS = 3000;
 const RECONNECT_DELAY_MS = 1000;
 export const MAX_RECONNECTS = 20;
 export const KEEP_SERVER_CONSOLES = 12;
@@ -94,8 +100,11 @@ const RUNTIME_ERROR = /\(runtime error (&h[0-9a-f]+)\) in (pkg:\/\S+)/i;
  * `BrightScript Micro Debugger.` banner is not a crash signal: it also appears when the
  * harness exits the app. Never throws.
  *
- * Only lines after the first `------ Running dev` line count (none gives `[]`): the capture
- * opens before the deploy, so the previous run's crash can replay into the first lines.
+ * Only lines after this run's first launch line count (none gives `[]`). The capture opens
+ * before the deploy, so the previous app's launch line and crash can replay into the first
+ * lines. When the text holds a `CONSOLE_RUN_STARTS` marker, that launch line is the first
+ * `------ Running dev` line after the marker. A console written before the marker existed
+ * has none, so its first `------ Running dev` line is the launch.
  *
  * `endedBy` says what followed the crash: `'exit'` (a `[scrpt.ctx.run.exit]` line) or
  * `'relaunch'` (a `------ Running dev` line), whichever came first, else `null`, which
@@ -106,10 +115,10 @@ const RUNTIME_ERROR = /\(runtime error (&h[0-9a-f]+)\) in (pkg:\/\S+)/i;
  */
 export function findAppCrashes(text) {
   if (typeof text !== 'string' || text === '') return [];
-  // The capture opens before the deploy, so a previous run's crashed app replays into the
-  // first lines. Only what follows this run's first launch line counts.
   const all = text.split(/\r?\n/);
-  const launch = all.findIndex((l) => l.includes('------ Running dev'));
+  const marker = all.findIndex((l) => l.includes(CONSOLE_RUN_STARTS));
+  const from = marker + 1;
+  const launch = all.findIndex((l, i) => i >= from && l.includes('------ Running dev'));
   if (launch === -1) return [];
   const lines = all.slice(launch + 1);
   const crashes = [];
@@ -152,7 +161,8 @@ export function readAppCrashes(file) {
  * @param {string} opts.file - where the console is written (emptied, then appended)
  * @param {(host: string, port: number) => import('node:net').Socket} [opts.connect]
  * @param {(msg: string) => void} [opts.log]
- * @returns {{ close: () => void, file: string }}
+ * @returns {{ close: () => void, file: string, ready: Promise<void> }} `ready` never rejects: it
+ *   resolves once the marker is written, after the replay goes quiet or the cap passes
  */
 export function startConsoleCapture({
   host,
@@ -171,8 +181,32 @@ export function startConsoleCapture({
     fs.writeFileSync(file, '', { mode: 0o600 });
   } catch (e) {
     log(`[rta] console capture off: cannot write ${file} (${e.message})`);
-    return { close() {}, file };
+    return { close() {}, file, ready: Promise.resolve() };
   }
+
+  let markerWritten = false;
+  let quietTimer = null;
+  let capTimer = null;
+  let resolveReady;
+  const ready = new Promise((r) => {
+    resolveReady = r;
+  });
+
+  function finishReady() {
+    clearTimeout(quietTimer);
+    clearTimeout(capTimer);
+    if (!markerWritten) {
+      markerWritten = true;
+      append(`\n${CONSOLE_RUN_STARTS}\n`);
+    }
+    resolveReady();
+  }
+
+  const armQuiet = () => {
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(finishReady, REPLAY_QUIET_MS);
+    quietTimer.unref?.();
+  };
 
   const complain = (why) => {
     if (announced) return;
@@ -195,14 +229,25 @@ export function startConsoleCapture({
       s = connect(host, CONSOLE_PORT);
     } catch (e) {
       complain(`cannot connect (${e.message})`);
+      finishReady();
       return;
     }
     socket = s;
     s.on('connect', () => {
       attempt = 0;
+      if (markerWritten) return;
+      armQuiet();
+      capTimer ??= setTimeout(finishReady, REPLAY_CAP_MS);
+      capTimer.unref?.();
     });
-    s.on('data', append);
-    s.on('error', (e) => complain(`connection error (${e.code || e.message})`));
+    s.on('data', (chunk) => {
+      append(chunk);
+      if (!markerWritten && quietTimer) armQuiet();
+    });
+    s.on('error', (e) => {
+      complain(`connection error (${e.code || e.message})`);
+      if (!attempt && !quietTimer) finishReady();
+    });
     s.on('close', () => {
       if (closed) return;
       // A reconnect can replay old lines. Mark the gap before appending them.
@@ -219,8 +264,10 @@ export function startConsoleCapture({
 
   return {
     file,
+    ready,
     close() {
       closed = true;
+      finishReady();
       clearTimeout(timer);
       socket?.destroy();
     },
