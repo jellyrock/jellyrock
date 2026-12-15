@@ -3284,6 +3284,14 @@ A `test:scripts` case fails any Rooibos `@suite` name too long for Rooibos to pr
 
 A spec's clean-run history calls a spec flaky only when it split at one commit: it passed and failed there on the same device, with the same runner arguments and a clean tree. That matches the usual definition of a flake (same code, different result). There is no pass rate across commits: this repo squash-merges, so branch commits never reach `main`, and a rate over "merged code" would skip most clean runs. A rate across commits would also mix code changes in with flakiness. `specHistory()` in `scripts/flake-baseline.js` reads the run ledger of every checkout without changing it. Per-run ledgers are lost when a worktree is removed; followup `device-runs-ledger-lost-with-worktree` tracks that.
 
+## decision-id: run-records-tested-tree
+
+**date**: 2026-12-14
+**status**: accepted
+**related-files**: scripts/run-record.js, docs/architecture/device-runs.md
+
+Each device run records `tree`, the git tree hash of the code it tested, in place of a free-text note beside `dirty`. Epic #945 asked for a `--note` after a reviewer of #1354 counted a run made with its fixes disabled on purpose as a failure of the branch: `dirty: true` was its only sign, and 1,615 of 2,294 runs in every checkout's ledger carry it (counted 2026-12-14). A note helps only when someone remembers to type it. The tree is derived: a run tested commit X exactly when `git rev-parse X^{tree}` prints its `tree`, and it can later let a dirty run count for the commit it matches (followup `flake-check-counts-matching-dirty-tree`). It is hashed through a copy of the index, so the real index is never written. Ruled out: a `--note` flag (`rta-run.js` forwards every argument to Vitest, and three other entry points parse their own), a `RUN_NOTE` variable (it relies on memory), and closing the item by audit (someone reading the raw ledger could still be misled).
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
