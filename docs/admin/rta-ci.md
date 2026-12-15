@@ -32,6 +32,8 @@ If the candidate has no valid proof, manually dispatch **RTA Functional Tests** 
 
 A red run shows what it got through in the **rta** job's summary, and its artifact carries the same data. It lists the failed spec files and cases, the required cases without a pass, how many spec files never finished, and why the run stopped early. A case name appears only when the checkout's source proves it public: it is on the required list, appears word for word in its spec file, or names a screen in [`tests/rta/screens.js`](../../tests/rta/screens.js). Any other name shows as withheld, and the raw logs stay on the runner.
 
+Every report also carries each finished spec file's time and its case counts, so one night's spec times can be compared with earlier nights'.
+
 A run that stops with "the Roku refused remote keys" usually means the device's **Control by mobile apps** setting blocks ECP key presses: set it to **Enabled** on the device, and run again. Since Roku OS 14.1 key presses need it, while queries still answer.
 
 ## Recover a CI device

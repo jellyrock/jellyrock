@@ -169,6 +169,27 @@ export function summarizeFailure(records, { expectedSpecs, requiredCases, stoppe
   };
 }
 
+// Each expected spec file's time and case counts, for the CI report. It never throws:
+// a timing record must never fail a run.
+export function specTimes(records, expectedSpecs) {
+  const list = Array.isArray(records)
+    ? records.filter((r) => r !== null && typeof r === 'object')
+    : [];
+  const result = [];
+  for (const file of Array.isArray(expectedSpecs) ? expectedSpecs : []) {
+    const files = list.filter((record) => record.kind === 'file' && record.name === file);
+    if (files.length !== 1 || !Number.isFinite(files[0].ms)) continue;
+    const tests = list.filter((record) => record.kind === 'test' && record.file === file);
+    const count = (state) => tests.filter((test) => test.state === state).length;
+    result.push({
+      path: file,
+      ms: files[0].ms,
+      ...Object.fromEntries(CASE_STATES.map((state) => [state, count(state)])),
+    });
+  }
+  return result.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
 export function assessExecution(records, { id, exitCode, interrupting, watch, selected, ci }) {
   if (exitCode !== 0 || interrupting || watch) return { exitCode };
   const results = records.filter(
