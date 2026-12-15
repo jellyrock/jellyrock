@@ -3330,6 +3330,16 @@ Ruled out: keeping the 1.5 s window, about a quarter of each cold start. Lowerin
 
 Ruled out: resetting the filters live at each start (it writes app-internal state outside the settings ADR 0071 covers), and keeping one `invalidateLaunch()` per test (a declaration a later edit can make wrong; the letter-rail call had already outlived its reason).
 
+## decision-id: rta-fail-requests-live
+
+**date**: 2026-12-15
+**status**: accepted
+**related-files**: tests/rta/lib/launch.js
+
+A reused RTA start writes `rtaFailRequests` back to its cold-start value instead of restarting, because the app reads it on each change: `ApiQueueTask` and `SideEffectTask` observe `m.global.rtaFailRequests` and swap in the new rules (`LIVE_HOOKS` in `launch.js`, each hook with its reader named). Two things a restart cleared are guarded instead. Reuse restarts while a slowed answer still holds a pool slot (`m.global.rtaHeldRequests` above 0), and it falls back to a cold start when Home shows a failed row or holds a section result in `rtaSectionResults` other than `ok`, which a failed refresh leaves with nothing on screen. Measured 2026-12-15 on the Stick 4K, running playback-start, home-failure and search-navigation: 42 passed on `main` and on the branch, restarts for a changed `rtaFailRequests` went from 19 to 0, and the three files took 329.6 s against 368.9 s. This extends `rta-launch-reuse`.
+
+Ruled out: waiting for held answers to drain, which can take up to a test's hold and costs more than a restart; reloading Home's tab after every write-back, which pays a tab rebuild for what the fault check already catches; making every test hook live, since each other hook's reader is unchecked.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

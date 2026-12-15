@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   assertSeedTookEffect: vi.fn(),
   sendInput: vi.fn(),
   sendLaunchChannel: vi.fn(),
+  waitHomeRows: vi.fn(),
 }));
 
 vi.mock('roku-test-automation', () => ({
@@ -48,10 +49,18 @@ vi.mock('./steps.js', async (importOriginal) => ({
   resendUntilFocused: vi.fn(),
   getActiveVal: mocks.getActiveVal,
   getActiveVals: mocks.getActiveVals,
+  waitHomeRows: mocks.waitHomeRows,
 }));
 
-const { reuseVerdict, RTA_HOOK_FIELDS, LIVE_REGISTRY_KEYS, LIVE_SETTINGS, deepLink, launchLink } =
-  await import('./launch.js');
+const {
+  reuseVerdict,
+  RTA_HOOK_FIELDS,
+  LIVE_HOOKS,
+  LIVE_REGISTRY_KEYS,
+  LIVE_SETTINGS,
+  deepLink,
+  launchLink,
+} = await import('./launch.js');
 
 /** A settings node the fake device holds: getValues reads `user.settings.<name>`, setValue writes it. */
 function fakeSettings(store, { holds = true } = {}) {
@@ -82,6 +91,10 @@ describe('startFrom', () => {
     tab = 'home';
     position = [0, 0];
     mocks.getValues.mockResolvedValue({ results: {} });
+    mocks.waitHomeRows.mockResolvedValue({
+      rows: [{ sectionId: 'resume', loadFailed: false }],
+      results: { resume: { status: 'ok', count: 1 } },
+    });
     const activeField = (field) => ({ 'subtype()': 'Home', selectedTabId: tab })[field];
     mocks.getActiveVal.mockImplementation(async (field) => activeField(field));
     mocks.getActiveVals.mockImplementation(async (fields) => fields.map(activeField));
@@ -194,6 +207,53 @@ describe('startFrom', () => {
       value: {},
     });
     expect(store.displaySettings).toEqual({});
+  });
+
+  it("writes the cold start's rtaFailRequests back before Back, and reuses", async () => {
+    let rules = [];
+    mocks.getValues.mockImplementation(async ({ requests }) => ({
+      results: Object.fromEntries(
+        Object.entries(requests).map(([k, r]) => [
+          k,
+          r.keyPath === 'rtaFailRequests' ? { found: true, value: rules } : { found: false },
+        ]),
+      ),
+    }));
+    mocks.setValue.mockImplementation(async ({ keyPath, value }) => {
+      if (keyPath === 'rtaFailRequests') rules = value;
+    });
+    await startFrom(opts);
+    rules = [{ prefix: 'playbackInfo', kind: 'timeout' }];
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
+    expect(mocks.setValue).toHaveBeenCalledWith({
+      base: 'global',
+      keyPath: 'rtaFailRequests',
+      value: [],
+    });
+    expect(mocks.setValue.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.backToHome.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('cold-starts when Home shows a failed row on reuse', async () => {
+    await startFrom(opts);
+    mocks.waitHomeRows.mockResolvedValueOnce({
+      rows: [{ sectionId: 'latest_x', loadFailed: true }],
+      results: {},
+    });
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
+  });
+
+  it('cold-starts when a Home section last answered other than ok', async () => {
+    await startFrom(opts);
+    mocks.waitHomeRows.mockResolvedValueOnce({
+      rows: [{ sectionId: 'resume', loadFailed: false }],
+      results: { library: { status: 'failed', count: 2 } },
+    });
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a live setting LIVE_SETTINGS does not list, before touching the device', async () => {
@@ -328,7 +388,7 @@ describe('reuseVerdict', () => {
     expect(reuseVerdict(last(), current({ filters })).reason).not.toContain('Unplayed');
   });
   it('reuses when nothing changed', () => {
-    expect(reuseVerdict(last(), current())).toEqual({ reason: null, restore: [] });
+    expect(reuseVerdict(last(), current())).toEqual({ reason: null, restore: [], hooks: [] });
   });
   it('restarts for the first test in a file', () => {
     expect(reuseVerdict(null, current()).reason).toBe('first test in the file');
@@ -371,11 +431,42 @@ describe('reuseVerdict', () => {
       'test hook changed: rtaGridPageSize',
     );
   });
+  it('writes a changed live hook back instead of restarting', () => {
+    const v = reuseVerdict(
+      last({ hooks: { rtaFailRequests: [] } }),
+      current({ hooks: { rtaFailRequests: [{ prefix: 'playbackInfo', kind: 'timeout' }] } }),
+    );
+    expect(v).toEqual({ reason: null, restore: [], hooks: ['rtaFailRequests'] });
+  });
+  it('restarts while a slowed answer holds a pool slot', () => {
+    const v = reuseVerdict(
+      last({ hooks: { rtaFailRequests: [] } }),
+      current({
+        hooks: { rtaFailRequests: [{ prefix: 'playbackInfo', kind: 'timeout' }] },
+        heldAnswers: 1,
+      }),
+    );
+    expect(v.reason).toBe('1 slowed answer(s) still hold a pool slot');
+  });
+  it('reuses with no answer held', () => {
+    expect(reuseVerdict(last(), current({ heldAnswers: 0 })).reason).toBeNull();
+    expect(reuseVerdict(last(), current({ heldAnswers: null })).reason).toBeNull();
+  });
   it('compares objects regardless of key order', () => {
     const a = last({ hooks: { rtaFailRequests: { a: 1, b: 2 } } });
     expect(
       reuseVerdict(a, current({ hooks: { rtaFailRequests: { b: 2, a: 1 } } })).reason,
     ).toBeNull();
+  });
+});
+
+describe('live hooks', () => {
+  it('names the app code that reads each one', () => {
+    expect(LIVE_HOOKS.rtaFailRequests).toContain('ApiQueueTask');
+    expect(LIVE_HOOKS.rtaFailRequests).toContain('SideEffectTask');
+  });
+  it('lists only test hooks', () => {
+    for (const f of Object.keys(LIVE_HOOKS)) expect(RTA_HOOK_FIELDS).toContain(f);
   });
 });
 
@@ -391,6 +482,7 @@ describe('live-read registry keys', () => {
     expect(v).toEqual({
       reason: null,
       restore: [{ section: 'u1', key: 'searchRecent' }],
+      hooks: [],
     });
   });
   it('names a key the snapshot lacked too (the put-back deletes it)', () => {
@@ -423,7 +515,7 @@ describe('live settings', () => {
         },
       }),
     );
-    expect(v).toEqual({ reason: null, restore: [] });
+    expect(v).toEqual({ reason: null, restore: [], hooks: [] });
   });
   it('still restarts for another changed key beside a live setting', () => {
     const v = reuseVerdict(
