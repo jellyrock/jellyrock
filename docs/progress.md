@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-16: chore(scripts): Keep `device:release` and the RTA restore helper safe
 - 2026-12-16: test(rta): Share Home starts in the library-landing specs
 - 2026-12-16: test(rta): Share Home starts in the four plain-seed fault specs
 - 2026-12-16: test(rta): Reopen a hidden OSD before walking its buttons
