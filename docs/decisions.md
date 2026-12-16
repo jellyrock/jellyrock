@@ -3363,6 +3363,14 @@ The RTA specs that open a library start through `home.arrive()`, with the landin
 
 Measured 2026-12-16 on the Stick 4K over the four specs: 25 of 25 passed on `main` (51e91ef7a) and on the branch. Cold starts went from 25 to 10, and the files took 246.8 s against 295.4 s. This extends `rta-arrange-tracks-global-writes`.
 
+## decision-id: home-tabs-one-readiness-rule
+
+**date**: 2026-12-16
+**status**: accepted
+**related-files**: source/home/rowListReadiness.bs, tests/rta/lib/home-list.js, tests/rta/lib/steps.js
+
+Every Home tab's row list reports readiness through one per-row ledger (`rowListReadiness`): a fill per row, resolved when its load answers, painted when the visible span has resolved and checked again whenever the span is recomputed, settled when every row has. `waitHome()` and the cold-start landing both wait for the active list's ledger to settle, and the harness names Home's tabs in one table (`HOME_TABS`), so a new tab is one row there plus its own `begin`, `declareRow` and `resolveRow` calls; a unit test fails a tab whose list opens no ledger under its name. Rejected: `either` (pass on rows or on settled, which keeps the skeleton-row early pass), `minimal` (copy `HomeRows`' code into each list) and `unify-grids` (move library grids off `loadState` onto the ledger now), which is weighed again when a Genres tab is designed, since it may come in a grid shape.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
