@@ -1,10 +1,13 @@
 /**
- * The Home screen. A spec arrives with `arrive()`: it seeds Home, hard-relaunches, confirms
- * the seed took effect and waits for Home. Readiness is read by `waitHome()`, which waits for
- * the Home view and its rows.
+ * The Home screen. A spec arrives with `arrive()`, which starts from Home through `startFrom()`.
+ * That reuses the running app when nothing the start depends on changed, and otherwise seeds and
+ * cold-starts. `userSettings` are seeded registry values and part of the start's key. `live`
+ * holds settings in `LIVE_SETTINGS`, written at each start. `fresh` names why a caller needs a
+ * cold start the reuse check cannot see. Readiness is read by `waitHome()`, which waits for the
+ * Home view and its rows.
  */
-import { seedHome, assertSeedTookEffect } from '../seed.js';
-import { hardRelaunch } from '../driver.js';
+import { seedHome } from '../seed.js';
+import { invalidateLaunch, LIVE_SETTINGS, startFrom } from '../launch.js';
 import { focusIsInHomeContent } from '../home-list.js';
 import {
   focusHomeLibraryTile,
@@ -35,10 +38,23 @@ function screenBehindPlayer(focus) {
 }
 
 export const home = Object.freeze({
-  async arrive({ session, locale, label, userSettings }) {
-    const expectedServer = await seedHome(session, locale, { userSettings });
-    await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
-    await assertSeedTookEffect(expectedServer, label);
+  async arrive({ session, locale, label, userSettings = {}, live = {}, fresh = null }) {
+    const seeded = Object.keys(userSettings).filter((n) => Object.hasOwn(LIVE_SETTINGS, n));
+    if (seeded.length) {
+      // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+      throw new TypeError(
+        `home.arrive(): ${seeded.join(', ')} is in LIVE_SETTINGS, so pass it in live, not userSettings`,
+      );
+    }
+    if (fresh) invalidateLaunch(fresh);
+    const pinned = Object.entries(userSettings).sort(([a], [b]) => (a < b ? -1 : 1));
+    await startFrom({
+      key: `home.arrive ${locale} ${JSON.stringify(pinned)}`,
+      seed: () => seedHome(session, locale, { userSettings }),
+      expectedServer: session.serverUrl,
+      live,
+      label,
+    });
     await waitHome();
   },
   settled: () => waitHome(),

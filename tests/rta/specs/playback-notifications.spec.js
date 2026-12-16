@@ -62,7 +62,7 @@ it('the next-episode button stays down while a dialog is open over the player', 
     session,
     locale: LOCALE,
     label: 'playback-notifications',
-    userSettings: { playbackNextUpButtonSeconds: String(NEXT_UP_BUTTON_SECONDS) },
+    live: { playbackNextUpButtonSeconds: NEXT_UP_BUTTON_SECONDS },
   });
 
   try {

@@ -235,7 +235,6 @@ it('the libraries failing with no My Media row show one Recently Added row, and 
   await freshApp();
   // The layout is the app's built-in one (seeded in `freshApp()`), held in memory on the
   // user's settings. Blanking the library slots there reaches only this app run.
-  invalidateLaunch('the test changes the live Home layout');
   const sections = await readHomeLayout();
   for (let i = 0; i < HOME_SLOT_COUNT; i++) {
     if (LIBRARY_SECTION_TYPES.includes(sections[i])) {

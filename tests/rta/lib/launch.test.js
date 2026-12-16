@@ -286,6 +286,36 @@ const current = (over = {}) => ({
   ...over,
 });
 
+describe('startFrom after arrange', () => {
+  it('restarts after arrange wrote m.global, then reuses', async () => {
+    vi.resetModules();
+    vi.resetAllMocks();
+    const { startFrom } = await import('./launch.js');
+    const { arrange } = await import('./arrange.js');
+    const opts = { key: 'home', seed: vi.fn(), expectedServer: 'demo', label: 'launch test' };
+    mocks.getValues.mockResolvedValue({ results: {} });
+    mocks.setValue.mockResolvedValue(undefined);
+    mocks.waitHomeRows.mockResolvedValue({
+      rows: [{ sectionId: 'resume', loadFailed: false }],
+      results: { resume: { status: 'ok', count: 1 } },
+    });
+    mocks.getActiveVal.mockImplementation(async () => 'home');
+    mocks.getActiveVals.mockImplementation(async (fields) =>
+      fields.map((f) => ({ 'subtype()': 'Home', selectedTabId: 'home' })[f]),
+    );
+    mocks.getFocusedNode.mockResolvedValue({
+      node: { subtype: 'HomeRows', rowItemFocused: [0, 0] },
+    });
+    mocks.hardRelaunch.mockResolvedValue(undefined);
+    await startFrom(opts);
+    await arrange('user.name', 'x', { from: 'global' });
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
+    await startFrom(opts);
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('deepLink', () => {
   const effect = (held) => {
     const met = vi.fn(async () => held());
@@ -430,6 +460,20 @@ describe('reuseVerdict', () => {
     expect(reuseVerdict(last(), current({ hooks: { rtaGridPageSize: 3 } })).reason).toBe(
       'test hook changed: rtaGridPageSize',
     );
+  });
+  it('restarts when a test wrote m.global with arrange, naming the paths', () => {
+    const v = reuseVerdict(
+      last(),
+      current({ globalWrites: ['user.policy.enableAudioPlaybackTranscoding'] }),
+    );
+    expect(v.reason).toContain('a test wrote m.global: user.policy.enableAudioPlaybackTranscoding');
+  });
+  it('reuses when the only writes were a test hook or a live setting', () => {
+    const v = reuseVerdict(
+      last(),
+      current({ globalWrites: ['rtaFailRequests', 'user.settings.itemGridShowTitles'] }),
+    );
+    expect(v.reason).toBeNull();
   });
   it('writes a changed live hook back instead of restarting', () => {
     const v = reuseVerdict(

@@ -64,7 +64,12 @@ beforeAll(async () => {
 
 /** Land logged-in on Home, then fire a runtime cast (ECP /input?contentId=...) and wait for `causes`. */
 async function castFromHome(contentId, causes, opts) {
-  await home.arrive({ session, locale: LOCALE, label: 'castFromHome' });
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'castFromHome',
+    fresh: 'the deep-link dedup reads the router route.id a fresh start gives',
+  });
   return deepLink(contentId, { causes, ...opts });
 }
 
@@ -189,7 +194,12 @@ async function castHeroAndSettle(label) {
 // viewer is on (the cast's), not the one the dialog was opened over. The exit confirm is JRScene's,
 // so nothing on Home ends it when Home is covered. Only Back is pressed on it: OK would exit.
 it('a cast landing under the exit confirm leaves it focused, and Back focuses the new screen', async () => {
-  await home.arrive({ session, locale: LOCALE, label: 'cast under the exit confirm' });
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'cast under the exit confirm',
+    fresh: 'the deep-link dedup reads the router route.id a fresh start gives',
+  });
   await see(home.content, { timeout: 10000, label: 'Home content focused before Back' });
 
   await press(Key.Back, {

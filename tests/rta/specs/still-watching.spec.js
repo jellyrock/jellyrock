@@ -61,7 +61,7 @@ async function advanceIntoPrompt() {
     session,
     locale: LOCALE,
     label: 'still-watching',
-    userSettings: { playbackPlayNextEpisode: 'enabled' },
+    live: { playbackPlayNextEpisode: 'enabled' },
   });
   await arrange('rtaForceStillWatching', true, { from: 'global' });
 
