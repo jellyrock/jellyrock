@@ -18,11 +18,9 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { failRequests } from '../lib/failRequests.js';
 import { Key, press, read, see, toast } from '../lib/verbs.js';
-import { search } from '../lib/screens/index.js';
+import { home, search } from '../lib/screens/index.js';
 import { captureRawUI } from '../capture.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -44,9 +42,7 @@ beforeAll(async () => {
 });
 
 async function freshSearch() {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'search-failure');
+  await home.arrive({ session, locale: LOCALE, label: 'search-failure' });
   await search.openKeyboard();
 }
 

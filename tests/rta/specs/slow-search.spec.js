@@ -24,8 +24,6 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { deepLink } from '../lib/launch.js';
 import { failRequests, heldRequests } from '../lib/failRequests.js';
 import { fieldIs, focusIn, Key, press, read, see } from '../lib/verbs.js';
@@ -55,10 +53,8 @@ beforeAll(async () => {
   }
 });
 
-async function freshApp() {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'slow-search');
+async function freshApp(opts) {
+  await home.arrive({ session, locale: LOCALE, label: 'slow-search', ...opts });
 }
 
 function waitHeld(count, label, timeout = 10000) {
@@ -96,7 +92,9 @@ async function typeThenSubmit(text, heldBefore = 0) {
  * latest the search's wait can have begun.
  */
 async function coverSearchWhileItLoads(rules, contentId, first) {
-  await freshApp();
+  await freshApp({
+    fresh: 'the deep-link dedup reads the router route.id a fresh start gives',
+  });
   await search.openKeyboard();
   await failRequests(rules);
   await typeThenSubmit('e');
