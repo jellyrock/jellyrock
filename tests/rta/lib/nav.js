@@ -19,7 +19,7 @@ import { RTA_CONFIG } from '../config.js';
 import { libraryIdFor, recentSearchTerms } from './jellyfin.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
-import { focusIsInHomeContent, homeListKeyPaths } from './home-list.js';
+import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
 import { readSettingEntry, seedSearchHistory } from './seed.js';
 import {
   press,
@@ -133,7 +133,7 @@ export async function focusOverhangIcon(iconId) {
 }
 
 /**
- * From Home, select the tab with id `tabId` (`'home'` or `'favorites'`) in the overhang's tab
+ * From Home, select the tab with id `tabId` (any tab id in `HOME_TABS`) in the overhang's tab
  * bar, and wait until that tab's row list is in the scene with focus inside it.
  *
  * Selecting a tab DESTROYS the outgoing list and builds the incoming one
@@ -152,7 +152,14 @@ export async function focusOverhangIcon(iconId) {
  * 3. The incoming list in the scene and focus inside it (`onTabChanged` focuses it).
  */
 export async function selectHomeTab(tabId) {
-  const wantSubtype = tabId === 'favorites' ? 'FavoritesRows' : 'HomeRows';
+  const tab = homeTab(tabId);
+  if (!tab) {
+    // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause, not a timeout
+    throw new Error(
+      `no Home tab "${tabId}" (HOME_TABS has ${HOME_TABS.map((t) => `"${t.tab}"`).join(', ')})`,
+    );
+  }
+  const wantSubtype = tab.subtype;
   await waitHome();
   await walkHomeToFirstRow();
 
@@ -647,8 +654,8 @@ const LIBRARY_OPEN_ATTEMPTS = 3;
  * real, so the demo server never trips it.
  *
  * **Polls rather than scanning once, because Home renders before its data arrives.**
- * `waitHome()` gates on the active row list's `content.getChildCount() > 0`, and
- * `HomeRows.createSkeletonRows()` appends the `sectionId="library"` row, carrying a
+ * `waitHome()` gated on the active row list's `content.getChildCount() > 0` when this was
+ * written (it now waits for the first load to settle), and `HomeRows.createSkeletonRows()` appends the `sectionId="library"` row, carrying a
  * single bare `ContentNode` placeholder, before the real tiles load. A placeholder
  * has no `.id` and no `.collectionType`, so a single scan landing in that window
  * matches nothing and throws `tile id="..." not found` on a Home that is perfectly
@@ -908,8 +915,8 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  * (`JRScene.showExitConfirmation()`), so no Back is sent once Home is the active view, even
  * when focus is on the overhang rather than in Home's rows. Before any wait, one batched read
  * checks what a left-over state would stall: an open overlay dialog throws, naming its
- * subtype, and so does the Favorites tab selected with no rows, which `waitHome()` would
- * wait out its row timeout on. A left-over state costs a read, not a timeout.
+ * subtype, and so does the Favorites tab selected with no rows, where a reuse has no
+ * row to reach Home's tab from. A left-over state costs a read, not a timeout.
  *
  * ## ⚠️ It never presses Back on a sign-in view
  *
@@ -2095,7 +2102,6 @@ export function navLibraryChipMenu(collectionType, chip) {
 export async function navHomeFavorites() {
   await selectHomeTab('favorites');
   await waitHome();
-  await waitRowsSettled(await homeListId(), { read: getActiveVal, warn: false });
   await sleep(1200); // let posters paint before capture
 }
 
@@ -2230,7 +2236,7 @@ export async function navSubtitlePanel(ctx) {
  *
  * ## What this nav does not assert
  *
- * `waitHome()` gates on `#homeRows` having children, which is already true the
+ * `waitHome()` gates on the list's ledger being settled, which is already true the
  * instant we come back: Home was suspended with its content intact, so that gate
  * cannot see the refresh, and it is a liveness check here rather than the "loaded"
  * assertion it is on a cold start. Nothing is added to make it one: `measure.js`
@@ -2661,8 +2667,8 @@ export async function navCellSweepFavorites() {
 async function sweepHomeTabAndLeave(name) {
   const list = await homeListId();
   // The opening half of `waitCellsQuiet`, and the reason this sweep never reproduced:
-  // `waitHome()` is satisfied by SKELETON rows, and Home keeps inserting and filling rows
-  // mid-list for seconds afterwards. Reading the itinerary off that screen picks a row
+  // `waitHome()` waits for the first load only, and Home can keep inserting and filling rows
+  // mid-list afterwards (a refresh). Reading the itinerary off that screen picks a row
   // count and a widest row that another launch need not agree with. See `waitRowsSettled`
   // for what the gate can and cannot prove, and why only Home carries it.
   const settle = await waitRowsSettled(list, { read: getActiveVal });

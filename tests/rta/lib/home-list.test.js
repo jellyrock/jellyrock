@@ -3,11 +3,17 @@
 // Hardware-free: everything here is pure. The device-touching half (`homeListId`,
 // `waitFocusInHomeContent`) is tested against the mocked ODC in `steps.test.js`.
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
+  HOME_TABS,
   HOME_ROW_LIST_IDS,
   HOME_ROW_LIST_SUBTYPES,
   homeListKeyPaths,
+  homeListLedger,
+  homeTab,
   focusIsInHomeContent,
 } from './home-list.js';
 
@@ -33,6 +39,33 @@ describe('the id and subtype constants', () => {
   it('freezes both, because they are a shared registry', () => {
     expect(Object.isFrozen(HOME_ROW_LIST_IDS)).toBe(true);
     expect(Object.isFrozen(HOME_ROW_LIST_SUBTYPES)).toBe(true);
+  });
+});
+
+describe('HOME_TABS — the one table of Home tabs', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+  it('names the tabs in tab-bar order', () => {
+    expect(HOME_TABS.map((t) => t.tab)).toEqual(['home', 'favorites']);
+  });
+
+  it('finds each tab and answers undefined for an unknown one', () => {
+    for (const row of HOME_TABS) expect(homeTab(row.tab)).toBe(row);
+    expect(homeTab('genres')).toBeUndefined();
+  });
+
+  it('names a ledger for a list id without its `#`', () => {
+    expect(homeListLedger('#favoritesRows')).toBe('favoritesRows');
+  });
+
+  it("each Home tab's list opens a ledger under its own name", () => {
+    for (const { id, subtype } of HOME_TABS) {
+      const source = fs.readFileSync(
+        path.join(repoRoot, 'components/home', `${subtype}.bs`),
+        'utf8',
+      );
+      expect(source).toContain(`rowListReadiness.begin("${homeListLedger(id)}")`);
+    }
   });
 });
 

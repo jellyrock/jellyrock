@@ -503,6 +503,8 @@ it('Favorites: OK on People while the items load is still running does not send 
     },
   );
   expect(after.results.favorites.count).toBe(1);
+  // The items answer lands while focus is below rows it removes, and Home must still read as ready.
+  await home.settled();
 });
 
 it('Favorites: the items load failing on a refresh keeps the rows', async () => {
@@ -527,4 +529,27 @@ it('Favorites: the items load failing on a refresh keeps the rows', async () => 
   );
   expect(after.results.favorites.status).toBe('failed');
   expect(after.rows).toEqual(before.rows);
+});
+
+it('Favorites: an account with no favorites reads as ready, once its rows are gone', async () => {
+  await freshApp();
+  // The Favorites tab's first load runs when the tab is selected, so the rules are set before.
+  await failRequests([
+    { prefix: 'favorites', kind: 'empty' },
+    { prefix: 'favoritePeople', kind: 'empty' },
+  ]);
+  await home.selectTab('favorites');
+  await see(
+    home.rows(
+      (s) =>
+        s.rows.length === 0 &&
+        s.results.favorites?.status === 'ok' &&
+        s.results.favoritePeople?.status === 'ok',
+    ),
+    { label: 'the Favorites tab empty, both loads answered' },
+  );
+
+  // Taken after the rows are gone: the shape a reused start or a return to Home takes. Taken
+  // sooner it would pass on the skeleton rows.
+  await home.settled();
 });

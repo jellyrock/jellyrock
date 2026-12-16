@@ -957,6 +957,8 @@ describe('waitFocusInHomeContent — Home focus, asked by subtype', () => {
   });
 });
 
+const HOME_SETTLED = { component: 'homeRows', painted: true, settled: true };
+
 describe('waitHome — the login flow is a separate question, asked first', () => {
   beforeEach(() => {
     getValue.mockReset();
@@ -991,7 +993,7 @@ describe('waitHome — the login flow is a separate question, asked first', () =
         return res;
       }
       order.push('rows');
-      return { found: true, value: 3 };
+      return { found: true, value: HOME_SETTLED };
     });
     getValues.mockImplementation(async () => {
       order.push('resolve');
@@ -1020,13 +1022,13 @@ describe('waitHome — the login flow is a separate question, asked first', () =
     getValue.mockImplementation(async ({ base, keyPath }) => {
       seen.push(`${base}:${keyPath}`);
       if (keyPath === 'activeRoutedView.subtype()') return { found: true, value: 'Home' };
-      return { found: true, value: 3 };
+      return { found: true, value: HOME_SETTLED };
     });
 
     await waitHome();
 
     expect(seen[0]).toBe('global:activeRoutedView.subtype()');
-    expect(seen[1]).toBe('scene:#homeRows.content.getChildCount()');
+    expect(seen[1]).toBe('global:activeRoutedView.#homeRows.rtaReady');
   });
 
   it('does not accept an unresolved view as "mounted"', async () => {
@@ -1039,7 +1041,7 @@ describe('waitHome — the login flow is a separate question, asked first', () =
         mounted = true; // resolves on the SECOND read, so the gate must have polled again
         return res;
       }
-      return { found: true, value: 2 };
+      return { found: true, value: HOME_SETTLED };
     });
 
     await waitHome();
@@ -1081,7 +1083,7 @@ describe('waitHome — the login flow is a separate question, asked first', () =
     });
 
     await expect(waitHome({ viewTimeout: 1 })).rejects.toThrow();
-    expect(seen).not.toContain('scene:#homeRows.content.getChildCount()');
+    expect(seen).not.toContain('global:activeRoutedView.#homeRows.rtaReady');
   });
 
   it('sends no keys — it detects a lost Back, it does not recover from one', async () => {
@@ -1094,6 +1096,53 @@ describe('waitHome — the login flow is a separate question, asked first', () =
 
     await expect(waitHome({ viewTimeout: 1 })).rejects.toThrow();
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+  describe('the ledger rule', () => {
+    const onFavorites = () =>
+      getValues.mockResolvedValue({
+        results: { k0: { found: false }, k1: { found: true, value: 'FavoritesRows' } },
+      });
+
+    it("passes on the Favorites list's own settled record, empty tab or not", async () => {
+      onFavorites();
+      getValue.mockImplementation(async ({ keyPath }) =>
+        keyPath === 'activeRoutedView.subtype()'
+          ? { found: true, value: 'Home' }
+          : { found: true, value: { component: 'favoritesRows', painted: true, settled: true } },
+      );
+
+      await expect(waitHome({ rowsTimeout: 200, interval: 1 })).resolves.toBeUndefined();
+      expect(getValue).toHaveBeenCalledWith({
+        base: 'global',
+        keyPath: 'activeRoutedView.#favoritesRows.rtaReady',
+      });
+    });
+
+    it("does not take another list's settled record", async () => {
+      onFavorites();
+      getValue.mockImplementation(async ({ keyPath }) =>
+        keyPath === 'activeRoutedView.subtype()'
+          ? { found: true, value: 'Home' }
+          : { found: true, value: HOME_SETTLED },
+      );
+
+      await expect(waitHome({ rowsTimeout: 30, interval: 1 })).rejects.toThrow(
+        /Home's rows settled \(#favoritesRows\)/,
+      );
+    });
+
+    it('waits through a record that is not settled yet', async () => {
+      let reads = 0;
+      getValue.mockImplementation(async ({ keyPath }) => {
+        if (keyPath === 'activeRoutedView.subtype()') return { found: true, value: 'Home' };
+        reads++;
+        return { found: true, value: { ...HOME_SETTLED, settled: reads >= 3 } };
+      });
+
+      await waitHome({ rowsTimeout: 3000, interval: 1 });
+
+      expect(reads).toBe(3);
+    });
   });
 });
 
@@ -1197,22 +1246,20 @@ describe('waitLandingSettled — the first screen after a cold start, settled', 
     );
   });
 
-  it('reports a Home that never settles in its own words, not as a sweep', async () => {
-    // `waitRowsSettled`'s own warnings describe a cell sweep; printed after a restart they
-    // would send the reader after a sweep that never ran.
+  it('fails the start with the waitHome timeout when Home never settles, with no warning', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       getValue.mockImplementation(
         homeWithReadiness([{ component: 'homeRows', painted: true, settled: false }]),
       );
 
-      await waitLandingSettled({ settle: { timeout: 30, interval: 1 } });
+      await expect(waitLandingSettled({ settle: { timeout: 30, interval: 1 } })).rejects.toThrow(
+        /Home's rows settled \(#homeRows\)/,
+      );
 
-      const messages = warn.mock.calls.map(([m]) => String(m));
-      expect(
-        messages.some((m) => m.startsWith('[relaunch]') && m.includes('2 ledgers opened')),
-      ).toBe(true);
-      expect(messages.some((m) => /sweep/.test(m))).toBe(false);
+      expect(warn.mock.calls.map(([m]) => String(m)).some((m) => m.startsWith('[relaunch]'))).toBe(
+        false,
+      );
     } finally {
       warn.mockRestore();
     }
@@ -2987,5 +3034,18 @@ describe('waitSettled', () => {
     const record = lastRecord();
     expect(record.kind).toBe(FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT);
     expect(record.observed.readiness).toMatch(/readiness is off/);
+  });
+
+  it('waitHome records screen-settle-timeout when its list never settles', async () => {
+    getValues.mockResolvedValue({
+      results: { k0: { found: true, value: 'HomeRows' }, k1: { found: false } },
+    });
+    getValue.mockImplementation(async ({ keyPath }) => {
+      if (keyPath === 'activeRoutedView.subtype()') return { found: true, value: 'Home' };
+      if (keyPath === 'rtaReadyLoad') return { found: true, value: 2 };
+      return { found: true, value: { component: 'homeRows', painted: true, settled: false } };
+    });
+    await expect(waitHome({ rowsTimeout: 30, interval: 1 })).rejects.toThrow(/rows settled/);
+    expect(lastRecord().kind).toBe(FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT);
   });
 });
