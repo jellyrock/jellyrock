@@ -1053,6 +1053,57 @@ describe('device-lock: stranded-snapshot report', () => {
   });
 });
 
+describe('device-lock: release refusal', () => {
+  let dir;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-refusal-'));
+  });
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const refusal = (host, opts = {}) =>
+    mod._internals.releaseRefusal(host, { roots: [dir], ...opts });
+  const snapshot = (body, host = DEVICE) =>
+    fs.writeFileSync(path.join(dir, `registry-${host}.json`), body);
+  const live = (ownerPid) =>
+    JSON.stringify({ host: DEVICE, takenAt: '2026-12-16T15:52:15Z', ownerPid });
+
+  it('refuses while the snapshot owner is alive', () => {
+    snapshot(live(process.pid));
+    const message = refusal(DEVICE);
+    expect(message).toContain(String(process.pid));
+    expect(message).toContain(DEVICE);
+    expect(message).toContain('npm run device:status');
+    expect(message).toContain('-- --force');
+  });
+
+  it('allows release once the owner is gone', () => {
+    snapshot(live(2 ** 30));
+    expect(refusal(DEVICE)).toBeNull();
+  });
+
+  it('allows release with no snapshot', () => {
+    expect(refusal(DEVICE)).toBeNull();
+  });
+
+  it('--force overrides a live owner', () => {
+    snapshot(live(process.pid));
+    expect(refusal(DEVICE, { force: true })).toBeNull();
+  });
+
+  it("ignores another device's live snapshot", () => {
+    snapshot(live(process.pid), '10.0.0.9');
+    expect(refusal(DEVICE)).toBeNull();
+  });
+
+  it('allows release when the snapshot is unreadable', () => {
+    snapshot('{');
+    expect(refusal(DEVICE)).toBeNull();
+  });
+});
+
 // `--accept` clears the snapshot so an unconvergeable residual stops wedging every
 // later run. That trade removes the only durable signal that the device is dirty,
 // and no run re-reports it: the file a run would have found is exactly what was

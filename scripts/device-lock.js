@@ -3,7 +3,7 @@
  *
  *   import { acquireDeviceLock } from './device-lock.js'   // library
  *   node scripts/device-lock.js status                     // who holds it?
- *   node scripts/device-lock.js release                    // recovery escape hatch
+ *   node scripts/device-lock.js release [--force]          // recovery escape hatch
  *   node scripts/device-lock.js hold --host=<ip>           // hold for a VS Code F5 session
  *   node scripts/device-lock.js confirm-hold --host=<ip>   // exit 1 unless a hold covers it
  *   node scripts/device-lock.js release-hold               // end this checkout's holds
@@ -976,6 +976,8 @@ export const _internals = {
   /** Test seam: takes the directory so a test never reads the real `.device-runs/`. */
   strandedSnapshotLines,
   recoveryStatusLines,
+  liveSnapshotOwner,
+  releaseRefusal,
   acceptedResidueLines,
 };
 
@@ -1029,6 +1031,46 @@ function snapshotEntries(dir, strict = false) {
     if (strict && error.code !== 'ENOENT') throw error;
     return [];
   }
+}
+
+/**
+ * The live process that owns this device's registry snapshot, or null.
+ *
+ * A snapshot whose `ownerPid` is alive means a run, or the restore helper of a
+ * stopped run, is still using the device. An unreadable or absent snapshot is null.
+ */
+function liveSnapshotOwner(host, roots = snapshotRoots()) {
+  for (const dir of roots) {
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(path.join(dir, `registry-${host}.json`), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (isProcessAlive(parsed.ownerPid)) {
+      return { pid: parsed.ownerPid, takenAt: parsed.takenAt ?? null };
+    }
+  }
+  return null;
+}
+
+/**
+ * The message `release` prints instead of freeing the lock, or null when it may go ahead.
+ *
+ * It refuses while a live process owns the snapshot, because freeing the lock under
+ * that owner lets the next run deploy mid-restore. `force` overrides.
+ */
+function releaseRefusal(host, { force = false, roots } = {}) {
+  if (force || !host) return null;
+  const owner = liveSnapshotOwner(host, roots);
+  if (!owner) return null;
+  return (
+    `Refusing to release the lock on ${host}: pid ${owner.pid} still owns its registry snapshot` +
+    `${owner.takenAt ? ` (taken ${owner.takenAt})` : ''}.\n` +
+    '  It is a run, or the restore helper of a stopped run, and it frees the lock itself when done.\n' +
+    '  Releasing now lets the next run deploy under its restore. Check: npm run device:status\n' +
+    '  If that pid is not a device run: npm run device:release -- --force'
+  );
 }
 
 function recoveryStatusLines() {
@@ -1201,6 +1243,11 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     // re-report, because accepting is what cleared the file a run would have found.
     for (const line of acceptedResidueLines(deviceStateRoot())) console.log(line);
   } else if (cmd === 'release') {
+    const refusal = releaseRefusal(host, { force: process.argv.includes('--force') });
+    if (refusal) {
+      console.error(refusal);
+      process.exit(1);
+    }
     const token = await getToken();
     const repo = await getRepo();
     await releaseRef(repo, token, `device-lock/${await resolveDeviceKey(host)}`, true);

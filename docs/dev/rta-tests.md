@@ -555,7 +555,7 @@ An RTA run owns the device's registry for the run and hands it back: [`scripts/r
 
 ## When the device is locked
 
-A run that finds the device locked fails at once and names the holder. There is no queue: another device on the network is usually free (`ROKU_IP=<other-ip> npm run test:rta`). `npm run device:status` names the holder, and `npm run device:release` drops a stuck lock. How the lock works, and why it lives on a git ref and not on the device, is in [The device lock](../architecture/device-runs.md#the-device-lock).
+A run that finds the device locked fails at once and names the holder. There is no queue: another device on the network is usually free (`ROKU_IP=<other-ip> npm run test:rta`). `npm run device:status` names the holder, and `npm run device:release` drops a stuck lock. It refuses while a run, or the restore helper of a stopped run, still owns the device's registry snapshot, since that process frees the lock itself; `npm run device:release -- --force` overrides. How the lock works, and why it lives on a git ref and not on the device, is in [The device lock](../architecture/device-runs.md#the-device-lock).
 
 When GitHub is unreachable or you aren't signed in, a run warns and proceeds without the lock, and records `locked: false` in `run-meta.json` and in its `runs.jsonl` line. Set `RTA_REQUIRE_LOCK=1` to make that a failure, or `RTA_SKIP_LOCK=1` to bypass the lock on purpose. CI doesn't set `RTA_REQUIRE_LOCK`: it is alone on its device, so the flag would only turn a GitHub outage into a red run.
 

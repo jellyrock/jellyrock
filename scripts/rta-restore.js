@@ -97,7 +97,8 @@ if (takeover) {
       relaunch: () => ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }),
       ownerAlive: isProcessAlive,
       release: async () =>
-        execFileSync(process.execPath, [deviceLockScript, 'release'], {
+        // After a failed restore this helper still owns the snapshot, so its own release would be refused.
+        execFileSync(process.execPath, [deviceLockScript, 'release', '--force'], {
           env: process.env,
           stdio: 'inherit',
         }),
