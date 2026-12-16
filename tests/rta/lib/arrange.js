@@ -7,6 +7,8 @@
  *
  * `from` roots the keyPath: `'global'` at `m.global`, `'scene'` at the scene, `'active'` (the
  * default) at the active routed view, rooted as `readActive` in `steps.js` does.
+ *
+ * A `startFrom()` start restarts after an `m.global` write it does not compare.
  */
 import { randomUUID } from 'node:crypto';
 import { odc } from 'roku-test-automation';
@@ -17,6 +19,16 @@ const BASES = {
   active: (keyPath) => ({ base: 'global', keyPath: `activeRoutedView.${keyPath}` }),
 };
 
+/** The `m.global` keyPaths `arrange()` wrote since `startFrom()` last took them (`launch.js`). */
+const globalWrites = new Set();
+
+/** Return the `m.global` keyPaths written since the last call, and forget them. */
+export function takeGlobalWrites() {
+  const written = [...globalWrites];
+  globalWrites.clear();
+  return written;
+}
+
 export async function arrange(keyPath, value, { from = 'active' } = {}) {
   const root = BASES[from];
   if (!root) {
@@ -24,6 +36,7 @@ export async function arrange(keyPath, value, { from = 'active' } = {}) {
       `arrange(): from must be 'active', 'scene' or 'global', got ${String(from)}`,
     );
   }
+  if (from === 'global') globalWrites.add(keyPath);
   await odc.setValue({ ...root(keyPath), value });
 }
 

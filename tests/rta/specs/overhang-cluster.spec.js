@@ -22,7 +22,7 @@ import {
   selectSeekTrack,
 } from '../lib/jellyfin.js';
 import { seedHome } from '../lib/seed.js';
-import { deepLink, invalidateLaunch, startFrom } from '../lib/launch.js';
+import { deepLink, startFrom } from '../lib/launch.js';
 import { captureRawUI } from '../capture.js';
 import { fieldIs, focusIn, Key, press, read, see } from '../lib/verbs.js';
 import {
@@ -521,7 +521,6 @@ async function assertMenuStopsAtTheLine(label) {
 it('a long user name ends at the line on Settings, Search and Home', async () => {
   await freshApp('overhang-cluster long name');
   await home.settled();
-  invalidateLaunch('the test changes the live user name');
   await arrange('user.name', LONG_NAME, { from: 'global' });
 
   await settings.arrive();

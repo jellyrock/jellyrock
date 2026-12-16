@@ -3340,6 +3340,16 @@ A reused RTA start writes `rtaFailRequests` back to its cold-start value instead
 
 Ruled out: waiting for held answers to drain, which can take up to a test's hold and costs more than a restart; reloading Home's tab after every write-back, which pays a tab rebuild for what the fault check already catches; making every test hook live, since each other hook's reader is unchecked.
 
+## decision-id: rta-arrange-tracks-global-writes
+
+**date**: 2026-12-15
+**status**: accepted
+**related-files**: tests/rta/lib/arrange.js, tests/rta/lib/launch.js, tests/rta/lib/screens/home.js, tests/rta/lib/nav.js
+
+`home.arrive()` starts through `startFrom()`, so a spec that arrives on Home reuses the running app like the other shared starts. The state a reuse cannot read is handled by tracking, not by declarations: `arrange()` records each `m.global` key path it writes, and the next `startFrom()` restarts unless that path is a test hook (compared by value) or a setting in `LIVE_SETTINGS` (written back). This replaced the two `invalidateLaunch()` calls that came right before such a write. The `deeplink` spec passes `fresh`, because its dedup reads the router's per-navigation `route.id`, which no read can compare. `playbackCinemaMode`, `playbackNextUpButtonSeconds` and `playbackPlayNextEpisode` joined `LIVE_SETTINGS`, each with its reader named. `backToHome()` now refuses an open dialog or an empty Favorites tab before any wait, since `waitHome()` would wait out its row timeout on either. Measured 2026-12-15 on the Stick 4K over the ten `home.arrive()` specs: 43 of 43 passed on `main` and in two passes of the branch, cold starts in tests went from 42 to 27, and the files took 630.0 s and 628.0 s against 654.7 s, before the `backToHome()` fix took home-page-settings from 67.6 s back to 47.2 s. This extends `rta-launch-reuse` and `rta-reuse-reads-session-filters`.
+
+Ruled out: a `fresh` flag on each caller with unseen state, and an `invalidateLaunch()` in each test that leaves it, since a forgotten declaration shares state silently while a tracked write fails safe into a restart. Also ruled out: leaving `home.arrive()` cold, which gives up the reuse, and teaching `selectHomeTab()` to leave an empty Favorites tab, an unmeasured focus path that would save one cold start. Its blind spot is state set outside `arrange()` and scene-rooted writes to nodes that outlive a view (`#overhang.tabs`, `favoritesVersion`), neither used by a spec that shares starts today. The source fix for Home's two readiness rules is `[fid: home-readiness-one-rule-favorites]`.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

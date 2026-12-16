@@ -9,9 +9,12 @@ vi.mock('roku-test-automation', () => ({
   odc: { setValue: (...a) => setValue(...a) },
 }));
 
-const { arrange } = await import('./arrange.js');
+const { arrange, takeGlobalWrites } = await import('./arrange.js');
 
-beforeEach(() => setValue.mockReset().mockResolvedValue(undefined));
+beforeEach(() => {
+  setValue.mockReset().mockResolvedValue(undefined);
+  takeGlobalWrites();
+});
 
 describe('arrange', () => {
   it('sets an m.global field with from: global', async () => {
@@ -40,5 +43,21 @@ describe('arrange', () => {
   it('throws on an unknown from and sends nothing', async () => {
     await expect(arrange('a.b', 1, { from: 'nowhere' })).rejects.toThrow(TypeError);
     expect(setValue).not.toHaveBeenCalled();
+  });
+});
+
+describe('takeGlobalWrites', () => {
+  it('takes each m.global keyPath arrange wrote, once', async () => {
+    await arrange('user.name', 'a', { from: 'global' });
+    await arrange('user.name', 'b', { from: 'global' });
+    await arrange('user.policy.flag', false, { from: 'global' });
+    expect(takeGlobalWrites().sort()).toEqual(['user.name', 'user.policy.flag']);
+    expect(takeGlobalWrites()).toEqual([]);
+  });
+
+  it('does not record scene or active writes', async () => {
+    await arrange('#toast.message', 'x', { from: 'scene' });
+    await arrange('#a.b', 3);
+    expect(takeGlobalWrites()).toEqual([]);
   });
 });

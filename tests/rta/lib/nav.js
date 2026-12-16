@@ -19,7 +19,7 @@ import { RTA_CONFIG } from '../config.js';
 import { libraryIdFor, recentSearchTerms } from './jellyfin.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
-import { focusIsInHomeContent } from './home-list.js';
+import { focusIsInHomeContent, homeListKeyPaths } from './home-list.js';
 import { readSettingEntry, seedSearchHistory } from './seed.js';
 import {
   press,
@@ -905,8 +905,10 @@ export async function navLibraryByType(collectionType, libraryId = null) {
  * The resend re-sends the key actually owed, and only while the active view is neither Home
  * nor a sign-in view. Back at Home's history root opens the exit prompt
  * (`JRScene.showExitConfirmation()`), so no Back is sent once Home is the active view, even
- * when focus is on the overhang rather than in Home's rows. After `waitHome()`, an open
- * overlay dialog throws, naming its subtype.
+ * when focus is on the overhang rather than in Home's rows. Before any wait, one batched read
+ * checks what a left-over state would stall: an open overlay dialog throws, naming its
+ * subtype, and so does the Favorites tab selected with no rows, which `waitHome()` would
+ * wait out its row timeout on. A left-over state costs a read, not a timeout.
  *
  * ## ⚠️ It never presses Back on a sign-in view
  *
@@ -951,12 +953,29 @@ export async function backToHome(label) {
     label: `back to Home (${label})`,
   });
   refuseSignInView(landed, label);
-  await waitHome();
-  const dialog = await getVal('#jrDialog.subtype()');
+  // Only one of Home's two row lists is in the scene, so both candidates ride in the batch
+  // and whichever answered is the active list's row count.
+  const [rows0, rows1] = homeListKeyPaths('content.getChildCount()');
+  const batch = await odc.getValues({
+    requests: {
+      dialog: { base: 'scene', keyPath: '#jrDialog.subtype()' },
+      tab: { base: 'global', keyPath: 'activeRoutedView.selectedTabId' },
+      rows0: { base: 'scene', keyPath: rows0 },
+      rows1: { base: 'scene', keyPath: rows1 },
+    },
+  });
+  const read = (name) => (batch?.results?.[name]?.found ? batch.results[name].value : undefined);
+  const dialog = read('dialog');
   if (typeof dialog === 'string' && dialog) {
     // eslint-disable-next-line no-restricted-syntax -- fail-fast that names its cause
     throw new Error(`backToHome found a dialog open on Home: ${dialog}`);
   }
+  const rows = [read('rows0'), read('rows1')].find((v) => typeof v === 'number');
+  if (read('tab') === 'favorites' && !(typeof rows === 'number' && rows > 0)) {
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast that names its cause
+    throw new Error(`backToHome found the Favorites tab empty: no row to reach Home's tab from`);
+  }
+  await waitHome();
 }
 
 /**

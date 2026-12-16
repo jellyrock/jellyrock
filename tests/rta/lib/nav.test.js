@@ -21,6 +21,7 @@
  * logic instead of re-deriving keyPath plumbing that `steps.test.js` already covers.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { odc } from 'roku-test-automation';
 
 const press = vi.fn();
 const getVal = vi.fn();
@@ -782,13 +783,45 @@ describe('backToHome — never presses Back on Home', () => {
     expect(press).toHaveBeenCalledTimes(1);
   });
 
-  it('throws naming the dialog when one is open on Home', async () => {
+  /** One batch answer for the three reads `backToHome` makes before it waits, by name. */
+  function homeReads({ dialog, tab = 'home', favorites = 1 }) {
+    odc.getValues.mockResolvedValue({
+      results: {
+        dialog: { found: dialog !== undefined, value: dialog },
+        tab: { found: true, value: tab },
+        // The Favorites tab removes `#homeRows`, so only the other candidate answers.
+        rows0: { found: false },
+        rows1: { found: true, value: favorites },
+      },
+    });
+  }
+
+  it('throws naming the dialog when one is open on Home, before any wait', async () => {
     getActiveVal.mockResolvedValue('Home');
-    getVal.mockResolvedValue('ExitConfirmDialog');
+    homeReads({ dialog: 'ExitConfirmDialog' });
     runActions(1);
     await expect(backToHome('t')).rejects.toThrow(
       'backToHome found a dialog open on Home: ExitConfirmDialog',
     );
+    expect(waitHome).not.toHaveBeenCalled();
+  });
+
+  it('throws when the Favorites tab is selected with no rows, before any wait', async () => {
+    getActiveVal.mockResolvedValue('Home');
+    homeReads({ tab: 'favorites', favorites: 0 });
+    runActions(1);
+    await expect(backToHome('t')).rejects.toThrow(
+      "backToHome found the Favorites tab empty: no row to reach Home's tab from",
+    );
+    expect(waitHome).not.toHaveBeenCalled();
+  });
+
+  it('goes on to waitHome when the Favorites tab has rows', async () => {
+    getActiveVal.mockResolvedValue('Home');
+    homeReads({ tab: 'favorites', favorites: 3 });
+    runActions(1);
+    await backToHome('t');
+    expect(waitHome).toHaveBeenCalledTimes(1);
   });
 });
 

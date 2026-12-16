@@ -77,7 +77,7 @@ async function playEpisodeWithNextQueued() {
     session,
     locale: LOCALE,
     label: 'playback-advance',
-    userSettings: { playbackPlayNextEpisode: 'enabled' },
+    live: { playbackPlayNextEpisode: 'enabled' },
   });
 
   await videoPlayer.cast(episode.id);
@@ -130,15 +130,15 @@ async function introFor(itemId) {
   return { id: intro.Id, runTimeSeconds: Math.floor(intro.RunTimeTicks / 10000000) };
 }
 
-// Seeds Home with Cinema Mode on and the next episode queued, cold-starts the app so it reads
-// the seed, and returns on Home.
+// Starts Home with Cinema Mode on and the next episode queued, written live (ADR 0071), and
+// returns on Home.
 async function relaunchWithCinemaMode(label) {
   seedAttempted = true;
   await home.arrive({
     session,
     locale: LOCALE,
     label,
-    userSettings: { playbackPlayNextEpisode: 'enabled', playbackCinemaMode: 'true' },
+    live: { playbackPlayNextEpisode: 'enabled', playbackCinemaMode: true },
   });
 }
 

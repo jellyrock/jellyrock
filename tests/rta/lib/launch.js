@@ -11,6 +11,7 @@ import { expect } from 'vitest';
 import { odc, ecp } from 'roku-test-automation';
 import { hardRelaunch } from './driver.js';
 import { assertSeedTookEffect } from './seed.js';
+import { takeGlobalWrites } from './arrange.js';
 import { readRegistryValues } from './registry.js';
 import { backToHome, focusHomeRow, selectHomeTab } from './nav.js';
 import { focusIsInHomeContent } from './home-list.js';
@@ -76,6 +77,12 @@ export const LIVE_SETTINGS = {
   displaySettings:
     "BaseGridView reads a library's saved tab (savedDefaultTab()), layout, sort and columns when the library opens",
   itemGridShowTitles: 'BaseGridView.configureGrid() reads it when a library opens',
+  playbackCinemaMode:
+    'QueueManager.clear() reads it each time a play request clears the queue (ItemDetails launchQueueItemToPlay())',
+  playbackNextUpButtonSeconds:
+    'VideoPlayerView init() reads it, and PlayerHostView.mountPlayer() creates a new player for each playback',
+  playbackPlayNextEpisode:
+    'LoadVideoContentTask LoadItems_AddVideoContent() reads it each time it loads a video',
 };
 
 /** Whether a registry key is the saved copy of a live setting, which the next start rewrites. */
@@ -83,6 +90,13 @@ function isLiveSettingKey(key) {
   return (
     key.startsWith('display.') || (key !== 'displaySettings' && Object.hasOwn(LIVE_SETTINGS, key))
   );
+}
+
+/** Whether the reuse check already compares an `m.global` keyPath a test wrote. */
+function checkedOnReuse(keyPath) {
+  if (RTA_HOOK_FIELDS.includes(keyPath)) return true;
+  const prefix = 'user.settings.';
+  return keyPath.startsWith(prefix) && Object.hasOwn(LIVE_SETTINGS, keyPath.slice(prefix.length));
 }
 
 const MAX_NAMED_KEYS = 5;
@@ -121,7 +135,7 @@ function changedRegistryKeys(a, b) {
  * hooks to write back (`hooks`).
  *
  * @param {{key, registry, hooks, at, invalid?}|null} prev the last cold start
- * @param {{key, registry, hooks, filters, heldAnswers, now}} cur what is true now
+ * @param {{key, registry, hooks, filters, heldAnswers, globalWrites, now}} cur what is true now
  */
 export function reuseVerdict(prev, cur) {
   const restart = (reason) => ({ reason, restore: [], hooks: [] });
@@ -130,6 +144,11 @@ export function reuseVerdict(prev, cur) {
   if (prev.invalid) return restart(prev.invalid);
   if (cur.resetsHourly !== false && crossesHourBoundary(prev.at, cur.now)) {
     return restart('the demo server reset since the last start');
+  }
+  const wrote = (cur.globalWrites ?? []).filter((p) => !checkedOnReuse(p));
+  if (wrote.length) {
+    const more = wrote.length > MAX_NAMED_KEYS ? ', …' : '';
+    return restart(`a test wrote m.global: ${wrote.slice(0, MAX_NAMED_KEYS).join(', ')}${more}`);
   }
   const restore = [];
   const keys = [];
@@ -203,7 +222,10 @@ function recordLaunch(label, reused, reason, putBack = []) {
   }
 }
 
-/** Make the next `startFrom` restart, for a test that changed state the app caches. */
+/**
+ * Make the next `startFrom` restart, for state the reuse check cannot read and `arrange()` did
+ * not write, such as server state or a direct launch.
+ */
 export function invalidateLaunch(reason) {
   if (last) last.invalid = reason;
 }
@@ -312,6 +334,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
       );
     }
   }
+  const globalWrites = takeGlobalWrites();
   const site = callerSite();
   let reason;
   let held;
@@ -322,6 +345,7 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
     ({ reason, restore, hooks } = reuseVerdict(last, {
       key,
       ...held,
+      globalWrites,
       now: new Date().toISOString(),
       resetsHourly: runServerResetsHourly(),
     }));
