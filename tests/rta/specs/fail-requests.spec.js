@@ -20,11 +20,9 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { arrange } from '../lib/arrange.js';
 import { failRequests } from '../lib/failRequests.js';
-import { itemDetails, libraryGrid, listDialog, overlayDialog } from '../lib/screens/index.js';
+import { home, itemDetails, libraryGrid, listDialog, overlayDialog } from '../lib/screens/index.js';
 import { Key, press, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -40,9 +38,7 @@ beforeAll(async () => {
 });
 
 async function freshApp() {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'fail-requests');
+  await home.arrive({ session, locale: LOCALE, label: 'fail-requests' });
 }
 
 it('a failed first page shows Try again, keeps focus on it, and pressing it loads the grid', async (testCtx) => {

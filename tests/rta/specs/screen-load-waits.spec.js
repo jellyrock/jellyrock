@@ -16,8 +16,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { liveLanding } from '../lib/seed.js';
 import { failRequests, heldRequests } from '../lib/failRequests.js';
 import { appWait, guide, home, itemDetails, libraryGrid } from '../lib/screens/index.js';
 import { Key, press, read, see } from '../lib/verbs.js';
@@ -43,12 +42,12 @@ beforeAll(async () => {
 });
 
 async function freshApp(label, landing = null) {
-  const expectedServer = await seedHome(session, LOCALE);
-  const seeded = landing
-    ? await seedLibraryLanding(session, landing.libraryId, landing.view)
-    : null;
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label, { landing: seeded });
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label,
+    live: landing ? liveLanding(landing.libraryId, landing.view) : {},
+  });
 }
 
 /** The spinner is up over `subtype`, which is on show and takes keys. */
