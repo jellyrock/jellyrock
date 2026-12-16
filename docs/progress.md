@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-15
+last-updated: 2026-12-16
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-16: test(rta): Share Home starts in `home.arrive()` through `startFrom()`
 - 2026-12-15: test(rta): Write the request-fault hook back instead of restarting
 - 2026-12-15: test(rta): Restart for session filters only when a test left them set
 - 2026-12-15: test(rta): Write the library landing live in the library specs
@@ -122,8 +123,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-12-02: chore(screenshots): Capture into its own repo and publish through a PR
 - 2026-12-02: chore(screenshots): Capture menu and Favorites screens as lossy WebP
 - 2026-12-02: test(rta): Time device tests and reuse the app between tests
-- 2026-12-01: fix(livetv): Move the guide to now when your program has ended
-- 2026-12-01: fix: Keep voice search scope, end it on All, refresh guide in place
 
 ## Open followups
 
