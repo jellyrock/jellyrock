@@ -53,6 +53,7 @@ import {
   walkOverhangRowTo,
   enterOverhangRow,
   focusIsInside,
+  osdIsOpenAndFocused,
   waitDialogClosed,
   waitSettled,
   readReadiness,
@@ -2115,9 +2116,15 @@ export function navLibraryFavorites(collectionType) {
  */
 export async function walkToOsdButton(buttonId, label) {
   const atButton = (f) => f.node?.id === buttonId;
+  const stepRight = walkFocusUntil(ecp.Key.Right, atButton);
   await waitFocused(atButton, {
     timeout: 20000,
-    action: walkFocusUntil(ecp.Key.Right, atButton),
+    // The OSD hides itself after 5 s idle while playing, and Right on the bare player
+    // scrubs and pauses it. Up opens and focuses the OSD, so it comes first.
+    action: async () => {
+      if (await osdIsOpenAndFocused()) await stepRight();
+      else await press(ecp.Key.Up);
+    },
     label,
   });
 }

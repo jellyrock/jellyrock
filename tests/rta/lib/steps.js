@@ -1637,11 +1637,25 @@ export async function waitOsdUp(label, { itemId, playableTimeout = 90000, timeou
   await waitFor('#osd.visible', (v) => v === true, {
     timeout,
     interval: 2000,
+    // The read is the whole predicate: visible alone is not "up" (see `osdIsOpenAndFocused`).
+    read: osdIsOpenAndFocused,
     action: async () => {
-      if ((await getVal('#osd.visible')) !== true) await press(ecp.Key.Up);
+      if (!(await osdIsOpenAndFocused())) await press(ecp.Key.Up);
     },
     label,
   });
+}
+
+/**
+ * Is the OSD open and holding focus? While video plays the app hides the OSD itself after
+ * 5 s with no key press, so `#osd.visible` alone goes stale between a check and the next
+ * key. The app's own rule is visible and in the focus chain (`showPausedOsd()`), and a key
+ * such as Right only steps the OSD's buttons when both hold.
+ */
+export async function osdIsOpenAndFocused() {
+  if ((await getVal('#osd.visible')) !== true) return false;
+  const focused = await odc.getFocusedNode({ includeNode: true }).catch(() => null);
+  return focusIsInside(focused?.keyPath, 'osd');
 }
 
 /**
