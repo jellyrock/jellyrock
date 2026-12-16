@@ -85,3 +85,32 @@ export async function runTakeover({ owner, waitGroup, releaseLock, snapshot, dep
   }
   return ok ? 0 : 1;
 }
+
+/**
+ * Reports a crash of the helper and frees the device lock. A reset ODC socket (the app
+ * restarting under it) raises an `error` event outside the await chain, so no `catch` in
+ * `runTakeover()` sees it. Resolves to exit code 1.
+ *
+ * @param {object} o
+ * @param {string} o.event `uncaughtException` or `unhandledRejection`.
+ * @param {unknown} o.err
+ * @param {number} o.owner The runner's pid.
+ * @param {boolean} o.releaseLock Whether the runner held the device lock.
+ * @param {object} o.deps `snapshotLeft()`, `ownerAlive(pid)`, `release()`, `log(line)`, `error(line)`.
+ */
+export async function onTakeoverCrash({ event, err, owner, releaseLock, deps }) {
+  deps.error(`[rta-restore] ${event}: ${err?.message || err}`);
+  if (deps.snapshotLeft()) {
+    deps.error('[rta-restore] the restore failed. Recover: npm run rta:restore');
+  } else {
+    deps.log('[rta-restore] device registry restored: left as found.');
+  }
+  if (releaseLock && !deps.ownerAlive(owner)) {
+    try {
+      await deps.release();
+    } catch (e) {
+      deps.error(`[rta-restore] could not release the device lock: ${e.message}`);
+    }
+  }
+  return 1;
+}

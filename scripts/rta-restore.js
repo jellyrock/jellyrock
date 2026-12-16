@@ -42,8 +42,9 @@ import { readSnapshotFile, restoreRegistry, adoptSnapshotFile } from '../tests/r
 import { sleep } from '../tests/rta/lib/steps.js';
 import { RTA_CONFIG } from '../tests/rta/config.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
-import { runTakeover } from './lib/restore-takeover.js';
+import { runTakeover, onTakeoverCrash } from './lib/restore-takeover.js';
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,42 +72,55 @@ if (takeover) {
     path.dirname(fileURLToPath(import.meta.url)),
     'device-lock.js',
   );
-  const code = await runTakeover({
-    owner: Number(arg('owner')),
-    waitGroup: Number(arg('wait-group')),
-    releaseLock: process.argv.includes('--release-lock'),
-    snapshot,
-    deps: {
-      adopt: adoptSnapshotFile,
-      groupGone: (pgid) => {
-        try {
-          process.kill(-pgid, 0);
-          return false;
-        } catch (e) {
-          return e.code === 'ESRCH';
-        }
-      },
-      killGroup: (pgid) => {
-        try {
-          process.kill(-pgid, 'SIGKILL');
-        } catch {
-          /* gone meanwhile */
-        }
-      },
-      restore: (values) => restoreRegistry(values),
-      relaunch: () => ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }),
-      ownerAlive: isProcessAlive,
-      release: async () =>
-        // After a failed restore this helper still owns the snapshot, so its own release would be refused.
-        execFileSync(process.execPath, [deviceLockScript, 'release', '--force'], {
-          env: process.env,
-          stdio: 'inherit',
-        }),
-      sleep,
-      now: Date.now,
-      log: (line) => console.log(line),
-      error: (line) => console.error(line),
+  const owner = Number(arg('owner'));
+  const releaseLock = process.argv.includes('--release-lock');
+  const deps = {
+    adopt: adoptSnapshotFile,
+    groupGone: (pgid) => {
+      try {
+        process.kill(-pgid, 0);
+        return false;
+      } catch (e) {
+        return e.code === 'ESRCH';
+      }
     },
+    killGroup: (pgid) => {
+      try {
+        process.kill(-pgid, 'SIGKILL');
+      } catch {
+        /* gone meanwhile */
+      }
+    },
+    restore: (values) => restoreRegistry(values),
+    relaunch: () => ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }),
+    ownerAlive: isProcessAlive,
+    release: async () =>
+      // After a failed restore this helper still owns the snapshot, so its own release would be refused.
+      execFileSync(process.execPath, [deviceLockScript, 'release', '--force'], {
+        env: process.env,
+        stdio: 'inherit',
+      }),
+    sleep,
+    now: Date.now,
+    log: (line) => console.log(line),
+    error: (line) => console.error(line),
+    snapshotLeft: () => fs.existsSync(snapshot.file),
+  };
+  // A reset ODC socket raises an `error` event outside runTakeover()'s await chain.
+  let crashed = false;
+  for (const event of ['uncaughtException', 'unhandledRejection']) {
+    process.on(event, async (err) => {
+      if (crashed) return;
+      crashed = true;
+      process.exit(await onTakeoverCrash({ event, err, owner, releaseLock, deps }));
+    });
+  }
+  const code = await runTakeover({
+    owner,
+    waitGroup: Number(arg('wait-group')),
+    releaseLock,
+    snapshot,
+    deps,
   });
   process.exit(code);
 }
