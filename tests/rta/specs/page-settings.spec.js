@@ -14,8 +14,7 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding, assertSeedTookEffect, heldDefaultTab } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { liveLanding, heldDefaultTab } from '../lib/seed.js';
 import { arrange } from '../lib/arrange.js';
 import { captureRawUI } from '../capture.js';
 import { Key, press, read, see, STEPPED_DROP_WAIT_MS } from '../lib/verbs.js';
@@ -45,20 +44,16 @@ beforeAll(async () => {
 });
 
 /**
- * A cold start with the movie library seeded to open `view`, drawn in `layout` when given,
- * with any further registry values in `values`.
+ * A start on Home with the movie library set live to open `view`, drawn in `layout` when
+ * given, sorted by `SEEDED_SORT`, at `columns` when given.
  */
-async function launchWithMovies(label, view, layout, values = {}) {
-  const expectedServer = await seedHome(session, LOCALE);
-  // rta-run.js restores the whole registry after the run.
-  const landing = await seedLibraryLanding(session, moviesId, view, {
-    layout,
-    sort: SEEDED_SORT,
-    extra: values,
+async function launchWithMovies(label, view, layout, { columns } = {}) {
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label,
+    live: liveLanding(moviesId, view, { layout, sort: SEEDED_SORT, columns }),
   });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label, { landing });
-  await home.settled();
 }
 
 /** From a library's content: Up into the overhang row, then along it to the gear. */
@@ -321,9 +316,7 @@ async function pickFromStar(label, menuRow, firstRow, listRow) {
 
 it('a pick from the page menu redraws the grid in place: same item, same items, no reload', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
-  await launchWithMovies('page settings in place', 'movies', 'grid', {
-    [`display.${moviesId}.columns_movies`]: '3',
-  });
+  await launchWithMovies('page settings in place', 'movies', 'grid', { columns: 3 });
   await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
   await see(libraryGrid.focused, { label: 'focus on the movie grid', timeout: 20000 });
   // Three to a row puts the seventh movie on the third row: far enough in to be lost by a reload
@@ -422,14 +415,12 @@ it('a titles change made while the genre rows were covered draws them again with
 
 it('a layout whose grid starts lower offers only the counts that fit, and keeps a pick of the one drawn', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, moviesId, 'movies', {
-    layout: 'presentation',
-    extra: { [`display.${moviesId}.columns_movies`]: '3' },
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'page settings columns floor',
+    live: liveLanding(moviesId, 'movies', { layout: 'presentation', columns: 3 }),
   });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'page settings columns floor', { landing });
-  await home.settled();
   await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
   expect(
     (await libraryGrid.shape()).columns,
@@ -566,11 +557,12 @@ it('a layout change keeps the letter picked on the letter rail', async (testCtx)
 it('a screen with one view still has a page menu, for its grid: a network in a TV library', async (testCtx) => {
   const tvId = libraryIdFor(libraries, 'tvshows');
   if (!tvId) testCtx.skip('server has no "tvshows" library');
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, tvId, 'networks');
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, 'page settings network', { landing });
-  await home.settled();
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'page settings network',
+    live: liveLanding(tvId, 'networks'),
+  });
   await libraryGrid.arrive({ collectionType: 'tvshows', libraryId: tvId });
   const { tiles } = await read({ tiles: '#itemGrid.content.getChildCount()' });
   if (tiles < 1) testCtx.skip('the TV library lists no networks');

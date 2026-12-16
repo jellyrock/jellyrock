@@ -15,14 +15,7 @@
 import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import {
-  seedHome,
-  seedLibraryLanding,
-  assertSeedTookEffect,
-  heldDefaultTab,
-  clearUserSettings,
-} from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { liveLanding, heldDefaultTab, clearUserSettings } from '../lib/seed.js';
 import { deepLink } from '../lib/launch.js';
 import { home, libraryGrid, libraryTabs, overhang, settings } from '../lib/screens/index.js';
 import { Key, press, read, see, fieldIs } from '../lib/verbs.js';
@@ -45,13 +38,14 @@ afterAll(async () => {
   if (session) await clearUserSettings(session.userId, ['uiTheme']);
 });
 
-/** A cold start on Home with the movie library seeded to open on `KEPT_TAB`. */
+/** A start on Home with the movie library set live to open on `KEPT_TAB`. */
 async function freshHome(label) {
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, moviesId, KEPT_TAB, { layout: 'grid' });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label, { landing });
-  await home.settled();
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label,
+    live: liveLanding(moviesId, KEPT_TAB, { layout: 'grid' }),
+  });
 }
 
 /** The movie library is the active screen and its tab has loaded. */

@@ -3350,6 +3350,19 @@ Ruled out: waiting for held answers to drain, which can take up to a test's hold
 
 Ruled out: a `fresh` flag on each caller with unseen state, and an `invalidateLaunch()` in each test that leaves it, since a forgotten declaration shares state silently while a tracked write fails safe into a restart. Also ruled out: leaving `home.arrive()` cold, which gives up the reuse, and teaching `selectHomeTab()` to leave an empty Favorites tab, an unmeasured focus path that would save one cold start. Its blind spot is state set outside `arrange()` and scene-rooted writes to nodes that outlive a view (`#overhang.tabs`, `favoritesVersion`), neither used by a spec that shares starts today. The source fix for Home's two readiness rules is `[fid: home-readiness-one-rule-favorites]`.
 
+## decision-id: rta-library-landing-reuse
+
+**date**: 2026-12-16
+**status**: accepted
+
+The RTA specs that open a library start through `home.arrive()`, with the landing written live by `liveLanding()`. Three of them needed a call. `rtaSkeletonHoldMs` joined `LIVE_HOOKS`, because `LoadItemsTask2` reads it on each genre load. Moving the `page-settings` test that sets it to the end of the file was rejected, since a later test added after it would bring the restart back unnoticed.
+
+`backdrop-mode` keeps `uiShowBackdrop` as a seed, because the scene keeps the mode it decided until Home is next shown, and a shared start ends on Home. So its tests run grouped by the mode they start in, and a test placed out of its group costs a cold start.
+
+`leaks` keeps its own cold start. Its per-visit delta compares two walks that each start cold, the condition `PER_VISIT_ROOT_BUDGET` was measured in, so sharing its starts was rejected.
+
+Measured 2026-12-16 on the Stick 4K over the four specs: 25 of 25 passed on `main` (51e91ef7a) and on the branch. Cold starts went from 25 to 10, and the files took 246.8 s against 295.4 s. This extends `rta-arrange-tracks-global-writes`.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

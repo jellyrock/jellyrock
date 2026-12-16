@@ -54,6 +54,8 @@ const HELD_ANSWERS = 'rtaHeldRequests';
 export const LIVE_HOOKS = {
   rtaFailRequests:
     'ApiQueueTask and SideEffectTask observe m.global.rtaFailRequests and swap in the new rules on each change',
+  rtaSkeletonHoldMs:
+    'LoadItemsTask2 reads m.global.rtaSkeletonHoldMs each time a genre load reaches its skeleton stage',
 };
 
 /**
