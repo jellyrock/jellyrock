@@ -654,8 +654,7 @@ const LIBRARY_OPEN_ATTEMPTS = 3;
  * real, so the demo server never trips it.
  *
  * **Polls rather than scanning once, because Home renders before its data arrives.**
- * `waitHome()` gated on the active row list's `content.getChildCount() > 0` when this was
- * written (it now waits for the first load to settle), and `HomeRows.createSkeletonRows()` appends the `sectionId="library"` row, carrying a
+ * `HomeRows.createSkeletonRows()` appends the `sectionId="library"` row, carrying a
  * single bare `ContentNode` placeholder, before the real tiles load. A placeholder
  * has no `.id` and no `.collectionType`, so a single scan landing in that window
  * matches nothing and throws `tile id="..." not found` on a Home that is perfectly
