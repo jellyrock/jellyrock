@@ -31,6 +31,9 @@ const getActiveVals = vi.fn();
 const waitFor = vi.fn();
 const waitFocusInside = vi.fn();
 const waitFocusInHomeContent = vi.fn();
+const waitFocused = vi.fn();
+const walkFocusUntil = vi.fn();
+const osdIsOpenAndFocused = vi.fn();
 // Home's active list, already resolved. `homeListId` is exercised for real in
 // `steps.test.js`; here it stands in so nav's own logic is what these cases test.
 const homeListId = vi.fn(async () => '#homeRows');
@@ -57,7 +60,9 @@ vi.mock('./steps.js', () => ({
   getActiveVal: (...a) => getActiveVal(...a),
   getActiveVals: (...a) => getActiveVals(...a),
   waitFor: (...a) => waitFor(...a),
-  waitFocused: vi.fn(),
+  waitFocused: (...a) => waitFocused(...a),
+  walkFocusUntil: (...a) => walkFocusUntil(...a),
+  osdIsOpenAndFocused: (...a) => osdIsOpenAndFocused(...a),
   waitFocusInside: (...a) => waitFocusInside(...a),
   waitFocusInHomeContent: (...a) => waitFocusInHomeContent(...a),
   homeListId: (...a) => homeListId(...a),
@@ -119,6 +124,7 @@ const {
   firstTileWithImage,
   openChildDetailByRowType,
   focusOverhangIcon,
+  walkToOsdButton,
 } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
@@ -998,5 +1004,29 @@ describe('focusOverhangIcon — a lost first Up is recorded, not only printed', 
     expect(observed.keysDroppedSinceUp).toBeUndefined();
     expect(observed.msToResend).toBeUndefined();
     expect(observed.upResent).toBe(1);
+  });
+});
+
+describe('walkToOsdButton — never presses Right on a hidden OSD', () => {
+  it('presses Up while the OSD is not open and focused, then walks Right once it is', async () => {
+    // The OSD hides itself after 5 s idle while playing. Right on the bare player scrubs
+    // and pauses it, so the walk reopens the OSD first.
+    const rightStep = vi.fn();
+    walkFocusUntil.mockReturnValue(rightStep);
+    waitFocused.mockResolvedValue(undefined);
+    await walkToOsdButton('showPlaybackSettings', 'the OSD gear focused');
+    const { action } = waitFocused.mock.calls[0][1];
+
+    osdIsOpenAndFocused.mockResolvedValue(false);
+    await action();
+    expect(press).toHaveBeenCalledWith('Up');
+    expect(press).not.toHaveBeenCalledWith('Right');
+    expect(rightStep).not.toHaveBeenCalled();
+
+    press.mockClear();
+    osdIsOpenAndFocused.mockResolvedValue(true);
+    await action();
+    expect(press).not.toHaveBeenCalled();
+    expect(rightStep).toHaveBeenCalledTimes(1);
   });
 });

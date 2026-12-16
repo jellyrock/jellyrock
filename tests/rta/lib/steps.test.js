@@ -2634,6 +2634,10 @@ describe('waitOsdUp — no input before the app will accept it', () => {
       if (keyPath === '#osd.visible') return { found: true, value: ups >= upPressesToOpen };
       return { found: false };
     });
+    // Once open, the OSD holds focus, as the app's Up handler leaves it.
+    getFocusedNode.mockReset().mockImplementation(async () => ({
+      keyPath: ups >= upPressesToOpen ? '#videoPlayer.#osd.#showPlaybackSettings' : '#videoPlayer',
+    }));
     return { ups: () => ups, pressedWhile: () => pressedWhile };
   };
 
@@ -2692,6 +2696,29 @@ describe('waitOsdUp — no input before the app will accept it', () => {
       waitOsdUp('osd visible', { itemId: 'hero1', playableTimeout: 150, timeout: 150 }),
     ).rejects.toThrow(/player playable \(pre-OSD\)/);
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+});
+
+describe('waitOsdUp — the OSD must be focused, not only visible', () => {
+  it('presses Up while the OSD is visible but focus is outside it, and resolves once focus is inside', async () => {
+    // The app hides the OSD itself after 5 s idle while playing, and a visible OSD
+    // without focus does not take Right. Visible alone is the weaker copy of the app's rule.
+    let ups = 0;
+    sendKeypress.mockReset().mockImplementation(async (key) => {
+      if (key === 'Up') ups++;
+    });
+    getValue.mockReset().mockImplementation(async ({ keyPath }) => {
+      if (keyPath === '#hero1.state') return { found: true, value: 'playing' };
+      if (keyPath === '#osd.visible') return { found: true, value: true };
+      return { found: false };
+    });
+    getFocusedNode.mockReset().mockImplementation(async () => ({
+      keyPath: ups >= 1 ? '#videoPlayer.#osd.#showPlaybackSettings' : '#videoPlayer',
+    }));
+    await onFakeClock(() =>
+      waitOsdUp('osd visible', { itemId: 'hero1', playableTimeout: 2000, timeout: 6000 }),
+    );
+    expect(ups).toBe(1);
   });
 });
 
