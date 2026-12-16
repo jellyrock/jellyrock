@@ -78,8 +78,9 @@ export function selectBaseline(runs, { commit, deviceKey, variants } = {}) {
     else if (r.variant === AFFECTED_VARIANT || (wanted && !wanted.has(r.variant))) {
       excluded.otherVariant++;
     }
-    // A dirty run is excluded because the baseline does not yet match a run's `tree`
-    // to a commit, and that is `[fid: flake-check-counts-matching-dirty-tree]`.
+    // A dirty run is excluded because its commit does not pin the code it ran. Its
+    // `tree` cannot stand in for the commit: it hashes the same changes that make
+    // the run dirty, so it never equals its own commit's tree.
     else if (r.dirty) excluded.dirty++;
     // A run that forwarded ANY argument to the test runner did not run the suite this
     // rate is about. Sits between `dirty` and `nonSample` because that is the
