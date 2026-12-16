@@ -2184,6 +2184,16 @@ The goal is a suite that stays dependable and fast without upkeep, not a time ta
 
 Closes when every cold start left in a full run has a recorded reason the app needs, and the nightly runs after the change show no new failure.
 
+#### `waitHome()` judges Home ready by row count, beside `HomeRows`' readiness ledger, and an empty Favorites tab never reads as ready `[fid: home-readiness-one-rule-favorites]` `[captured 2026-12-15]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: tests/rta/lib/steps.js#waitHome, tests/rta/lib/nav.js#backToHome, components/home/FavoritesRows.bs]`
+
+`waitHome()` in `tests/rta/lib/steps.js` decides Home is ready when the active row list has children (`content.getChildCount()`). Since #1608 the cold-start landing decides it from `HomeRows`' readiness ledger (`readinessSettled(rec, { component: 'homeRows' })`) instead, so Home has two readiness rules. `FavoritesRows` has no ledger at all, so on an empty Favorites tab (an account with no favorites) neither rule can see "loaded, and empty": `waitHome()` waits out its 20 s row timeout, and `selectHomeTab()`, which starts with `waitHome()` and `walkHomeToFirstRow()`, cannot leave that tab.
+
+Found 2026-12-15 (s26) while moving `home.arrive()` onto `startFrom()`: a reused start of `home-page-settings` waited 20 s on `#favoritesRows.content.getChildCount()` = 0. The branch's fix (`backToHome()` refuses an open dialog or an empty Favorites tab before any wait, so `startFrom()` cold-starts) removes the cost for the reuse path only; every other `waitHome()` caller on an empty Favorites tab still waits it out. Not done there because it changes app code under `#if readiness` and the gate under every Home nav, which needs its own plan and a full `npm run test:rta`.
+
+To close: give `FavoritesRows` the readiness ledger `HomeRows` has, make `waitHome()` wait for the active list's ledger to settle rather than for children, and once both tabs are covered, drop the empty-Favorites refusal in `backToHome()` if a reuse can then select Home from an empty Favorites tab. Related, not a duplicate: `[fid: favorites-tab-empty-no-favorites]` (the app shows no empty state there), whose fix may give the ledger an obvious settle point.
+
+Not checked: whether any spec calls `waitHome()` today with an empty Favorites tab selected (the specs that use Favorites seed favorites first, as `home-failure` does); what `FavoritesRows` shows when empty (no empty-state field was found). The empty-Favorites refusal in `backToHome()` is proven by its unit test and a mutation only: on the device the dialog check fired first.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
