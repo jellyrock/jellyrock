@@ -16,12 +16,15 @@
  *
  * A change made in Settings applies when Back returns to the screen it was opened from, without
  * a visit to Home: the scene keeps the mode it decided, and Settings refreshes it.
+ *
+ * The tests run grouped by the mode they start in, because each mode is a different start (the
+ * scene keeps the mode it decided until Home is next shown, so the mode stays a seed). A test
+ * placed out of its group only costs a cold start.
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
-import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { liveLanding } from '../lib/seed.js';
 import {
   home,
   libraryGrid,
@@ -80,15 +83,13 @@ beforeAll(async () => {
 const NO_BACKDROP_MOVIE = 'no movie with a backdrop in the "movies" library';
 
 async function launchHome(mode, label, layout = PRESENTATION_VIEW) {
-  // The mode rides in seedHome's write, laid over its reset; rta-run.js restores the whole
-  // registry after the run.
-  const expectedServer = await seedHome(session, LOCALE, {
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label,
     userSettings: { uiShowBackdrop: mode },
+    live: liveLanding(moviesId, 'movies', { layout }),
   });
-  const landing = await seedLibraryLanding(session, moviesId, 'movies', { layout });
-  await hardRelaunch();
-  await assertSeedTookEffect(expectedServer, label, { landing });
-  await home.settled();
 }
 
 it('shows a backdrop only on item details in details mode', async (testCtx) => {
@@ -106,16 +107,6 @@ it('shows a backdrop only on item details in details mode', async (testCtx) => {
 
   await press(Key.Back, { causes: libraryGrid.focused, label: 'back on the grid', timeout: 20000 });
   await see(backdrop.cleared, { label: 'backdrop cleared on Back to the grid', timeout: 5000 });
-});
-
-it("shows the focused movie's backdrop in the poster grid when enabled", async (testCtx) => {
-  if (!moviesId) testCtx.skip('server has no "movies" library');
-  if (backdropIndex < 0) testCtx.skip(NO_BACKDROP_MOVIE);
-  await launchHome('enabled', 'backdrop enabled, poster grid', POSTER_VIEW);
-  await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
-
-  await libraryGrid.focusTile(backdropIndex);
-  await see(backdrop.shown, { label: 'poster grid backdrop shown', timeout: 20000 });
 });
 
 it('clears the backdrop on Back from an item to search results in details mode', async () => {
@@ -138,6 +129,16 @@ it('clears the backdrop on Back from an item to search results in details mode',
     label: 'back on the search results',
   });
   await see(backdrop.cleared, { label: 'backdrop cleared on Back to search', timeout: 5000 });
+});
+
+it("shows the focused movie's backdrop in the poster grid when enabled", async (testCtx) => {
+  if (!moviesId) testCtx.skip('server has no "movies" library');
+  if (backdropIndex < 0) testCtx.skip(NO_BACKDROP_MOVIE);
+  await launchHome('enabled', 'backdrop enabled, poster grid', POSTER_VIEW);
+  await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
+
+  await libraryGrid.focusTile(backdropIndex);
+  await see(backdrop.shown, { label: 'poster grid backdrop shown', timeout: 20000 });
 });
 
 it('shows the presentation pane and the Home backdrop when enabled', async (testCtx) => {
@@ -199,27 +200,6 @@ async function chooseModeAndReturnToGrid(mode) {
   });
 }
 
-it('applies a mode chosen in Settings over the library grid, with no visit to Home', async (testCtx) => {
-  if (!moviesId) testCtx.skip('server has no "movies" library');
-  if (backdropIndex < 0) testCtx.skip(NO_BACKDROP_MOVIE);
-  await launchHome('disabled', 'backdrop mode chosen over the grid');
-  await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
-
-  await openSettingsFromGrid();
-  await chooseModeAndReturnToGrid('details');
-  const { visible } = await read({ visible: '#presentationBackdrop.visible' });
-  expect(visible, 'the pane stays hidden').toBe(false);
-
-  // The scene decided "disabled" on Home's first write; the item's backdrop shows only if
-  // Settings made it read the setting again.
-  await libraryGrid.focusTile(backdropIndex);
-  await press(Key.Ok, { causes: itemDetails.title, label: 'details title', timeout: 20000 });
-  await see(backdrop.shown, {
-    label: 'details backdrop shown after the change',
-    timeout: 20000,
-  });
-});
-
 it('hides the pane when details mode is chosen over the grid, and Back from an item clears', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
   if (backdropIndex < 0) testCtx.skip(NO_BACKDROP_MOVIE);
@@ -244,6 +224,27 @@ it('hides the pane when details mode is chosen over the grid, and Back from an i
   // The grid writes its own backdrop as it is shown again, which details mode turns into a clear.
   await press(Key.Back, { causes: libraryGrid.focused, label: 'back on the grid', timeout: 20000 });
   await see(backdrop.cleared, { label: 'backdrop cleared on Back to the grid', timeout: 5000 });
+});
+
+it('applies a mode chosen in Settings over the library grid, with no visit to Home', async (testCtx) => {
+  if (!moviesId) testCtx.skip('server has no "movies" library');
+  if (backdropIndex < 0) testCtx.skip(NO_BACKDROP_MOVIE);
+  await launchHome('disabled', 'backdrop mode chosen over the grid');
+  await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
+
+  await openSettingsFromGrid();
+  await chooseModeAndReturnToGrid('details');
+  const { visible } = await read({ visible: '#presentationBackdrop.visible' });
+  expect(visible, 'the pane stays hidden').toBe(false);
+
+  // The scene decided "disabled" on Home's first write; the item's backdrop shows only if
+  // Settings made it read the setting again.
+  await libraryGrid.focusTile(backdropIndex);
+  await press(Key.Ok, { causes: itemDetails.title, label: 'details title', timeout: 20000 });
+  await see(backdrop.shown, {
+    label: 'details backdrop shown after the change',
+    timeout: 20000,
+  });
 });
 
 // The way back on: the pane the grid hid comes back with the focused movie's image, applied as

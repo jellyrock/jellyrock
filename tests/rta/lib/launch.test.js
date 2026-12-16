@@ -482,6 +482,13 @@ describe('reuseVerdict', () => {
     );
     expect(v).toEqual({ reason: null, restore: [], hooks: ['rtaFailRequests'] });
   });
+  it('writes back a changed rtaSkeletonHoldMs instead of restarting', () => {
+    const v = reuseVerdict(
+      last({ hooks: { rtaSkeletonHoldMs: 0 } }),
+      current({ hooks: { rtaSkeletonHoldMs: 15000 } }),
+    );
+    expect(v).toEqual({ reason: null, restore: [], hooks: ['rtaSkeletonHoldMs'] });
+  });
   it('restarts while a slowed answer holds a pool slot', () => {
     const v = reuseVerdict(
       last({ hooks: { rtaFailRequests: [] } }),
@@ -508,6 +515,7 @@ describe('live hooks', () => {
   it('names the app code that reads each one', () => {
     expect(LIVE_HOOKS.rtaFailRequests).toContain('ApiQueueTask');
     expect(LIVE_HOOKS.rtaFailRequests).toContain('SideEffectTask');
+    expect(LIVE_HOOKS.rtaSkeletonHoldMs).toContain('LoadItemsTask2');
   });
   it('lists only test hooks', () => {
     for (const f of Object.keys(LIVE_HOOKS)) expect(RTA_HOOK_FIELDS).toContain(f);

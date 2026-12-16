@@ -322,7 +322,7 @@ The file holds auth tokens the app printed. It lives in the gitignored `.device-
 
 ## Test hooks in RTA builds
 
-RTA builds add fields on `m.global` under `#if ENABLE_RTA` in `setGlobalNodes()`, absent from dev and prod builds. A spec sets one with `arrange(field, value, { from: 'global' })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js). Each lives in app memory, so the next relaunch clears it, and `startFrom()` restarts the app when a hook differs from its last cold start, unless `LIVE_HOOKS` in `launch.js` lists it (`rtaFailRequests`): it writes that one back instead. Set them after the start, before navigating.
+RTA builds add fields on `m.global` under `#if ENABLE_RTA` in `setGlobalNodes()`, absent from dev and prod builds. A spec sets one with `arrange(field, value, { from: 'global' })` from [`lib/arrange.js`](../../tests/rta/lib/arrange.js). Each lives in app memory, so the next relaunch clears it, and `startFrom()` restarts the app when a hook differs from its last cold start, unless `LIVE_HOOKS` in `launch.js` lists it (`rtaFailRequests`, `rtaSkeletonHoldMs`): it writes those back instead. Set them after the start, before navigating.
 
 ### Driving intermediate load stages (`rtaSkeletonHoldMs`)
 

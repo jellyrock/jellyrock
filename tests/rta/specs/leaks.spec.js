@@ -142,6 +142,9 @@ beforeAll(async () => {
  * walks drive. A no-op when the server has no movies library, which the walk then reports
  * itself rather than timing out here.
  *
+ * It starts cold every time, never through `home.arrive()`, because the per-visit delta
+ * compares two walks that each start cold, the condition `PER_VISIT_ROOT_BUDGET` was measured in.
+ *
  * The settle before reading is not a fixed-sleep workaround for a missing gate: the
  * walk's own waits already prove we are back on Home. It covers the render thread
  * finishing the teardown the LAST back press started, which no app field reports.
