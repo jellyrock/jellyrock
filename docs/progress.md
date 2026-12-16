@@ -2019,14 +2019,6 @@ Why not now: the fix was proven on the device, and teaching the simulator a stre
 
 Closes when the simulator can make a seek fall back to the stream's start on a young transcode, and its sweep shows the member brought in by the reload.
 
-#### An RTA run prints an uncaught `read ECONNRESET` and its source is unknown `[fid: rta-run-uncaught-econnreset]` `[captured 2026-11-16]`
-
-An RTA run printed an uncaught `read ECONNRESET` (`node:internal/process/promises`, `triggerUncaughtException`, then `Node.js v26.13.0`, so a process died of it) right after the RTA build deployed, then ran on and passed (`syncplay-stress` mix, Stick 4K, 2026-11-16). The session transcript of that day shows the setup: a stress run was stopped by a task stop at 01:08, the device lock was released by hand (`npm run device:release`), and a new run started at once into the same log file. The trace followed NUL padding, so the process that died held the log open from the stopped run; the new runner and Vitest stayed alive. The new run found the old snapshot with a dead owner, so the stopped run's restore helper had already exited with its restore failed. Which leftover process died is still unknown.
-
-Reproduction attempts on 2026-12-15 (Stick 4K): a task-like stop of a run, a manual lock release, then a second run, twice. The first had no overlap: the helper finished before the second run deployed. The second, started with `node scripts/rta-run.js` so it deployed at once, hit a different flaw first: the runner exited 13 on an unsettled `await consoleCapture.ready`, fixed in `8f828f6a7` (the console capture's ready wait now has a ref'd deadline). A third run with that fix passed, with no `ECONNRESET`. Normal runs (four deploys that day) never printed it.
-
-To close: repeat the stop, manual release and immediate second run a few times with the fix in, logging every node process each second (`ps -eo pid,ppid,pgid,etimes,args`), and name the process that dies. Without the manual release the lock keeps the second run out until the helper finishes, so also decide whether `device:release` should refuse or warn while a restore helper of the stopped run is alive.
-
 #### RTA specs still clear the settings they wrote by hand, which the signed-in seeds now reset `[fid: rta-hand-setting-cleanups-redundant]` `[captured 2026-11-18]` `[touches: tests/rta/specs/dialogs.spec.js, tests/rta/specs/theme.spec.js, tests/rta/specs/still-watching.spec.js, tests/rta/specs/playback-advance.spec.js]`
 
 Since the settings-reach-screen work (2026-11-18), `seedHome` and `seedHomeWithSavedServers` in `tests/rta/lib/seed.js` put the user back on default settings before each seed: every field of `JellyfinUserSettings.xml` in its registry section, and the `display.*` keys. Before that, specs cleaned up the settings they wrote by hand, and four still do: `dialogs.spec.js` (`PLAYBACK_SETTING_KEYS`, `seedPlaybackSettings(null)` in `afterAll`), `theme.spec.js` (`clearThemeKeys`, before each seed and in `afterAll`), `still-watching.spec.js` (an `afterAll` deleting `playbackPlayNextEpisode`) and `playback-advance.spec.js` (one deleting it and `playbackCinemaMode`).
@@ -2195,6 +2187,14 @@ Found 2026-12-15 (s26) while moving `home.arrive()` onto `startFrom()`: a reused
 To close: give `FavoritesRows` the readiness ledger `HomeRows` has, make `waitHome()` wait for the active list's ledger to settle rather than for children, and once both tabs are covered, drop the empty-Favorites refusal in `backToHome()` if a reuse can then select Home from an empty Favorites tab. Related, not a duplicate: `[fid: favorites-tab-empty-no-favorites]` (the app shows no empty state there), whose fix may give the ledger an obvious settle point.
 
 Not checked: whether any spec calls `waitHome()` today with an empty Favorites tab selected (the specs that use Favorites seed favorites first, as `home-failure` does); what `FavoritesRows` shows when empty (no empty-state field was found). The empty-Favorites refusal in `backToHome()` is proven by its unit test and a mutation only: on the device the dialog check fired first.
+
+#### The RTA restore helper frees the device lock without checking who holds it `[fid: rta-helper-release-unchecked-holder]` `[captured 2026-12-16]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/lib/restore-takeover.js#runTakeover, scripts/device-lock.js#releaseRef]`
+
+When a stopped RTA run hands its restore to `scripts/rta-restore.js --takeover`, the helper frees the device lock once the runner is gone (`runTakeover()` in `scripts/lib/restore-takeover.js`, its `deps.release()` runs `device-lock.js release`). That release deletes the lock ref whoever holds it. The comment above `lock.release()` in `scripts/rta-run.js`'s stop handler names the hazard: if a second run took the lock in the meantime, the helper's release deletes that run's lock, and a third run can then take the device under it.
+
+Found on 2026-12-16 (Stick 4K) while reproducing `rta-run-uncaught-econnreset`: a manual `device:release` admitted a second run mid-restore. The fix for that makes `device:release` refuse while the snapshot's owner lives, which closes the manual path, but the helper's own release stays unchecked.
+
+To close: make the helper release only a lock its runner took (compare the lock ref's holder with the runner's holder before deleting it, as `releaseRef()` could with a holder argument), with a unit test in `tests/scripts/unit/` for a lock taken over by another run. Not now: it needs the lock's holder identity passed to the helper, a design choice separate from the refusal fix.
 
 ### docs
 

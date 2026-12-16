@@ -5,7 +5,11 @@
  * clock call is a fake, so the 15 s wait costs nothing here.
  */
 import { describe, it, expect } from 'vitest';
-import { runTakeover, GROUP_EXIT_WAIT_MS } from '../../../scripts/lib/restore-takeover.js';
+import {
+  runTakeover,
+  onTakeoverCrash,
+  GROUP_EXIT_WAIT_MS,
+} from '../../../scripts/lib/restore-takeover.js';
 
 const OWNER = 4242;
 const GROUP = 5151;
@@ -148,5 +152,58 @@ describe('runTakeover', () => {
     expect(await run(f.deps)).toBe(1);
     expect(f.lines.error.join('\n')).toMatch(/Recover: npm run rta:restore/);
     expect(f.names()).toContain('release');
+  });
+});
+
+describe('onTakeoverCrash', () => {
+  const crash = (f, { snapshotLeft = true, releaseLock = true, release } = {}) =>
+    onTakeoverCrash({
+      event: 'uncaughtException',
+      err: new Error('read ECONNRESET'),
+      owner: OWNER,
+      releaseLock,
+      deps: { ...f.deps, snapshotLeft: () => snapshotLeft, ...(release && { release }) },
+    });
+
+  it('reports a failed restore and the recover command when the snapshot is left', async () => {
+    const f = fakes();
+    expect(await crash(f)).toBe(1);
+    const out = f.lines.error.join('\n');
+    expect(out).toMatch(/\[rta-restore\] uncaughtException: read ECONNRESET/);
+    expect(out).toMatch(/the restore failed. Recover: npm run rta:restore/);
+  });
+
+  it('reports the registry restored when the snapshot is gone', async () => {
+    const f = fakes();
+    expect(await crash(f, { snapshotLeft: false })).toBe(1);
+    expect(f.lines.log.join('\n')).toMatch(/device registry restored: left as found/);
+    expect(f.lines.error.join('\n')).not.toMatch(/Recover/);
+  });
+
+  it('frees the lock when the runner is gone and it held one', async () => {
+    const f = fakes({ ownerAlive: false });
+    await crash(f);
+    expect(f.names()).toContain('release');
+  });
+
+  it('keeps the lock when the runner is alive', async () => {
+    const f = fakes({ ownerAlive: true });
+    await crash(f);
+    expect(f.names()).not.toContain('release');
+  });
+
+  it('keeps the lock when the runner held none', async () => {
+    const f = fakes({ ownerAlive: false });
+    await crash(f, { releaseLock: false });
+    expect(f.names()).not.toContain('release');
+  });
+
+  it('prints the could-not-release line and still resolves 1 when the release fails', async () => {
+    const f = fakes({ ownerAlive: false });
+    const release = async () => {
+      throw new Error('busy');
+    };
+    expect(await crash(f, { release })).toBe(1);
+    expect(f.lines.error.join('\n')).toMatch(/could not release the device lock: busy/);
   });
 });

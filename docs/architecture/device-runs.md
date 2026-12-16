@@ -14,7 +14,7 @@ related-files:
   - tests/scripts/unit/run-record.test.js
   - scripts/device-time-check.js
   - scripts/ci/device-time-baseline.sh
-last-reviewed: 2026-12-14
+last-reviewed: 2026-12-16
 ---
 
 # Device runs
@@ -139,6 +139,7 @@ For an account with a password, set `MEASURE_SIGNIN_PASSWORD` in `.env` rather t
 - **A crashed holder's lease expires after 15 minutes.** Live holders renew every 5 minutes, so a long `screenshots:capture` never expires.
 - **An `F5` session holds the lock until it ends.** `F5` deploys through the BrightScript extension, so `.vscode/tasks.json` runs `node scripts/device-lock.js hold`, then `confirm-hold`, before the build, and `release-hold` when the debug session ends. It locks the Roku in `brightscript.debug.host`, not `ROKU_IP`, because that is where `F5` deploys. `confirm-hold` is what stops `F5`: VS Code counts a background task as succeeded once its output reaches the task's end pattern, refusal included, so only a plain task's exit code stops the chain. The refusal's reason still shows in **Problems**.
 - **`rta-restore.js` takes no lock,** since it is the repair for an abandoned run, which may have left one behind.
+- **`device:release` refuses while the snapshot's owner is alive.** A stopped run's restore helper holds the device until its restore ends and frees the lock itself; a release before then let the next run deploy under the restore, which reset the helper's connection and killed it. The helper's own release passes `--force`.
 
 What a contributor sees when the device is locked, and the commands for it, are in [When the device is locked](../dev/rta-tests.md#when-the-device-is-locked).
 
