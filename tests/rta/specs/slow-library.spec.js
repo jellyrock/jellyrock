@@ -15,8 +15,6 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { failRequests, heldRequests } from '../lib/failRequests.js';
 import { appWait, home, libraryGrid } from '../lib/screens/index.js';
 import { Key, press, see } from '../lib/verbs.js';
@@ -38,9 +36,7 @@ beforeAll(async () => {
 });
 
 async function freshApp() {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch({ reason: 'seed' });
-  await assertSeedTookEffect(expectedServer, 'slow-library');
+  await home.arrive({ session, locale: LOCALE, label: 'slow-library' });
 }
 
 it('backing out of a slow first page frees its pool slot and its spinner', async (testCtx) => {

@@ -12,11 +12,9 @@ import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { PAGE_SIZE } from '../lib/fixture-contract.js';
 import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
-import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
 import { arrange } from '../lib/arrange.js';
 import { failRequests } from '../lib/failRequests.js';
-import { libraryGrid } from '../lib/screens/index.js';
+import { home, libraryGrid } from '../lib/screens/index.js';
 import { see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -31,9 +29,7 @@ beforeAll(async () => {
 });
 
 async function freshApp() {
-  const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch({ reason: 'seed' });
-  await assertSeedTookEffect(expectedServer, 'grid-paging');
+  await home.arrive({ session, locale: LOCALE, label: 'grid-paging' });
 }
 
 /** How many movies the library holds, from the server. */

@@ -475,8 +475,8 @@ describe('reuseVerdict', () => {
     expect(v.match(/S\/k\d/g)).toHaveLength(5);
   });
   it('restarts when a test hook changed', () => {
-    expect(reuseVerdict(last(), current({ hooks: { rtaGridPageSize: 3 } })).reason).toBe(
-      'test hook changed: rtaGridPageSize',
+    expect(reuseVerdict(last(), current({ hooks: { rtaSignInHoldMs: 3 } })).reason).toBe(
+      'test hook changed: rtaSignInHoldMs',
     );
   });
   it('restarts when a test wrote m.global with arrange, naming the paths', () => {
@@ -507,6 +507,13 @@ describe('reuseVerdict', () => {
     );
     expect(v).toEqual({ reason: null, restore: [], hooks: ['rtaSkeletonHoldMs'] });
   });
+  it('writes back a changed rtaGridPageSize instead of restarting', () => {
+    const v = reuseVerdict(
+      last({ hooks: { rtaGridPageSize: 0 } }),
+      current({ hooks: { rtaGridPageSize: 10 } }),
+    );
+    expect(v).toEqual({ reason: null, restore: [], hooks: ['rtaGridPageSize'] });
+  });
   it('restarts while a slowed answer holds a pool slot', () => {
     const v = reuseVerdict(
       last({ hooks: { rtaFailRequests: [] } }),
@@ -533,6 +540,7 @@ describe('live hooks', () => {
   it('names the app code that reads each one', () => {
     expect(LIVE_HOOKS.rtaFailRequests).toContain('ApiQueueTask');
     expect(LIVE_HOOKS.rtaFailRequests).toContain('SideEffectTask');
+    expect(LIVE_HOOKS.rtaGridPageSize).toContain('LoadItemsTask2');
     expect(LIVE_HOOKS.rtaSkeletonHoldMs).toContain('LoadItemsTask2');
   });
   it('lists only test hooks', () => {
