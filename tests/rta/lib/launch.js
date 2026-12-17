@@ -48,6 +48,8 @@ const HELD_ANSWERS = 'rtaHeldRequests';
 export const LIVE_HOOKS = {
   rtaFailRequests:
     'ApiQueueTask and SideEffectTask observe m.global.rtaFailRequests and swap in the new rules on each change',
+  rtaGridPageSize:
+    'LoadItemsTask2.init() reads m.global.rtaGridPageSize, and BaseGridView makes a new LoadItemsTask2 for each page load',
   rtaSkeletonHoldMs:
     'LoadItemsTask2 reads m.global.rtaSkeletonHoldMs each time a genre load reaches its skeleton stage',
 };

@@ -30,14 +30,7 @@ import {
   selectBitrateCapMovie,
 } from '../lib/jellyfin.js';
 import { MIN_BITRATE_CAP_SOURCE_BPS } from '../lib/fixture-contract.js';
-import {
-  seedHome,
-  seedLibraryLanding,
-  assertSeedTookEffect,
-  clearUserSettings,
-  userSettingValues,
-} from '../lib/seed.js';
-import { hardRelaunch } from '../lib/driver.js';
+import { liveLanding, clearUserSettings, userSettingValues } from '../lib/seed.js';
 import { home, videoPlayer, listDialog, overlayDialog, itemDetails } from '../lib/screens/index.js';
 import { Key, press, see, read, fieldIs, focusIn, focusId, focusText } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
@@ -128,11 +121,13 @@ async function expectNoPlaybackCap() {
  * can reach the player and pause it.
  */
 async function pausedOsd(userSettings = null, itemId = heroId) {
-  const expectedServer = await seedHome(session, LOCALE, { userSettings: userSettings ?? {} });
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'pausedOsd',
+    userSettings: userSettings ?? {},
+  });
   if (!userSettings) await expectNoPlaybackCap();
-  await hardRelaunch({ reason: 'seed' }); // never plain relaunch: only hardRelaunch confirms the cold start
-  await assertSeedTookEffect(expectedServer, 'pausedOsd');
-  await home.settled();
 
   // Cast rather than walk the grid: this spec is about the dialogs, and every
   // press between Home and the player is a chance to fail for another reason.
@@ -201,11 +196,13 @@ function sameIds(sections, rowIds) {
  * helper avoided the only state that reproduces it.
  */
 async function playingOsd(userSettings = null) {
-  const expectedServer = await seedHome(session, LOCALE, { userSettings: userSettings ?? {} });
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'playingOsd',
+    userSettings: userSettings ?? {},
+  });
   if (!userSettings) await expectNoPlaybackCap();
-  await hardRelaunch({ reason: 'seed' });
-  await assertSeedTookEffect(expectedServer, 'playingOsd');
-  await home.settled();
 
   await videoPlayer.cast(heroId);
   await videoPlayer.mediaPlaying('osd auto-hide');
@@ -213,10 +210,12 @@ async function playingOsd(userSettings = null) {
 }
 
 it('series watched button opens the standard confirm dialog; back cancels it', async () => {
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'tvshows'), 'shows');
-  await hardRelaunch({ reason: 'seed' });
-  await assertSeedTookEffect(expectedServer, 'series watched dialog', { landing });
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'series watched dialog',
+    live: liveLanding(libraryIdFor(libraries, 'tvshows'), 'shows'),
+  });
   await itemDetails.arrive({ kind: 'series', ctx: { libraries } });
 
   // The group walk, the identity gate and the pressed-on capture all live in
@@ -327,12 +326,12 @@ it('series watched button opens the standard confirm dialog; back cancels it', a
 // findable by the shared id, and passing `returnFocusTo` explicitly still lands
 // focus back on the opener rather than wherever derivation would have guessed.
 it('item description opens the overview overlay; back restores focus to it', async () => {
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'movies'), 'movies', {
-    layout: 'presentation',
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'item description overlay',
+    live: liveLanding(libraryIdFor(libraries, 'movies'), 'movies', { layout: 'presentation' }),
   });
-  await hardRelaunch({ reason: 'seed' });
-  await assertSeedTookEffect(expectedServer, 'item description overlay', { landing });
   await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
 
   // Guard the fixture before asserting on it: a movie with no overview leaves
@@ -390,12 +389,12 @@ it('item description opens the overview overlay; back restores focus to it', asy
 // spare), so a content-dependent version of this test would silently assert the
 // non-scrolling branch, which is the branch that passes either way.
 it('a scrolling overview overlay opens focused on the text, not on OK', async () => {
-  const expectedServer = await seedHome(session, LOCALE);
-  const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'movies'), 'movies', {
-    layout: 'presentation',
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'scrolling overview overlay',
+    live: liveLanding(libraryIdFor(libraries, 'movies'), 'movies', { layout: 'presentation' }),
   });
-  await hardRelaunch({ reason: 'seed' });
-  await assertSeedTookEffect(expectedServer, 'scrolling overview overlay', { landing });
   await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
 
   const overview = await itemDetails.overview();
