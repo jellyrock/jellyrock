@@ -14,7 +14,7 @@ import { ODC_PORT, odcIsResident } from '../../../scripts/lib/odc-probe.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { sleep, waitLandingSettled } from './steps.js';
 import { withTimeout } from './timeout.js';
-import { callerSite, timedAt } from './step-timing.js';
+import { callerSite, recordLaunch, timedAt } from './step-timing.js';
 
 export { ecp, odc, device, utils };
 
@@ -507,13 +507,46 @@ export async function waitChannelExited({
 }
 
 /**
- * Timed under `relaunch`; see `hardRelaunchUntimed` for the options.
- *
- * @type {typeof hardRelaunchUntimed}
+ * Why a cold start happened, one kind per call, so a run's launch records group by cause.
+ * Frozen for the same reason `FAILURE_KINDS` is: a new wording would split a group.
  */
-export function hardRelaunch(...args) {
+export const COLD_START_REASONS = Object.freeze({
+  'reuse-check': 'startFrom() found the last start could not be reused',
+  seed: 'the app reads a registry seed only at a cold start',
+  'under-test': 'the cold start is what the test checks',
+  'sign-in': 'a sign-in screen only a fresh start lands on',
+  'server-state': 'the app reads this server state only at sign-in',
+  restore: 'the registry restore reads back what survives a cold start',
+});
+
+/**
+ * Timed under `relaunch`, and recorded as a `launch` record; see `hardRelaunchUntimed` for
+ * `timing` and `params`.
+ *
+ * @param {object} [options]
+ * @param {'polled'|'fixed'} [options.timing]
+ * @param {Record<string, string>} [options.params]
+ * @param {keyof typeof COLD_START_REASONS} [options.reason] why the app must start cold
+ * @param {string} [options.detail] the record's reason text in place of the kind's
+ * @param {string} [options.label] the caller's label for the record
+ */
+export async function hardRelaunch(options = {}) {
   // callerSite() runs in this body so its depth 3 is the caller of hardRelaunch().
-  return timedAt('relaunch', callerSite(), () => hardRelaunchUntimed(...args));
+  const site = callerSite();
+  const { reason, detail, label, ...rest } = options;
+  if (reason !== undefined && !Object.hasOwn(COLD_START_REASONS, reason)) {
+    throw new Error(
+      `hardRelaunch: unknown reason ${JSON.stringify(reason)}; add it to COLD_START_REASONS`,
+    );
+  }
+  recordLaunch({
+    reused: false,
+    cause: reason ?? null,
+    reason: detail ?? (reason ? COLD_START_REASONS[reason] : 'no reason given'),
+    site,
+    ...(label ? { label } : {}),
+  });
+  return timedAt('relaunch', site, () => hardRelaunchUntimed(rest));
 }
 
 /**

@@ -32,7 +32,7 @@ beforeAll(async () => {
 
 async function freshApp() {
   const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'grid-paging');
 }
 

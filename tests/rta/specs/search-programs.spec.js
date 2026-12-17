@@ -52,7 +52,7 @@ it('lists only the guide programs that match the search', async (testCtx) => {
   ).toBeGreaterThan(expected.length);
 
   const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'search-programs');
   await search.openKeyboard();
   await search.typeQuery(QUERY);

@@ -3371,6 +3371,14 @@ Measured 2026-12-16 on the Stick 4K over the four specs: 25 of 25 passed on `mai
 
 Every Home tab's row list reports readiness through one per-row ledger (`rowListReadiness`): a fill per row, resolved when its load answers, painted when the visible span has resolved and checked again whenever the span is recomputed, settled when every row has. `waitHome()` and the cold-start landing both wait for the active list's ledger to settle, and the harness names Home's tabs in one table (`HOME_TABS`), so a new tab is one row there plus its own `begin`, `declareRow` and `resolveRow` calls; a unit test fails a tab whose list opens no ledger under its name. Rejected: `either` (pass on rows or on settled, which keeps the skeleton-row early pass), `minimal` (copy `HomeRows`' code into each list) and `unify-grids` (move library grids off `loadState` onto the ledger now), which is weighed again when a Genres tab is designed, since it may come in a grid shape.
 
+## decision-id: rta-cold-start-reason-kinds
+
+**date**: 2026-12-16
+**status**: accepted
+**related-files**: tests/rta/lib/driver.js, tests/rta/lib/step-timing.js, tests/rta/lib/launch.js
+
+Every RTA cold start writes a `launch` record with a `cause` and its call `site`: `hardRelaunch()` takes a `reason` from the frozen `COLD_START_REASONS` set (`reuse-check`, `seed`, `under-test`, `sign-in`, `server-state`, `restore`) and writes the restart record itself, so no call site can skip it, and a scan test in `driver.test.js` fails a call that names none. Rejected free-text reasons at the call sites: a new wording would split a group, the same reason `FAILURE_KINDS` is frozen. `startFrom()` keeps its verdict text as `reason`, since its detail explains each restart; `cause` is the field to group by.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

@@ -156,7 +156,7 @@ async function retainedAfter(walk, label) {
     libraryIdFor(ctx.libraries, 'movies'),
     MOVIES_GRID.landing,
   );
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
+  await hardRelaunch({ reason: 'seed' }); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, label, { landing });
   await home.settled();
 

@@ -94,7 +94,7 @@ it('resuming a suspended grid does not manufacture cell appearances', async (tes
   // caught 2026-08-22 by the full suite after the spec had passed twice in isolation.
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, moviesId, MOVIES_GRID.landing);
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
+  await hardRelaunch({ reason: 'seed' }); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'cell-load suspend/resume', { landing });
 
   await home.settled();

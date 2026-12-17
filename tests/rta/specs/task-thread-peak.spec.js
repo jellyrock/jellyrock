@@ -78,7 +78,7 @@ beforeAll(async () => {
   // the device was last signed into by another run. It would pass against the wrong
   // fixture and report a peak for a library nobody chose.
   const expectedServer = await seedHome(session, RTA_CONFIG.languages[0]);
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
+  await hardRelaunch({ reason: 'seed' }); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'task-thread peak');
   await home.settled();
   bench = await mountTaskLedgerBench({ id: 'taskThreadPeak' });

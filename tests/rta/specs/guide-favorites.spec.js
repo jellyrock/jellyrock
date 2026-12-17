@@ -109,7 +109,7 @@ const aligned = (edge) => typeof edge === 'number' && edge % 1800 === 0;
 async function openGuide(label) {
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, libraryId, 'guide');
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, label, { landing });
   await home.settled();
   await libraryGrid.arrive({ collectionType: 'livetv', libraryId });

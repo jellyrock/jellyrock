@@ -1074,7 +1074,7 @@ it('a membership the app exit left behind is remembered, and ended at the next l
 
   // The app exit: nothing posts Leave. Home's first run then leaves whatever the registry
   // remembers, before Home finishes mounting, and forgets it.
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'under-test' });
   await home.settled();
   expect(
     await savedGroup(session.userId),

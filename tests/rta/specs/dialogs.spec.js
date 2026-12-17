@@ -130,7 +130,7 @@ async function expectNoPlaybackCap() {
 async function pausedOsd(userSettings = null, itemId = heroId) {
   const expectedServer = await seedHome(session, LOCALE, { userSettings: userSettings ?? {} });
   if (!userSettings) await expectNoPlaybackCap();
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
+  await hardRelaunch({ reason: 'seed' }); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'pausedOsd');
   await home.settled();
 
@@ -203,7 +203,7 @@ function sameIds(sections, rowIds) {
 async function playingOsd(userSettings = null) {
   const expectedServer = await seedHome(session, LOCALE, { userSettings: userSettings ?? {} });
   if (!userSettings) await expectNoPlaybackCap();
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'playingOsd');
   await home.settled();
 
@@ -215,7 +215,7 @@ async function playingOsd(userSettings = null) {
 it('series watched button opens the standard confirm dialog; back cancels it', async () => {
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'tvshows'), 'shows');
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'series watched dialog', { landing });
   await itemDetails.arrive({ kind: 'series', ctx: { libraries } });
 
@@ -331,7 +331,7 @@ it('item description opens the overview overlay; back restores focus to it', asy
   const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'movies'), 'movies', {
     layout: 'presentation',
   });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'item description overlay', { landing });
   await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
 
@@ -394,7 +394,7 @@ it('a scrolling overview overlay opens focused on the text, not on OK', async ()
   const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'movies'), 'movies', {
     layout: 'presentation',
   });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'scrolling overview overlay', { landing });
   await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
 

@@ -10,13 +10,27 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, expect } from 'vitest';
 import { ecp, odc } from 'roku-test-automation';
 import { setupRtaEnv } from '../lib/driver.js';
-import { diffSnapshot, instrumentClient, stepClock } from '../lib/step-timing.js';
+import {
+  diffSnapshot,
+  instrumentClient,
+  setLaunchRecorder,
+  stepClock,
+} from '../lib/step-timing.js';
 import { invalidateLaunch } from '../lib/launch.js';
 import { recordTiming } from '../../../scripts/run-record.js';
 
 setupRtaEnv();
 instrumentClient(odc, 'odc');
 instrumentClient(ecp, 'ecp');
+setLaunchRecorder((entry) => {
+  const state = expect.getState();
+  recordTiming({
+    kind: 'launch',
+    file: path.relative(process.cwd(), state.testPath ?? ''),
+    name: state.currentTestName ?? null,
+    ...entry,
+  });
+});
 
 const fileStart = stepClock.snapshot();
 let testStart = stepClock.snapshot();

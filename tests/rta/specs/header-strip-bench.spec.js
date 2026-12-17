@@ -51,7 +51,7 @@ async function openLibrary(collectionType, view, layout) {
   }
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, libraryId, view, { layout });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, `strip ${collectionType}`, landing ? { landing } : {});
   await home.settled();
   await libraryGrid.arrive({ collectionType, libraryId });

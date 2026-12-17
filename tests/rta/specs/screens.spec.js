@@ -96,7 +96,7 @@ for (const screen of SCREENS) {
           else if (screen.state === 'serverSelect')
             expectedServer = await seedServerSelect(session, LOCALE);
           if (landing) await seedLibraryLanding(session, libraryId, view, options);
-          await hardRelaunch();
+          await hardRelaunch({ reason: 'sign-in' });
           await assertSeedTookEffect(expectedServer, screen.name, { landing });
         }
         if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"

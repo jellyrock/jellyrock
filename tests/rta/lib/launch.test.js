@@ -118,6 +118,24 @@ describe('startFrom', () => {
     expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
   });
 
+  it("records a reused start itself and leaves the restart's record to hardRelaunch", async () => {
+    const { setLaunchRecorder } = await import('./step-timing.js');
+    const recorder = vi.fn();
+    setLaunchRecorder(recorder);
+    try {
+      await startFrom(opts);
+      await startFrom(opts);
+    } finally {
+      setLaunchRecorder(null);
+    }
+    expect(mocks.hardRelaunch).toHaveBeenCalledTimes(1);
+    expect(mocks.hardRelaunch).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'reuse-check', detail: 'first test in the file' }),
+    );
+    expect(recorder).toHaveBeenCalledWith(expect.objectContaining({ reused: true, reason: null }));
+    expect(recorder).not.toHaveBeenCalledWith(expect.objectContaining({ reused: false }));
+  });
+
   it('reuses Home from column one', async () => {
     await startFrom(opts);
     position = [0, 1];

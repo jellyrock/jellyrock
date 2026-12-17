@@ -55,7 +55,7 @@ afterAll(async () => {
     await setServerLanding(session, key, previous ?? '');
   }
   // The app read the changed picks at its last sign-in; a cold start reads them again.
-  if (serverRestores.length) await hardRelaunch();
+  if (serverRestores.length) await hardRelaunch({ reason: 'server-state' });
 });
 
 /** The web's pick for `key` on the server now, `''` for none. */
@@ -77,7 +77,7 @@ async function pickOnServer(key, value) {
 async function openFresh(label, collectionType, libraryId) {
   const expectedServer = await seedHome(session, LOCALE);
   // seedHome clears every display.* key: the Roku keeps no pick.
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, label);
   await home.settled();
   await libraryGrid.arrive({ collectionType, libraryId });
@@ -85,7 +85,7 @@ async function openFresh(label, collectionType, libraryId) {
 
 /** A cold start keeping the registry as it is, then the library opened again. */
 async function reopen(collectionType, libraryId) {
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'under-test' });
   await home.settled();
   await libraryGrid.arrive({ collectionType, libraryId });
 }
@@ -193,7 +193,7 @@ it("Live TV follows the web client's livetv pick", async (testCtx) => {
   await pickOnServer('livetv', 'guide');
 
   const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'default tab live tv');
   await home.settled();
   // The guide loads no grid run, so wait on the tab rather than a loaded grid.

@@ -51,7 +51,7 @@ it('the item count turned off in Settings leaves the library strip at once, with
   if (!moviesId) testCtx.skip('server has no "movies" library');
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, moviesId, 'movies', { layout: 'grid' });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'settings reach the library', { landing });
   await home.settled();
   await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
@@ -97,7 +97,7 @@ it('the watch badge setting changed in Settings redraws the badges of a library 
   if (!tvId) testCtx.skip('server has no "tvshows" library');
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, tvId, 'shows', { layout: 'grid' });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'settings reach the TV library', { landing });
   await home.settled();
   await libraryGrid.arrive({ collectionType: 'tvshows', libraryId: tvId });
@@ -150,7 +150,7 @@ it('the watch badge setting changed in Settings redraws the badges of a library 
 
 it('a row layout changed in Settings lays Home out again when Back returns there', async () => {
   const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'settings reach Home');
   await home.settled();
   const list = await home.listId();
@@ -177,7 +177,7 @@ it('Hide Taglines turned on in Settings reaches a details screen left from its d
   const hero = await getHero(session);
   if (!hero.id) testCtx.skip('the server has no hero movie');
   const expectedServer = await seedHome(session, LOCALE);
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'settings reach details');
   await home.settled();
   await deepLink(hero.id, {
