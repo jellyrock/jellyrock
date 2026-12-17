@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update brighterscript-formatter from v1.8.5 to v1.8.6 ([#1609](https://github.com/jellyrock/jellyrock/pull/1609)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update spellchecker-cli from v7.0.6 to v7.0.7 ([#1584](https://github.com/jellyrock/jellyrock/pull/1584)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update prettier from v3.10.2 to v3.10.3 ([#1588](https://github.com/jellyrock/jellyrock/pull/1588)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update rimraf from v6.1.4 to v6.1.5 ([#1563](https://github.com/jellyrock/jellyrock/pull/1563)) by [@renovate[bot]](https://github.com/apps/renovate)
