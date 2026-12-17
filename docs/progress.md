@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-16
+last-updated: 2026-12-17
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-17: test(rta): One readiness rule for every Home tab
 - 2026-12-16: chore(scripts): Close the dirty-tree flake-check followup by audit
 - 2026-12-16: chore(scripts): Keep `device:release` and the RTA restore helper safe
 - 2026-12-16: test(rta): Share Home starts in the library-landing specs
@@ -124,10 +125,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-12-05: test(rta): Skip the device run when no change can reach it
 - 2026-12-05: ci(rta): Prove release coverage and speed up local device tests
 - 2026-12-04: fix(audio): Keep FLAC playing when seeking is unavailable
-- 2026-12-02: chore(screenshots): Remove `docs/screenshots`, keep images in folders
-- 2026-12-02: chore(screenshots): Capture into its own repo and publish through a PR
-- 2026-12-02: chore(screenshots): Capture menu and Favorites screens as lossy WebP
-- 2026-12-02: test(rta): Time device tests and reuse the app between tests
 
 ## Open followups
 
