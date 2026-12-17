@@ -57,7 +57,7 @@ async function settle() {
 async function sampleOnce(libraryId, columns, n) {
   const expectedServer = await seedHome(session, RTA_CONFIG.languages[0]);
   const landing = await seedLibraryLanding(session, libraryId, 'albums', { columns });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, `cost ${columns}`, { landing });
   await home.settled();
   const memoryHomeMb = await appMemoryMb();

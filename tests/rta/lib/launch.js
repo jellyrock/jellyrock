@@ -6,8 +6,6 @@
  * `LIVE_HOOKS`, written back) and the hour are what they were at the last cold start, the
  * next test can begin by returning to the Home tab with focus at row 0, column 0.
  */
-import path from 'node:path';
-import { expect } from 'vitest';
 import { odc, ecp } from 'roku-test-automation';
 import { hardRelaunch } from './driver.js';
 import { assertSeedTookEffect } from './seed.js';
@@ -23,13 +21,9 @@ import {
   getActiveVals,
   waitHomeRows,
 } from './steps.js';
-import { callerSite, timedAt } from './step-timing.js';
+import { callerSite, recordLaunch, timedAt } from './step-timing.js';
 import { refuseIfHeld } from './verbs.js';
-import {
-  crossesHourBoundary,
-  recordTiming,
-  runServerResetsHourly,
-} from '../../../scripts/run-record.js';
+import { crossesHourBoundary, runServerResetsHourly } from '../../../scripts/run-record.js';
 
 /** Every `m.global` test hook the specs set. `launch.test.js` fails when a spec sets one not listed here. */
 export const RTA_HOOK_FIELDS = [
@@ -204,27 +198,6 @@ async function readCurrent() {
 }
 
 /**
- * Write the launch verdict to the run record, so a run says why each restart happened.
- * Registry keys appear by name only. A timing record must never fail a test.
- */
-function recordLaunch(label, reused, reason, putBack = []) {
-  try {
-    const state = expect.getState();
-    recordTiming({
-      kind: 'launch',
-      file: path.relative(process.cwd(), state.testPath ?? ''),
-      name: state.currentTestName ?? null,
-      label,
-      reused,
-      reason,
-      ...(putBack.length ? { putBack } : {}),
-    });
-  } catch (err) {
-    console.warn(`[rta] launch record: ${err?.message ?? err}`);
-  }
-}
-
-/**
  * Make the next `startFrom` restart, for state the reuse check cannot read and `arrange()` did
  * not write, such as server state or a direct launch.
  */
@@ -387,17 +360,16 @@ export async function startFrom({ key, seed, expectedServer, landing = null, liv
       const putBack = [...restore.map((r) => `${r.section}/${r.key}`), ...hooks];
       const put = putBack.join(', ');
       console.log(`[rta] launch reused (${label})${put ? `, put back: ${put}` : ''}`);
-      recordLaunch(label, true, null, putBack);
+      recordLaunch({ label, reused: true, reason: null, ...(putBack.length ? { putBack } : {}) });
       return;
     } catch (err) {
       reason = `back to Home failed: ${err?.message ?? err}`;
     }
   }
   console.log(`[rta] launch restarted (${label}): ${reason}`);
-  recordLaunch(label, false, reason);
   last = null;
   await seed();
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'reuse-check', detail: reason, label });
   await assertSeedTookEffect(expectedServer, label, { landing });
   await assertHomeStart(label);
   last = { key, ...(await readCurrent()), at: new Date().toISOString() };

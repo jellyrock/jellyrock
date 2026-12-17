@@ -414,7 +414,7 @@ export function readRecoveries(file = recoveriesPath()) {
  * measured. Entry shape: `{ kind: 'file' | 'suite' | 'test', name, ms, state }`, plus
  * `file` on a `test`. `state` is the runner's word, or null when it gives none. Two more
  * kinds ride the same stream: `steps` (a test's or file's time per step category) and
- * `launch` (`{ file, name, label, reused, reason, putBack }`, one per `startFrom` call).
+ * `launch` (`{ file, name, label, reused, reason, cause, site, putBack }`, one per `startFrom` reuse and one per cold start).
  */
 export const timingsPath = () => path.join(recordDir(), 'timings.jsonl');
 
@@ -441,7 +441,7 @@ export function readTimings(file = timingsPath(), options) {
  * Split timing records into the ledger's `timings` (files and suites) and the per-test
  * `testTimings` that only `run-meta.json` carries, each slowest first, plus the per-step
  * `stepTimings` records and the `launches` records (whether `startFrom` reused the app or
- * restarted it, and why), each in recorded order. A record that is not an object or has no
+ * restarted it, and why; they cover every cold start, not only `startFrom`'s), each in recorded order. A record that is not an object or has no
  * finite `ms` is dropped, and so is a launch record with no boolean `reused`.
  */
 export function foldTimings(records) {

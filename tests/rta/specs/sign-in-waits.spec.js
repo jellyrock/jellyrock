@@ -152,7 +152,7 @@ it('Back during a server connect returns to Submit and leaves no server saved', 
   await see(serverPicker.shown, { for: AFTER_HOLD_MS, label: 'SetServerScreen shown again' });
   expect(await serverPicker.savedServerValue(), 'no server saved after the cancel').toBe(undefined);
   // What the viewer sees of it: a cold start lands where it would have before the attempt.
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'under-test' });
   await see(serverPicker.open, {
     label: 'a cold start back on the server picker',
     timeout: 30000,
@@ -238,7 +238,7 @@ it('Back while a server switch probes the other server keeps the viewer where th
     serverUrl: 'http://192.0.2.1:8096',
   };
   const expectedServer = await seedHomeWithSavedServers(session, [session, unreachable], LOCALE);
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'sign-in-waits');
   await home.settled();
   const libraries = await getLibraries(session);

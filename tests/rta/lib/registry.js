@@ -561,7 +561,7 @@ async function applyRestore(saved, { attempts, label, accept = false }) {
     // Cold start, so the verify below reads what SURVIVES rather than what we
     // wrote over a still-running app. Fixed timing: this is the user's own registry,
     // and its server may be slow or unreachable, so no screen is promised to land.
-    await hardRelaunch({ timing: 'fixed' });
+    await hardRelaunch({ timing: 'fixed', reason: 'restore' });
 
     // Local reads keep their retry behavior. CI requires an actual verification read.
     // Locally the failure is swallowed into "nothing came

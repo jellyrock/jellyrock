@@ -71,8 +71,10 @@ const {
   ensureOdcReachable,
   waitChannelExited,
   hardRelaunch,
+  COLD_START_REASONS,
   checkRemoteKeys,
 } = await import('./driver.js');
+const { setLaunchRecorder } = await import('./step-timing.js');
 
 describe('stageRtaFlags — what a deploy rewrites in the staged bs_const', () => {
   it('turns readiness on for an RTA deploy (the screenshot build arrives with it off)', () => {
@@ -409,6 +411,7 @@ describe('hardRelaunch — a confirmed cold start, then the landing', () => {
   });
   afterEach(() => {
     probe.impl = null;
+    setLaunchRecorder(null);
   });
 
   it('presses Home, confirms the exit, launches, then waits for port, scene and landing', async () => {
@@ -438,6 +441,65 @@ describe('hardRelaunch — a confirmed cold start, then the landing', () => {
   it('refuses an unknown timing before it presses anything', async () => {
     await expect(hardRelaunch({ timing: 'fast' })).rejects.toThrow(/timing must be/);
     expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('records each cold start with its cause and call site', async () => {
+    const recorder = vi.fn();
+    setLaunchRecorder(recorder);
+    await hardRelaunch({ timing: 'fixed', reason: 'seed' });
+    expect(recorder).toHaveBeenCalledTimes(1);
+    expect(recorder).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        reused: false,
+        cause: 'seed',
+        reason: COLD_START_REASONS.seed,
+        site: expect.stringContaining('driver.test.js'),
+      }),
+    );
+    await hardRelaunch({
+      timing: 'fixed',
+      reason: 'reuse-check',
+      detail: 'a different start',
+      label: 'x',
+    });
+    expect(recorder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cause: 'reuse-check', reason: 'a different start', label: 'x' }),
+    );
+  });
+
+  it('refuses an unknown reason before pressing a key', async () => {
+    await expect(hardRelaunch({ reason: 'nope' })).rejects.toThrow(/unknown reason/);
+    expect(sendKeypress).not.toHaveBeenCalled();
+  });
+
+  it('every hardRelaunch call in the RTA specs and lib names a known reason', () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    const files = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.name.endsWith('.js') && !e.name.endsWith('.test.js') && e.name !== 'driver.js') {
+          files.push(full);
+        }
+      }
+    };
+    walk(path.join(root, 'specs'));
+    walk(path.join(root, 'lib'));
+    let calls = 0;
+    const unnamed = [];
+    for (const file of files) {
+      const text = fs.readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/await hardRelaunch\(([^)]*)\)/g)) {
+        calls += 1;
+        const kind = /reason:\s*'([^']+)'/.exec(m[1])?.[1];
+        if (!kind || !Object.hasOwn(COLD_START_REASONS, kind)) {
+          unnamed.push(`${path.relative(root, file)}: ${m[1]}`);
+        }
+      }
+    }
+    expect(calls).toBeGreaterThan(0);
+    expect(unnamed).toEqual([]);
   });
 });
 

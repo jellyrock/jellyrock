@@ -52,7 +52,7 @@ async function drawAndCapture(part, libraryId, columns, areTitlesShown) {
     columns,
     titles: areTitlesShown,
   });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, `grid ${part.name}`, landing ? { landing } : {});
   await home.settled();
   await libraryGrid.arrive({ collectionType: part.type, libraryId });

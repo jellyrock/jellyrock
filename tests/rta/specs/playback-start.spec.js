@@ -202,7 +202,7 @@ it("Play on a song's details opens the audio player", async () => {
     libraryIdFor(ctx.libraries, 'music'),
     'albums',
   );
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'playback-start', { landing });
   await itemDetails.arrive({ kind: 'song', ctx });
   await itemDetails.focusButton('playButton');

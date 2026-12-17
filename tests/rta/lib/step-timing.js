@@ -99,6 +99,23 @@ export const stepClock = createStepClock();
 export const timed = (category, fn) => stepClock.timed(category, fn);
 export const timedAt = (category, site, fn) => stepClock.timedAt(category, site, fn);
 
+/** The launch recorder the RTA test setup installs; nothing records outside a test run. */
+let launchRecorder = null;
+
+/** Install the function that writes each `launch` record (`env-setup.js` does, per worker). */
+export function setLaunchRecorder(fn) {
+  launchRecorder = fn;
+}
+
+/** Hand one launch verdict to the recorder. A timing record must never fail a test. */
+export function recordLaunch(entry) {
+  try {
+    launchRecorder?.(entry);
+  } catch (err) {
+    console.warn(`[rta] launch record: ${err?.message ?? err}`);
+  }
+}
+
 const MARK = Symbol.for('jellyrock.stepTiming');
 const SKIPPED = new Set([
   'constructor',

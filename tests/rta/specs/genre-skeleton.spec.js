@@ -59,7 +59,7 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
 
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, moviesId, 'genres');
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, 'genre-skeleton', { landing });
 
   // Widen the skeleton window BEFORE the genre load starts. It lives in app memory only: the

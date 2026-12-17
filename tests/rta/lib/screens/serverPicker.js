@@ -16,7 +16,7 @@ const picker = focusIn('#serverPicker');
 export const serverPicker = Object.freeze({
   async arrive({ session, locale, label }) {
     const expectedServer = await seedServerSelect(session, locale);
-    await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
+    await hardRelaunch({ reason: 'sign-in' }); // never plain relaunch: only hardRelaunch confirms the cold start
     await assertSeedTookEffect(expectedServer, label);
     await see(open, { timeout: 30000, label: 'the server picker' });
     await see(picker, { timeout: 15000, interval: 300, label: 'the saved server focused' });

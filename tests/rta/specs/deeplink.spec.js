@@ -230,7 +230,7 @@ it('a cast landing over an item confirm ends the confirm and focuses the new scr
   const libraries = await getLibraries(session);
   const expectedServer = await seedHome(session, LOCALE);
   const landing = await seedLibraryLanding(session, libraryIdFor(libraries, 'tvshows'), 'shows');
-  await hardRelaunch(); // never plain relaunch: only hardRelaunch confirms the cold start
+  await hardRelaunch({ reason: 'seed' }); // never plain relaunch: only hardRelaunch confirms the cold start
   await assertSeedTookEffect(expectedServer, 'cast over an item confirm', { landing });
   await itemDetails.arrive({ kind: 'series', ctx: { libraries } });
 

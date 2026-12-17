@@ -67,7 +67,7 @@ afterAll(async () => {
 async function freshAppWithTheme(label, themeKeys) {
   // The seed's reset clears every theme key in the same write that lays `themeKeys` over it.
   const expectedServer = await seedHome(session, LOCALE, { userSettings: themeKeys });
-  await hardRelaunch();
+  await hardRelaunch({ reason: 'seed' });
   await assertSeedTookEffect(expectedServer, label);
 }
 

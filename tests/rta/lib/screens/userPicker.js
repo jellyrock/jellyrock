@@ -48,7 +48,7 @@ export const userPicker = Object.freeze({
     }
     // hardRelaunch, not relaunch: only a confirmed cold start reads the seed, and a seed the
     // app never read leaves the suite silently driving a signed-IN app.
-    await hardRelaunch({ params });
+    await hardRelaunch({ params, reason: 'sign-in' });
     await assertSeedTookEffect(expectedServer, label);
   },
 
