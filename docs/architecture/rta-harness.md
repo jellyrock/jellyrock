@@ -9,7 +9,7 @@ related-files:
   - scripts/lint/rta-wait-inventory.js
   - scripts/lint/eslint-rules/rta-wait-justified.js
   - scripts/lint/eslint-rules/rta-sleep-budgeted.js
-last-reviewed: 2026-12-15
+last-reviewed: 2026-12-16
 ---
 
 # The RTA harness
@@ -32,7 +32,7 @@ Each category below carries its reason. `FN`, `ABS` and `ACT` are properties of 
 | `ABS` Waits for absence | The node is gone, and a departed node has no field left to observe. This is `waitDialogClosed`, whose JSDoc carries the argument for the dialog-dismiss sites that route through it. |
 | `ACT` `action:` retry loops | The re-press on each tick **is** the mechanism (see `resendDroppedKeys`). An observer would sit and watch for a key that never landed. |
 | `SETTLE` Plain field settle | The primitive could apply; it is ruled out below. |
-| `DYN` Dynamic `keyPath` | `scrollFocus`, whose `keyPath` is its caller's, and `waitHome`'s rows gate, whose list id is resolved at run time. Syntax can't classify them, so each carries a rule disable naming the reason, and the argument lives in its docblock. |
+| `DYN` Dynamic `keyPath` | `scrollFocus`, whose `keyPath` is its caller's, and `waitHome`'s settle gate, whose list id is resolved at run time. Syntax can't classify them, so each carries a rule disable naming the reason, and the argument lives in its docblock. |
 | `FOCUS_INSIDE` Focus containment (`waitFocusInside`) | ODC has no "observe global focus" primitive. Its requests offer `getFocusedNode`, `hasFocus` and `isInFocusChain`, all reads, and one observer, `onFieldChange`, which needs a node `keyPath` and a field name and so can't express "wherever focus now is". |
 | `FOCUS_SUBTYPE` Focus containment by subtype (`waitFocusInHomeContent`) | No primitive, as above. A separate row because the question differs: Home's content is whichever of `HomeRows` and `FavoritesRows` the selected tab put in the scene, so it can't be asked by container id at all. |
 | `FOCUS_IDENTITY` Focus identity (`waitFocused`) | No primitive, as above, and focus stays where it landed until the next key. There is no pulse to miss. |
@@ -211,7 +211,7 @@ Use `waitSettled()` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) instead of 
 
 A nav serves three callers, and each needs something different after its last press. A test waits for the screen to settle. A capture waits for it to settle, then for its images to paint. `measure` waits for nothing: the span is the number it records, so it sets `RTA_MEASURE=1` and `waitSettled()` returns without reading (`isMeasuring()`).
 
-`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read: the Home landing after a cold start reads the row list's record itself (`waitLandingSettled()`), and the video player's is not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. Its `readiness=` line says which fix applies: redeploy, when the build lacks the hook or has `readiness` off, or instrument the screen. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
+`waitSettled()` reads the active routed view, so it serves Settings, Search, item details and the server screen. Home's row list and the video player publish `rtaReady` on their own nodes, which `waitSettled()` does not read: `waitHome()` reads the active row list's record itself (the one rule for every Home tab, shared by the cold-start landing through `waitLandingSettled()`), and the video player's is not read yet. A screen with no ledger never settles, so the wait times out with `screen-settle-timeout` instead of passing. Its `readiness=` line says which fix applies: redeploy, when the build lacks the hook or has `readiness` off, or instrument the screen. The field exists only in builds with `ENABLE_RTA` and `readiness` on. The deploy turns `readiness` on for an RTA run, including over the production build the screenshot capture uses, and refuses a staged manifest without it.
 
 ## The incidents behind the rules
 
@@ -255,7 +255,7 @@ Measured 2026-10-20, a launch restarted a running app cold on Roku OS 15.3.4 and
 
 ### `hardRelaunch()` returns on a settled landing screen
 
-Home's rows having stopped changing is the state its old 14 s sleep handed every caller; since 2026-12-15 the landing reads it from Home's readiness ledger rather than waiting out a quiet window. Measured 2026-10-20 on a Stick 4K (20 cold starts), waiting on signals took 8 s at the median against the 14 s of fixed sleep it replaced.
+Home's rows having stopped changing is the state its old 14 s sleep handed every caller; since 2026-12-15 the landing reads it from Home's readiness ledger rather than waiting out a quiet window, and `waitHome()` reads the same ledger on whichever tab's row list is active (`HOME_TABS` in `lib/home-list.js` names the tabs, and each list opens its ledger through `rowListReadiness`). A Home that never settles fails the start instead of warning. Measured 2026-10-20 on a Stick 4K (20 cold starts), waiting on signals took 8 s at the median against the 14 s of fixed sleep it replaced.
 
 ### Never put the device-registry lifecycle in a spec
 

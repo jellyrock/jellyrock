@@ -125,6 +125,7 @@ const {
   openChildDetailByRowType,
   focusOverhangIcon,
   walkToOsdButton,
+  selectHomeTab,
 } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
@@ -1028,5 +1029,15 @@ describe('walkToOsdButton — never presses Right on a hidden OSD', () => {
     await action();
     expect(press).not.toHaveBeenCalled();
     expect(rightStep).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('selectHomeTab — a tab Home does not have', () => {
+  it('throws, naming the tab and the real ones, before reading or pressing anything', async () => {
+    await expect(selectHomeTab('genres')).rejects.toThrow(
+      /no Home tab "genres" \(HOME_TABS has "home", "favorites"\)/,
+    );
+    expect(waitHome).not.toHaveBeenCalled();
+    expect(press).not.toHaveBeenCalled();
   });
 });

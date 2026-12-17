@@ -24,23 +24,53 @@
 // more room to hide in.
 
 /**
- * The ids Home's active row list can carry, in the order `homeListKeyPaths` probes them.
+ * Home's tabs, in tab-bar order: the one place a Home tab is named.
  *
- * **This array is the only place in the suite either id appears**, and the lint rule exists
- * to keep it that way. Adding a third id here is a real change; naming one anywhere else is
- * the bug the rule reports.
+ * Each row names the tab's id (`tab`), the id its row list carries (`id`) and that list's
+ * `subtype`. **Each list id appears in the suite only here**, and the lint rule exists to keep it
+ * that way: `jellyrock-rta/home-list-resolved` caps them at one per row, so adding a tab is one
+ * row here plus raising `RESOLVER_SITES` in the rule. The tab's list must also open a readiness
+ * ledger under the id without its `#` (`rowListReadiness.begin`), which `homeListLedger()` names
+ * and the unit tests check against the component's source.
  */
-export const HOME_ROW_LIST_IDS = Object.freeze(['#homeRows', '#favoritesRows']);
+export const HOME_TABS = Object.freeze([
+  Object.freeze({ tab: 'home', id: '#homeRows', subtype: 'HomeRows' }),
+  Object.freeze({ tab: 'favorites', id: '#favoritesRows', subtype: 'FavoritesRows' }),
+]);
 
 /**
- * Subtypes Home uses for `m.activeContent`. Focus resting on one of these means the app is
- * still inside Home's content.
+ * The ids Home's active row list can carry, in the order `homeListKeyPaths` probes them,
+ * derived from `HOME_TABS`.
+ */
+export const HOME_ROW_LIST_IDS = Object.freeze(HOME_TABS.map((t) => t.id));
+
+/**
+ * Subtypes Home uses for `m.activeContent`, derived from `HOME_TABS`. Focus resting on one of
+ * these means the app is still inside Home's content.
  *
  * Positionally aligned with `HOME_ROW_LIST_IDS` (`#homeRows` is a `HomeRows`), which is what
  * lets a presence probe read `subtype()` and prove the node it found by id really IS the row
  * list, rather than some other node that happens to carry the id.
  */
-export const HOME_ROW_LIST_SUBTYPES = Object.freeze(['HomeRows', 'FavoritesRows']);
+export const HOME_ROW_LIST_SUBTYPES = Object.freeze(HOME_TABS.map((t) => t.subtype));
+
+/**
+ * The `HOME_TABS` row for a tab id, or `undefined` for a tab Home does not have.
+ *
+ * @param {string} tabId a Home tab id, such as `'favorites'`
+ */
+export function homeTab(tabId) {
+  return HOME_TABS.find((t) => t.tab === tabId);
+}
+
+/**
+ * The name of a row list's readiness ledger: its id without the `#`.
+ *
+ * @param {string} listId an id from `HOME_ROW_LIST_IDS`
+ */
+export function homeListLedger(listId) {
+  return listId.replace(/^#/, '');
+}
 
 /**
  * Both candidate keyPaths for `suffix`, for a caller that will read them in ONE batch and

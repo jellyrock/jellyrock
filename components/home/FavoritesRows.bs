@@ -2,6 +2,7 @@ import "pkg:/source/constants/itemAspectRatio.bs"
 import "pkg:/source/constants/itemTypeOrder.bs"
 import "pkg:/source/home/homeRowFailure.bs"
 import "pkg:/source/home/homeRowLayout.bs"
+import "pkg:/source/home/rowListReadiness.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/itemImageUrl.bs"
 import "pkg:/source/utils/misc.bs"
@@ -88,6 +89,9 @@ end sub
 ' that is not still running.
 sub loadFavorites()
   if not m.skeletonRowsCreated
+    ' One ledger per instance: a tab switch mounts a fresh FavoritesRows, and a return to Home
+    ' refreshes this one without opening another.
+    rowListReadiness.begin("favoritesRows")
     createSkeletonRows()
     updateTextureBufferRange(m.top.content, 0, 0, m.top.numRows)
     m.top.showRowCounter = [true]
@@ -129,6 +133,7 @@ sub createSkeletonRows()
     row.appendChild(skeleton.createPlaceholder())
 
     m.top.content.appendChild(row)
+    rowListReadiness.declareRow(itemType)
   end for
 
   applyRowSizes()
@@ -153,6 +158,7 @@ sub onFavoritesLoaded(event as object)
   end if
   homeRowFailure.noteResult(m.top, "favorites", status)
   finishLoad()
+  resolveRows(m.itemTypes)
 end sub
 
 ' The /Persons load finished: an answered one fills or removes the People row, a failed one
@@ -172,6 +178,16 @@ sub onFavoritePeopleLoaded(event as object)
   end if
   homeRowFailure.noteResult(m.top, "favoritePeople", status)
   finishLoad()
+  resolveRows([PEOPLE_TYPE])
+end sub
+
+' Close the ledger's fill for each row a load answered, failed or empty included. The layout is
+' final from the start: every row is created up front. Runs after finishLoad(), so the loaded
+' row range describes the rows left.
+sub resolveRows(types as object)
+  for each itemType in types
+    rowListReadiness.resolveRow(m.top, itemType, true)
+  end for
 end sub
 
 ' After either load: the backdrop follows the focused tile, and texture management is active
@@ -459,6 +475,7 @@ end sub
 
 sub onItemFocused()
   updateTextureBufferRange(m.top.content, m.top.rowItemFocused[0], m.top.rowItemFocused[1], m.top.numRows)
+  rowListReadiness.spanChanged(m.top, true)
   updateBackdropForFocusedItem()
 end sub
 

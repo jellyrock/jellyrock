@@ -1,0 +1,96 @@
+import "pkg:/source/home/homeScreenLoad.bs"
+import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/screenReadiness.bs"
+
+' The per-row readiness ledger every Home tab's row list uses.
+'
+' One fill per row, keyed by the row's sectionId, declared when the row is created and resolved
+' when that row's load answers, failed or empty included. The list paints when the visible span
+' has resolved (homeScreenLoad.visibleRowsResolved) and settles when every row has. A new tab's
+' list calls `begin` once per instance, `declareRow` for each row it creates and `resolveRow`
+' when that row's load answers. The ledger is named for the list's id without its `#`, which the
+' RTA harness reads (tests/rta/lib/home-list.js, HOME_TABS).
+'
+' Every body sits inside `#if readiness`, so a release build compiles each to an empty sub, as
+' screenReadiness.bs does.
+namespace rowListReadiness
+
+  ' Start the list's ledger. One per instance: a tab switch mounts a fresh list.
+  '
+  ' @param component - the ledger name: the list's id without its `#`, such as "homeRows"
+  sub begin(component as string)
+    #if readiness
+      screenLoad.begin(component)
+    #end if
+  end sub
+
+  ' Declare a row's fill when the row is created.
+  '
+  ' @param sectionId - the row's sectionId
+  sub declareRow(sectionId as string)
+    #if readiness
+      screenLoad.pending(sectionId)
+    #end if
+  end sub
+
+  ' A row's data has landed: close its screen-load fill, then see whether that completed the
+  ' visible span.
+  '
+  ' Resolves only a fill that is still OPEN. The same handlers serve every later load, and one
+  ' can deliver a second time before the list settles (a return to Home mid-load refreshes, and
+  ' onProgramsExpired re-fires On Now), so an unguarded resolve would raise the ledger's
+  ' "unbalanced" warning on ordinary use, the warning that is meant to signal real drift.
+  '
+  ' @param list - the row list node
+  ' @param sectionId - the sectionId the fill was declared under
+  ' @param layoutFinal - true once the row layout is final (see checkPainted)
+  sub resolveRow(list as object, sectionId as string, layoutFinal as boolean)
+    #if readiness
+      ledger = screenLoad.state()
+      if not isValid(ledger) or not isValid(ledger.open[sectionId]) then return
+      screenLoad.resolve(sectionId)
+      rowListReadiness.checkPainted(list, layoutFinal)
+    #end if
+  end sub
+
+  ' Mark the list painted once every row in the visible span has landed.
+  '
+  ' Waits for the final row layout: before the libraries answer, the latest-media rows are not
+  ' in the list yet, so the span would describe rows that are about to be pushed down. Called
+  ' after every resolve and after every structural change that can shift rows into the span.
+  ' The decision itself is homeScreenLoad.visibleRowsResolved.
+  '
+  ' @param list - the row list node
+  ' @param layoutFinal - true once the row layout is final
+  sub checkPainted(list as object, layoutFinal as boolean)
+    #if readiness
+      if not layoutFinal then return
+      ledger = screenLoad.state()
+      if not isValid(ledger) or ledger.painted then return
+
+      sectionIds = []
+      for each row in list.content.getChildren(-1, 0)
+        sectionIds.push(row.sectionId)
+      end for
+
+      if homeScreenLoad.visibleRowsResolved(list.content.loadedRowRange, sectionIds, ledger.open)
+        screenLoad.paint()
+      end if
+    #end if
+  end sub
+
+  ' The visible span was computed again: check paint, which may have been waiting on it.
+  '
+  ' updateTextureBufferRange() writes [-1, -1, -1, -1] while the focused row is past the end of
+  ' the list (rows removed under focus), so a last resolve inside that window cannot paint. The
+  ' span is computed again when the RowList moves focus, and paint is checked then.
+  '
+  ' @param list - the row list node
+  ' @param layoutFinal - true once the row layout is final
+  sub spanChanged(list as object, layoutFinal as boolean)
+    #if readiness
+      rowListReadiness.checkPainted(list, layoutFinal)
+    #end if
+  end sub
+
+end namespace

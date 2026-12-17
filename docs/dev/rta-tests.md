@@ -460,7 +460,7 @@ Some entries are round trips that end where they started, not screens. They are 
 They have no `capture`, and they still run as functional tests, so a workload that can no longer reach its screen fails like any navigation regression. When writing one:
 
 - **Fit the fixture; never refuse it.** They run against the small demo server too. A sweep that wants 12 steps and finds 4 rows takes 3 and says so.
-- **Home needs one more gate.** `waitHome()` is satisfied by skeleton rows, so `navCellSweepHome` waits on [`waitRowsSettled`](../../tests/rta/lib/steps.js) before reading its bounds. That gate is not why Home's counts vary between launches: the variation happens during page load, before the first key press ([why](measuring-performance.md#the-totals-are-cumulative-on-home-most-of-them-are-not-the-sweeps)).
+- **Home needs one more gate.** `waitHome()` now waits for the first load to settle, and `navCellSweepHome` still waits on [`waitRowsSettled`](../../tests/rta/lib/steps.js) before reading the row shape it measures. That gate is not why Home's counts vary between launches: the variation happens during page load, before the first key press ([why](measuring-performance.md#the-totals-are-cumulative-on-home-most-of-them-are-not-the-sweeps)).
 - **Add a `nav` rather than change one.** `measure` records the `nav`'s name, not its path, so changing its distances splits a series without saying so.
 
 ## Screenshots

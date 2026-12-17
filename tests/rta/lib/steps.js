@@ -18,6 +18,7 @@ import {
   HOME_ROW_LIST_SUBTYPES,
   focusIsInHomeContent,
   homeListKeyPaths,
+  homeListLedger,
 } from './home-list.js';
 
 // callerSite() runs in this body so its depth 3 is the caller of sleep().
@@ -1156,8 +1157,10 @@ export async function waitToast(message, { timeout = 15000, interval = 250, labe
 }
 
 /**
- * Home is ready once HomeRows has rendered its content, but only once the app is PAST
- * its login flow, which is a separate question and has to be asked first.
+ * Home is ready when its active list's readiness ledger reports settled, the one rule for every
+ * Home tab, but only once the app is PAST its login flow, which is a separate question and has
+ * to be asked first. An empty list that has answered is ready. A return to Home refreshes the
+ * same list, whose ledger stays settled, so the wait passes at once there.
  *
  * ## Why the two phases
  *
@@ -1212,32 +1215,36 @@ export async function waitToast(message, { timeout = 15000, interval = 250, labe
  *
  * @param {number} [opts.viewTimeout] budget for Home to become the active view. Bounded by
  *   a remote login rather than by rendering, which is why it is the larger of the two.
- * @param {number} [opts.rowsTimeout] budget for HomeRows to have content.
+ * @param {number} [opts.rowsTimeout] budget for the active list's ledger to settle.
+ * @param {number} [opts.interval] poll interval of the ledger wait, in ms.
  *
- * Both are exposed so the hardware-free gate in `steps.test.js` can drive the false-gate
- * case in milliseconds instead of 45 s. The poll interval is not exposed: it sets only how
- * often the wait samples, and the false-gate case depends on the two budgets, not on it.
+ * The budgets are exposed so the hardware-free gate in `steps.test.js` can drive the false-gate
+ * case in milliseconds instead of 45 s, and the interval so a unit case can poll fast.
  */
-export async function waitHome({ viewTimeout = 45000, rowsTimeout = 20000 } = {}) {
+export async function waitHome({ viewTimeout = 45000, rowsTimeout = 20000, interval = 100 } = {}) {
   await waitFor('subtype()', (v) => v === 'Home', {
     read: getActiveVal,
     label: 'Home to be the active routed view (past the login flow, and actually arrived)',
     timeout: viewTimeout,
     interval: 500,
   });
-  // Resolved rather than named. The read below is otherwise unchanged (same keyPath shape,
-  // same reader, same attribution and same resolution audit), so this gate keeps every
-  // property it had, minus the assumption that the Home tab is the selected one.
+  // Resolved rather than named: the active list is whichever tab is selected, and its ledger is
+  // named for its id.
   const list = await homeListId();
-  // FN: `content.getChildCount()` is a CALL, and ODC observes a field, so no observer can
-  // apply here whatever `list` resolves to. The rule cannot see that through the
-  // interpolation; the interpolation is there so the audit and the failure dump get the real
-  // `#id`, which a static-suffix reader would cost this gate on every nav of a run.
-  // eslint-disable-next-line jellyrock-rta/wait-justified -- FN: see this helper's docblock
-  await waitFor(`${list}.content.getChildCount()`, hasChildren, {
-    label: 'home rows',
-    timeout: rowsTimeout,
-  });
+  // The keyPath is dynamic only by its list id, resolved at run time; the field is `rtaReady`.
+  await waitFor(
+    // eslint-disable-next-line jellyrock-rta/wait-justified -- the field is rtaReady, resolved by list id
+    `${list}.rtaReady`,
+    (rec) => readinessSettled(rec, { component: homeListLedger(list) }),
+    {
+      read: getActiveVal,
+      label: `Home's rows settled (${list})`,
+      timeout: rowsTimeout,
+      interval,
+      kind: FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT,
+      observed: async () => ({ readiness: readinessCause(await getGlobalVal('rtaReadyLoad')) }),
+    },
+  );
 }
 
 /**
@@ -1253,19 +1260,18 @@ export async function waitHome({ viewTimeout = 45000, rowsTimeout = 20000 } = {}
  * earlier view to find. This does not judge WHICH screen landed: the caller seeded it, and
  * asserts it.
  *
- * ## Why Home gets a second wait, and why it reads the ledger
+ * ## Why the Home wait is `waitHome()`'s
  *
- * `waitHome()` passes on the first row, while `HomeRows` is still filling rows and inserting
- * the latest-media rows mid-list. `HomeRows` declares a readiness fill per row and resolves
- * each when its data lands, failed or empty included (`source/utils/screenReadiness.bs`), and
- * publishes the ledger as `rtaReady` on its own node, so `settled` is the app's own answer to
- * "have the rows stopped changing". It replaced a quiet window over the row structure, which
- * returned only after a fixed wait past the last change and could return early on a pause
- * between two rows. The record is read on the active list, not through `waitSettled()`, which
- * reads the active routed view's record (Home's has none) and skips its read under `measure`.
+ * Home's rows fill in several tasks and the latest-media rows are inserted mid-list, so a row
+ * count says nothing about whether the rows have stopped changing. Each Home list declares a
+ * readiness fill per row and resolves each when its data lands, failed or empty included
+ * (`source/home/rowListReadiness.bs`), and publishes the ledger as `rtaReady` on its own node,
+ * so `settled` is the app's own answer. `waitHome()` reads it on the active list, the one rule
+ * for every Home tab, not through `waitSettled()`, which reads the active routed view's record
+ * (Home's has none) and skips its read under `measure`.
  *
- * A Home that never reports settled is reported, not thrown: the caller's own gates still
- * run, and the warning names which of `readinessCause()`'s causes applies.
+ * A Home that never settles now fails the start with a diagnosis (`waitHome()`'s timeout and its
+ * readiness cause) instead of warning and returning on a Home that may still be loading.
  *
  * @param {object} [options]
  * @param {number} [options.viewTimeout] budget for the login flow to mount a screen. Bounded by
@@ -1282,21 +1288,11 @@ export async function waitLandingSettled({ viewTimeout = 45000, settle: settleOp
     interval: 300,
   });
   if (view !== 'Home') return;
-  await waitHome();
-  const list = await homeListId();
-  const { timeout = 20000, interval = 100 } = settleOptions;
-  const start = Date.now();
-  let rec;
-  while (Date.now() - start < timeout) {
-    rec = await getActiveVal(`${list}.rtaReady`);
-    if (readinessSettled(rec, { component: 'homeRows' })) return;
-    await sleep(interval);
-  }
-  console.warn(
-    `[relaunch] Home (${list}) did not report its rows settled within ${timeout} ms after it ` +
-      `appeared (rtaReady=${JSON.stringify(rec)}; ${readinessCause(await getGlobalVal('rtaReadyLoad'))}); ` +
-      'returning anyway, so the next step starts on a Home that may still be loading rows.',
-  );
+  await waitHome({
+    viewTimeout,
+    rowsTimeout: settleOptions.timeout ?? 20000,
+    interval: settleOptions.interval ?? 100,
+  });
 }
 
 /**
@@ -1310,9 +1306,9 @@ export async function waitLandingSettled({ viewTimeout = 45000, settle: settleOp
  * a list that is not listening. That presents as "the screen never loaded", the north-star
  * failure this suite's rules open with.
  *
- * `waitHome()` is not this precondition: it gates on rows EXISTING, and `HomeRows` inserts
- * the latest-media rows MID-LIST (`insertLatestMediaSkeletons`) rather than appending them,
- * so the focused row index can still move after that gate passes.
+ * `waitHome()` is not this precondition: it gates on the first load settling, and a later
+ * refresh (a return to Home) can still insert or remove rows, so the focused row index can still
+ * move after that gate passes.
  *
  * ## Why it walks rather than waits
  *
@@ -1372,8 +1368,8 @@ export async function walkHomeToFirstRow({ timeout = 10000, interval = 400 } = {
  * `rowItemFocused` at row 0 with the ITEM index moved off 0, moved there by the Rights
  * themselves, wrapping around a short row via `wrapRowFocus`. The 2026-08-18 record also
  * shows `#homeRows.content.getChildCount()` at 2 where a settled Home on that fixture holds
- * 6, so the escape was attempted while Home was still inserting rows. `waitHome()` gates on
- * rows EXISTING, which is satisfied by the first one.
+ * 6, so the escape was attempted while Home was still inserting rows. `waitHome()` then gated on
+ * rows existing, which the first one satisfied; it now waits for the first load to settle.
  *
  * ## Why re-pressing Up is safe
  *
@@ -2340,7 +2336,7 @@ export async function waitCellsQuiet(
  *
  * ⚠️ **The hypothesis that built this, stated here because it was wrong and the next
  * reader will have it too.** Home's rows arrive from `LoadLatestRowsTask` over the seconds
- * after `waitHome()` passes (that gate is satisfied by skeleton rows), and
+ * after Home first appears (`waitHome()` once passed on skeleton rows), and
  * `insertLatestMediaSkeletons` inserts them MID-LIST, so a sweep started too early would
  * read its row count and its widest row off a screen still being built, and travel over a
  * structure changing underneath it. Plausible, mechanically sound, and refuted on device:
@@ -2430,10 +2426,10 @@ export async function waitCellsQuiet(
  * also runs as a functional test, where a red means "the screen did not load".
  *
  * **Why the timeout is 20000 and not `waitCellsQuiet`'s 15000: reasoning added at review,
- * not the basis on which the number was originally picked.** `waitHome`'s rows gate
- * already allows 20000 for `#homeRows.content.getChildCount()` to become non-empty: the HEAD
- * of the latest-rows arrival process. This gate waits for the TAIL of that same process, so
- * the two belong on one budget and should move together when Home's arrival budget moves.
+ * not the basis on which the number was originally picked.** `waitHome`'s settle gate
+ * already allows 20000 for Home's first load to settle, and this gate waits for the TAIL of
+ * the same latest-rows arrival process, so the two belong on one budget and should move
+ * together when Home's arrival budget moves.
  * `waitCellsQuiet`'s 15000 covers a different situation: it runs AFTER the sweep, when the
  * screen is already settled and quiescence is imminent. No measurement prefers 20000 over
  * 15000: observed settles were ~2000 ms, so either is 7–10x headroom, and the timeout bites
