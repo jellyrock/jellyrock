@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-17
+last-updated: 2026-12-18
 ---
 
 # Progress
@@ -2170,18 +2170,6 @@ Not checked: which test failed, and whether CI's history shows other one-off fai
 #### After an app crash, the RTA runner's restore advice fails until a working build is deployed `[fid: rta-restore-after-app-crash-needs-clean-build]` `[captured 2026-12-14]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/rta-run.js]`
 
 When a run's app crashes (at launch, or in the middle of the suite), the run ends with `the device registry restore failed` and the advice `Recover: npm run rta:restore`. That advice fails while the crashing build is still installed, because the restore reads and writes the registry through the app. Recovery needs a working RTA build deployed first, then `npm run rta:restore`. Seen twice on 2026-12-14 on the Streaming Stick 4K, in the device checks of the branch that added the `app-crash` failure record (`scripts/rta-run.js`, the registry restore after the suite): both the launch-crash and the crash-in-the-suite runs left the registry as the suite had set it, and the restore came back clean once a build without the crash was deployed. Not done in that branch: whether the runner should deploy a working build itself, or only say to when the run recorded an `app-crash`, is a design choice. Close when a run that recorded an `app-crash` leaves the device restored, or tells the operator the exact steps that restore it.
-
-#### Most RTA cold starts come from per-test settings and fault hooks, and each pays fixed waits `[fid: rta-cold-starts-forced-by-settings]` `[captured 2026-12-15]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: tests/rta/lib/launch.js, tests/rta/lib/screens/home.js#arrive, tests/rta/lib/steps.js#waitRowsSettled, tests/rta/lib/driver.js#ensureOdcReachable]`
-
-Most of the RTA suite's app restarts come from tests that need different settings or fault hooks, not from a start that cannot be shared, and each restart also pays fixed waits. Measured 2026-12-15 on the Stick 4K against the local test server, running the 13 Video specs at `6baccd4e2` (25.8 min, all passed): 56 cold starts at about 6.5 s each, a quarter of the run. Their sources, from that run's log and timings: 34 through `home.arrive()` (each test seeds its own user settings, which the app reads only at start), 12 through `startFrom()` in `playback-start.spec.js` (10 of them `test hook changed: rtaFailRequests`), and about 10 direct `hardRelaunch()` calls, most in `dialogs.spec.js`. Each start also waits a fixed floor: `waitRowsSettled()` needs Home's rows unchanged for `quietMs` (1500, polled every 400 ms), and `ensureOdcReachable()` polls every 500 ms.
-
-The goal is a suite that stays dependable and fast without upkeep, not a time target. To close it:
-
-1. Count every cold start in a full `npm run test:rta` with its reason. Today only `startFrom()` writes a `launch` timing record; `home.arrive()` and direct `hardRelaunch()` calls write none, so give every cold start one.
-2. For each reason, decide whether the app really needs a restart. A setting the app reads on use can join `LIVE_REGISTRY_KEYS` in `tests/rta/lib/launch.js` (with the app code that reads it named), and specs that differ only in such a setting can share a start. A test hook such as `rtaFailRequests` could apply live instead of at start. Each change keeps the north star: the state a test needs is confirmed before it acts.
-3. Measure the fixed waits of one cold start (Home's settle window and the ODC poll) by the n=20 protocol `waitRowsSettled()`'s doc comment describes, before changing either.
-
-Closes when every cold start left in a full run has a recorded reason the app needs, and the nightly runs after the change show no new failure.
 
 #### The RTA restore helper frees the device lock without checking who holds it `[fid: rta-helper-release-unchecked-holder]` `[captured 2026-12-16]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/lib/restore-takeover.js#runTakeover, scripts/device-lock.js#releaseRef]`
 
