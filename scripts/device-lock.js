@@ -97,16 +97,19 @@
  *
  * ## Degraded mode is recorded, not only logged
  *
- * When GitHub is unreachable or no token exists, a run warns and proceeds
- * unlocked rather than blocking device work. A warning line alone is useless to
+ * Outside CI, a run that cannot take the lock (GitHub unreachable, no token, a
+ * device it cannot identify) refuses before the deploy, naming the reason and
+ * the override `RTA_SKIP_LOCK=1`: several checkouts share each device, and an
+ * unlocked run deploys over whoever holds it. In CI, and under `RTA_SKIP_LOCK=1`,
+ * the run warns and proceeds unlocked. A warning line alone is useless to
  * an agent: it is read when the command returns, minutes after the decision, and
  * the exit code stays 0, so a degraded green is indistinguishable from a real
- * one. The lock state (`locked`, `mode`, `degraded`) is therefore stamped into
+ * one. The lock state (`locked`, `mode`, `degraded`, `reason`) is therefore stamped into
  * the run record as provenance on the RESULT: into `run-meta.json` for the run in
  * hand, and into a line of the never-reset `runs.jsonl` ledger, which both device
  * workflows upload as an artifact.
  *
- * `RTA_REQUIRE_LOCK=1` turns degraded into a hard failure. CI does not set it:
+ * `RTA_REQUIRE_LOCK=1` turns a degraded CI run into a hard failure. CI does not set it:
  * CI is alone on its device, so there is no contention for the flag to protect
  * against, and setting it would only trade a genuine green device-test run for
  * an api.github.com blip. It stays supported as a manual override.
@@ -545,8 +548,8 @@ async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
  * queueing path existed only to serve the Actions-API CI-yield check that this
  * module no longer performs (see the header).
  *
- * Throws only when exclusivity was required and could not be had: either
- * `RTA_REQUIRE_LOCK=1` with no working lock, or a live contender.
+ * Throws when exclusivity could not be had: a live contender, a local run with
+ * no working lock, or `RTA_REQUIRE_LOCK=1` with no working lock.
  */
 export async function acquireDeviceLock({
   what = 'device run',
@@ -563,13 +566,24 @@ export async function acquireDeviceLock({
   const token = await getToken();
   const repo = await getRepo();
 
-  if (!repo) return degraded('cannot resolve the repo', requireLock, what);
+  // Outside CI, a run without the lock refuses: checkouts share devices, and an unlocked run deploys over whoever holds one. CI is alone on its device, so there it runs, recorded as degraded.
+  const unavailable = (reason) => {
+    if (!requireLock && !isCI()) {
+      throw new Error(
+        `Could not take the device lock for ${deviceHost}: ${reason}.\n` +
+          '        Fix that and run again, or run without the lock at your own risk: RTA_SKIP_LOCK=1',
+      );
+    }
+    return degraded(reason, requireLock, what);
+  };
+
+  if (!repo) return unavailable('cannot resolve the repo');
 
   // No token means read-only. That is the DESIGNED state in CI (which runs under
-  // `contents: read`) and a degraded one locally: an observer can see an existing
+  // `contents: read`) and a refusal locally: an observer can see an existing
   // lock but cannot publish its own, so a second local run would not see IT.
   if (!token && !isCI()) {
-    return degraded('no GitHub token (run `gh auth login`)', requireLock, what);
+    return unavailable('no GitHub token (run `gh auth login`)');
   }
 
   let key;
@@ -579,11 +593,7 @@ export async function acquireDeviceLock({
     // Cannot identify the device => cannot agree on a key with the other party.
     // Claiming a lock under a key nobody else computes is worse than no lock,
     // because it reads as protected.
-    return degraded(
-      `could not identify the device at ${deviceHost} (${e.message})`,
-      requireLock,
-      what,
-    );
+    return unavailable(`could not identify the device at ${deviceHost} (${e.message})`);
   }
   const ref = `device-lock/${key}`;
   const holder = selfDescription(what);
@@ -614,7 +624,7 @@ export async function acquireDeviceLock({
       // CI runs under `contents: read` by design, so a write failure there is the
       // expected read-only path, not an outage.
       if (e instanceof SkipWrite || isCI()) cannotWrite = true;
-      else return degraded(`could not reach GitHub (${e.message})`, requireLock, what);
+      else return unavailable(`could not reach GitHub (${e.message})`);
     }
 
     let contender = null;

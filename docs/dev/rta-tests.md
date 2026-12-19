@@ -216,7 +216,7 @@ Three files per kind; pick by the question:
 | --- | --- | --- | --- |
 | `run-meta.json` | `.device-runs/<kind>/runs/<device key>/` | This run, overwritten | One run whole: lock, time window, folded failures |
 | `failures.jsonl` | `.device-runs/<kind>/runs/<device key>/` | This run, emptied at start | Failures as they land, mid-run |
-| `runs.jsonl` | `.device-runs/<kind>/` | Never reset | Comparing across runs: the flake baseline reads this. Each line carries the lock state (`locked`, `mode`, `degraded`) |
+| `runs.jsonl` | `.device-runs/<kind>/` | Never reset | Comparing across runs: the flake baseline reads this. Each line carries the lock state (`locked`, `mode`, `degraded`, and `lockReason` when it ran without the lock) |
 
 What each ledger line holds is in [What each ledger line records](../architecture/device-runs.md#what-each-ledger-line-records).
 
@@ -558,7 +558,7 @@ An RTA run owns the device's registry for the run and hands it back: [`scripts/r
 
 A run that finds the device locked fails at once and names the holder. There is no queue: another device on the network is usually free (`ROKU_IP=<other-ip> npm run test:rta`). `npm run device:status` names the holder, and `npm run device:release` drops a stuck lock. It refuses while a run, or the restore helper of a stopped run, still owns the device's registry snapshot, since that process frees the lock itself; `npm run device:release -- --force` overrides. How the lock works, and why it lives on a git ref and not on the device, is in [The device lock](../architecture/device-runs.md#the-device-lock).
 
-When GitHub is unreachable or you aren't signed in, a run warns and proceeds without the lock, and records `locked: false` in `run-meta.json` and in its `runs.jsonl` line. Set `RTA_REQUIRE_LOCK=1` to make that a failure, or `RTA_SKIP_LOCK=1` to bypass the lock on purpose. CI doesn't set `RTA_REQUIRE_LOCK`: it is alone on its device, so the flag would only turn a GitHub outage into a red run.
+When GitHub is unreachable, you aren't signed in to `gh`, or the device doesn't answer, a run can't take the lock and refuses before it deploys. The message names the reason. Fix it and run again, or set `RTA_SKIP_LOCK=1` to run without the lock at your own risk: the run records `locked: false` and the reason in `run-meta.json` and its `runs.jsonl` line. CI runs without the lock in those cases, since it is alone on its device; `RTA_REQUIRE_LOCK=1` makes that a failure.
 
 To investigate a refusal immediately after another run ends, set `JELLYROCK_DEVICE_LOCK_TRACE=1` for both the outgoing run and the next run. The trace records GitHub's lock-ref responses, including requests sent before the run ledger opens. It runs only outside GitHub Actions.
 

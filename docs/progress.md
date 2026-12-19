@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-19
+last-updated: 2026-12-18
 ---
 
 # Progress
@@ -382,16 +382,6 @@ The `Detect test-relevant changes` pattern in `device-unit-tests.yml` leaves out
 `scripts/capture-screenshots.js` and `tests/rta/demos/run.mjs` restore the registry inside their own process (`armRestoreOnInterrupt()` in `tests/rta/lib/registry.js`). An agent's task stop kills the whole process tree about a second after its first stop signal, so that restore is cut short and the device stays dirty until the next run repairs it from the snapshot. `scripts/rta-run.js` stopped having this problem in PR #1337 by handing its restore to `scripts/rta-restore.js --takeover`, started outside its tree by `spawnOutsideTree()`.
 
 Not done there because it is a separate fix for separate entry points, and a store capture is a long device run to retest. To close: give the helper a mode that waits for the entry point's own process to exit instead of a Vitest group (`runTakeover()` in `scripts/lib/restore-takeover.js` takes its process calls as `deps`), make both entry points hand off to it on a signal, and check a task stop on a device leaves no snapshot and a free lock.
-
-#### Another checkout's test run deployed over an RTA run that held the device lock `[fid: deploy-over-held-device-lock]` `[captured 2026-11-10]`
-
-An RTA run that held the device lock was interrupted by another checkout's deploy to the same Stick 4K (2026-11-10). The `syncplay-correction` run started at 16:33:57 UTC with `locked: true` in its ledger record. The device console shows the app exiting at 16:35:15 with no crash trace and a different build (`JellyRock run-312130b1`) compiling three seconds later; every later case failed with "Failed to connect to Roku at ... port 9000", and the run was recorded `blocked`. Right after, `npm run device:status` showed the lock held by `roku device tests` (`scripts/run-roku-tests.js`) from the main clone, building `bsconfig-tdd-tmp-migrations.json`, and the device left mid-restore.
-
-Both runners take the lock through `acquireDeviceLock` (`scripts/rta-run.js`, `scripts/run-roku-tests.js`), so one of them went around it. Not checked: whether that run degraded (`RTA_SKIP_LOCK`, a read-only path, a failed write) or keyed the lock differently, and whether its own log says it ran unlocked. Related: `no-lock-across-multi-step-campaign`, `acquire-lock-unguarded-read-throws`.
-
-Why it matters: a run that loses the device mid-way reads as an app failure until someone finds the other build in the console, and the registry restore it leaves owed holds an auth token.
-
-Closes with: the cause found from the other run's record and the lock's history for that minute, and a runner that refuses to deploy over a held lock, or the reason it had to.
 
 #### Upstream watch: BrighterScript compiling a member access after a const or enum member written with its namespace `[fid: bsc-namespace-const-inlining-upstream]` `[captured 2026-11-13]`
 
@@ -1741,6 +1731,29 @@ Jellyfin 10.9 and 10.10 report a Dolby Vision profile 8 stream with compatibilit
 Check first: play the compatibility ID 6 `hvc1` and `dvh1` clips under `dovi-invalid/` in the test servers' Testing library from 10.9.11 and 10.10.7 on a Roku with a Dolby Vision TV, and read `Video.streamingSegment.hdrModeStr`. If either plays in Dolby Vision mode and the picture is wrong, or fails, have those requests drop the Dolby Vision range types for a stream `isOutOfSpecHdr10Dovi` marks, as `refuseDvh1DolbyVision` does.
 
 Not checked: any of this on 10.9 or 10.10 on a device; whether a Roku shows the out-of-spec Dolby Vision with the right colors.
+
+#### A network blip at startup signs the user out and deletes the saved token, as if the server had rejected it `[fid: saved-token-cleared-on-network-error]` `[captured 2026-12-18]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: source/loginRouter.bs#validateSavedToken, source/loginRouter.bs#resolveUser, source/api/baseRequest.bs#getJson, source/api/sdk.bs]` `[pinned]`
+
+At a cold start with a saved user, `resolveUser()` in `source/loginRouter.bs` checks the saved token with `validateSavedToken()`, which calls `AboutMe()` (`sdk.users.Get`, through `getJson()` in `source/api/baseRequest.bs`). `getJson()` returns `invalid` on a timeout, a canceled wait or an empty body, and never reads the HTTP status, so `validateSavedToken()` returns the same `false` for a network blip as for a 401. `resolveUser()` then tries a no-password login, which fails on the same network, and deletes `authToken`, `username`, `primaryImageTag` and `active_user`, then calls `user.Logout()`. The window: `ServerInfo()` answered, then `/Users/{id}` timed out or came back empty. Inherited from upstream v2.2.5 (present since `56ba33be0`).
+
+Design cause: `getJson()` is a second request path beside `requestWithJsonOnSuccess()` (same file), which returns `ok`, `statusCode` and `json`, and whose failures `apiResponse.jsonFailure()` classifies. Only `sdk.bs` still calls `getJson()`, from three places (`users.Get`, `users.GetPublic` and one more).
+
+Callers: every cold start with a saved user, the user picker's `onUserSelected` (falls back to a no-password login), and the server-connect path. No test reaches the network-failure branch; `SessionIsAuthenticated.spec.bs` covers only the node state.
+
+Why it belongs to device-tests-reliable: a sign-in that fails on a server blip signs the RTA device out mid-suite, so a sign-in or restart case can fail for a reason that is not the code under test.
+
+Options (from a /snag on 2026-12-18, session 36):
+
+- `one-path` (recommended): move the three `sdk.bs` callers to `requestWithJsonOnSuccess()` and delete `getJson()`; `validateSavedToken()` returns valid, rejected or unreachable; only a 401 or 403 clears the token, and unreachable keeps it and shows the server screen with the existing "Server not found, is it online?" message. Touches `baseRequest.bs`, `sdk.bs`, `loginRouter.bs`, `ApiClient.bs`, with Rooibos cases per outcome and a device sign-in check. Risk: server info and the public user list change how they report errors, so the sign-in flows need a device pass.
+- `login-only`: a status-carrying request and the three outcomes for the token check only; `getJson()` stays for the other two callers, so the weaker path stays.
+- `doc`: a hazard comment above `getJson()`; users keep losing their sign-in.
+
+Not done at capture: it needs its own plan, Rooibos cases and a device pass.
+
+Not checked: whether Jellyfin sends a JSON body with a server error status, in which case `getJson()` returns it as if it were a user (a second wrong path); how often the window is hit in the field.
+
+Closes when a timeout or empty answer during the token check keeps the saved sign-in, and only a rejected token clears it, with a Rooibos case for each outcome.
+NOTE: saved-token-cleared-on-network-error is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
 
 ### tests
 
