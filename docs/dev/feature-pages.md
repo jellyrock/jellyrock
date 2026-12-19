@@ -23,11 +23,11 @@ Every feature a user can see has one page in [`docs/user/features/`](../user/fea
 1. Create `docs/user/features/<feature>.md`, named for what the user does: `manage-subtitles.md`, not `subtitle-panel.md`.
 2. Start it with the frontmatter below, then a sentence-case `#` title.
 3. Write these parts, and leave out one that has nothing to say:
-   - An opening paragraph: what the feature does for the viewer. The feature's page on jellyrock.app shows it under the pitch, so it has to stand on its own. Keep it to plain text and **bold**: links in it show as their text there.
+   - An opening paragraph: what the feature does for the viewer. The feature's page on jellyrock.app leads with it under the title, and the feature's cards show the pitch instead, so the paragraph has to stand on its own. Keep it to plain text and **bold**: links in it show as their text there.
    - `## What you need`: the server version, any plugin, account permissions and Roku models it depends on.
    - How to use it, under a heading in the user's words.
    - `## Settings`: the settings that change it, each linked to its entry in [App settings](../user/app-settings.md).
-   - `## Troubleshooting`: what goes wrong and how to tell why. Start each bullet with what the user sees, in bold, as one sentence, or put it in a table's first column. The [Troubleshooting](../user/troubleshooting.md) page lists those, each linked to this section.
+   - `## Troubleshooting`: what goes wrong and how to tell why. Start each bullet with what the user sees, in bold, as one sentence, or put it in a table's first column. The [Troubleshooting](../user/troubleshooting.md) page lists those, each linked to this section. It drops quote marks and the closing period, so the sentence must read well without them: quote an on-screen message in the guide, but name the problem first when the message is only part of the sentence (**A recording won't schedule or cancel.** JellyRock says "Failed to schedule recording").
 4. Link the other user pages one folder up, for example `../app-settings.md#playback-media-segments`. The docs site rewrites the links, so they work on GitHub and on the site.
 5. Run `npm run lint:docs`.
 

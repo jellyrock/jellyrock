@@ -19,7 +19,7 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 ## Connect to your servers
 
 - [Your server isn't in the list](features/servers.md#troubleshooting)
-- ["Server not found, is it online?"](features/servers.md#troubleshooting)
+- [Server not found, is it online?](features/servers.md#troubleshooting)
 
 ## Delete media
 
@@ -40,12 +40,12 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 
 ## Live TV and recordings
 
-- ["No schedule information" in the guide](features/live-tv.md#troubleshooting)
-- ["Schedule unavailable" in the guide](features/live-tv.md#troubleshooting)
-- ["Failed to schedule recording" or "Failed to cancel recording"](features/live-tv.md#troubleshooting)
-- ["This channel took too long to start."](features/live-tv.md#troubleshooting)
-- ["This channel isn't sending any video."](features/live-tv.md#troubleshooting)
-- ["This channel's stream stopped."](features/live-tv.md#troubleshooting)
+- [No schedule information in the guide](features/live-tv.md#troubleshooting)
+- [Schedule unavailable in the guide](features/live-tv.md#troubleshooting)
+- [A recording won't schedule or cancel](features/live-tv.md#troubleshooting)
+- [This channel took too long to start](features/live-tv.md#troubleshooting)
+- [This channel isn't sending any video](features/live-tv.md#troubleshooting)
+- [This channel's stream stopped](features/live-tv.md#troubleshooting)
 
 ## Manage subtitles
 
@@ -70,19 +70,19 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 
 ## Photos
 
-- ["This image type is not supported" and the slideshow moves on](features/photos.md#troubleshooting)
+- [This image type is not supported and the slideshow moves on](features/photos.md#troubleshooting)
 
 ## Quick Connect (sign in with a code)
 
 - [There's no Quick Connect button](features/quick-connect.md#troubleshooting)
-- ["Quick Connect is disabled on this server."](features/quick-connect.md#troubleshooting)
-- ["This Quick Connect code is no longer valid."](features/quick-connect.md#troubleshooting)
-- ["Couldn't reach the server."](features/quick-connect.md#troubleshooting)
+- [Quick Connect is disabled on this server](features/quick-connect.md#troubleshooting)
+- [This Quick Connect code is no longer valid](features/quick-connect.md#troubleshooting)
+- [Couldn't reach the server](features/quick-connect.md#troubleshooting)
 
 ## Search
 
-- ["Couldn't load search results."](features/search.md#troubleshooting)
-- ["Some results couldn't load."](features/search.md#troubleshooting)
+- [Couldn't load search results](features/search.md#troubleshooting)
+- [Some results couldn't load](features/search.md#troubleshooting)
 - [No Programs row](features/search.md#troubleshooting)
 - [A row stops at 50 items](features/search.md#troubleshooting)
 
@@ -94,10 +94,10 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 ## SyncPlay (watch together)
 
 - [There is no SyncPlay icon](features/syncplay.md#troubleshooting)
-- ["SyncPlay on an HTTPS server needs the JellyRock plugin installed on that server."](features/syncplay.md#troubleshooting)
-- [The SyncPlay icon is dim, and selecting it says "SyncPlay is waiting for the server to reconnect."](features/syncplay.md#troubleshooting)
-- ["Permission required to create a group."](features/syncplay.md#troubleshooting)
-- ["That group no longer exists."](features/syncplay.md#troubleshooting)
+- [SyncPlay on an HTTPS server needs the JellyRock plugin installed on that server](features/syncplay.md#troubleshooting)
+- [The SyncPlay icon is dim](features/syncplay.md#troubleshooting)
+- [Permission required to create a group](features/syncplay.md#troubleshooting)
+- [That group no longer exists](features/syncplay.md#troubleshooting)
 - [Your Roku sounds a little behind everyone else, every time](features/syncplay.md#troubleshooting)
 - [A seek ends a few seconds before where you aimed](features/syncplay.md#troubleshooting)
 

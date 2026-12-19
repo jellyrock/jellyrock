@@ -151,11 +151,14 @@ describe('feature-catalog', () => {
     expect(page).toContain(
       '## Media segments\n\n' +
         '- [No skip button](features/media-segments.md#troubleshooting)\n' +
-        '- ["Segments unavailable" on an item](features/media-segments.md#troubleshooting)\n' +
+        '- [Segments unavailable on an item](features/media-segments.md#troubleshooting)\n' +
         '- [No Skip row](features/media-segments.md#troubleshooting)\n',
     );
     expect(page).not.toContain('Manage subtitles');
     expect(page).not.toContain('[No sound]');
+    // The guides quote on-screen messages; the list drops the quotes, so its entries read alike.
+    const entries = page.split('\n').filter((l) => l.startsWith('- ['));
+    expect(entries.filter((l) => /["“”]/.test(l.slice(0, l.indexOf(']('))))).toEqual([]);
     expect(page).toContain("Find the problem you're having in the list below.");
     expect(page).toContain('[Playback troubleshooting](playback-troubleshooting.md)');
     // The site reads no troubleshooting list from the catalog.

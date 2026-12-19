@@ -71,7 +71,7 @@ Both are part of the standard Home arrangement. By default Home follows your web
 
 - **"No schedule information"** in the guide. Your server has no guide data for that channel at that time. Ask your server's admin to check its guide data.
 - **"Schedule unavailable"** in the guide. JellyRock couldn't load the schedule from your server. It tries again by itself.
-- **"Failed to schedule recording"** or **"Failed to cancel recording"**. Your server refused the change or couldn't be reached. Check that your account may manage recordings, then try again.
+- **A recording won't schedule or cancel.** JellyRock says "Failed to schedule recording" or "Failed to cancel recording". Your server refused the change or couldn't be reached. Check that your account may manage recordings, then try again.
 - **"This channel took too long to start."** The channel's source didn't answer in time. Try again, or try the channel in the Jellyfin web app to see whether the source is down.
 - **"This channel isn't sending any video."** The channel opened but sent no picture. JellyRock retries a few times before showing this.
 - **"This channel's stream stopped."** The channel played for a while, then stopped and didn't come back after a few tries.

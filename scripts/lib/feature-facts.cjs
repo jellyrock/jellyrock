@@ -229,9 +229,16 @@ function troubleshootingSymptoms(content) {
     }
     const row = line.match(/^\|([^|]+)\|/);
     if (row && !/^\|\s*-/.test(line) && !/^\|\s*Symptom\s*\|/i.test(line)) text = row[1];
-    if (text) symptoms.push(unlink(text).replace(/\*\*/g, '').trim().replace(/\.$/, ''));
+    if (text) symptoms.push(listEntry(text));
   }
   return symptoms;
+}
+
+// A symptom as the Troubleshooting page lists it: no links, bold, or quote marks, and no closing
+// period. The guides quote on-screen messages so the reader can match the exact words; in a list
+// of problems the quotes only make the entries uneven.
+function listEntry(text) {
+  return unlink(text).replace(/\*\*/g, '').replace(/["“”]/g, '').trim().replace(/[.]$/, '');
 }
 
 // What follows a bullet's lead sentence when the bullet only points to another page.
