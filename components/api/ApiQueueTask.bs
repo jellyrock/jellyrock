@@ -53,7 +53,7 @@ sub runQueueLoop()
   ' The last deliveries, newest first (apiQueueSnapshot.remember).
   m.recent = []
   ' Counts dispatches. Stamped on each request sent to a slot (tryDispatch) and echoed back in the
-  ' slot's answer, so a snapshot can tell an answer to THIS dispatch from the slot's previous one:
+  ' slot's answer, so a snapshot can tell an answer to this dispatch from the slot's previous one:
   ' request ids repeat across loads (every Home load sends latestRow-<library> again).
   m.dispatchSeq = 0
   #if perfTiming
