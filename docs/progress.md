@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-19
+last-updated: 2026-12-18
 ---
 
 # Progress
@@ -374,12 +374,6 @@ Closes with a lint in `npm run lint` and its CI home that fails a tracked code c
 The `Detect test-relevant changes` pattern in `device-unit-tests.yml` leaves out `scripts/`, so a change to the runner skips the device suite. #1301 changed `scripts/run-roku-tests.js` and its device job reported success in 13 s without running a test.
 
 **Fix shape:** add `scripts/run-roku-tests.js`, `scripts/lib/rooibos-summary.cjs` and the patches the run applies to the pattern.
-
-#### `screenshots:capture` and `demo` lose their registry restore when an agent stops the task `[fid: capture-demo-restore-cut-by-task-stop]` `[captured 2026-11-08]` `[touches: scripts/capture-screenshots.js, tests/rta/demos/run.mjs, scripts/lib/restore-takeover.js#runTakeover]`
-
-`scripts/capture-screenshots.js` and `tests/rta/demos/run.mjs` restore the registry inside their own process (`armRestoreOnInterrupt()` in `tests/rta/lib/registry.js`). An agent's task stop kills the whole process tree about a second after its first stop signal, so that restore is cut short and the device stays dirty until the next run repairs it from the snapshot. `scripts/rta-run.js` stopped having this problem in PR #1337 by handing its restore to `scripts/rta-restore.js --takeover`, started outside its tree by `spawnOutsideTree()`.
-
-Not done there because it is a separate fix for separate entry points, and a store capture is a long device run to retest. To close: give the helper a mode that waits for the entry point's own process to exit instead of a Vitest group (`runTakeover()` in `scripts/lib/restore-takeover.js` takes its process calls as `deps`), make both entry points hand off to it on a signal, and check a task stop on a device leaves no snapshot and a free lock.
 
 #### Upstream watch: BrighterScript compiling a member access after a const or enum member written with its namespace `[fid: bsc-namespace-const-inlining-upstream]` `[captured 2026-11-13]`
 
@@ -2161,14 +2155,6 @@ Not checked: which test failed, and whether CI's history shows other one-off fai
 #### After an app crash, the RTA runner's restore advice fails until a working build is deployed `[fid: rta-restore-after-app-crash-needs-clean-build]` `[captured 2026-12-14]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/rta-run.js]`
 
 When a run's app crashes (at launch, or in the middle of the suite), the run ends with `the device registry restore failed` and the advice `Recover: npm run rta:restore`. That advice fails while the crashing build is still installed, because the restore reads and writes the registry through the app. Recovery needs a working RTA build deployed first, then `npm run rta:restore`. Seen twice on 2026-12-14 on the Streaming Stick 4K, in the device checks of the branch that added the `app-crash` failure record (`scripts/rta-run.js`, the registry restore after the suite): both the launch-crash and the crash-in-the-suite runs left the registry as the suite had set it, and the restore came back clean once a build without the crash was deployed. Not done in that branch: whether the runner should deploy a working build itself, or only say to when the run recorded an `app-crash`, is a design choice. Close when a run that recorded an `app-crash` leaves the device restored, or tells the operator the exact steps that restore it.
-
-#### The RTA restore helper frees the device lock without checking who holds it `[fid: rta-helper-release-unchecked-holder]` `[captured 2026-12-16]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/lib/restore-takeover.js#runTakeover, scripts/device-lock.js#releaseRef]`
-
-When a stopped RTA run hands its restore to `scripts/rta-restore.js --takeover`, the helper frees the device lock once the runner is gone (`runTakeover()` in `scripts/lib/restore-takeover.js`, its `deps.release()` runs `device-lock.js release`). That release deletes the lock ref whoever holds it. The comment above `lock.release()` in `scripts/rta-run.js`'s stop handler names the hazard: if a second run took the lock in the meantime, the helper's release deletes that run's lock, and a third run can then take the device under it.
-
-Found on 2026-12-16 (Stick 4K) while reproducing `rta-run-uncaught-econnreset`: a manual `device:release` admitted a second run mid-restore. The fix for that makes `device:release` refuse while the snapshot's owner lives, which closes the manual path, but the helper's own release stays unchecked.
-
-To close: make the helper release only a lock its runner took (compare the lock ref's holder with the runner's holder before deleting it, as `releaseRef()` could with a holder argument), with a unit test in `tests/scripts/unit/` for a lock taken over by another run. Not now: it needs the lock's holder identity passed to the helper, a design choice separate from the refusal fix.
 
 #### A Home cold start stalled on one Recently Added row with no answer, cause unknown `[fid: home-latest-row-stall-unexplained]` `[captured 2026-12-18]` `[project: device-tests-reliable:nightly-watch]`
 

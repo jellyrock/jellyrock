@@ -3399,6 +3399,16 @@ Ruled out: reading the lock before going ahead unlocked and refusing only if it 
 
 Ruled out: refusing a `build/` that holds Rooibos files, which misses a build from an older commit (`measure --deploy` shipped one before it built for itself); and a build stamp checked at deploy, which every build config would have to write. A Rooibos build cannot be told apart by its manifest: `build:tdd` and `build` write the same `bs_const` line. The cost: a direct run builds first, which takes seconds.
 
+## decision-id: restore-handoff-in-process-entries
+
+**date**: 2026-12-18
+**status**: accepted
+**related-files**: `scripts/lib/restore-on-stop.js`, `scripts/lib/restore-takeover.js`, `scripts/rta-restore.js`, `scripts/device-lock.js`, `scripts/capture-screenshots.js`, `tests/rta/demos/run.mjs`
+
+`screenshots:capture` and `demo` now hand their restore to `rta-restore.js --takeover` on a stop, as `rta-run.js` does since `rta-restore-outside-tree`. They drive the device from their own process, so they hand off and exit at once (`--wait-owner`). The helper waits for that process to be gone, killing it past the wait, and never restores while it lives. It launches the channel first only when nothing listens on the on-device component's port (`odcIsResident()`), with no fixed boot wait, because `rta-run.js` hands off at the end of every run. It frees the lock only while the run that handed off still holds it (`--holder-pid` and `--holder-started` against the lock's holder record), and leaves a lock whose holder it cannot read.
+
+Ruled out: running the device work in a child process group, which keeps "Ctrl-C again to abandon" but cannot work for `demo`, whose ENTER prompt a background group cannot read; shipping the handoff without the holder check, which would add two callers of a release that deleted any run's lock; and always launching then waiting 10 s, which adds that wait to every `test:rta`. Left open: GitHub has no conditional ref delete, so a holder change between the read and the DELETE is not caught. Device evidence, 2026-12-18, Stick 4K: capture and demo stopped by a task stop restored clean and freed the lock, a forced closed-app takeover restored, and a lock another run took was left.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
