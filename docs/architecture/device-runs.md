@@ -14,7 +14,7 @@ related-files:
   - tests/scripts/unit/run-record.test.js
   - scripts/device-time-check.js
   - scripts/ci/device-time-baseline.sh
-last-reviewed: 2026-12-16
+last-reviewed: 2026-12-18
 ---
 
 # Device runs
@@ -96,7 +96,7 @@ An RTA run drives a device someone uses, so it owns the device's registry for th
 
 - **The snapshot is the whole registry,** every section and key, not a list of what the seeds write: the app writes too.
 - **The restore is a diff, and it is checked.** Added keys are deleted, created sections dropped, changed values put back. Then the channel cold-starts and the whole registry is compared with the snapshot; a mismatch retries, then fails and names the keys.
-- **`authToken` and `primaryImageTag` are compared on presence, not value.** The check's cold start can make the app sign in again and save a new token, so comparing bytes would never match. `LastRunVersion` is ignored. Presence still fails both ways:
+- **`authToken` and `primaryImageTag` are compared on presence, not value.** The check's cold start can make the app sign in again and save a new token, so comparing bytes would never match. The rule holds only in the snapshot's active user section (`JellyRock.active_user`); other sections compare by value. `LastRunVersion` is ignored. `homeSection<N>` keys are ignored too, because the server owns them and a development build's start can delete them. Presence still fails both ways:
 
   | Snapshot | Device after restore | Verdict |
   | --- | --- | --- |
@@ -105,6 +105,7 @@ An RTA run drives a device someone uses, so it owns the device's registry for th
   | Has none | Has one | Fails: a credential was left behind |
 
   The restore still writes the user's own value back; only the comparison is relaxed ([`restore-compares-credentials-by-presence`](../decisions.md)).
+- **A restore that finds the active user signed out after its restart says so,** and gives the recovery: `--accept`, then sign in on the device. Another restore writes the same sign-in back, so it cannot fix this.
 - **The snapshot is saved to `.device-runs/registry-<host>.json` before any seeding,** and deleted only by a checked restore. A file still there means the last run did not put the device back ([what to do](../dev/rta-tests.md#leaving-the-device-as-you-found-it)).
   - **Except while the run that wrote it is alive.** The file records the `pid` that wrote it, and it exists for the whole of a healthy run, so `snapshotRegistry()` refuses rather than revert a running suite's registry. The device lock usually keeps runs apart, but it is advisory under `RTA_SKIP_LOCK=1`, without a GitHub token, or with GitHub unreachable.
   - **It lives outside `out/`** for the ledger's reason: a build would delete it before the next run could use it to repair the device.
