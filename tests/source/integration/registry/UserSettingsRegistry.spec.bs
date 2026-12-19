@@ -471,6 +471,35 @@ namespace tests
       localUser.settings = originalSettings
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("Server-owned settings")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a homeSection write with auto-sync on stays out of the registry")
+    function _()
+      testUserId = "test-server-owned-001"
+      m.global.user.id = testUserId
+      localSettings = m.getTestUserSettings()
+      reg = CreateObject("roRegistrySection", testUserId)
+
+      localSettings.callFunc("enableAutoSync")
+      user.settings.Save("homeSection0", "resume")
+      m.assertEqual(localSettings.homeSection0, "resume", "The node takes the value")
+      m.assertFalse(reg.Exists("homeSection0"), "The registry must not")
+
+      user.settings.Save("playbackBitrateLimit", 1000)
+      m.assertEqual(reg.read("playbackBitrateLimit"), "1000", "Other settings still sync")
+    end function
+
+    @it("isServerOwnedSetting matches the homeSection keys in any case, and nothing else")
+    function _()
+      m.assertTrue(isServerOwnedSetting("homeSection0"))
+      m.assertTrue(isServerOwnedSetting("homeSection9"))
+      m.assertTrue(isServerOwnedSetting("homesection3"))
+      m.assertFalse(isServerOwnedSetting("uiRowLayout"))
+      m.assertFalse(isServerOwnedSetting("display.abc.defaultTab"))
+    end function
+
   end class
 
 end namespace

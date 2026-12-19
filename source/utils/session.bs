@@ -396,7 +396,7 @@ namespace user
       ' Skip homeSection fields: these are server-authoritative (fetched fresh from
       ' DisplayPreferences in LoadUserPreferences) and must not be loaded from the
       ' registry. Stale registry values would override the server's current arrangement.
-      if not isGlobalSetting(setting) and not setting.StartsWith("display.") and not setting.StartsWith("homeSection")
+      if not isGlobalSetting(setting) and not setting.StartsWith("display.") and not isServerOwnedSetting(setting)
         ' Skip auth-flow-authoritative credentials. Every caller sets these on
         ' userNode before invoking Login() (or they are extracted from the
         ' response payload above); reapplying them from the registry here would
