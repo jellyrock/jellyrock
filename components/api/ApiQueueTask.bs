@@ -52,6 +52,10 @@ sub runQueueLoop()
   m.snapshotClock = CreateObject("roTimespan")
   ' The last deliveries, newest first (apiQueueSnapshot.remember).
   m.recent = []
+  ' Counts dispatches. Stamped on each request sent to a slot (tryDispatch) and echoed back in the
+  ' slot's answer, so a snapshot can tell an answer to THIS dispatch from the slot's previous one:
+  ' request ids repeat across loads (every Home load sends latestRow-<library> again).
+  m.dispatchSeq = 0
   #if perfTiming
     ' Per-window dispatch cost (see emitDispatchWindow).
     m.dispatchClock = CreateObject("roTimespan")
@@ -244,7 +248,7 @@ end sub
 ' Keeps what the snapshot reports as a recent delivery. Reads only `response`, the AA the
 ' caller already holds, so it adds no node read to the delivery path.
 sub rememberDelivery(entry as object, response as dynamic)
-  item = { requestId: entry.req.requestId, at: m.snapshotClock.totalMilliseconds(), statusCode: invalid, ok: invalid, error: invalid }
+  item = { requestId: entry.req.requestId, dispatchSeq: entry.req.dispatchSeq, at: m.snapshotClock.totalMilliseconds(), statusCode: invalid, ok: invalid, error: invalid }
   if type(response) = "roAssociativeArray"
     item.statusCode = response.statusCode
     item.ok = response.ok
@@ -263,16 +267,17 @@ end sub
 sub answerSnapshot(pool as object, reason as dynamic)
   if type(reason) <> "roString" and type(reason) <> "String" then reason = ""
 
-  ' What each busy slot last wrote: an answer the coordinator never handled shows as the
-  ' request that is still marked in flight there.
-  slotAnswerIds = []
+  ' What each busy slot last wrote, as the dispatch it answered. An answer the coordinator never
+  ' handled carries the sequence of the request still marked in flight there; the previous
+  ' request's answer (which may share its id) carries an earlier one.
+  slotAnswerSeqs = []
   for i = 0 to m.inFlight.count() - 1
-    answerId = invalid
+    answerSeq = invalid
     if isValid(m.inFlight[i])
       answer = pool[i].response
-      if type(answer) = "roAssociativeArray" then answerId = answer.requestId
+      if type(answer) = "roAssociativeArray" then answerSeq = answer.dispatchSeq
     end if
-    slotAnswerIds.push(answerId)
+    slotAnswerSeqs.push(answerSeq)
   end for
 
   ' Children appended but not yet read.
@@ -294,7 +299,7 @@ sub answerSnapshot(pool as object, reason as dynamic)
     end for
   #end if
 
-  snapshot = apiQueueSnapshot.build(m.queue, m.inFlight, slotAnswerIds, unread, m.recent, heldIds, m.snapshotClock.totalMilliseconds(), reason)
+  snapshot = apiQueueSnapshot.build(m.queue, m.inFlight, slotAnswerSeqs, unread, m.recent, heldIds, m.snapshotClock.totalMilliseconds(), reason)
   m.top.queueSnapshot = snapshot
   m.log.warn("api-queue snapshot", "where", apiQueueSnapshot.where(snapshot, reason), "snapshot", FormatJson(snapshot))
 end sub
@@ -387,6 +392,8 @@ sub tryDispatch(pool as object)
       m.slotQuit[pick.slot] = false
     end if
     ' Writing request triggers ApiTask's port observer, starting execution.
+    m.dispatchSeq++
+    pick.entry.req.dispatchSeq = m.dispatchSeq
     pool[pick.slot].request = pick.entry.req
     pick.entry.sentAt = m.snapshotClock.totalMilliseconds()
     #if ENABLE_RTA

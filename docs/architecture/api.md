@@ -239,8 +239,10 @@ A request whose answer never reaches its caller looks the same from outside what
 | `pastLimit` | On a slot longer than `apiTimeout.waitMs()` allows, so the slot's thread has not returned |
 | `answerMissed` | Answered by its slot, with the coordinator never handling the event |
 | `held` | On a slot with its answer held on purpose by an RTA `slow` rule |
-| `delivered` | Answered, and still among the recent deliveries: the caller was told, so a lost wait is on its side |
+| `delivered` | An answer with this id is among the recent deliveries. Ids repeat across loads, so it may be an earlier request's: read it with the pipeline's `drained.isDone` for the same request. `true` means this request was delivered and the pipeline missed the event; `false` means the delivery was an earlier request with the same id |
 | `unknown` | In none of them: never submitted, skipped, or delivered longer ago than the recent list reaches |
+
+`answerMissed` compares a per-dispatch sequence number, not the request id. The coordinator stamps each request it sends to a slot (`dispatchSeq`), the slot echoes it in its answer, and a slot whose last answer carries this dispatch's number has answered it. Ids repeat across loads (every Home load sends `latestRow-<library>` again), so an id match would read a healthy slot, still holding the previous load's answer, as one that missed an event.
 
 Two callers write a reason to `snapshotRequest` on `ApiQueueTask`. A pipeline whose budget ran out asks once per run, naming the first request it lost, and the coordinator logs one `api-queue snapshot` line with `where` and the whole record. The RTA harness asks when any wait gives up (`captureFailureState`), and the answer rides the failure record as `apiQueue`. Either way the answer is `queueSnapshot`, which carries the caller's reason so a reader never takes an older answer for its own.
 

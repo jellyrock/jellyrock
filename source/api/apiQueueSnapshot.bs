@@ -20,7 +20,7 @@ namespace apiQueueSnapshot
 
   ' Pushes one delivery to the front of `recent` and drops the oldest past RECENT_MAX.
   '
-  ' @param recent - array of { requestId, at, statusCode, ok, error }, newest first
+  ' @param recent - array of { requestId, dispatchSeq, at, statusCode, ok, error }, newest first
   ' @param item   - the delivery to remember
   sub remember(recent as object, item as object)
     recent.unshift(item)
@@ -32,15 +32,17 @@ namespace apiQueueSnapshot
   ' The snapshot AA.
   '
   ' @param queue         - entries waiting for a slot: { req, queuedAt, waited, abandonedSeen }
-  ' @param inFlight      - one per slot: invalid when free, else { req, sentAt }
-  ' @param slotAnswerIds - one per slot: the requestId of the answer the slot holds, or invalid
+  ' @param inFlight      - one per slot: invalid when free, else { req, sentAt }; req.dispatchSeq is
+  '                        the coordinator's per-dispatch sequence number
+  ' @param slotAnswerSeqs - one per slot: the dispatchSeq the slot's last answer echoes, or invalid.
+  '                        Compared by sequence, never by request id, because ids repeat across loads
   ' @param unread        - requestIds of children the coordinator has not read yet
   ' @param recent        - the last deliveries, newest first (see remember)
   ' @param heldIds       - requestId to due time of answers an RTA `slow` rule is holding;
   '                        a build with no RTA rules passes {}
   ' @param nowMs         - the coordinator's clock now
   ' @param reason        - what the asker wrote: a request id, or `rta-...` from the harness
-  function build(queue as object, inFlight as object, slotAnswerIds as object, unread as object, recent as object, heldIds as object, nowMs as integer, reason as string) as object
+  function build(queue as object, inFlight as object, slotAnswerSeqs as object, unread as object, recent as object, heldIds as object, nowMs as integer, reason as string) as object
     slots = []
     for i = 0 to inFlight.count() - 1
       entry = inFlight[i]
@@ -57,12 +59,12 @@ namespace apiQueueSnapshot
       state = "onSlot"
       if heldIds.doesExist(requestId)
         state = "held"
-      else if isValid(slotAnswerIds[i]) and slotAnswerIds[i] = requestId
+      else if isValid(slotAnswerSeqs[i]) and isValid(entry.req.dispatchSeq) and slotAnswerSeqs[i] = entry.req.dispatchSeq
         state = "answerMissed"
       else if onSlotMs > limitMs
         state = "pastLimit"
       end if
-      slots.push({ slot: i, requestId: requestId, onSlotMs: onSlotMs, limitMs: limitMs, state: state })
+      slots.push({ slot: i, requestId: requestId, dispatchSeq: entry.req.dispatchSeq, onSlotMs: onSlotMs, limitMs: limitMs, state: state })
     end for
 
     queued = []
@@ -79,6 +81,7 @@ namespace apiQueueSnapshot
     for each item in recent
       deliveries.push({
         requestId: item.requestId,
+        dispatchSeq: item.dispatchSeq,
         agoMs: nowMs - item.at,
         statusCode: item.statusCode,
         ok: item.ok,
@@ -103,7 +106,10 @@ namespace apiQueueSnapshot
   '   answerMissed  the slot wrote its answer and the coordinator never handled the event
   '   pastLimit     on a slot longer than its HTTP call can run
   '   onSlot        on a slot, within its limit
-  '   delivered     answered, and still in the recent deliveries
+  '   delivered     an answer with this id is among the recent deliveries. Ids repeat across
+  '                 loads, so it may be an earlier request's: read it with the pipeline's
+  '                 drained.isDone for the same request (true: delivered and the pipeline
+  '                 missed the event; false: an earlier request with the same id)
   '   unknown       in none of them: never submitted, skipped, or delivered longer ago than
   '                 the recent deliveries reach
   function where(snapshot as object, requestId as string) as string

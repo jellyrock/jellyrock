@@ -7,14 +7,15 @@ namespace tests
   @suite("apiQueueSnapshot - where a request is when a wait gives up")
   class ApiQueueSnapshotTests extends tests.BaseTestSuite
 
-    ' A request AA with the default limit: its wait is timeouts.API_WAIT_MS.
-    private function req(id as string) as object
-      return { requestId: id, url: "x" }
+    ' A request AA with the default limit: its wait is timeouts.API_WAIT_MS. `seq` is the
+    ' coordinator's per-dispatch sequence number.
+    private function req(id as string, seq = 5 as integer) as object
+      return { requestId: id, url: "x", dispatchSeq: seq }
     end function
 
     ' An empty world: every slot free, nothing queued, nothing recent.
-    private function snap(inFlight = [invalid, invalid] as object, queue = [] as object, slotAnswerIds = [] as object, unread = [] as object, recent = [] as object, heldIds = {} as object, nowMs = 100000 as integer) as object
-      return apiQueueSnapshot.build(queue, inFlight, slotAnswerIds, unread, recent, heldIds, nowMs, "why")
+    private function snap(inFlight = [invalid, invalid] as object, queue = [] as object, slotAnswerSeqs = [] as object, unread = [] as object, recent = [] as object, heldIds = {} as object, nowMs = 100000 as integer) as object
+      return apiQueueSnapshot.build(queue, inFlight, slotAnswerSeqs, unread, recent, heldIds, nowMs, "why")
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -99,23 +100,39 @@ namespace tests
       m.assertEqual(apiQueueSnapshot.where(s, "g"), "onSlot")
     end function
 
-    @it("says answerMissed when the slot holds this request's answer, even past its limit")
+    @it("says answerMissed when the slot's answer is to this dispatch, even past its limit")
     function _()
       limit = apiTimeout.waitMs(m.req("a"))
-      s = m.snap([{ req: m.req("a"), sentAt: 100000 - limit - 5000 }], [], ["a"])
+      s = m.snap([{ req: m.req("a", 5), sentAt: 100000 - limit - 5000 }], [], [5])
       m.assertEqual(apiQueueSnapshot.where(s, "a"), "answerMissed")
     end function
 
-    @it("does not call a slot holding another request's answer a missed one")
+    @it("reads onSlot, never answerMissed, when the slot's last answer reused this id from an earlier dispatch")
     function _()
-      s = m.snap([{ req: m.req("a"), sentAt: 99000 }], [], ["older"])
+      ' Ids repeat across loads: slot 0 answered latestRow-X for dispatch 4 and now runs
+      ' latestRow-X again as dispatch 5.
+      s = m.snap([{ req: m.req("a", 5), sentAt: 99000 }], [], [4])
       m.assertEqual(apiQueueSnapshot.where(s, "a"), "onSlot")
+    end function
+
+    @it("reads pastLimit once an earlier dispatch's answer with the same id sits on a slot over its limit")
+    function _()
+      limit = apiTimeout.waitMs(m.req("a"))
+      s = m.snap([{ req: m.req("a", 5), sentAt: 100000 - limit - 1 }], [], [4])
+      m.assertEqual(apiQueueSnapshot.where(s, "a"), "pastLimit")
+    end function
+
+    @it("puts the dispatch sequence on each busy slot and each recent delivery")
+    function _()
+      s = m.snap([{ req: m.req("a", 7), sentAt: 99000 }], [], [], [], [{ requestId: "d", dispatchSeq: 3, at: 99000, statusCode: 200, ok: true, error: invalid }])
+      m.assertEqual(s.slots[0].dispatchSeq, 7)
+      m.assertEqual(s.recent[0].dispatchSeq, 3)
     end function
 
     @it("says held for an answer an RTA rule is holding, whatever its age or answer")
     function _()
       limit = apiTimeout.waitMs(m.req("a"))
-      s = m.snap([{ req: m.req("a"), sentAt: 100000 - limit - 5000 }], [], ["a"], [], [], { a: 125000 })
+      s = m.snap([{ req: m.req("a"), sentAt: 100000 - limit - 5000 }], [], [5], [], [], { a: 125000 })
       m.assertEqual(apiQueueSnapshot.where(s, "a"), "held")
     end function
 
