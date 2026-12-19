@@ -16,7 +16,8 @@
  * `npm run test:rta` once, or any deploy with injectTestingFiles). The runner only drives.
  */
 import { PUBLIC_DEMO_SERVER, RTA_CONFIG } from '../config.js';
-import { authenticate, getHero, firstMovie } from '../lib/jellyfin.js';
+import { authenticate, firstMovie } from '../lib/jellyfin.js';
+import { demoHero } from './content.js';
 import { seedHome, seedHomeWithSavedServers } from '../lib/seed.js';
 import { snapshotRegistry, restoreRegistry } from '../lib/registry.js';
 import { setupRtaEnv, relaunch, hardRelaunch, ecp, odc } from '../lib/driver.js';
@@ -128,7 +129,7 @@ function makeContext(sessions, serversByName, primaryName) {
     waitFocused,
     getVal,
     getActiveVal,
-    getHero: () => getHero(session),
+    getHero: () => demoHero(session),
     firstMovieOn: (name) => firstMovie(sessions[name]), // a real movie + title on a named server
     sessionFor: (name) => sessions[name],
 
