@@ -24,7 +24,7 @@
  *
  * Requires the RTA-enabled build sideloaded (the on-device component is the
  * only way to reach the registry from outside), so it launches the dev channel
- * first if it is not already running.
+ * first.
  *
  *   npm run rta:restore -- --force
  *
@@ -50,7 +50,6 @@
 import { setupRtaEnv, ecp, device } from '../tests/rta/lib/driver.js';
 import { readSnapshotFile, restoreRegistry, adoptSnapshotFile } from '../tests/rta/lib/registry.js';
 import { sleep } from '../tests/rta/lib/steps.js';
-import { RTA_CONFIG } from '../tests/rta/config.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { odcIsResident } from './lib/odc-probe.js';
 import {
@@ -214,10 +213,11 @@ if (isProcessAlive(snapshot.ownerPid) && !process.argv.includes('--force')) {
 
 console.log(`Restoring ${host} from a snapshot taken ${snapshot.takenAt} ...`);
 
-// ODC lives inside the app, so the channel has to be up before we can read or
-// write the registry at all.
+// ODC lives inside the app, so the channel has to be up, and a launch also restarts an
+// app stopped in the debugger after a crash. The restore's first read waits for the port
+// itself (`ensureOdcReachable()`, bounded), so it reads as soon as the component answers,
+// before a build that crashes later in its start reaches the crash.
 await ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }).catch(() => {});
-await sleep(RTA_CONFIG.bootMs);
 
 const accept = process.argv.includes('--accept');
 await restoreRegistry(snapshot.values, { accept });
