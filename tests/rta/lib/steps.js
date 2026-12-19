@@ -318,9 +318,10 @@ export function waitFor(...args) {
 /**
  * Does a screen's published readiness record say this load settled? Pure.
  *
- * The record is `{ component, variant, load, painted, settled }` (`publish()` in
+ * The record is `{ component, variant, load, painted, settled, open }` (`publish()` in
  * `source/utils/screenReadiness.bs`), all keys lowercase because ODC lowercases the keys of
- * an associative array it reads whole.
+ * an associative array it reads whole. `open` lists the fills still outstanding, so a record
+ * that never settles names what it waited on.
  *
  * @param {object|undefined} rec the `rtaReady` field as read.
  * @param {object} want

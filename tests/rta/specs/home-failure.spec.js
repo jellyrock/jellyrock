@@ -12,7 +12,9 @@
  *  - with no My Media row in the layout, the same failure shows as one "Recently Added" row;
  *  - one Recently Added row failing on first load shows the tile, not a spinner;
  *  - OK on that tile shows the spinner at once and loads the row, even when the libraries
- *    request fails again, and even while the rest of its run is still loading.
+ *    request fails again, and even while the rest of its run is still loading;
+ *  - a Recently Added row still loading after Home paints is named in the readiness record's
+ *    `open` list, and `open` is empty once Home settles.
  *
  * The Favorites tab follows the same rule, over its two requests (`favorites`, /Items, for every
  * row but People; `favoritePeople`, /Persons, for People):
@@ -48,7 +50,7 @@ import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { failRequests } from '../lib/failRequests.js';
 import { arrange } from '../lib/arrange.js';
 import { home } from '../lib/screens/index.js';
-import { Key, press, read, see, settled } from '../lib/verbs.js';
+import { fieldIs, Key, press, read, see, settled } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
 import { FAVORITES_FIXTURE } from '../screens.js';
 
@@ -381,6 +383,32 @@ it('OK on a failed Recently Added row while the rest are still loading spins it,
       timeout: 30000,
     },
   );
+});
+
+it('a Recently Added row still loading after Home paints is named in the readiness record, and clears at settle', async () => {
+  await freshApp();
+  const { populated } = await recentlyAddedFixture();
+  const heldId = populated[populated.length - 1].sectionId;
+  // Held well past paint, so Home is painted but not settled while this row's fill is open.
+  await firstLoadWith([{ prefix: latestRequestPrefix(heldId), kind: 'slow', ms: 8000, times: 1 }]);
+  const list = await home.listId();
+  // eslint-disable-next-line jellyrock-rta/wait-justified -- the field is rtaReady, resolved by list id
+  const record = (predicate) => fieldIs(`${list}.rtaReady`, predicate);
+  const painted = await see(
+    record((rec) => rec?.painted === true && rec?.settled === false),
+    {
+      label: 'Home painted with a fill still open',
+    },
+  );
+  expect(painted).toBeDefined();
+  const open = await read({ rec: `${list}.rtaReady` });
+  expect(open.rec.open).toContain(heldId);
+
+  await settled(home);
+  const done = await read({ rec: `${list}.rtaReady` });
+  expect(done.rec.settled).toBe(true);
+  expect(done.rec.open).toEqual([]);
+  await failRequests([]);
 });
 
 /**
