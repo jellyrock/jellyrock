@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-19
+last-updated: 2026-12-18
 ---
 
 # Progress
@@ -218,10 +218,6 @@ Both devices were observed on 2026-09-05 accepting a connection on port 9000 whi
 
 ADR 0034's `top-observer-outside-init` / `top-unobserve-outside-ondestroy` close #896 (`position`) and #898 (`state`) by construction. What stays convention-only is the balanced toggle on a node the component owns — #899 (`bufferCheckTimer.fire`) and `playbackTimer.fire` — tracked with its sizing (143 naive sites, 16 narrowed, 3 of 3 spot-checked false positives) and direction in [`observer-balanced-toggle-ungated`](architecture/tech-debt.md#observer-balanced-toggle-ungated). Revisit if a third child-node instance lands.
 
-#### `scripts/rta-run.js` deploys `build/` without rebuilding, so calling it directly right after `npm run test:tdd` sideloads the Rooibos test runner and waits forever for an ODC that build never starts. `[fid: rta-run-deploys-without-rebuild]` `[captured 2026-09-14]` `[touches: scripts/rta-run.js]` `[related: fid:rta-run-hides-device-crash, fid:rta-run-no-stop-when-all-fail]`
-
-Only the `npm run test:rta` script guards this, because it runs `npm run build` first; the direct invocation (`node scripts/rta-run.js <spec>`, the natural way to re-run one failing spec) does not. It presents as `Failed to connect to Roku ... on port 9000` and folds as `crashed`, not `failed` — so it is correctly excluded from the flake population, but the operator is left with no verdict and no obvious cause. **Cost three wasted runs and two wrong conclusions in one session** (2026-09-04, #750): a genuinely flaky RTA failure was being re-measured, and every re-measurement silently tested the test runner instead of the app. **Fix shape:** have `rta-run.js` assert `build/` is the app build before deploying — the manifest or the presence of the Rooibos runner entry point both distinguish them — and fail with the actual reason. Documenting it in [`docs/dev/rta-tests.md`](../docs/dev/rta-tests.md) is the cheaper half, but the guard is what stops the next person losing the time.
-
 #### `measure` can lose the settle time of a slow `screen-load` launch, and the loss biases a comparison toward the slower build. `[fid: measure-loses-slow-screen-load-settle]` `[captured 2026-09-16]` `[touches: scripts/measure.js]`
 
 Only the `paint` line is required for that family, so a paint-only sample already counts as complete and the 6 s quiet window (`QUIET_MS`) can close before `settled` arrives. Seen on 2 of ~560 Home launches on 2026-09-16, both in the slower width-3 arm; the run flags it only as `line coverage: settled 4/5`, and the per-launch "no complete sample" warning does not fire. Probable mechanism, unverified — no console capture exists for either launch, because the dump is written only on a zero-sample run. **Fix shape:** keep the quiet window open until the family's optional lines have had their chance (or until `settled` for families that declare one), and count a missing settle in the incomplete tally.
@@ -431,10 +427,6 @@ Options: `measure-first` (time create, delete, create against a scratch ref, the
 Tagged to the RTA standard-way project because phase F runs specs back to back, where this bites. That project's charter puts "the lock" out of scope as part of not rewriting the harness, so taking this on needs that line narrowed.
 
 Not checked: GitHub's create-after-delete behavior. Not measured.
-
-#### `rta:probe` hides a skipped probe's reason: the runner prints skip notes only for an affected or filtered run `[fid: rta-probe-skip-notes-hidden]` `[captured 2026-12-13]` `[touches: scripts/rta-run.js]` `[ride-along]`
-
-`scripts/rta-run.js` prints a scoped run's skip reasons ("No executed cases (…)") only under `if (affected || passthrough.length)`. A probe run (`npm run rta:probe -- <name>`, added on branch `test/rta-probe-command`) forwards no passthrough args, so a probe whose case skips says nothing about why. Found in the review of that branch's work commit `6acf1f089`; the PR went up without the fix on the operator's call. Close it by adding `probe` to that condition, with a check that a probe whose only case skips prints its note (the condition sits in the runner's main flow, so the check is a device run of a probe that calls `ctx.skip()` with a reason on `PUBLIC_SKIP_NOTES`, or a refactor that makes the condition testable).
 
 #### A removed worktree takes its device-run ledger with it `[fid: device-runs-ledger-lost-with-worktree]` `[captured 2026-12-14]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: scripts/lib/device-state-path.cjs#deviceStateRoot]`
 
