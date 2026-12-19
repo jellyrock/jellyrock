@@ -386,10 +386,6 @@ The `no-namespace-const-call` BSC plugin fails the build on the broken shapes. I
 
 To close: clone into the per-user cache folder (`${XDG_CACHE_HOME:-$HOME/.cache}/jellyrock/translation-seed/`, with a test and a line in `docs/dev/translations.md`), or keep the location and add `.cache/` to the other lint excludes. Not done in the PR that added `context`, because the ESLint ignore unblocked the push and moving the cache is a seeder change of its own.
 
-#### `device:status` says `held` for a lease that has already expired, so a wait on `free` never ends `[fid: device-status-reports-expired-lease-held]` `[captured 2026-11-21]` `[touches: scripts/device-lock.js]` `[related: fid:killed-measure-holds-device-lock]`
-
-[`scripts/device-lock.js`](../scripts/device-lock.js)'s `status` command prints `held by …` for any lock ref that exists and never compares the ref's date with `DEFAULT_LEASE_MS`. Only `acquireDeviceLock` applies the lease, through `stealIfExpired()`. So after a failed release (followup `release-ref-swallows-failed-delete`) the status line keeps saying `held` for as long as nobody starts a run. Seen 2026-11-18 on a Streaming Stick 4K: a `test:rta` run ended with its lock leaked, and a background series that waited for `npm run device:status` to print `free` stalled about three hours, with no holder process alive. Whether a new run at that point would have taken the expired lease was not tried: `npm run device:release` cleared it. **Close it by** having `status` read the lease clock and print an expired lease as such (for example `expired lease of …; the next run takes it`), so a script or agent that waits on the status line is not blocked by a dead holder. Not fixed now: it changes what a shared command prints and needs a unit case through the `setTransport` seam.
-
 #### No run has measured the gap between two Roku devices in one SyncPlay group `[fid: syncplay-two-rokus-gap-unmeasured]` `[captured 2026-11-29]` `[project: syncplay]` `[touches: scripts/syncplay-probe.js]`
 
 The SyncPlay project's goal is about 40 ms between two Roku devices in one home. `npm run syncplay:probe` reads one Roku against the group's line, and no recorded run has measured two of them in one group against each other (operator, 2026-11-28: not measured, as far as known).
@@ -421,6 +417,8 @@ Options: `measure-first` (time create, delete, create against a scratch ref, the
 Tagged to the RTA standard-way project because phase F runs specs back to back, where this bites. That project's charter puts "the lock" out of scope as part of not rewriting the harness, so taking this on needs that line narrowed.
 
 Not checked: GitHub's create-after-delete behavior. Not measured.
+
+The same measurement should record how old a stale lock read's data can be, not only whether it comes back empty. `device:status` now prints `expired` for a lease whose tag date is past 15 minutes, from one read, so a read returning a ref more than about 10 minutes out of date would show `expired` for a live holder. The next run's confirming read still refuses to take a live lease; only the status line would mislead.
 
 #### A removed worktree takes its device-run ledger with it `[fid: device-runs-ledger-lost-with-worktree]` `[captured 2026-12-14]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: scripts/lib/device-state-path.cjs#deviceStateRoot]`
 
