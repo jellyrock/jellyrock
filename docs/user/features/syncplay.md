@@ -1,5 +1,5 @@
 ---
-pitch: Watch together. Join a SyncPlay group and play, pause and seek in step with people on other Jellyfin apps.
+pitch: Watch together. Join a SyncPlay group and play, pause, and seek in step with people on other Jellyfin apps.
 since: 3.3.0
 server: 10.7.0
 httpsserver: 10.11.0
@@ -9,14 +9,14 @@ highlight: 1
 
 # SyncPlay (watch together)
 
-SyncPlay keeps a group of people watching the same video at the same moment. When anyone in the group pauses, seeks or moves to the next item, everyone does. The others can be on JellyRock, the Jellyfin web app or any other Jellyfin app with SyncPlay. JellyRock is the first Roku client for Jellyfin to support SyncPlay.
+SyncPlay keeps a group of people watching the same video at the same moment. When anyone in the group pauses, seeks, or moves to the next item, everyone does. The others can be on JellyRock, the Jellyfin web app, or any other Jellyfin app with SyncPlay. JellyRock is the first Roku client for Jellyfin to support SyncPlay.
 
 ## What you need
 
 - **SyncPlay access on your Jellyfin account.** An admin sets it for each user in the Jellyfin dashboard. If your account has no SyncPlay access, JellyRock doesn't show the **SyncPlay** icon. To start a group, your account needs permission to create groups as well as join them.
 - **On an HTTPS server, the JellyRock Companion plugin, on Jellyfin 10.11 or later.** On an HTTP server you need nothing else. See [Jellyfin server plugins](../jellyfin-server-plugins.md) to install it.
 
-SyncPlay plays videos: movies, episodes and other videos. If you play music or Live TV while you're in a group, it plays on your Roku alone, and you stop following the group.
+SyncPlay plays videos: movies, episodes, and other videos. If you play music or Live TV while you're in a group, it plays on your Roku alone, and you stop following the group.
 
 ## Join or start a group
 
@@ -30,7 +30,7 @@ While you're in a group, the **SyncPlay** icon is highlighted.
 
 - **Play something as you usually would.** While you're in a group, it plays for the whole group.
 - **A group mark in the player.** Press **Up** during playback: the **SyncPlay** icon shows next to the clock, lit as it is at the top of the screen while you watch with the group, and dim while you have stepped out of the group's video.
-- **Use the remote as usual.** Play, pause, seeking, skipping and next or previous all go to the group, so everyone moves together. Saying "fast-forward" or "rewind" to your Roku jumps the group ahead or back by your [Instant Replay Duration](../app-settings.md#playbackInstantReplaySeconds) instead of scanning, so nobody drifts out of step.
+- **Use the remote as usual.** Play, pause, seeking, skipping, and next or previous all go to the group, so everyone moves together. Saying "fast-forward" or "rewind" to your Roku jumps the group ahead or back by your [Instant Replay Duration](../app-settings.md#playbackInstantReplaySeconds) instead of scanning, so nobody drifts out of step.
 - **People coming and going.** A message tells you when someone joins or leaves the group.
 - **Getting back in after a lost connection.** If your Roku loses its connection to the server while you're in a group, JellyRock puts you back in the group once the connection returns, and says "Reconnected to" with the group's name. The others may pause for a moment while your video loads again. If the group ended while you were disconnected, a message says so, and your video keeps playing on your Roku alone.
 - **Staying in step.** JellyRock keeps your Roku on the group's clock by itself. If a resume leaves it noticeably ahead or behind, it corrects itself: the picture holds for a moment and starts again in step with the group. If the sound from your TV still lags the other people's devices, raise **SyncPlay Time Offset** until they line up, up to 500 milliseconds.
@@ -42,7 +42,7 @@ So that one person's settings don't move everyone, a few things wait while you'r
 
 Press **Back** to leave the video. You stay in the group, but you stop following it, and the group plays on without you. If the group was repeating, your Roku stops repeating with it.
 
-To catch up, select the **SyncPlay** icon and pick **Resume with Group**. Your Roku plays the group's video from where the group is now. Playing the video the group is watching does the same, however you start it, and nobody else's video restarts. If you play a season, a playlist or a collection from the video the group is watching, the videos after it are added up next for the whole group, and a toast says how many. If your Roku is already playing that video with the group, it keeps playing and a toast says you are already watching it with the group, so nothing pauses for anyone. You also follow again when someone in the group starts something new, or when you play a different video yourself: JellyRock asks first, naming the video, and **Play for Everyone** plays it for the whole group in place of what the group is watching, while **Cancel** leaves the group's video alone. A video someone casts to your Roku while you watch with the group plays for the whole group, as if you had picked it.
+To catch up, select the **SyncPlay** icon and pick **Resume with Group**. Your Roku plays the group's video from where the group is now. Playing the video the group is watching does the same, however you start it, and nobody else's video restarts. If you play a season, a playlist, or a collection from the video the group is watching, the videos after it are added up next for the whole group, and a toast says how many. If your Roku is already playing that video with the group, it keeps playing and a toast says you are already watching it with the group, so nothing pauses for anyone. You also follow again when someone in the group starts something new, or when you play a different video yourself: JellyRock asks first, naming the video, and **Play for Everyone** plays it for the whole group in place of what the group is watching, while **Cancel** leaves the group's video alone. A video someone casts to your Roku while you watch with the group plays for the whole group, as if you had picked it.
 
 ## Leave a group
 
@@ -55,7 +55,7 @@ If you press **Home** on the remote while you're in a group, JellyRock leaves th
 While you follow a group, the gear in the player's controls has three more rows under **Repeat**:
 
 - **Shuffle**: **Off** or **On**, for the group's playlist. The server reorders it around the video that is on.
-- **SyncPlay Time Offset**: the same setting as in **Settings → Playback**, in steps of 100 milliseconds. Pick a value while you listen, until the sound lines up. A change applies at once: for a higher value the picture jumps ahead, shows **Syncing with the group** and holds for a couple of seconds; for a lower value it holds for a moment. For a value between the steps, type it in **Settings → Playback**. Once you have, a pick within 50 milliseconds of that value waits until the group next resumes.
+- **SyncPlay Time Offset**: the same setting as in **Settings → Playback**, in steps of 100 milliseconds. Pick a value while you listen, until the sound lines up. A change applies at once: for a higher value the picture jumps ahead, shows **Syncing with the group**, and holds for a couple of seconds; for a lower value it holds for a moment. For a value between the steps, type it in **Settings → Playback**. Once you have, a pick within 50 milliseconds of that value waits until the group next resumes.
 - **Leave Group**: leaves the group. The video keeps playing on your Roku alone, and if the group was repeating, the repeat turns off.
 
 ## Settings

@@ -23,11 +23,11 @@ Then pick a user or sign in. See [Quick Connect](quick-connect.md) to sign in wi
 
 ## Switch servers
 
-Choose **Change server** from the user menu at the top of Home, Settings or Search. This signs you out of the server you're on and returns to **Connect to Server**.
+Choose **Change server** from the user menu at the top of Home, Settings, or Search. This signs you out of the server you're on and returns to **Connect to Server**.
 
 ## Remove a saved server
 
-On **Connect to Server**, move to the saved server in the list, press the options button (**\***) and pick **Delete Saved**.
+On **Connect to Server**, move to the saved server in the list, press the options button (**\***), and pick **Delete Saved**.
 
 ## When something is on another server
 

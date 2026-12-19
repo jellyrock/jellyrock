@@ -30,7 +30,7 @@ This follows your Jellyfin setting while [Audio Language Preference](../app-sett
 
 ## The collections an item is in
 
-On a movie, show or episode's page, the **Collections** row lists the collections it is in, so you can open one from there. Only collections the item was added to directly are listed: an episode shows its own collections, not its series'.
+On a movie, show, or episode's page, the **Collections** row lists the collections it is in, so you can open one from there. Only collections the item was added to directly are listed: an episode shows its own collections, not its series'.
 
 ## A library's collections
 

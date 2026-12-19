@@ -45,7 +45,7 @@ If you can't delete a subtitle, its row has no delete option.
 
 ## What it works on
 
-Subtitle search is offered for movies and episodes only. Jellyfin's search has no useful answer for a collection, a series or an album, so the button doesn't show for them.
+Subtitle search is offered for movies and episodes only. Jellyfin's search has no useful answer for a collection, a series, or an album, so the button doesn't show for them.
 
 Jellyfin also searches single video files only. For a disc rip stored as an ISO image or a DVD or Blu-ray folder, the server finds nothing on every version, whatever providers are installed.
 
@@ -87,7 +87,7 @@ The panel starts on your Jellyfin subtitle language preference.
 | Symptom | Likely cause |
 | --- | --- |
 | No **Manage Subtitles** button on a movie or episode | No subtitle provider plugin is installed on the server. Or, on 10.9 and later, you are a regular user without `Enable subtitle management`. |
-| No **Manage Subtitles** button on a series, collection or album | This is expected. Search covers movies and episodes only. |
+| No **Manage Subtitles** button on a series, collection, or album | This is expected. Search covers movies and episodes only. |
 | Subtitle search always finds nothing | The provider plugin is not signed in, or its account details are wrong. |
 | Subtitle search finds nothing for one item only | The item is a disc rip (an ISO image or a DVD or Blu-ray folder), or the provider has nothing for it. |
 | Subtitle downloads never appear | The provider's daily download limit was reached. |

@@ -24,7 +24,7 @@ Select the settings icon at the top right of Home, or press **Star** (`*`) on yo
 
 - **Row Layout**: rows that run to the screen's edges, or the original inset rows.
 - **Episode Images Next Up**: in Continue Watching and Next Up, the episode's own image, the show's, or whichever your web client is set to show.
-- **Max Items per Row**: the most items Recently Added, On Now and Active Recordings show. It is not how many fit on screen: a row scrolls to show the rest.
+- **Max Items per Row**: the most items Recently Added, On Now, and Active Recordings show. It is not how many fit on screen: a row scrolls to show the rest.
 - **Max Days Next Up**: how long a show stays in Next Up after you last watched it.
 - **Rewatching Next Up**: whether Next Up shows episodes you've already watched.
 

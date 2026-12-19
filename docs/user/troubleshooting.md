@@ -50,7 +50,7 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 ## Manage subtitles
 
 - [No Manage Subtitles button on a movie or episode](features/manage-subtitles.md#troubleshooting)
-- [No Manage Subtitles button on a series, collection or album](features/manage-subtitles.md#troubleshooting)
+- [No Manage Subtitles button on a series, collection, or album](features/manage-subtitles.md#troubleshooting)
 - [Subtitle search always finds nothing](features/manage-subtitles.md#troubleshooting)
 - [Subtitle search finds nothing for one item only](features/manage-subtitles.md#troubleshooting)
 - [Subtitle downloads never appear](features/manage-subtitles.md#troubleshooting)

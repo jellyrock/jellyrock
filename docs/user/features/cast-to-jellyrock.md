@@ -1,5 +1,5 @@
 ---
-pitch: Cast from a Jellyfin app on your phone or browser to your Roku, then pause, seek and skip from there.
+pitch: Cast from a Jellyfin app on your phone or browser to your Roku, then pause, seek, and skip from there.
 since: 2.23.0
 server: 10.7.0
 httpsserver: 10.11.0
@@ -9,7 +9,7 @@ highlight: 2
 
 # Cast from another Jellyfin app
 
-Pick something in the Jellyfin app on your phone or in your browser, send it to your Roku, and JellyRock plays it. Then use that app as a remote: pause, seek, skip or stop without picking up the Roku remote. JellyRock is the first Roku client for Jellyfin to support casting and display mirroring.
+Pick something in the Jellyfin app on your phone or in your browser, send it to your Roku, and JellyRock plays it. Then use that app as a remote: pause, seek, skip, or stop without picking up the Roku remote. JellyRock is the first Roku client for Jellyfin to support casting and display mirroring.
 
 ## What you need
 
@@ -19,7 +19,7 @@ Pick something in the Jellyfin app on your phone or in your browser, send it to 
 ## Cast something
 
 1. In the Jellyfin app, open the cast or **Play On** menu and pick your Roku running JellyRock.
-2. Play a movie, an episode, a song or anything else. JellyRock starts it on your TV.
+2. Play a movie, an episode, a song, or anything else. JellyRock starts it on your TV.
 
 After an episode, JellyRock moves on to the next one as usual. Casting a music album plays its first track.
 
@@ -53,4 +53,4 @@ Jellyfin sends cast commands over a connection that stays open. On an HTTP serve
 - **Dragging the progress bar does nothing.** Use the app's skip buttons instead; the web app doesn't send a drag to a cast device.
 - **Only the first track of an album plays.** JellyRock plays the first item of what you cast. Queue the rest from JellyRock.
 
-To send commands from a script, a smart home system or a voice routine instead, see [Deep links for scripts and smart homes](deep-linking.md).
+To send commands from a script, a smart home system, or a voice routine instead, see [Deep links for scripts and smart homes](deep-linking.md).

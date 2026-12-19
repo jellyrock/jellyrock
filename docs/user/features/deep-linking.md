@@ -1,14 +1,14 @@
 ---
-pitch: Open or play anything in JellyRock from another device, a script or a voice routine, with only the item's ID.
+pitch: Open or play anything in JellyRock from another device, a script, or a voice routine, with only the item's ID.
 since: 2.22.0
 server: 10.7.0
 ---
 
 # Deep links for scripts and smart homes
 
-You can open or play anything in JellyRock from another device: a browser bookmark, a shell script, a Home Assistant automation, a phone shortcut or a voice routine. You send your Roku one short command, and JellyRock goes to the item or starts playing it. You don't touch the remote.
+You can open or play anything in JellyRock from another device: a browser bookmark, a shell script, a Home Assistant automation, a phone shortcut, or a voice routine. You send your Roku one short command, and JellyRock goes to the item or starts playing it. You don't touch the remote.
 
-You only need the item's ID. Some Roku clients also make you say whether the item is a movie, an album, a show or a folder. JellyRock looks that up on your server. You send the ID and, if you like, what to do with it.
+You only need the item's ID. Some Roku clients also make you say whether the item is a movie, an album, a show, or a folder. JellyRock looks that up on your server. You send the ID and, if you like, what to do with it.
 
 > This works on your local network, through Roku's built-in External Control Protocol (ECP). Your Roku and the device sending the command must be on the same network.
 
@@ -34,8 +34,8 @@ The `action` says what to do with the item. Without one, JellyRock uses `open`.
 
 | Action | What it does | Works well on |
 | --- | --- | --- |
-| `open` _(default)_ | Goes to the item's page. A library, folder, genre or collection opens into its grid instead, and a library can open on a tab you name (see [Open a library on a tab](#open-a-library-on-a-tab)). | Anything |
-| `play` | Starts playing. A movie or episode resumes where you left off. A show resumes its next-up episode. An album, playlist or season plays in order. | Movie, Episode, Series, Season, Album, Playlist, Audio, live channel, Photo |
+| `open` _(default)_ | Goes to the item's page. A library, folder, genre, or collection opens into its grid instead, and a library can open on a tab you name (see [Open a library on a tab](#open-a-library-on-a-tab)). | Anything |
+| `play` | Starts playing. A movie or episode resumes where you left off. A show resumes its next-up episode. An album, playlist, or season plays in order. | Movie, Episode, Series, Season, Album, Playlist, Audio, live channel, Photo |
 | `shuffle` | Shuffle-plays, the same as pressing **Shuffle** in the app. | Album, Playlist, Artist, library |
 | `trailer` | Plays the item's trailer. | Movie, Series |
 | `instantmix` | Starts an **Instant Mix** based on the item. | Song, Album, Artist |
@@ -138,7 +138,7 @@ A deep link that arrives while you're signed out isn't lost. JellyRock remembers
 | You sent | The TV shows |
 | --- | --- |
 | Any deep link | A short spinner while JellyRock looks up the item |
-| `play`, `shuffle`, `trailer` or `instantmix` | _"Playing \<title\>"_ when playback starts |
+| `play`, `shuffle`, `trailer`, or `instantmix` | _"Playing \<title\>"_ when playback starts |
 | An ID that doesn't exist or can't be reached | _"This content isn't available."_, and nothing else changes |
 | A confirmed server switch | _"Switching to '\<server\>'…"_ |
 | A link while signed out | _"Sign in to open your content."_ |
@@ -174,7 +174,7 @@ rest_command:
     method: POST
 ```
 
-**Phone shortcuts.** In iOS Shortcuts, Tasker or similar apps, any "send an HTTP POST request" action pointed at the same URL works.
+**Phone shortcuts.** In iOS Shortcuts, Tasker, or similar apps, any "send an HTTP POST request" action pointed at the same URL works.
 
 ## When it doesn't work
 
@@ -202,4 +202,4 @@ curl "http://<roku-ip>:8060/query/media-player"
 
 ## Full reference
 
-This guide covers everyday use. For the full parameter list, the parsing rules, the security model and how it works inside the app, see the [developer reference](../../dev/deep-linking.md).
+This guide covers everyday use. For the full parameter list, the parsing rules, the security model, and how it works inside the app, see the [developer reference](../../dev/deep-linking.md).

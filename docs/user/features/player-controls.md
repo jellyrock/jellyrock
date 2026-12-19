@@ -1,5 +1,5 @@
 ---
-pitch: Pause, seek, jump to a chapter and switch audio or subtitles from one clean bar while you watch.
+pitch: Pause, seek, jump to a chapter, and switch audio or subtitles from one clean bar while you watch.
 since: 1.0.0
 server: 10.7.0
 screenshots: osd
@@ -7,18 +7,18 @@ screenshots: osd
 
 # Player controls
 
-While a video plays, one bar holds everything you need: where you are, what's next, and the audio, subtitles and chapters of what you're watching.
+While a video plays, one bar holds everything you need: where you are, what's next, and the audio, subtitles, and chapters of what you're watching.
 
 ## Show and hide the controls
 
-- Press **Up**, **Down** or **OK** to show the controls. The video keeps playing.
+- Press **Up**, **Down**, or **OK** to show the controls. The video keeps playing.
 - Press **Back** to hide them. They also hide by themselves when you stop pressing buttons, unless the video is paused.
 - Press **Play** at any time to pause or resume, with or without the controls on screen.
 
 ## What the controls show
 
 - The title of what's playing, with its logo when your server has one.
-- How far in you are, how much is left and when it **Ends at**. [Hide Clock](../app-settings.md#uiDesignHideClock) hides the end time.
+- How far in you are, how much is left, and when it **Ends at**. [Hide Clock](../app-settings.md#uiDesignHideClock) hides the end time.
 
 ## The buttons
 
@@ -38,7 +38,7 @@ Two more buttons sit at the right of the bar. The gear lowers the quality for th
 
 ## Repeat
 
-In the gear menu, pick **Repeat**, then **Off**, **Repeat all** or **Repeat one**. The menu row then reads **Repeat (All)** or **Repeat (One)**.
+In the gear menu, pick **Repeat**, then **Off**, **Repeat all**, or **Repeat one**. The menu row then reads **Repeat (All)** or **Repeat (One)**.
 
 - **Repeat all** plays the queue again from its first item when the last one ends. A single video plays again.
 - **Repeat one** plays the video that is on again when it ends, and the **Next Episode** prompt stays away.
@@ -47,8 +47,8 @@ During a Cinema Mode intro, **Repeat one** plays the video the intro is for, not
 
 Your pick lasts for this video and the rest of what you queued with it; the next thing you play starts with repeat off. While repeat is on, or a quality cap is set, the gear shows in the highlight color. Music has its own repeat button on the [now-playing screen](music.md).
 
-In a [SyncPlay](syncplay.md) group, **Repeat** sets the group's repeat mode, so it changes what plays next for everyone, and the gear gains **Shuffle**, **SyncPlay Time Offset** and **Leave Group**.
+In a [SyncPlay](syncplay.md) group, **Repeat** sets the group's repeat mode, so it changes what plays next for everyone, and the gear gains **Shuffle**, **SyncPlay Time Offset**, and **Leave Group**.
 
 ## Seek
 
-With the controls hidden, press **Left**, **Right**, **Fast Forward** or **Rewind** to seek. When your server has the images, you see [preview pictures](trickplay.md) as you go.
+With the controls hidden, press **Left**, **Right**, **Fast Forward**, or **Rewind** to seek. When your server has the images, you see [preview pictures](trickplay.md) as you go.

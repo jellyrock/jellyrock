@@ -59,7 +59,7 @@ async function main() {
   parts.push('-->');
   parts.push('');
   parts.push(
-    "Every setting you can change in JellyRock, grouped as in the app's **Settings** screen. Each entry shows its default, its options and the name JellyRock stores it under.",
+    "Every setting you can change in JellyRock, grouped as in the app's **Settings** screen. Each entry shows its default, its options, and the name JellyRock stores it under.",
   );
   parts.push('');
   parts.push(
