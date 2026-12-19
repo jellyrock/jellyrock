@@ -3439,6 +3439,14 @@ A multi-step device campaign holds the lock through one wrapper, `npm run device
 
 Ruled out: `env` (start `device-lock.js hold` by hand and export the variable), which takes two terminals and leaves a forgotten hold renewing indefinitely; and `checkout` (any tool joins a live hold record in its checkout), which would let a `test:rta` deploy over an `F5` session in the same checkout, a case that is refused today. Worth re-evaluating: a child trusts the holder's `pid` and record, not the GitHub ref, so a `device:release --force` during a campaign goes unseen, as a single run's failed heartbeat does today.
 
+## decision-id: device-check-reads-lock
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: scripts/device-check.js, scripts/device-lock.js
+
+`device:check` says whether a run on each device would go, through the run's own checks: `lockPrecondition()` (the repo resolves, and there is a token outside CI) is the one check that `acquireDeviceLock()` and `device:check` share, and each device's line prints `device:status`'s state line. A device counts as free only when its lock is free or expired; when some are in use, the verdict names a free one with the `ROKU_IP=<host>` prefix. `readDeviceLock()` throws on an unresolved repo, since its `null` means free and nothing was read. Ruled out: calling `readDeviceLock()` alone, a second notion of whether a run can go that misses the refusals for a missing token or repo. The ODC line claims only an open port: a real ODC request per host was ruled out, since it needs RTA's client and owns the handshake hang and the closed-port crash `odc-probe.js` documents, and every test run redeploys, which clears a stuck component.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

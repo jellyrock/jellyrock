@@ -476,11 +476,12 @@ export function describeHolder(holder) {
  * expiry, never for deciding that the lock is free or what to write. `recordSha` is the
  * sha the ref pointed at when read. `legacy` marks a record from a checkout that wrote
  * tag objects: it names its holder but has no lease clock, so it never expires here.
+ * An unresolved repo throws, since null means free and nothing was read.
  */
 export async function readDeviceLock({ deviceHost = process.env.ROKU_IP } = {}) {
   const token = await getToken();
   const repo = await getRepo();
-  if (!repo) return null;
+  if (!repo) throw new Error('cannot resolve the repo');
   const key = await resolveDeviceKey(deviceHost);
   const ref = `device-lock/${key}`;
   const got = await api(`/repos/${repo}/git/ref/${ref}`, { token }, 'lookup', key);
@@ -627,14 +628,21 @@ function legacyHolderLine(deviceHost) {
 
 const minutesAgo = (iso, now) => `${Math.round((now - Date.parse(iso)) / 60000)}min ago`;
 
+/** The lock's state word, which `lockStateLine()` starts with: `free`, `held` or `expired`. */
+export function lockState(current, now = Date.now()) {
+  if (!current) return 'free';
+  return leaseExpired(current, DEFAULT_LEASE_MS, now) ? 'expired' : 'held';
+}
+
 /**
  * `device:status`'s lock line. Its first word is the state a waiter matches: `free`, `held` or
  * `expired`. An expired lease is one the next run takes, by `leaseExpired()`, as the steal does.
  */
 function lockStateLine(current, deviceHost, now = Date.now()) {
-  if (!current) return 'free';
+  const state = lockState(current, now);
+  if (state === 'free') return 'free';
   const who = describeHolder(current.holder);
-  if (leaseExpired(current, DEFAULT_LEASE_MS, now)) {
+  if (state === 'expired') {
     return `expired lease of ${who}, last renewed ${minutesAgo(current.acquiredAt, now)}: the next run takes it`;
   }
   const renewed = current.acquiredAt ? `, renewed ${minutesAgo(current.acquiredAt, now)}` : '';
@@ -643,6 +651,40 @@ function lockStateLine(current, deviceHost, now = Date.now()) {
     deadLocalHolderLine(current.holder, deviceHost) +
     (current.legacy ? legacyHolderLine(deviceHost) : '')
   );
+}
+
+/**
+ * One device's lock, for `device:check`: `state` is `free`, `held`, `expired` or `unknown`, and `line`
+ * is what to print. `unknown` is a device a local run refuses, as `acquireDeviceLock()` does. Never rejects.
+ */
+export async function lockReport(deviceHost) {
+  const { reason } = await lockPrecondition();
+  if (reason) return { state: 'unknown', line: `unknown: ${reason}, so a run here refuses` };
+  let current;
+  try {
+    current = await readDeviceLock({ deviceHost });
+  } catch (e) {
+    return {
+      state: 'unknown',
+      line: `unknown: could not read the device lock (${e.message}), so a run here refuses`,
+    };
+  }
+  return { state: lockState(current), line: lockStateLine(current, deviceHost) };
+}
+
+/**
+ * Whether a run on this machine can take the device lock at all: the repo the lock lives in, and a
+ * token to write it. No token means read-only: the DESIGNED state in CI (which runs under
+ * `contents: read`), a refusal locally, since an observer can see an existing lock but cannot
+ * publish its own. `acquireDeviceLock()` refuses with `reason`, and `device:check` reports it, so
+ * the two never disagree.
+ */
+export async function lockPrecondition() {
+  const token = await getToken();
+  const repo = await getRepo();
+  if (!repo) return { token, repo, reason: 'cannot resolve the repo' };
+  if (!token && !isCI()) return { token, repo, reason: 'no GitHub token (run `gh auth login`)' };
+  return { token, repo, reason: null };
 }
 
 /**
@@ -679,8 +721,7 @@ export async function acquireDeviceLock({
   const inherited = await inheritedLock({ what, deviceHost });
   if (inherited) return inherited;
 
-  const token = await getToken();
-  const repo = await getRepo();
+  const { token, repo, reason } = await lockPrecondition();
 
   // Outside CI, a run without the lock refuses: checkouts share devices, and an unlocked run deploys over whoever holds one. CI is alone on its device, so there it runs, recorded as degraded.
   const unavailable = (reason) => {
@@ -693,14 +734,7 @@ export async function acquireDeviceLock({
     return degraded(reason, requireLock, what);
   };
 
-  if (!repo) return unavailable('cannot resolve the repo');
-
-  // No token means read-only. That is the DESIGNED state in CI (which runs under
-  // `contents: read`) and a refusal locally: an observer can see an existing
-  // lock but cannot publish its own, so a second local run would not see IT.
-  if (!token && !isCI()) {
-    return unavailable('no GitHub token (run `gh auth login`)');
-  }
+  if (reason) return unavailable(reason);
 
   let key;
   try {
@@ -1395,6 +1429,7 @@ export const _internals = {
   describeHolder,
   leaseExpired,
   lockStateLine,
+  lockState,
   DEFAULT_LEASE_MS,
   REQUEST_TIMEOUT_MS,
   RELEASE_TRY_MS,
@@ -1645,14 +1680,14 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     return i > 0 ? (argv[i + 1] ?? '') : undefined;
   };
   if (cmd === 'status') {
-    // A device that cannot answer ECP makes `readDeviceLock` throw (it resolves the
+    // An unreachable device or an unresolved repo makes `readDeviceLock` throw (it resolves the
     // key first), which surfaced as a raw Node stack trace. An unreachable device
     // is the most ordinary thing `status` gets asked about, and the least
     // deserving of one. Report it and keep going: the stranded-snapshot and
     // accepted-residue lines below are read from LOCAL disk and are still true, and
     // they are the ones that cost you the next run.
     const cur = await readDeviceLock({ deviceHost: host }).catch((e) => {
-      console.log(`lock state unknown — ${host} did not answer (${e.message})`);
+      console.log(`lock state unknown for ${host} (${e.message})`);
       return undefined;
     });
     if (cur !== undefined) console.log(lockStateLine(cur, host));

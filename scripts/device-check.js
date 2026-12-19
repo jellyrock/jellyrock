@@ -17,8 +17,9 @@
  *
  * ## It reuses the probes; it does not add any
  *
- * `fetchDeviceInfo` (ECP `/query/device-info`, the lock's own identity read) and
- * `odcIsResident` (a TCP connect to the ODC port) already existed and are already tested.
+ * `fetchDeviceInfo` (ECP `/query/device-info`, the lock's own identity read),
+ * `odcIsResident` (a TCP connect to the ODC port) and `lockReport` (the lock's own read and
+ * the run's own preconditions, from `device-lock.js`) already existed and are already tested.
  * A second fetcher would be a second timeout policy and a second error vocabulary: the
  * exact argument `device-lock.js` makes for exporting the first one. This file is a CLI
  * over them and owns no probe of its own.
@@ -32,18 +33,22 @@
  * output says which question it answered, because reporting "reachable" and then failing to
  * deploy is its own kind of misleading.
  *
- * ⚠️ The ODC line is even narrower, and the obvious reading of it is wrong. The component
- * lives INSIDE the running channel, so port 9000 goes quiet the moment the app closes. A
- * device that ran `measure --deploy` an hour ago reports "not answering" with the RTA build
- * still sideloaded on it. Absence therefore means "no RTA build **or** the channel is
- * closed", and it is never on its own a reason to redeploy.
+ * A device that answers but whose lock is held, or cannot be taken, is hardware that exists
+ * but where a run refuses, so the verdict names a free device and the command that targets it.
+ *
+ * The ODC line is narrower than it looks. The component lives INSIDE the running channel,
+ * so port 9000 goes quiet the moment the app closes. A device that ran `measure --deploy` an
+ * hour ago reports "not answering" with the RTA build still sideloaded on it. Absence
+ * therefore means "no RTA build **or** the channel is closed", and it is never on its own a
+ * reason to redeploy. An open port proves the channel runs, not that the component answers
+ * (`odc-probe.js` has the measured gap); every test run redeploys, which clears a stuck component.
  */
 import os from 'node:os';
 import path from 'node:path';
 
 import './lib/load-env.cjs';
 import envConfig from './lib/env-config.cjs';
-import { fetchDeviceInfo } from './device-lock.js';
+import { fetchDeviceInfo, lockReport } from './device-lock.js';
 import { odcIsResident } from './measurement-guard.js';
 import { parseDeviceList } from './measure-matrix.js';
 import { describeDevice, ramTierFor } from './roku-devices.js';
@@ -99,6 +104,8 @@ export async function checkHost(host) {
   try {
     const info = await fetchDeviceInfo(host);
     const modelNumber = info['model-number'] ?? null;
+    // Only meaningful once ECP answered: a TCP probe of a dead host says nothing.
+    const [odc, lock] = await Promise.all([odcIsResident(host), lockReport(host)]);
     return {
       host,
       reachable: true,
@@ -106,8 +113,8 @@ export async function checkHost(host) {
       modelNumber,
       osVersion: info['software-version'] ?? null,
       tier: modelNumber ? ramTierFor(modelNumber) : null,
-      // Only meaningful once ECP answered: a TCP probe of a dead host says nothing.
-      odc: await odcIsResident(host),
+      odc,
+      lock,
       error: null,
     };
   } catch (e) {
@@ -130,21 +137,26 @@ export function report(results) {
     lines.push(
       `      ODC ${
         r.odc
-          ? 'answering — an RTA build is resident AND running'
+          ? 'port open: the RTA channel is running (a connect only, so it does not prove the component answers requests; a test run redeploys either way)'
           : 'not answering — either no RTA build is resident, or the channel is simply closed'
       }`,
     );
+    lines.push(`      lock: ${r.lock?.line ?? 'not read'}`);
   }
   return lines;
 }
 
+/** Lock states a run can start on: an expired lease is one the next run takes. */
+const FREE_STATES = new Set(['free', 'expired']);
+
 /**
- * The sentence the caller has to be able to write honestly afterwards.
+ * The sentence the caller has to be able to write honestly afterwards. A device counts as free
+ * only when its lock is free or expired.
  *
  * Not a bare "OK"/"FAIL" on purpose: the thing being prevented is a REPORT, so the tool
  * hands over the wording rather than leaving it to be improvised.
  */
-export function verdict(results) {
+export function verdict(results, env = process.env) {
   const up = results.filter((r) => r.reachable);
   if (!results.length) {
     return 'No device configured — set ROKU_IP (or ROKU_DEVICES) in .env or ${XDG_CONFIG_HOME:-~/.config}/jellyrock/env. Hardware tests cannot run, and that is now a checked fact rather than an assumption.';
@@ -152,10 +164,27 @@ export function verdict(results) {
   if (!up.length) {
     return `No device answered (${results.length} tried). Hardware tests cannot run — say so, and say the probe failed rather than that you lack access.`;
   }
+  const free = up.filter((r) => FREE_STATES.has(r.lock?.state));
+  const run = '(`npm run test:tdd` / `test:unit` / `test:rta`)';
+  const caveat =
+    'ECP answering does not prove a sideload will succeed: dev mode off or a mismatched ROKU_PASSWORD still fails at deploy, which is a different report.';
+  if (!free.length) {
+    return (
+      `${up.length} of ${results.length} device(s) answered, and none is free: hardware IS available but in use, which is not "no device". ` +
+      'Wait for the holder (`npm run device:status` names it), or fix the lock read its line names, then run the tests.'
+    );
+  }
+  if (free.length === up.length) {
+    return `${up.length} of ${results.length} device(s) answered and none is in use: hardware IS available, so run the tests ${run}. ${caveat}`;
+  }
+  const target = env.ROKU_IP;
+  const targetBusy =
+    Boolean(target) && up.some((r) => r.host === target && !FREE_STATES.has(r.lock?.state));
   return (
-    `${up.length} of ${results.length} device(s) answered — hardware IS available, so run the tests ` +
-    '(`npm run test:tdd` / `test:unit` / `test:rta`). ECP answering does not prove a sideload will ' +
-    'succeed: dev mode off or a mismatched ROKU_PASSWORD still fails at deploy, which is a different report.'
+    `${up.length} of ${results.length} device(s) answered, ${free.length} free (${free.map((r) => r.host).join(', ')}): ` +
+    `hardware IS available, so run the tests on a free one: \`ROKU_IP=${free[0].host} npm run test:rta\`` +
+    (targetBusy ? `. ROKU_IP (${target}) is not free, so a run without that prefix refuses` : '') +
+    `. ${caveat}`
   );
 }
 
