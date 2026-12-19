@@ -9,6 +9,7 @@ related-files:
   - source/constants/apiPool.bs
   - source/api/baseRequest.bs
   - source/api/apiTimeout.bs
+  - source/api/apiQueueSnapshot.bs
   - source/api/image.bs
   - source/api/imageHelpers.bs
   - source/utils/itemImageUrl.bs
@@ -17,7 +18,7 @@ related-files:
   - components/api/ApiResultNode.xml
   - components/api/SideEffectTask.bs
   - components/home/LoadLatestRowsTask.bs
-last-reviewed: 2026-11-01
+last-reviewed: 2026-12-19
 ---
 
 # API layer and task pool
@@ -225,6 +226,27 @@ An empty answer (`kind: "empty"`) is answered at once too, with `ok = true` and 
 A slow request (`kind: "slow"`, `ms`) is sent like any other, and its real answer is held until `ms` after it was sent (`heldOnPurpose`). Its slot stays in flight until then, because a slow server's cost to the app includes the slot it occupies, and a screen that abandons a slow load must be able to give that slot back. While an answer is held, the loop waits only until the earliest is due (`apiFaults.nextWaitMs`). A held request that is stopped ([above](#a-long-request-already-on-a-slot)) gives its slot back at once, as a stopped real one does (`releaseHeldOnPurpose`). `m.global.rtaHeldRequests` counts the answers held, so a spec can see a request is on a slot before acting, and see the slot come back.
 
 The check decides from the request AA the coordinator already holds, so it adds no crossing to the serial path. Dev and production builds compile none of it. How a spec uses it: [`rta-tests.md`](../dev/rta-tests.md#making-requests-fail-or-slow-rtafailrequests).
+
+### Finding a lost request
+
+A request whose answer never reaches its caller looks the same from outside whatever went wrong. So the coordinator can describe where every request is, on request only. [`apiQueueSnapshot.build()`](../../source/api/apiQueueSnapshot.bs) turns its queue, its slots and its recent deliveries into one record, and `where()` names one request's place:
+
+| `where()` | The request is |
+| --- | --- |
+| `unread` | A child the coordinator has not read yet |
+| `queued` | Waiting for a free slot |
+| `onSlot` | On a slot, within the limit its HTTP call can take |
+| `pastLimit` | On a slot longer than `apiTimeout.waitMs()` allows, so the slot's thread has not returned |
+| `answerMissed` | Answered by its slot, with the coordinator never handling the event |
+| `held` | On a slot with its answer held on purpose by an RTA `slow` rule |
+| `delivered` | An answer with this id is among the recent deliveries. Ids repeat across loads, so it may be an earlier request's: read it with the pipeline's `drained.isDone` for the same request. `true` means this request was delivered and the pipeline missed the event; `false` means the delivery was an earlier request with the same id |
+| `unknown` | In none of them: never submitted, skipped, or delivered longer ago than the recent list reaches |
+
+`answerMissed` compares a per-dispatch sequence number, not the request id. The coordinator stamps each request it sends to a slot (`dispatchSeq`), the slot echoes it in its answer, and a slot whose last answer carries this dispatch's number has answered it. Ids repeat across loads (every Home load sends `latestRow-<library>` again), so an id match would read a healthy slot, still holding the previous load's answer, as one that missed an event.
+
+Two callers write a reason to `snapshotRequest` on `ApiQueueTask`. A pipeline whose budget ran out asks once per run, naming the first request it lost, and the coordinator logs one `api-queue snapshot` line with `where` and the whole record. The RTA harness asks when any wait gives up (`captureFailureState`), and the answer rides the failure record as `apiQueue`. Either way the answer is `queueSnapshot`, which carries the caller's reason so a reader never takes an older answer for its own.
+
+The busy path pays two timestamps per request and one push onto the recent list, both thread-local. Everything that crosses to another thread (each busy slot's last `response`, each unread child's request, each queued entry's `abandoned`) happens only inside the ask. The pipeline also prints what it saw on the request it gave up on (`submittedMs`, `isDone`, `abandoned`, `unknownEvents`) beside the `latest-media row failed` line, so the two views of one request can be compared.
 
 ## The five call patterns
 

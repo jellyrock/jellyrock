@@ -29,6 +29,11 @@
  * `found: false` rather than failing the batch, which is what lets one fixed
  * request set cover every screen.
  *
+ * A third read rides the same `Promise.all`: where every API request is
+ * (`readQueueSnapshot`). It asks the app's request coordinator to describe its queue and slots,
+ * and the answer says whether a request that never came back was queued, on a slot, answered
+ * but missed, or never read. See "Finding a lost request" in `docs/architecture/api.md`.
+ *
  * ## What it never reads
  *
  * Identity is read by NAMED FIELD (`server.id`, `server.serverUrl`, `user.id`),
@@ -169,6 +174,59 @@ const unwrap = (results, key) => (results?.[key]?.found ? results[key].value : u
 const CAPTURE_TIMEOUT_MS = 5000;
 
 /**
+ * How long the failure path waits for the request coordinator to describe its queue.
+ *
+ * A limit on a failure-path read, not a measurement: a healthy coordinator answers on its
+ * next wake, which is a few milliseconds, so this only bites when its thread is stuck, and
+ * that is itself the finding (`unanswered`). Shorter than `CAPTURE_TIMEOUT_MS` so the
+ * snapshot is never the read that holds the capture open.
+ */
+export const QUEUE_SNAPSHOT_TIMEOUT_MS = 2000;
+
+const QUEUE_SNAPSHOT_POLL_MS = 100;
+
+/**
+ * Ask the app's request coordinator where every API request is, and wait for its answer.
+ *
+ * Writes a reason unique to this ask into `apiQueue.snapshotRequest` (it only wakes the
+ * coordinator, which then dispatches as on any wake), then polls `apiQueue.queueSnapshot`
+ * until its `reason` is the one written, so an older answer is never taken for this one.
+ *
+ * ODC lowercases the keys of an associative array it reads whole, so the snapshot's keys here
+ * are `atms`, `slots[].onslotms`, `slots[].requestid` and so on; the string values keep their
+ * case (`answerMissed`). The record keeps them as read.
+ *
+ * Never throws. Resolves to the snapshot, `{ unanswered: true, waitedMs }` when the coordinator
+ * did not answer in time, or `{ error }` when ODC itself failed.
+ */
+export async function readQueueSnapshot({ timeoutMs = QUEUE_SNAPSHOT_TIMEOUT_MS } = {}) {
+  const reason = `rta-${Date.now()}`;
+  const started = Date.now();
+  const ask = async () => {
+    await odc.setValue({ base: 'global', keyPath: 'apiQueue.snapshotRequest', value: reason });
+    while (Date.now() - started < timeoutMs) {
+      const read = await odc.getValue({ base: 'global', keyPath: 'apiQueue.queueSnapshot' });
+      if (read?.found && read.value?.reason === reason) return read.value;
+      await new Promise((resolve) => setTimeout(resolve, QUEUE_SNAPSHOT_POLL_MS));
+    }
+    return { unanswered: true, waitedMs: Date.now() - started };
+  };
+  try {
+    // Outside the loop too: an ODC call that never settles would otherwise outlast it.
+    return await withTimeout(
+      ask(),
+      timeoutMs + QUEUE_SNAPSHOT_POLL_MS,
+      'queue snapshot unanswered',
+    );
+  } catch (e) {
+    if (e?.message === 'queue snapshot unanswered') {
+      return { unanswered: true, waitedMs: Date.now() - started };
+    }
+    return { error: e?.message || String(e) };
+  }
+}
+
+/**
  * An ECP reading that cannot hang, which it otherwise can, indefinitely.
  *
  * `HttpRequestOptions` carries `retryCount` and nothing else, and the client's
@@ -206,7 +264,7 @@ const ecpReading = (promise, what) =>
 export async function captureFailureState() {
   const started = Date.now();
   const opts = { timeout: CAPTURE_TIMEOUT_MS };
-  const [focused, batch, mediaPlayer, activeApp] = await Promise.all([
+  const [focused, batch, mediaPlayer, activeApp, apiQueue] = await Promise.all([
     // `includeNode` already defaults to true; we need the node for its subtype.
     // Only the fields kept in `focus` below reach a record; the rest do not.
     odc.getFocusedNode({}, opts).catch(() => null),
@@ -244,6 +302,10 @@ export async function captureFailureState() {
     // is what makes a single attempt unable to hang. A missed reading costs one line of
     // context; a slow one delays every failure in the run.
     ecpReading(ecp.getActiveApp({ retryCount: 0 }), 'getActiveApp').catch(() => null),
+    // Where every API request is. Parallel with the reads above, so it adds time only when it
+    // is the slowest (see QUEUE_SNAPSHOT_TIMEOUT_MS). A pipeline that gave up already asked
+    // for one and the app logged it; this one is taken at the moment the harness gave up.
+    readQueueSnapshot({ timeoutMs: QUEUE_SNAPSHOT_TIMEOUT_MS }),
   ]);
 
   const results = batch?.results;
@@ -317,6 +379,8 @@ export async function captureFailureState() {
     screensaver: activeApp?.screensaver
       ? { title: activeApp.screensaver.title, id: activeApp.screensaver.id }
       : undefined,
+    // Read whole, so its keys are ODC's lowercased ones (see `readQueueSnapshot`).
+    apiQueue,
     unreachable: batch?.error,
     captureMs: Date.now() - started,
   };
@@ -385,6 +449,23 @@ export function setFailureContext(context) {
 const short = (v) => (typeof v === 'string' && v.length > 12 ? `${v.slice(0, 8)}…` : v);
 
 /**
+ * The one line that says where the API requests are, or nothing when they are all at rest.
+ *
+ * Printed only when a slot is busy, something is queued or unread, or the coordinator did not
+ * answer, so a healthy failure stays as short as it was. Keys are ODC's lowercased ones.
+ */
+function formatQueue(snapshot) {
+  if (!snapshot || snapshot.error) return undefined;
+  if (snapshot.unanswered) return `queue: no answer in ${Math.round(snapshot.waitedMs / 1000)}s`;
+  const busy = (snapshot.slots || []).filter((slot) => slot.state !== 'free');
+  const queued = (snapshot.queued || []).length;
+  const unread = (snapshot.unread || []).length;
+  if (!busy.length && !queued && !unread) return undefined;
+  const slots = busy.map((slot) => `${slot.requestid} ${slot.onslotms}ms ${slot.state}`);
+  return `queue: ${busy.length} on slots (${slots.join(', ')}) · ${queued} queued · ${unread} unread`;
+}
+
+/**
  * The 2–4 lines a human reads in the terminal. The JSONL record carries everything.
  *
  * The shell fields print only when they are the INTERESTING value: a loaded,
@@ -443,6 +524,8 @@ function formatState(state, observed) {
       `loadState=${state.view.loadState ?? '—'} · focus=${focus}` +
       (shellBits.length ? ` · ${shellBits.join(' · ')}` : ''),
   );
+  const queueLine = formatQueue(state.apiQueue);
+  if (queueLine) lines.push(queueLine);
   const counts = [
     state.counts.homeRows !== undefined ? `home=${state.counts.homeRows}` : null,
     state.counts.detailRows !== undefined ? `detail=${state.counts.detailRows}` : null,

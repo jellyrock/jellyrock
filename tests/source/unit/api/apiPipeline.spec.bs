@@ -41,7 +41,9 @@ namespace tests
         budgetMs: timeouts.PIPELINE_RUN_MS,
         expired: false,
         callerMs: 0,
-        pausedAtMs: invalid
+        pausedAtMs: invalid,
+        unknownEvents: 0,
+        snapshotAsked: false
       }
     end function
 
@@ -52,7 +54,7 @@ namespace tests
       submitted = []
       while apiPipelineSlotsFree(pipe) > 0 and apiPipelineHasQueued(pipe)
         claim = apiPipelineClaimNext(pipe)
-        apiPipelineAddPending(pipe, claim.entry.requestId, claim.index, invalid)
+        apiPipelineAddPending(pipe, claim.entry.requestId, claim.index, invalid, 0)
         submitted.push(claim.entry.requestId)
       end while
       return submitted
@@ -171,8 +173,8 @@ namespace tests
       pipe = m.makePipe(5, 1)
       ' Force an over-filled state (the shell can't produce this; the guard is
       ' what keeps a miscount from turning into an unbounded top-up loop).
-      apiPipelineAddPending(pipe, "r0", 0, invalid)
-      apiPipelineAddPending(pipe, "r1", 1, invalid)
+      apiPipelineAddPending(pipe, "r0", 0, invalid, 0)
+      apiPipelineAddPending(pipe, "r1", 1, invalid, 0)
 
       m.assertEqual(apiPipelineSlotsFree(pipe), 0)
     end function
@@ -483,6 +485,65 @@ namespace tests
       apiPipelineEnd(pipe)
       apiPipelineEnd(pipe)
       m.assertTrue(apiPipelineIsDone(pipe))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("drained facts - what a run saw of a request the budget gave up on")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' A pipe with a real clock, one request submitted 500 ms before the clock's start, and the
+    ' budget already spent, so apiPipelineAdvance drains it.
+    private function makeDrainingPipe(node as dynamic) as object
+      pipe = m.makePipe(2, 1)
+      pipe.clock = CreateObject("roTimespan")
+      pipe.port = CreateObject("roMessagePort")
+      pipe.expired = true
+      apiPipelineAddPending(pipe, "r0", 0, node, -500)
+      return pipe
+    end function
+
+    @it("says how long a submitted request was out, and what its node reported")
+    function _()
+      node = CreateObject("roSGNode", "ApiResultNode")
+      pipe = m.makeDrainingPipe(node)
+      pipe.unknownEvents = 2
+
+      drained = apiPipelineDrainedFacts(pipe, pipe.pending["r0"])
+
+      m.assertTrue(drained.submittedMs >= 500, "out for at least the time since it was submitted")
+      m.assertFalse(drained.isDone)
+      m.assertFalse(drained.abandoned)
+      m.assertEqual(drained.unknownEvents, 2)
+    end function
+
+    @it("carries the facts on the yielded entry and asks for a snapshot once")
+    function _()
+      node = CreateObject("roSGNode", "ApiResultNode")
+      pipe = m.makeDrainingPipe(node)
+      apiPipelineAddPending(pipe, "r1", 1, CreateObject("roSGNode", "ApiResultNode"), -100)
+
+      first = apiPipelineAdvance(pipe)
+      second = apiPipelineAdvance(pipe)
+
+      m.assertEqual(first.entry.requestId, "r0")
+      m.assertInvalid(first.res)
+      m.assertNotInvalid(first.drained)
+      m.assertNotInvalid(second.drained)
+      m.assertTrue(pipe.snapshotAsked)
+    end function
+
+    @it("reports nothing for an entry that was never submitted")
+    function _()
+      pipe = m.makePipe(1)
+      pipe.clock = CreateObject("roTimespan")
+      pipe.port = CreateObject("roMessagePort")
+      pipe.expired = true
+
+      result = apiPipelineAdvance(pipe)
+
+      m.assertEqual(result.entry.requestId, "r0")
+      m.assertInvalid(result.drained)
+      m.assertFalse(pipe.snapshotAsked)
     end function
 
   end class

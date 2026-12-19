@@ -14,7 +14,9 @@
  *  - OK on that tile shows the spinner at once and loads the row, even when the libraries
  *    request fails again, and even while the rest of its run is still loading;
  *  - a Recently Added row still loading after Home paints is named in the readiness record's
- *    `open` list, and `open` is empty once Home settles.
+ *    `open` list, and `open` is empty once Home settles;
+ *  - a Recently Added request held past the pipeline's budget is named by the API queue snapshot,
+ *    on its slot and held, both in the snapshot the pipeline asked for and in the harness's own.
  *
  * The Favorites tab follows the same rule, over its two requests (`favorites`, /Items, for every
  * row but People; `favoritePeople`, /Persons, for People):
@@ -52,6 +54,7 @@ import { arrange } from '../lib/arrange.js';
 import { home } from '../lib/screens/index.js';
 import { fieldIs, Key, press, read, see, settled } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
+import { readQueueSnapshot } from '../lib/diagnostics.js';
 import { FAVORITES_FIXTURE } from '../screens.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -408,6 +411,35 @@ it('a Recently Added row still loading after Home paints is named in the readine
   const done = await read({ rec: `${list}.rtaReady` });
   expect(done.rec.settled).toBe(true);
   expect(done.rec.open).toEqual([]);
+  await failRequests([]);
+});
+
+it('a Recently Added request held past the pipeline budget is named by the API queue snapshot', async () => {
+  await freshApp();
+  const { populated } = await recentlyAddedFixture();
+  const heldId = populated[populated.length - 1].sectionId;
+  const requestId = latestRequestPrefix(heldId);
+  // Held past `timeouts.PIPELINE_RUN_MS`, so the pipeline gives up on it and asks the request
+  // coordinator where it is.
+  await firstLoadWith([{ prefix: requestId, kind: 'slow', ms: 25000, times: 1 }]);
+
+  // Only the pipeline's drain writes a snapshot with this reason, so this proves that path.
+  const asked = fieldIs('apiQueue.queueSnapshot', (snap) => snap?.reason === requestId, {
+    from: 'global',
+  });
+  const snapshot = await see(asked, {
+    label: 'the API queue snapshot the pipeline asked for',
+    timeout: 30000,
+  });
+  expect(snapshot).toBeDefined();
+  const slotOf = (snap) => snap.slots?.find((slot) => slot.requestid === requestId);
+  expect(slotOf(snapshot)?.state).toBe('held');
+
+  // The harness's own round trip over ODC.
+  const fromHarness = await readQueueSnapshot({ timeoutMs: 2000 });
+  expect(slotOf(fromHarness)?.state).toBe('held');
+
+  await settled(home);
   await failRequests([]);
 });
 

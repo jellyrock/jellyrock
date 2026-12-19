@@ -41,7 +41,9 @@ end sub
 ' The body is then held to the shape the request declared (apiResponse.enforceShape): a list
 ' request whose body holds no list comes back not-ok with `error = "unexpectedShape"`.
 ' @param req - request AA: { requestId, method, url, headers?, body?, timeoutMs?, expect? }
-' @return response AA: { requestId, ok, statusCode, json, text, error? }
+' @return response AA: { requestId, ok, statusCode, json, text, error?, dispatchSeq }. `dispatchSeq` is
+'         echoed from the request: the coordinator stamps it per dispatch, so a snapshot can tell this
+'         request's answer from an earlier request that reused the id (apiQueueSnapshot).
 function executeRequest(req as object) as object
   r = executeHttpRequest(req, "GET", "[ApiTask]")
   if not isValid(r)
@@ -50,7 +52,8 @@ function executeRequest(req as object) as object
       ok: false,
       statusCode: 0,
       json: invalid,
-      text: ""
+      text: "",
+      dispatchSeq: req.dispatchSeq
     }
   end if
 
@@ -59,7 +62,8 @@ function executeRequest(req as object) as object
     ok: r.ok,
     statusCode: r.statusCode,
     json: r.json,
-    text: r.text
+    text: r.text,
+    dispatchSeq: req.dispatchSeq
   }
   bodyType = type(r.json)
   res = apiResponse.enforceShape(req, res)

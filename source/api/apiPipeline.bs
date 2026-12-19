@@ -115,6 +115,12 @@ function apiPipelineBegin(entries as dynamic, budgetMs = timeouts.PIPELINE_RUN_M
     ' apiPipelineNext so far, and when the current stretch outside began.
     callerMs: 0,
     pausedAtMs: invalid,
+    ' Events for an id this run no longer holds (a late answer for a drained entry, or an
+    ' answer that never matched). Reported with a drained entry, see apiPipelineAdvance.
+    unknownEvents: 0,
+    ' True once this run has asked the coordinator where its requests are, so a run that
+    ' drains five entries asks once.
+    snapshotAsked: false,
     port: CreateObject("roMessagePort"),
     clock: CreateObject("roTimespan")
   }
@@ -126,7 +132,11 @@ end function
 ' @param pipe - the AA from apiPipelineBegin()
 ' @return an AA { entry, res } for one entry (`res` is the pool response AA, or
 '         invalid if that entry never got an answer), or invalid when the run
-'         is exhausted (every entry has been yielded exactly once).
+'         is exhausted (every entry has been yielded exactly once). An entry drained
+'         after it was submitted also carries `drained`, what the run saw of its request
+'         when the budget gave up: { submittedMs, isDone, abandoned, unknownEvents }.
+'         The first one in a run also asks the coordinator for a snapshot of where every
+'         request is (ApiQueueTask `snapshotRequest`), which it logs.
 function apiPipelineNext(pipe as dynamic) as dynamic
   if not isValid(pipe) then return invalid
 
@@ -164,8 +174,10 @@ function apiPipelineAdvance(pipe as object) as dynamic
     if pipe.expired
       record = apiPipelineDrainOne(pipe)
       if not isValid(record) then return invalid
+      drained = apiPipelineDrainedFacts(pipe, record)
       apiPipelineAbandon(record)
-      return { entry: record.entry, res: invalid }
+      if isValid(drained) then apiPipelineAskSnapshot(pipe, record.entry.requestId)
+      return { entry: record.entry, res: invalid, drained: drained }
     end if
 
     msg = wait(apiPipelineWaitMs(remainingMs), pipe.port)
@@ -177,7 +189,9 @@ function apiPipelineAdvance(pipe as object) as dynamic
         return { entry: record.entry, res: record.node.result }
       end if
       ' Unknown id: a late event for an entry already drained. Fall through and
-      ' keep waiting; the budget check at the top of the loop bounds this.
+      ' keep waiting; the budget check at the top of the loop bounds this. Counted: an
+      ' event for an id this run never had is "delivered but missed" seen from this side.
+      pipe.unknownEvents++
     end if
   end while
 
@@ -236,8 +250,9 @@ function apiPipelineClaimNext(pipe as object) as dynamic
 end function
 
 ' Records a submitted request as in flight.
-sub apiPipelineAddPending(pipe as object, requestId as string, index as integer, node as dynamic)
-  pipe.pending[requestId] = { entry: pipe.entries[index], index: index, node: node }
+' `submittedAt` is the run clock's time in ms, so a drained entry can say how long it was out.
+sub apiPipelineAddPending(pipe as object, requestId as string, index as integer, node as dynamic, submittedAt as integer)
+  pipe.pending[requestId] = { entry: pipe.entries[index], index: index, node: node, submittedAt: submittedAt }
 end sub
 
 ' Removes and returns the in-flight record for `requestId`, freeing its slot.
@@ -324,7 +339,7 @@ sub apiPipelineRefill(pipe as dynamic)
       pipe.nextIndex = claim.index
       return
     end if
-    apiPipelineAddPending(pipe, claim.entry.requestId, claim.index, node)
+    apiPipelineAddPending(pipe, claim.entry.requestId, claim.index, node, pipe.clock.totalMilliseconds())
   end while
 end sub
 
@@ -341,6 +356,30 @@ end sub
 sub apiPipelineAbandon(record as dynamic)
   apiPipelineRelease(record)
   if isValid(record) then abandonApiRequest(record.node)
+end sub
+
+' What this run saw of a drained request, for the caller to print: how long it was out, whether
+' its result node ever said done, whether it was already marked abandoned, and how many events
+' for ids this run no longer held arrived. Invalid for a record never submitted (no node), which
+' has nothing to report. Read before apiPipelineAbandon marks the node.
+function apiPipelineDrainedFacts(pipe as object, record as object) as dynamic
+  if not isValid(record.node) then return invalid
+  return {
+    submittedMs: pipe.clock.totalMilliseconds() - record.submittedAt,
+    isDone: record.node.isDone,
+    abandoned: record.node.abandoned,
+    unknownEvents: pipe.unknownEvents
+  }
+end function
+
+' Asks the coordinator where every request is, once per run, naming the request that was lost.
+' It logs one "api-queue snapshot" line and answers on its `queueSnapshot` field. Failure path
+' only: nothing here runs while requests are being answered.
+sub apiPipelineAskSnapshot(pipe as object, requestId as string)
+  if pipe.snapshotAsked then return
+  pipe.snapshotAsked = true
+  apiQueue = m.global.apiQueue
+  if isValid(apiQueue) then apiQueue.snapshotRequest = requestId
 end sub
 
 ' Recovers the requestId from an isDone event. submitApiRequest stamps it onto

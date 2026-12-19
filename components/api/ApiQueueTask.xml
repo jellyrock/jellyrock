@@ -28,5 +28,18 @@
       appending children so that the full pipeline is operational.
     -->
     <field id="isReady" type="boolean" value="false" />
+    <!--
+      Asks the coordinator where every request is. Written by a pipeline whose budget ran out
+      (the value is the request id it lost) and by the RTA harness when a wait gives up (the
+      value starts with "rta-"). alwaysNotify so a second ask with the same text still wakes it.
+      The answer is queueSnapshot, and one "api-queue snapshot" log line.
+    -->
+    <field id="snapshotRequest" type="string" alwaysNotify="true" />
+    <!--
+      The answer to the latest snapshotRequest (apiQueueSnapshot.build). Its `reason` is the
+      text the asker wrote, so a reader can tell its own answer from an older one. Read by
+      the RTA harness (tests/rta/lib/diagnostics.js); nothing in the app reads it.
+    -->
+    <field id="queueSnapshot" type="assocarray" />
   </interface>
 </component>

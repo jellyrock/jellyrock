@@ -3409,6 +3409,16 @@ Ruled out: refusing a `build/` that holds Rooibos files, which misses a build fr
 
 Ruled out: running the device work in a child process group, which keeps "Ctrl-C again to abandon" but cannot work for `demo`, whose ENTER prompt a background group cannot read; shipping the handoff without the holder check, which would add two callers of a release that deleted any run's lock; and always launching then waiting 10 s, which adds that wait to every `test:rta`. Left open: GitHub has no conditional ref delete, so a holder change between the read and the DELETE is not caught. Device evidence, 2026-12-18, Stick 4K: capture and demo stopped by a task stop restored clean and freed the lock, a forced closed-app takeover restored, and a lock another run took was left.
 
+## decision-id: api-queue-snapshot-on-ask
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: source/api/apiQueueSnapshot.bs, components/api/ApiQueueTask.bs, source/api/apiPipeline.bs, tests/rta/lib/diagnostics.js
+
+The request coordinator describes where every request is only when asked: a pipeline whose budget ran out, or the RTA harness when any wait gives up, writes `snapshotRequest`, and `ApiQueueTask.answerSnapshot()` answers with its slots, queue, unread children and recent deliveries. `apiQueueSnapshot.where()` names one request's place. The busy path pays two thread-local timestamps, a dispatch counter and one list push; every read that crosses threads happens inside the ask. `answerMissed` compares a per-dispatch sequence the slot echoes, never the request id, because ids repeat across loads; `delivered` is read with the pipeline's `drained.isDone` for the same reason. The harness asks too, not only the app, because a request with a long limit of its own (a grid page's 60 s) outlasts the harness's wait, so no app-side budget would fire.
+
+Ruled out: logging each request on the busy path, which costs every request the app makes; raising `waitHome()` past the pipeline's 20 s budget, which would pass a test while users wait on a stuck row; and an asking from the app alone. Why now: followup `home-latest-row-stall-unexplained` recurred, and the readiness record's `open` list named the row, but no layer could say where its request was.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
