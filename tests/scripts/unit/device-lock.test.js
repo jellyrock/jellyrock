@@ -2187,6 +2187,62 @@ describe('device-lock: a campaign hold (device:hold)', () => {
     }
   });
 
+  it('keeps its signal handlers through the restore wait and releases after it', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const roots = fs.mkdtempSync(path.join(os.tmpdir(), 'device-lock-roots-'));
+    const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore',
+    });
+    const before = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((sig) => process.listenerCount(sig));
+    try {
+      fs.writeFileSync(
+        path.join(roots, `registry-${DEVICE}.json`),
+        JSON.stringify({ host: DEVICE, takenAt: '2026-12-19T10:00:00Z', ownerPid: owner.pid }),
+      );
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const run = mod.runUnderHold({
+        deviceHost: DEVICE,
+        what: 'pool-width',
+        command: 'true',
+        dir,
+        spawnFn: () => fakeChild(0),
+        pollMs: 10,
+        roots: [roots],
+      });
+      await vi.waitFor(() => expect(log.mock.calls.flat().join('\n')).toContain('waiting for pid'));
+      log.mockRestore();
+
+      // The child is gone: a Ctrl-C now must not kill the wrapper unreleased.
+      expect(process.listenerCount('SIGINT')).toBeGreaterThan(before[0]);
+      process.emit('SIGINT');
+      process.emit('SIGTERM'); // the first one is only noted
+      expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+
+      owner.kill('SIGKILL');
+      await exited(owner);
+      expect(await run).toBe(0);
+      expect(gh.refs.size).toBe(0);
+      expect(['SIGINT', 'SIGTERM', 'SIGHUP'].map((sig) => process.listenerCount(sig))).toEqual(
+        before,
+      );
+    } finally {
+      owner.kill('SIGKILL');
+      fs.rmSync(roots, { recursive: true, force: true });
+    }
+  });
+
+  it('reads --what=<name> and a missing command as a usage error, exit 2', () => {
+    const result = spawnSync(
+      process.execPath,
+      [path.resolve('scripts/device-lock.js'), 'run', '--what=x'],
+      { encoding: 'utf8' },
+    );
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('usage: npm run device:hold');
+  });
+
   it('returns 127 and releases when the command cannot start', async () => {
     const gh = fakeGitHub();
     mod._internals.setTransport(gh.handler);

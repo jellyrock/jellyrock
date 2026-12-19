@@ -9,7 +9,7 @@
  *   node scripts/device-lock.js hold --host=<ip>           // hold for a VS Code F5 session
  *   node scripts/device-lock.js confirm-hold --host=<ip>   // exit 1 unless a hold covers it
  *   node scripts/device-lock.js release-hold               // end this checkout's holds
- *   node scripts/device-lock.js run --what <name> -- <command…>
+ *   node scripts/device-lock.js run --what=<name> -- <command…>
  *                                                          // hold across a multi-step campaign
  *
  * ## What this protects
@@ -1323,57 +1323,64 @@ export async function runUnderHold({
   const env = { ...process.env };
   if (hold.lock.held) env[HOLD_ENV] = hold.file;
 
+  // Handlers stay installed until the lock is released: a Ctrl-C during the restore
+  // wait (the child is gone, a helper still owns the device) must not kill the wrapper
+  // unreleased. SIGTERM and SIGHUP are forwarded while a child runs; the first one
+  // after that is only noted, and a second one exits. SIGINT is only waited out.
   const handlers = new Map();
-  let code;
-  try {
-    code = await new Promise((resolve) => {
-      const child = spawnFn(command, args, { stdio: 'inherit', env });
-      for (const signal of ['SIGTERM', 'SIGHUP']) {
-        let seen = false;
-        const handler = () => {
-          if (seen) {
-            console.error(
-              `[device-lock] second ${signal}: exiting without releasing; the lease frees the device within 15 minutes, or run npm run device:release`,
-            );
-            process.exit(1);
-          }
-          seen = true;
-          child.kill(signal);
-        };
-        handlers.set(signal, handler);
-        process.on(signal, handler);
+  let child = null;
+  let childDone = false;
+  for (const signal of ['SIGTERM', 'SIGHUP']) {
+    let seen = false;
+    const handler = () => {
+      if (seen) {
+        console.error(
+          `[device-lock] second ${signal}: exiting without releasing; the lease frees the device within 15 minutes, or run npm run device:release`,
+        );
+        process.exit(1);
       }
-      // SIGINT: keep waiting; the child got the same Ctrl-C from the terminal.
-      const ignoreInt = () => {};
-      handlers.set('SIGINT', ignoreInt);
-      process.on('SIGINT', ignoreInt);
+      seen = true;
+      if (child && !childDone) child.kill(signal);
+    };
+    handlers.set(signal, handler);
+    process.on(signal, handler);
+  }
+  const ignoreInt = () => {}; // the child got the same Ctrl-C from the terminal
+  handlers.set('SIGINT', ignoreInt);
+  process.on('SIGINT', ignoreInt);
+
+  try {
+    const code = await new Promise((resolve) => {
+      child = spawnFn(command, args, { stdio: 'inherit', env });
       child.on('error', (err) => {
+        childDone = true;
         console.error(`[device-lock] could not start ${command}: ${err.message}`);
         resolve(127);
       });
-      child.on('exit', (exitCode, signal) =>
-        resolve(exitCode ?? 128 + (os.constants.signals[signal] ?? 1)),
-      );
+      child.on('exit', (exitCode, signal) => {
+        childDone = true;
+        resolve(exitCode ?? 128 + (os.constants.signals[signal] ?? 1));
+      });
     });
+
+    if (deviceHost) {
+      let owner = liveSnapshotOwner(deviceHost, roots);
+      if (owner) {
+        console.log(
+          `[device-lock] waiting for pid ${owner.pid} to finish restoring ${deviceHost} before releasing the lock`,
+        );
+        while (owner) {
+          await new Promise((r) => setTimeout(r, pollMs));
+          owner = liveSnapshotOwner(deviceHost, roots);
+        }
+      }
+    }
+    await hold.release();
+    console.log(`[device-lock] released ${deviceHost || 'no device'} (${what})`);
+    return code;
   } finally {
     for (const [signal, handler] of handlers) process.off(signal, handler);
   }
-
-  if (deviceHost) {
-    let owner = liveSnapshotOwner(deviceHost, roots);
-    if (owner) {
-      console.log(
-        `[device-lock] waiting for pid ${owner.pid} to finish restoring ${deviceHost} before releasing the lock`,
-      );
-      while (owner) {
-        await new Promise((r) => setTimeout(r, pollMs));
-        owner = liveSnapshotOwner(deviceHost, roots);
-      }
-    }
-  }
-  await hold.release();
-  console.log(`[device-lock] released ${deviceHost || 'no device'} (${what})`);
-  return code;
 }
 
 export const _internals = {
@@ -1631,11 +1638,11 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
   // `.vscode/tasks.json` passes `--host=${config:brightscript.debug.host}` as ONE
   // argument, so an unset setting arrives as `--host=`, an empty host, rather than
   // dropped. Only an absent `--host` falls back to ROKU_IP, for use from a terminal.
-  const opt = (name) => {
-    const joined = process.argv.find((a) => a.startsWith(`--${name}=`));
+  const opt = (name, argv = process.argv) => {
+    const joined = argv.find((a) => a.startsWith(`--${name}=`));
     if (joined !== undefined) return joined.slice(name.length + 3);
-    const i = process.argv.indexOf(`--${name}`);
-    return i > 0 ? (process.argv[i + 1] ?? '') : undefined;
+    const i = argv.indexOf(`--${name}`);
+    return i > 0 ? (argv[i + 1] ?? '') : undefined;
   };
   if (cmd === 'status') {
     // A device that cannot answer ECP makes `readDeviceLock` throw (it resolves the
@@ -1703,12 +1710,8 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     const [command, ...args] = sep > 0 ? process.argv.slice(sep + 1) : [];
     // Flags are read only before the `--`: the command may carry its own `--what`.
     const flags = sep > 0 ? process.argv.slice(0, sep) : process.argv;
-    const flag = (name) => {
-      const i = flags.indexOf(`--${name}`);
-      return i > 0 ? (flags[i + 1] ?? '') : undefined;
-    };
-    const runHost = flag('host') ?? host;
-    const what = flag('what') || 'device campaign';
+    const runHost = opt('host', flags) ?? host;
+    const what = opt('what', flags) || 'device campaign';
     if (!command) {
       console.error(
         'usage: npm run device:hold -- [--what <name>] [--host <ip>] -- <command> [args…]',
