@@ -40,6 +40,7 @@ const {
   parseFeaturePage,
   openingParagraph,
   troubleshootingSymptoms,
+  needsEntries,
   readServerNewest,
   releaseDates,
 } = require('../lib/feature-facts.cjs');
@@ -107,6 +108,7 @@ function readFeatures() {
       title,
       pitch: fields.pitch,
       intro: openingParagraph(content),
+      needs: needsEntries(content),
       since: fields.since,
       sinceDate,
       server: fields.server,

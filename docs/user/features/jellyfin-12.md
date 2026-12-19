@@ -10,7 +10,7 @@ JellyRock works with Jellyfin 12, and everything it does on older servers works 
 
 ## What you need
 
-Jellyfin 12.0 or later. On an older server, JellyRock doesn't offer these features, so you won't see them there. [Jellyfin server feature matrix](../jellyfin-server-feature-matrix.md) says what each version supports.
+- **Jellyfin 12.0 or later.** On an older server, JellyRock doesn't offer these features, so you won't see them there. [Jellyfin server feature matrix](../jellyfin-server-feature-matrix.md) says what each version supports.
 
 ## A version of an episode
 

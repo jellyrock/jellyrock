@@ -96,6 +96,7 @@ const {
   listedPlugins,
   parseFeaturePage,
   readServerFloor,
+  whatYouNeed,
   readServerNewest,
   releaseDates,
   screenshotKeys,
@@ -919,6 +920,47 @@ function yamlMisreading(YAML, key, raw) {
   return `YAML reads it as ${typeof read === 'string' ? JSON.stringify(read) : String(read)}`;
 }
 
+// The words a `## What you need` bullet uses for a feature that runs on any
+// supported server. A fixed sentence with no version in it, so it never goes stale.
+const ANY_SERVER_NEED = 'Any Jellyfin server JellyRock supports.';
+
+// `10.9.0` reads as `10.9`, as a guide writes it.
+const shortVersion = (v) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
+
+// A page's `## What you need` section: it exists, opens with a list whose
+// bullets each start with one bold sentence (jellyrock.app lists those
+// sentences), and names what the frontmatter says the feature needs, so the
+// list a reader sees and the facts the site and the catalog read can't disagree.
+function checkWhatYouNeed(content, fields, floor, fail) {
+  const { found, leads, problems } = whatYouNeed(content);
+  if (!found) {
+    fail('has no `## What you need` section (docs/dev/feature-pages.md)');
+    return;
+  }
+  for (const problem of problems) fail(problem);
+  if (problems.length) return;
+  const named = (words) => leads.some((lead) => words.every((w) => lead.includes(w)));
+  const { server, plugins = [], httpsserver, httpsplugins = [] } = fields;
+  if (server && VERSION_RE.test(server)) {
+    if (compareVersions(server, floor) <= 0) {
+      if (!leads.includes(ANY_SERVER_NEED)) {
+        fail(`server is the floor, so a bullet must start with "**${ANY_SERVER_NEED}**"`);
+      }
+    } else if (!named([`Jellyfin ${shortVersion(server)} or later`])) {
+      fail(`server: ${server}, but no bullet names "Jellyfin ${shortVersion(server)} or later"`);
+    }
+  }
+  for (const plugin of plugins) {
+    if (!named([plugin])) fail(`plugins names ${plugin}, but no bullet's bold sentence does`);
+  }
+  if (httpsserver && VERSION_RE.test(httpsserver)) {
+    const words = ['HTTPS', `Jellyfin ${shortVersion(httpsserver)} or later`, ...httpsplugins];
+    if (!named(words)) {
+      fail(`httpsserver is set, but no bullet's bold sentence names ${words.join(', ')}`);
+    }
+  }
+}
+
 function checkFeaturePages() {
   const names = featurePageFiles(ROOT_DIR);
   if (names.length === 0) return; // silent when absent
@@ -1026,6 +1068,7 @@ function checkFeaturePages() {
         fail(`httpsserver: ${httpsserver} is older than server (${server})`, 'httpsserver');
       }
     }
+    checkWhatYouNeed(content, fields, floor, (message) => fail(message, 'what-you-need'));
     for (const key of fields.screenshots || []) {
       if (!screens.has(key)) {
         fail(`screenshot "${key}" is not a gallery screen in tests/rta/screens.js`, 'screenshots');

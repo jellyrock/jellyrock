@@ -10,7 +10,8 @@ Show the photos on your Jellyfin server on your TV: browse an album one photo at
 
 ## What you need
 
-A photo library on your Jellyfin server.
+- **Any Jellyfin server JellyRock supports.**
+- **A photo library on your server.**
 
 ## Look through your photos
 

@@ -8,6 +8,10 @@ server: 10.7.0
 
 Pick the colors JellyRock uses: one of its ready-made themes, or your own colors for the background, the highlights, and the text. Each user on your Roku has a theme of their own.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## Pick a theme
 
 1. Open **Settings**, then **User Interface**, then **General**, then **Theme**.

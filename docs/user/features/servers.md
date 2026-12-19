@@ -10,7 +10,7 @@ JellyRock looks for Jellyfin servers on your network, so you can usually pick yo
 
 ## What you need
 
-A Jellyfin server running 10.7 or later. Some features need a newer one: see the [Jellyfin server feature matrix](../jellyfin-server-feature-matrix.md).
+- **Any Jellyfin server JellyRock supports.** Some features need a newer one: see the [Jellyfin server feature matrix](../jellyfin-server-feature-matrix.md).
 
 ## Connect to a server
 

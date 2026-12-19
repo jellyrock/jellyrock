@@ -9,6 +9,10 @@ screenshots: movieDetails
 
 Everything you select opens the same page: a movie, a show, a season, an episode, an artist, an album, a song, a person, a collection, a playlist, a photo album, a channel, or a program. Once you know one, you know them all.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## What's on the page
 
 - The title, its details, and the overview.

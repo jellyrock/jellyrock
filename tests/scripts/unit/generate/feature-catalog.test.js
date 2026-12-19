@@ -26,6 +26,13 @@ const segments = [
   'Skip the **parts** your server marked,',
   'as [Playback Info](../x.md) shows.',
   '',
+  '## What you need',
+  '',
+  '- **Jellyfin 10.10 or later.** It stores the segments.',
+  '- **The [Intro Skipper](https://example.com) plugin.**',
+  '',
+  'Detail after the list is left out.',
+  '',
   '## Troubleshooting',
   '',
   '- **No skip button.** Your server is older than 10.10.',
@@ -120,6 +127,7 @@ describe('feature-catalog', () => {
       title: 'Media segments',
       pitch: 'Skip the intros your server has marked.',
       intro: 'Skip the **parts** your server marked, as Playback Info shows.',
+      needs: ['Jellyfin 10.10 or later', 'The Intro Skipper plugin'],
       since: '2.9.0',
       sinceDate: '2026-04-02',
       server: '10.10.0',
@@ -133,6 +141,8 @@ describe('feature-catalog', () => {
     expect(catalog.features[0].sinceDate).toBeNull();
     // A page with nothing under its title has no opening paragraph.
     expect(catalog.features[0].intro).toBeNull();
+    // A page with no What you need section lists nothing.
+    expect(catalog.features[0].needs).toEqual([]);
   });
 
   it('fails when roku-os-floor.yml is missing', () => {

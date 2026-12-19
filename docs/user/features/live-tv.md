@@ -10,7 +10,8 @@ Watch the live channels your Jellyfin server offers, see what's on now and later
 
 ## What you need
 
-- **Live TV set up on your Jellyfin server**, with at least one tuner or channel list. The TV guide shows programs only when the server has guide data for the channels.
+- **Any Jellyfin server JellyRock supports.**
+- **Live TV set up on your Jellyfin server, with at least one tuner or channel list.** The TV guide shows programs only when the server has guide data for the channels.
 - **Live TV access on your Jellyfin account.** An admin sets it for each user in the Jellyfin dashboard.
 - **To record, permission to manage Live TV recordings.** Without it, the record buttons are grayed out or missing.
 

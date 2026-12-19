@@ -13,7 +13,8 @@ You need Jellyfin 10.10.0 or later and a media segment provider plugin on your s
 
 ## What you need
 
-You need a segment provider plugin to detect the segments. Jellyfin 10.10.0 and later can store segments, but a provider has to find them.
+- **Jellyfin 10.10 or later.** It can store segments, but a provider has to find them.
+- **A segment provider plugin on your server, such as Chapter Segments Provider or Intro Skipper.**
 
 JellyRock is tested with **Chapter Segments Provider** and **Intro Skipper**. Any Jellyfin segment provider should work. Every provider stores its segments in the same place on the server, and JellyRock reads them from there, not from any one plugin.
 

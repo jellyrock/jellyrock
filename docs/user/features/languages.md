@@ -8,6 +8,10 @@ server: 10.7.0
 
 JellyRock has its own translations, so its language doesn't depend on the languages your Roku offers. Each user on your Roku can have their own.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## Choose your language
 
 1. Open **Settings**, then **User Interface**, then **General**, then **Display Language**.

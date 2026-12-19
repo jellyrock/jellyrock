@@ -8,6 +8,10 @@ server: 10.7.0
 
 Mark movies, shows, music, channels, people, and more as favorites, and find them all together on the **Favorites** tab on Home. Favorites are saved on your Jellyfin server, so they're the same in every Jellyfin app you use.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## Mark a favorite
 
 - On an item's page, press **Favorite**. Press it again to take the item off your favorites.

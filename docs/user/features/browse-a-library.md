@@ -10,7 +10,8 @@ Open a library from Home to browse what is in it. Its tabs are at the top of the
 
 ## What you need
 
-A library on your Jellyfin server.
+- **Any Jellyfin server JellyRock supports.**
+- **A library on your server.**
 
 ## Move between tabs
 

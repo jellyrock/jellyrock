@@ -9,6 +9,10 @@ highlight: 4
 
 JellyRock tells your Jellyfin server exactly what your Roku can play. When your Roku can play a file as it is, the server sends it untouched: the full picture and sound quality, and no work for the server. When it can't, the server converts only what it has to, and JellyRock shows you why.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## How a file plays
 
 Your server picks one of three ways for each file:

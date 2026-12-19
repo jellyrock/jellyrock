@@ -9,6 +9,10 @@ screenshots: osd
 
 While a video plays, one bar holds everything you need: where you are, what's next, and the audio, subtitles, and chapters of what you're watching.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## Show and hide the controls
 
 - Press **Up**, **Down**, or **OK** to show the controls. The video keeps playing.
