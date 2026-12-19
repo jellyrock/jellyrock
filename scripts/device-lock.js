@@ -497,6 +497,15 @@ async function createHolderTag(repo, token, deviceHost, holder) {
 }
 
 /**
+ * Whether a lock's lease has run out: its tag date, which every heartbeat re-stamps, is at least
+ * `leaseMs` old. A lock whose date cannot be read has not expired, so the rule never infers free.
+ */
+function leaseExpired(current, leaseMs = DEFAULT_LEASE_MS, now = Date.now()) {
+  if (!current?.acquiredAt) return false;
+  return now - Date.parse(current.acquiredAt) >= leaseMs;
+}
+
+/**
  * Drop an abandoned lock.
  *
  * Conservative on purpose, because a DELETE is unconditional and reads are
@@ -516,15 +525,11 @@ async function createHolderTag(repo, token, deviceHost, holder) {
  * A failed confirming read or DELETE steals nothing.
  */
 async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
-  // `acquiredAt` is the tag date, which every heartbeat re-stamps, so this is
-  // "time since last sign of life", not "time since the run started".
-  const renewed = current.acquiredAt ? Date.parse(current.acquiredAt) : NaN;
-  if (!Number.isFinite(renewed) || Date.now() - renewed < leaseMs) return false;
+  if (!leaseExpired(current, leaseMs)) return false;
   await new Promise((r) => setTimeout(r, STEAL_CONFIRM_MS));
   const confirm = await readDeviceLock({ deviceHost }).catch(() => null);
+  // The same tag object carries the same date, so an unchanged tag is still expired.
   if (!confirm || confirm.tagSha !== current.tagSha) return false;
-  const stillExpired = confirm.acquiredAt && Date.now() - Date.parse(confirm.acquiredAt) >= leaseMs;
-  if (!stillExpired) return false;
   const del = await api(
     `/repos/${repo}/git/refs/${ref}`,
     { method: 'DELETE', token },
@@ -539,6 +544,22 @@ function deadLocalHolderLine(holder, deviceHost) {
   if (isCI() || holder?.where !== 'local') return '';
   if (!Number.isInteger(holder.pid) || isProcessAlive(holder.pid)) return '';
   return `\n        pid ${holder.pid} is not running on this machine. If that run was here, it was killed:\n        free the device with \`ROKU_IP=${deviceHost} npm run device:release\``;
+}
+
+const minutesAgo = (iso, now) => `${Math.round((now - Date.parse(iso)) / 60000)}min ago`;
+
+/**
+ * `device:status`'s lock line. Its first word is the state a waiter matches: `free`, `held` or
+ * `expired`. An expired lease is one the next run takes, by `leaseExpired()`, as the steal does.
+ */
+function lockStateLine(current, deviceHost, now = Date.now()) {
+  if (!current) return 'free';
+  const who = describeHolder(current.holder);
+  if (leaseExpired(current, DEFAULT_LEASE_MS, now)) {
+    return `expired lease of ${who}, last renewed ${minutesAgo(current.acquiredAt, now)}: the next run takes it`;
+  }
+  const renewed = current.acquiredAt ? `, renewed ${minutesAgo(current.acquiredAt, now)}` : '';
+  return `held by ${who}${renewed}` + deadLocalHolderLine(current.holder, deviceHost);
 }
 
 /**
@@ -1082,6 +1103,8 @@ export const _internals = {
     deviceIdLookup = fn ?? fetchDeviceId;
   },
   describeHolder,
+  leaseExpired,
+  lockStateLine,
   DEFAULT_LEASE_MS,
   REQUEST_TIMEOUT_MS,
   RELEASE_TRY_MS,
@@ -1342,7 +1365,7 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
       console.log(`lock state unknown — ${host} did not answer (${e.message})`);
       return undefined;
     });
-    if (cur !== undefined) console.log(cur ? `held by ${describeHolder(cur.holder)}` : 'free');
+    if (cur !== undefined) console.log(lockStateLine(cur, host));
     // Name the device this answer is ABOUT. `status` reads `ROKU_IP`, so on a LAN
     // with three Rokus the line above is otherwise silent about which one it
     // describes. It is also the only way to learn the key by which the run ledger

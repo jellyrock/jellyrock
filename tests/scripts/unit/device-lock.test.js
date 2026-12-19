@@ -1145,6 +1145,66 @@ describe('device-lock: helpers', () => {
     // The tag message is the copy that actually reaches GitHub.
     expect([...gh.tags.values()].map((t) => t.message).join('')).not.toContain(os.hostname());
   });
+
+  describe('the lock state line of device:status', () => {
+    const now = Date.parse('2026-12-19T12:00:00Z');
+    const ago = (ms) => new Date(now - ms).toISOString();
+    const MIN = 60_000;
+    const holderOf = (pid = process.pid) => ({
+      pid,
+      what: 'test:rta',
+      where: 'local',
+      startedAt: new Date(Date.now() - 40 * MIN).toISOString(),
+    });
+
+    it('reports free when no lock exists', () => {
+      expect(mod._internals.lockStateLine(null, DEVICE)).toBe('free');
+    });
+
+    it('says when a held lease was last renewed', () => {
+      const line = mod._internals.lockStateLine(
+        { holder: holderOf(), acquiredAt: ago(2 * MIN) },
+        DEVICE,
+        now,
+      );
+      expect(line).toMatch(
+        /^held by test:rta \(local, pid \d+\), started \d+min ago, renewed 2min ago$/,
+      );
+    });
+
+    it('calls a lease past its time expired, and says the next run takes it', () => {
+      const acquiredAt = ago(mod._internals.DEFAULT_LEASE_MS + 60 * MIN);
+      const line = mod._internals.lockStateLine({ holder: holderOf(), acquiredAt }, DEVICE, now);
+      expect(line.startsWith('expired lease of test:rta (local, pid ')).toBe(true);
+      expect(line.endsWith('last renewed 75min ago: the next run takes it')).toBe(true);
+      expect(line).not.toContain('is not running on this machine');
+    });
+
+    it('names device:release under a held lock whose local holder is gone', () => {
+      const dead = spawnSync(process.execPath, ['-e', '']).pid;
+      const line = mod._internals.lockStateLine(
+        { holder: holderOf(dead), acquiredAt: ago(2 * MIN) },
+        DEVICE,
+        now,
+      );
+      expect(line.startsWith('held by')).toBe(true);
+      expect(line).toContain('is not running on this machine');
+      expect(line).toContain('npm run device:release');
+    });
+
+    it('treats a lock whose date cannot be read as held', () => {
+      const lock = { holder: holderOf(), acquiredAt: null };
+      expect(mod._internals.leaseExpired(lock, mod._internals.DEFAULT_LEASE_MS, now)).toBe(false);
+      const line = mod._internals.lockStateLine(lock, DEVICE, now);
+      expect(line).toMatch(/^held by test:rta \(local, pid \d+\), started /);
+      expect(line).not.toContain('renewed');
+    });
+
+    it('counts a lease as expired from exactly leaseMs', () => {
+      expect(mod._internals.leaseExpired({ acquiredAt: ago(1000) }, 1000, now)).toBe(true);
+      expect(mod._internals.leaseExpired({ acquiredAt: ago(999) }, 1000, now)).toBe(false);
+    });
+  });
 });
 
 // A snapshot under `.device-runs/` means a run did not put that device back. It is
