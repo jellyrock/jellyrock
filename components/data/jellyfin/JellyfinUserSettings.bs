@@ -101,6 +101,9 @@ sub onSettingChanged(event as object)
 
   if not m.isAutoSyncEnabled then return
 
+  ' Server-owned settings live on the node only (isServerOwnedSetting)
+  if isServerOwnedSetting(fieldName) then return
+
   newValue = event.getData()
 
   ' Route to appropriate registry section based on setting type

@@ -7,7 +7,7 @@ related-files:
   - source/utils/session.bs
   - components/data/jellyfin/JellyfinUserSettings.xml
   - components/data/jellyfin/JellyfinUserSettings.bs
-last-reviewed: 2026-11-18
+last-reviewed: 2026-12-18
 ---
 
 # Settings
@@ -161,6 +161,8 @@ sub onSettingChanged(event as object)
 end sub
 ```
 
+A server-owned setting (`isServerOwnedSetting()` in `config.bs`, the `homeSection<N>` fields) is never saved, so the node holds the server's value and the registry holds none.
+
 **Why a flag, and not observing in `enableAutoSync()` and unobserving in `disableAutoSync()`.** This node is the shared `m.global.user.settings`, and `m.top.unobserveField` can remove observers other components hold on the field, not only this node's own. It did in the case [`ObserverRegistry.spec.bs`](../../tests/source/unit/platform/ObserverRegistry.spec.bs) records, so toggling could silently cut off anything else watching a setting. The flag costs nothing measurable: measured 2026-09-13 on a Roku Ultra, `SaveDefaults()` took a median 779 ms with the fields unobserved and 781 ms with every field observed (58 handler runs per call). Calling either function twice is also harmless now, where it used to register every observer twice.
 
 So application code never deals with saving:
@@ -184,7 +186,7 @@ Each key that names a settings field goes through `user.settings.Save()`, which 
 
 - global keys, which `user.settings.LoadGlobals()` loads;
 - `display.*` keys, which `user.settings.TransformDisplaySettings()` nests;
-- `homeSection*`, which is server data;
+- `homeSection*`, which is server data (`isServerOwnedSetting()`);
 - the credentials the sign-in flow sets itself.
 
 Tests load settings the same way through `BaseTestSuite.loadSettingsFromRegistry()`, and `tests/source/integration/registry/` tests the save and load round trip. The skip rules have no test yet (followup `login-registry-load-routing-untested`).

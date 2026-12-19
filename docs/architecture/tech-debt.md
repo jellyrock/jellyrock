@@ -417,7 +417,7 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 #### `settings-auto-sync-coupling`
 
 - **area**: `components/data/jellyfin/JellyfinUserSettings.bs`
-- **issue**: `init` observes every field, and `onSettingChanged` writes each change to the registry under the field's own name. A field rename without a migration silently orphans the stored value, and no script checks the pairing.
+- **issue**: `init` observes every field, and `onSettingChanged` writes each change to the registry under the field's own name, except server-owned fields (`isServerOwnedSetting()`). A field rename without a migration silently orphans the stored value, and no script checks the pairing.
 
 #### `valuetostring-lossy`
 

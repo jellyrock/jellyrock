@@ -146,6 +146,13 @@ function isGlobalSetting(key as string) as boolean
   return key.StartsWith("global")
 end function
 
+' Settings the server owns: Home's section order (homeSection<N>) comes from Jellyfin's
+' DisplayPreferences at every sign-in, so it is never saved to or loaded from the registry.
+' Lowercase, because iterating an AA can return its keys lowercased.
+function isServerOwnedSetting(key as string) as boolean
+  return LCase(key).StartsWith("homesection")
+end function
+
 ' Filter registry keys to find those that should be deleted during a settings reset
 ' Preserves session/identity keys, deletes everything else
 ' @param {object} allKeys - associative array of all registry key-value pairs
