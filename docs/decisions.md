@@ -3447,6 +3447,14 @@ Ruled out: `env` (start `device-lock.js hold` by hand and export the variable), 
 
 `device:check` says whether a run on each device would go, through the run's own checks: `lockPrecondition()` (the repo resolves, and there is a token outside CI) is the one check that `acquireDeviceLock()` and `device:check` share, and each device's line prints `device:status`'s state line. A device counts as free only when its lock is free or expired; when some are in use, the verdict names a free one with the `ROKU_IP=<host>` prefix. `readDeviceLock()` throws on an unresolved repo, since its `null` means free and nothing was read. Ruled out: calling `readDeviceLock()` alone, a second notion of whether a run can go that misses the refusals for a missing token or repo. The ODC line claims only an open port: a real ODC request per host was ruled out, since it needs RTA's client and owns the handshake hang and the closed-port crash `odc-probe.js` documents, and every test run redeploys, which clears a stuck component.
 
+## decision-id: rta-restore-relaunch-after-crash
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: scripts/lib/restore-takeover.js, scripts/rta-run.js, scripts/rta-restore.js
+
+A run that recorded an app crash has the restore helper relaunch the app before it restores (`launchIfAbsent()` with `crashed`, passed as `--relaunch`), because a crashed app stays resident, stopped in the debugger, holding the on-device component's port without answering. A restore that still fails after a crash names the one recovery that works, `restoreRecovery()`: fix the crash, then run `npm run test:rta` again, which restores the snapshot first. Ruled out: relaunching on every hand-off, which adds a cold start to the end of every run, and deploying a known-good build to restore, which costs minutes of build and depends on the state of `main`. The limit to recheck: a crash the runner never read (a stop before its crash read) still goes through the absent-only launch, and the kept snapshot is restored by the next run.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
