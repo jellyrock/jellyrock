@@ -9,6 +9,8 @@
  *   node scripts/device-lock.js hold --host=<ip>           // hold for a VS Code F5 session
  *   node scripts/device-lock.js confirm-hold --host=<ip>   // exit 1 unless a hold covers it
  *   node scripts/device-lock.js release-hold               // end this checkout's holds
+ *   node scripts/device-lock.js run --what <name> -- <command…>
+ *                                                          // hold across a multi-step campaign
  *
  * ## What this protects
  *
@@ -124,6 +126,22 @@
  * touches the device and long before the multi-minute suite. The runner takes the
  * lock before its own build too, so a contended run is refused before it builds. The
  * authoritative CAS has to stay here, in the process that holds the lock.
+ *
+ * ## A campaign holds the lock for its tools
+ *
+ * Every device tool takes and releases the lock itself, so another checkout can
+ * deploy between two blocks of one comparison. `npm run device:hold -- --what <name>
+ * -- <command…>` takes the lock once, runs the command with
+ * `JELLYROCK_DEVICE_LOCK_HOLD` naming its hold record, and releases after the
+ * command and any restore helper are gone. A tool inside sees the variable and
+ * records an inherited lock with the real device key, instead of `RTA_SKIP_LOCK=1`'s
+ * unlocked run.
+ *
+ * The record's prefix is `run-hold`, not F5's `hold`: `release-hold` must never stop
+ * a campaign, and `confirm-hold` must never let F5 deploy over one. A child trusts
+ * the holder's pid and record, not the GitHub ref, so a forced release during a
+ * campaign goes unseen, as it does for a single run between heartbeats. The decision
+ * note `device-lock-campaign-hold` in `docs/decisions.md` has the reasons.
  */
 import './lib/load-env.cjs'; // ROKU_IP is how we REACH the device; its identity comes from ECP
 import { createHash } from 'node:crypto';
@@ -131,13 +149,17 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import os from 'node:os';
 import { promisify } from 'node:util';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { lockTraceEnabled, traceLockRequest } from './lib/device-lock-trace.js';
 import { deviceStateRoot, snapshotRoots } from './lib/device-state-path.cjs';
 
 const execFileAsync = promisify(execFile);
+
+/** Names the hold record of the `device:hold` that started this process's command. */
+const HOLD_ENV = 'JELLYROCK_DEVICE_LOCK_HOLD';
 
 const API = 'https://api.github.com';
 
@@ -638,6 +660,9 @@ function lockStateLine(current, deviceHost, now = Date.now()) {
  *
  * Throws when exclusivity could not be had: a live contender, a local run with
  * no working lock, or `RTA_REQUIRE_LOCK=1` with no working lock.
+ *
+ * Under a `device:hold` (`JELLYROCK_DEVICE_LOCK_HOLD` names its record) a run for the
+ * held device resolves to an `inherited` handle that takes and frees nothing.
  */
 export async function acquireDeviceLock({
   what = 'device run',
@@ -650,6 +675,9 @@ export async function acquireDeviceLock({
   if (process.env.RTA_SKIP_LOCK === '1') {
     return degraded('RTA_SKIP_LOCK=1 was set explicitly', requireLock, what);
   }
+
+  const inherited = await inheritedLock({ what, deviceHost });
+  if (inherited) return inherited;
 
   const token = await getToken();
   const repo = await getRepo();
@@ -783,6 +811,56 @@ export async function acquireDeviceLock({
       stopRefresh,
     };
   }
+}
+
+/**
+ * The handle for a run inside a `device:hold`, or null when it has to take its own lock.
+ *
+ * `held` is false so no caller's restore hand-off frees the parent's lock.
+ */
+async function inheritedLock({ what, deviceHost }) {
+  const file = process.env[HOLD_ENV];
+  if (!file) return null;
+  let record;
+  try {
+    record = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error(
+      `${HOLD_ENV} names ${file}, but that hold record is gone: the device:hold that started this command has ended.\n` +
+        `        Run the command again under npm run device:hold, or unset ${HOLD_ENV}.`,
+    );
+  }
+  if (!Number.isInteger(record.pid) || !isProcessAlive(record.pid)) {
+    throw new Error(
+      `${HOLD_ENV} names a device:hold (pid ${record.pid}, ${record.what}) that is no longer running.\n` +
+        `        Run the command again under npm run device:hold, or unset ${HOLD_ENV}.`,
+    );
+  }
+  let key;
+  try {
+    key = await resolveDeviceKey(deviceHost);
+  } catch {
+    return null; // the normal path refuses with its own reason
+  }
+  if (key !== record.deviceKey) return null; // another device: lock it on its own
+  console.log(
+    `[device-lock] using the device lock held by ${describeHolder({ pid: record.pid, what: record.what, where: 'local', startedAt: record.startedAt })}`,
+  );
+  return {
+    held: false,
+    mode: 'inherited',
+    degraded: false,
+    meta: {
+      locked: true,
+      mode: 'inherited',
+      degraded: false,
+      holder: selfDescription(what),
+      heldBy: { pid: record.pid, what: record.what, startedAt: record.startedAt },
+      deviceKey: key,
+    },
+    release: async () => true,
+    stopRefresh: () => {},
+  };
 }
 
 function degraded(reason, requireLock, what) {
@@ -1100,7 +1178,12 @@ export function writeRunMeta(meta, extra = {}, dir) {
  * there is no device to lock. Refusing would stop F5 for that documented setup;
  * `RTA_REQUIRE_LOCK=1` still makes it a refusal, as everywhere else.
  */
-export async function holdDeviceLock({ deviceHost, what, dir = '.device-runs' }) {
+export async function holdDeviceLock({
+  deviceHost,
+  what,
+  dir = '.device-runs',
+  recordPrefix = 'hold',
+}) {
   const lock = deviceHost
     ? await acquireDeviceLock({ what, deviceHost })
     : degraded(
@@ -1108,12 +1191,12 @@ export async function holdDeviceLock({ deviceHost, what, dir = '.device-runs' })
         process.env.RTA_REQUIRE_LOCK === '1',
         what,
       );
-  const file = path.join(dir, `hold-${process.pid}.json`);
+  const file = path.resolve(dir, `${recordPrefix}-${process.pid}.json`);
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       file,
-      `${JSON.stringify({ pid: process.pid, host: deviceHost || null, what, startedAt: new Date().toISOString() })}\n`,
+      `${JSON.stringify({ pid: process.pid, host: deviceHost || null, what, startedAt: new Date().toISOString(), deviceKey: lock.meta?.deviceKey ?? null, mode: lock.mode })}\n`,
     );
   } catch (e) {
     await lock.release();
@@ -1121,6 +1204,7 @@ export async function holdDeviceLock({ deviceHost, what, dir = '.device-runs' })
   }
   return {
     lock,
+    file,
     readyLine: `[device-lock] ready: ${lock.mode} on ${deviceHost || 'no device'} for ${what}`,
     release: async () => {
       await lock.release();
@@ -1213,6 +1297,83 @@ export function confirmHold({ deviceHost, dir = '.device-runs' }) {
     }
   }
   return null;
+}
+
+/**
+ * Hold the lock while `command` runs, then release. Resolves to the exit code to use.
+ *
+ * The child gets `JELLYROCK_DEVICE_LOCK_HOLD` only when this process holds the lock;
+ * a degraded or inherited hold leaves the environment alone, so each tool decides
+ * for itself or keeps the outer hold's variable. SIGINT is never forwarded: a
+ * terminal's Ctrl-C already reaches the whole foreground group, and a second copy
+ * reads as the second Ctrl-C that abandons a run's restore.
+ */
+export async function runUnderHold({
+  deviceHost,
+  what,
+  command,
+  args = [],
+  dir = '.device-runs',
+  spawnFn = spawn,
+  pollMs = 500,
+  roots,
+}) {
+  const hold = await holdDeviceLock({ deviceHost, what, dir, recordPrefix: 'run-hold' });
+  console.log(hold.readyLine);
+  const env = { ...process.env };
+  if (hold.lock.held) env[HOLD_ENV] = hold.file;
+
+  const handlers = new Map();
+  let code;
+  try {
+    code = await new Promise((resolve) => {
+      const child = spawnFn(command, args, { stdio: 'inherit', env });
+      for (const signal of ['SIGTERM', 'SIGHUP']) {
+        let seen = false;
+        const handler = () => {
+          if (seen) {
+            console.error(
+              `[device-lock] second ${signal}: exiting without releasing; the lease frees the device within 15 minutes, or run npm run device:release`,
+            );
+            process.exit(1);
+          }
+          seen = true;
+          child.kill(signal);
+        };
+        handlers.set(signal, handler);
+        process.on(signal, handler);
+      }
+      // SIGINT: keep waiting; the child got the same Ctrl-C from the terminal.
+      const ignoreInt = () => {};
+      handlers.set('SIGINT', ignoreInt);
+      process.on('SIGINT', ignoreInt);
+      child.on('error', (err) => {
+        console.error(`[device-lock] could not start ${command}: ${err.message}`);
+        resolve(127);
+      });
+      child.on('exit', (exitCode, signal) =>
+        resolve(exitCode ?? 128 + (os.constants.signals[signal] ?? 1)),
+      );
+    });
+  } finally {
+    for (const [signal, handler] of handlers) process.off(signal, handler);
+  }
+
+  if (deviceHost) {
+    let owner = liveSnapshotOwner(deviceHost, roots);
+    if (owner) {
+      console.log(
+        `[device-lock] waiting for pid ${owner.pid} to finish restoring ${deviceHost} before releasing the lock`,
+      );
+      while (owner) {
+        await new Promise((r) => setTimeout(r, pollMs));
+        owner = liveSnapshotOwner(deviceHost, roots);
+      }
+    }
+  }
+  await hold.release();
+  console.log(`[device-lock] released ${deviceHost || 'no device'} (${what})`);
+  return code;
 }
 
 export const _internals = {
@@ -1537,6 +1698,29 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
       );
       process.exit(1);
     }
+  } else if (cmd === 'run') {
+    const sep = process.argv.indexOf('--', 3);
+    const [command, ...args] = sep > 0 ? process.argv.slice(sep + 1) : [];
+    // Flags are read only before the `--`: the command may carry its own `--what`.
+    const flags = sep > 0 ? process.argv.slice(0, sep) : process.argv;
+    const flag = (name) => {
+      const i = flags.indexOf(`--${name}`);
+      return i > 0 ? (flags[i + 1] ?? '') : undefined;
+    };
+    const runHost = flag('host') ?? host;
+    const what = flag('what') || 'device campaign';
+    if (!command) {
+      console.error(
+        'usage: npm run device:hold -- [--what <name>] [--host <ip>] -- <command> [args…]',
+      );
+      process.exit(2);
+    }
+    try {
+      process.exit(await runUnderHold({ deviceHost: runHost, what, command, args }));
+    } catch (e) {
+      console.error(e.message);
+      process.exit(1);
+    }
   } else if (cmd === 'hold') {
     const holdHost = opt('host') ?? host;
     const what = opt('what') || 'F5 debug session';
@@ -1569,6 +1753,8 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     }
     if (results.some((r) => r.outcome === 'still running')) process.exit(1);
   } else {
-    console.log('usage: node scripts/device-lock.js status|release|hold|confirm-hold|release-hold');
+    console.log(
+      'usage: node scripts/device-lock.js status|release|run|hold|confirm-hold|release-hold',
+    );
   }
 }

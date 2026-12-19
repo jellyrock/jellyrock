@@ -3429,6 +3429,16 @@ The device lock writes only conditionally. The holder record is a commit on the 
 
 Ruled out: `reread` (keep tags, read again when release reads free), which shrinks the release leak but leaves the steal race and the heartbeat overwrite; and `delete-on-null` (delete when release reads free), which reopens what #1634 closed. For the changeover, `commit-only` over `compat`: new code reads only commit records and reports a tag record as held by a run from an older checkout, freed with `device:release` and never stolen, since that failure is safe and a second steal path would serve only stale checkouts. The 2026-12-10 refusal of `device-lock-refuses-just-released-lease` did not reproduce (create right after delete: 201 in 40 of 40; read right after delete: 404 in 40 of 40) and is closed; a recurrence is a new `/snag` with this note as its history.
 
+## decision-id: device-lock-campaign-hold
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: scripts/device-lock.js, tests/scripts/unit/device-lock.test.js, docs/architecture/device-runs.md, docs/dev/rta-tests.md
+
+A multi-step device campaign holds the lock through one wrapper, `npm run device:hold -- --what <name> -- <command…>`. It takes the lock, runs the command with `JELLYROCK_DEVICE_LOCK_HOLD` set to the absolute path of its hold record (`run-hold-<pid>.json`, which carries the device key), and releases only once the command and any restore helper it left (`liveSnapshotOwner()`) are gone. A lock-taking tool inside that finds the variable, a live holder `pid` and its own device's key records `mode: inherited`, `locked: true` and the real `deviceKey`, and releases nothing. A tool on another device takes its own lock as before, and a dead holder or a missing record refuses. Before this, the only way to hold the device across tools was `RTA_SKIP_LOCK=1` inside a wrapper, which recorded every child as unlocked with no `deviceKey`. The record's prefix differs from the `F5` session's `hold-<pid>.json`, so `release-hold` never stops a campaign and `confirm-hold` never lets `F5` deploy over one.
+
+Ruled out: `env` (start `device-lock.js hold` by hand and export the variable), which takes two terminals and leaves a forgotten hold renewing indefinitely; and `checkout` (any tool joins a live hold record in its checkout), which would let a `test:rta` deploy over an `F5` session in the same checkout, a case that is refused today. Worth re-evaluating: a child trusts the holder's `pid` and record, not the GitHub ref, so a `device:release --force` during a campaign goes unseen, as a single run's failed heartbeat does today.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
