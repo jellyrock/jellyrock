@@ -3389,6 +3389,16 @@ Outside CI, a device run that cannot take the lock (GitHub unreachable, no `gh` 
 
 Ruled out: reading the lock before going ahead unlocked and refusing only if it is held, which misses the cases where the read fails too (GitHub down, the device not identified); and only recording the reason, which leaves the next run free to deploy over a held lock. The cost: a GitHub outage or a signed-out `gh` stops local device runs until it is fixed or the override is set.
 
+## decision-id: rta-run-builds-before-deploy
+
+**date**: 2026-12-18
+**status**: accepted
+**related-files**: scripts/rta-run.js, scripts/lib/rta-execution.js, package.json, scripts/rta-servers.js
+
+`scripts/rta-run.js` runs `check:install` and `build` itself before every local deploy (`buildStepsBeforeDeploy()`), so a direct `node scripts/rta-run.js`, watch mode and a probe never sideload a Rooibos test build or an older build left in `build/`. It builds after taking the device lock, so a contended run is refused before it spends a build. CI builds in its own timed workflow step and `RTA_NO_DEPLOY=1` deploys nothing, so neither builds here; the npm scripts and `rta-servers.js` no longer build on their own.
+
+Ruled out: refusing a `build/` that holds Rooibos files, which misses a build from an older commit (`measure --deploy` shipped one before it built for itself); and a build stamp checked at deploy, which every build config would have to write. A Rooibos build cannot be told apart by its manifest: `build:tdd` and `build` write the same `bs_const` line. The cost: a direct run builds first, which takes seconds.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
