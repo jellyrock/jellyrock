@@ -426,8 +426,8 @@ if (args.deploy) {
   // produce it, and every bsconfig in the repo but `bsconfig-analysis.json` writes to that
   // same directory. So `build/` holds whatever npm script ran last, which may be a Rooibos
   // TEST build or a build from before the change being measured. Every sibling consumer
-  // pairs the deploy with a build in its npm script (`test:rta` = `npm run build && …`,
-  // `screenshots:capture` = `npm run build:prod && …`); `measure` was the one entry point
+  // pairs the deploy with a build (`rta-run.js` builds for itself, `screenshots:capture`
+  // runs `npm run build:prod && …` in its npm script); `measure` was the one entry point
   // that offered `--deploy` without one, and the flag's own help says "sideload first",
   // which nobody reads as "sideload whatever happens to be lying around".
   //

@@ -2,7 +2,7 @@
  * The entry point for every RTA run: deploy, snapshot the device registry, run
  * Vitest as a CHILD, then restore, including when you Ctrl-C.
  *
- *   npm run test:rta            build + deploy + run
+ *   npm run test:rta            build + deploy + run (a direct `node scripts/rta-run.js` builds too)
  *   npm run test:rta:fast       skip the deploy (RTA_NO_DEPLOY=1)
  *   npm run test:rta:capture    also dump per-screen PNGs (RTA_CAPTURE=1)
  *   npm run test:rta:tdd        watch mode
@@ -70,7 +70,9 @@ import {
 import {
   AFFECTED_VARIANT,
   assessExecution,
+  buildStepsBeforeDeploy,
   executionArgs,
+  printsSkipNotes,
   specTimes,
   summarizeFailure,
 } from './lib/rta-execution.js';
@@ -281,21 +283,6 @@ if (affected && process.env.RTA_NO_DEPLOY === '1') {
 setupRtaEnv(); // throws if ROKU_IP / ROKU_PASSWORD are missing: fail before touching anything
 
 if (affected) {
-  for (const script of ['check:install', 'build']) {
-    const result = await new Promise((resolve, reject) => {
-      const step = spawn('npm', ['run', script], { cwd: repoRoot, stdio: 'inherit' });
-      step.once('error', reject);
-      step.once('close', (code, signal) => resolve({ code, signal }));
-    }).catch((error) => {
-      console.error(`[rta] Could not start npm run ${script}: ${error.message}`);
-      process.exit(1);
-    });
-    if (result.signal) {
-      console.error(`[rta] npm run ${script} stopped by ${result.signal}`);
-      process.exit(128 + constants.signals[result.signal]);
-    }
-    if (result.code !== 0) process.exit(result.code ?? 1);
-  }
   // The run kind keeps records in the existing RTA ledger, even when run directly.
   process.env.npm_lifecycle_event = AFFECTED_VARIANT;
 }
@@ -415,6 +402,33 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
     if (!isProcessAlive(helperPid)) await lock.release().catch(() => {});
     process.exit(1);
   });
+}
+
+// Build this checkout before the deploy, so a run never sideloads a Rooibos test build or an
+// older build left in `build/`. It runs after the lock and the stop handlers above, so a stop
+// or a crash during the build frees the lock, and a contended run is refused before it builds.
+const buildSteps = buildStepsBeforeDeploy({ ci, noDeploy: process.env.RTA_NO_DEPLOY === '1' });
+if (buildSteps.length) console.log('[rta] building this checkout before the deploy ...');
+for (const script of buildSteps) {
+  const result = await new Promise((resolve, reject) => {
+    const step = spawn('npm', ['run', script], { cwd: repoRoot, stdio: 'inherit' });
+    step.once('error', reject);
+    step.once('close', (code, signal) => resolve({ code, signal }));
+  }).catch(async (error) => {
+    console.error(`[rta] Could not start npm run ${script}: ${error.message}`);
+    await lock.release();
+    process.exit(1);
+  });
+  if (result.signal) {
+    console.error(`[rta] npm run ${script} stopped by ${result.signal}`);
+    await lock.release();
+    process.exit(128 + constants.signals[result.signal]);
+  }
+  if (result.code !== 0) {
+    console.error(`[rta] npm run ${script} failed: refusing to deploy a stale build/.`);
+    await lock.release();
+    process.exit(result.code ?? 1);
+  }
 }
 
 // A host reading, only for a server on this machine (a remote server's host says nothing about it).
@@ -684,7 +698,7 @@ const execution = assessExecution(
 );
 const { exitCode } = execution;
 if (execution.message) console.error(`[rta] ${execution.message}`);
-if (affected || passthrough.length) {
+if (printsSkipNotes({ affected, probe, passthrough })) {
   const byNote = new Map();
   for (const { path, notes } of execution.unexecuted ?? []) {
     for (const note of notes.length ? notes : ['no runtime skip reason']) {

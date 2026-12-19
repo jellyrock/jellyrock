@@ -115,14 +115,9 @@
  * an api.github.com blip. It stays supported as a manual override.
  *
  * Acquisition happens before the DEPLOY, so a contended run is refused before it
- * touches the device and long before the multi-minute suite. It is not the first
- * thing that happens overall -- `npm run test:rta` is `npm run build && node
- * scripts/rta-run.js`, so a refusal costs the build first. Measured 2026-08-10:
- * an incremental build took ~11s and the lock landed ~1.5s into `rta-run.js`, so
- * a contended run learns it lost in well under a minute. A cold build would push
- * that out. Moving the check ahead of the build would need a preflight in the npm
- * script, and a preflight can only ever be an advisory READ -- the authoritative
- * CAS has to stay here, in the process that holds the lock.
+ * touches the device and long before the multi-minute suite. The runner takes the
+ * lock before its own build too, so a contended run is refused before it builds. The
+ * authoritative CAS has to stay here, in the process that holds the lock.
  */
 import './lib/load-env.cjs'; // ROKU_IP is how we REACH the device; its identity comes from ECP
 import { createHash } from 'node:crypto';

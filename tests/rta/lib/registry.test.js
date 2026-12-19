@@ -27,6 +27,7 @@ import {
   signedOutOnRestart,
   restoreFailureMessage,
 } from './registry.js';
+import { buildStepsBeforeDeploy } from '../../../scripts/lib/rta-execution.js';
 import { runsLedgerPath } from '../../../scripts/run-record.js';
 import { _internals as lockInternals } from '../../../scripts/device-lock.js';
 import { setupRtaEnv } from './driver.js';
@@ -411,8 +412,7 @@ describe('restoreFailureMessage', () => {
 describe('the snapshot survives a build', () => {
   // THE regression gate for a bug that disabled recovery on the likeliest path to
   // need it. The snapshot lived in `out/rta/`, every `build*` script opens with
-  // `npx rimraf build/ out/`, and `npm run test:rta` is `npm run build && node
-  // scripts/rta-run.js`. So: abandon a run (device left dirty, snapshot
+  // `npx rimraf build/ out/`, and the RTA runner builds before it snapshots. So: abandon a run (device left dirty, snapshot
   // kept on purpose), then re-run `npm run test:rta`. The build deleted the
   // snapshot before `snapshotRegistry()` could restore from it, so the run captured
   // the demo-server state as the user's session and restored that forever after.
@@ -436,9 +436,10 @@ describe('the snapshot survives a build', () => {
 
   it('pins the other half: the RTA entry point builds before it runs', () => {
     // Both halves are needed for the bug: a wiping build is harmless unless a
-    // device entry point runs one first. If `test:rta` ever stops building, this
-    // fails and the gate above can be reconsidered rather than cargo-culted.
-    expect(pkg().scripts['test:rta']).toMatch(/npm run build\b/);
+    // device entry point runs one first. `scripts/rta-run.js` builds the checkout itself,
+    // after taking the lock and before `snapshotRegistry()`. If it ever stops building,
+    // this fails and the gate above can be reconsidered rather than cargo-culted.
+    expect(buildStepsBeforeDeploy({ ci: null, noDeploy: false })).toContain('build');
   });
 
   it('agrees with the run ledger about where survive-a-build state lives', () => {
