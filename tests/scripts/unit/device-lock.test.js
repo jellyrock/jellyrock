@@ -530,12 +530,7 @@ describe('device-lock: acquiring', () => {
     const gh = fakeGitHub();
     mod._internals.setTransport(gh.handler);
     const first = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-    first.stopRefresh?.();
-    // Let the tag date age past the 1 ms lease; only setTimeout is faked.
-    const t = Date.now();
-    while (Date.now() === t) {
-      /* spin */
-    }
+    first.stopRefresh();
     let lockReads = 0;
     mod._internals.setTransport(async (pathname, opts) => {
       if (
@@ -548,7 +543,7 @@ describe('device-lock: acquiring', () => {
     });
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     try {
-      const run = mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE, leaseMs: 1 });
+      const run = mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE, leaseMs: 0 });
       const verdict = expect(run).rejects.toThrow(/in use by test:rta/);
       await vi.advanceTimersByTimeAsync(mod._internals.STEAL_CONFIRM_MS);
       await verdict;
