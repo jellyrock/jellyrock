@@ -290,9 +290,11 @@ namespace screenLoad
 
       m.screenLoad.probe.mark()
       m.screenLoad.open[id] = {
+        id: id,
         fillClass: fillClass,
         startedMs: m.screenLoad.clock.totalMilliseconds()
       }
+      publish()
       m.screenLoad.instrumentUs += m.screenLoad.probe.totalMicroseconds()
     #end if
   end sub
@@ -318,6 +320,7 @@ namespace screenLoad
       if not isValid(m.screenLoad.open[id]) then return
       m.screenLoad.probe.mark()
       m.screenLoad.open.delete(id)
+      publishUnlessSettling()
       m.screenLoad.instrumentUs += m.screenLoad.probe.totalMicroseconds()
       ' Cancelling the last outstanding fill can complete the run.
       settleIfDone()
@@ -378,6 +381,7 @@ namespace screenLoad
           m.screenLoad.slowestContent = id
         end if
       end if
+      publishUnlessSettling()
       m.screenLoad.instrumentUs += m.screenLoad.probe.totalMicroseconds()
 
       settleIfDone()
@@ -462,13 +466,31 @@ namespace screenLoad
     #end if
   end sub
 
+  ' publishUnlessSettling: publish after the open set changed, unless this change completes
+  ' the run, in which case `settleIfDone()` publishes the settled record and a second
+  ' publish here would be the same record twice.
+  '
+  ' Declared unconditionally with a gated body, for the Rooibos coverage reason above
+  ' `settleIfDone`.
+  sub publishUnlessSettling()
+    #if readiness
+      if m.screenLoad.painted and m.screenLoad.open.count() = 0 then return
+      publish()
+    #end if
+  end sub
+
   ' publish: put the ledger's state on the calling component's own node, as the field
   ' `rtaReady`, so a roku-test-automation spec can wait on it instead of a fixed sleep.
-  ' The record is `{ component, variant, load, painted, settled }`, every key one
+  ' The record is `{ component, variant, load, painted, settled, open }`, every key one
   ' lowercase word because ODC lowercases the keys of an associative array it reads
   ' whole. `load` is a global counter, so a reader can tell a parent screen's load
-  ' from its child's. A field on the node, not one global field, because a global is
-  ' shared by every screen: two overlapping ledgers would overwrite each other.
+  ' from its child's. `open` is the ids of the fills still outstanding, sorted, as an
+  ' array of strings (empty when none), so a screen that never settles names the fill it
+  ' is waiting on. A field on the node, not one global field, because a global is shared by
+  ' every screen: two overlapping ledgers would overwrite each other.
+  '
+  ' It runs at begin, at paint, whenever a fill is declared, resolved or canceled before
+  ' settle, and at settle, so `open` is current at every change.
   '
   ' Compiles to an empty sub in every build without `ENABLE_RTA`. Declared
   ' unconditionally with a gated body, for the Rooibos coverage reason above `settleIfDone`.
@@ -478,12 +500,19 @@ namespace screenLoad
       ' the recorded exception, and the sign-in specs gate on their own fields.
       if not isValid(m.top) then return
       if not m.top.hasField("rtaReady") then m.top.addFields({ rtaReady: {} })
+      ' The declared ids, as written: the AA's keys are lowercased, the entries' `id` is not.
+      openIds = []
+      for each key in m.screenLoad.open
+        openIds.push(m.screenLoad.open[key].id)
+      end for
+      openIds.sort()
       m.top.rtaReady = {
         component: m.screenLoad.component,
         variant: m.screenLoad.variant,
         load: m.screenLoad.load,
         painted: m.screenLoad.painted,
-        settled: m.screenLoad.settled
+        settled: m.screenLoad.settled,
+        open: openIds
       }
     #end if
   end sub

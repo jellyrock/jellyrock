@@ -9,7 +9,7 @@ related-files:
   - scripts/lint/rta-wait-inventory.js
   - scripts/lint/eslint-rules/rta-wait-justified.js
   - scripts/lint/eslint-rules/rta-sleep-budgeted.js
-last-reviewed: 2026-12-16
+last-reviewed: 2026-12-18
 ---
 
 # The RTA harness
@@ -203,7 +203,7 @@ What happens between `npm run test:rta` and a spec's first read. Why a run owns 
 
 ## How a screen reports it settled
 
-Use `waitSettled()` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) instead of a fixed sleep when a nav needs a screen's content to have finished loading. Each instrumented screen publishes its readiness ledger (`source/utils/screenReadiness.bs`) as the field `rtaReady` on its own node: `{ component, variant, load, painted, settled }`, every key one lowercase word, because ODC turns the keys of a record it reads whole into lowercase. `settled` means every fill the screen declared has resolved, including an image the screen declares, such as the item details logo. It does not cover an image the screen doesn't declare, such as the backdrop or a poster, so a capture or benchmark that needs pixels keeps its paint sleep (`waitsForImages()` in [`lib/nav.js`](../../tests/rta/lib/nav.js)).
+Use `waitSettled()` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) instead of a fixed sleep when a nav needs a screen's content to have finished loading. Each instrumented screen publishes its readiness ledger (`source/utils/screenReadiness.bs`) as the field `rtaReady` on its own node: `{ component, variant, load, painted, settled, open }`, every key one lowercase word, because ODC turns the keys of a record it reads whole into lowercase. `open` lists the ids of the fills still outstanding, sorted and as declared, and the record is republished each time that list changes before settle, so a timeout that prints the record names the fill that never resolved. `settled` means every fill the screen declared has resolved, including an image the screen declares, such as the item details logo. It does not cover an image the screen doesn't declare, such as the backdrop or a poster, so a capture or benchmark that needs pixels keeps its paint sleep (`waitsForImages()` in [`lib/nav.js`](../../tests/rta/lib/nav.js)).
 
 - **`component`** is required: the ledger's component name (`itemDetails`, `settings`, `searchScreen`). A read can land on the previous screen while the router swaps, and that screen's record says `settled` too.
 - **`variant`** narrows to one kind of load, such as the search `query` variant.
