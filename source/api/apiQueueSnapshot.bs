@@ -1,0 +1,125 @@
+import "pkg:/source/api/apiTimeout.bs"
+
+' Where every API request is, at one moment: the answer to "where did that request go?" when a
+' wait gives up and nothing says why.
+'
+' A request that never answers can be in one of a few places, and each looks the same from the
+' caller's side (a wait that runs out): appended as a child the coordinator never read, queued
+' behind busy slots, on a slot past the longest time its HTTP call can take, answered by the slot
+' with the coordinator missing the event, or delivered with the caller missing it. This file
+' turns the coordinator's own state into one record that tells those apart, and `where()` reads
+' one request's place out of it.
+'
+' Pure core: no node, port or clock access. The coordinator (ApiQueueTask.answerSnapshot) does
+' the reads, on request only, and passes the values in with the time, so every case here is a
+' plain unit test.
+namespace apiQueueSnapshot
+
+  ' How many delivered answers the coordinator remembers, newest first.
+  const RECENT_MAX = 32
+
+  ' Pushes one delivery to the front of `recent` and drops the oldest past RECENT_MAX.
+  '
+  ' @param recent - array of { requestId, at, statusCode, ok, error }, newest first
+  ' @param item   - the delivery to remember
+  sub remember(recent as object, item as object)
+    recent.unshift(item)
+    while recent.count() > apiQueueSnapshot.RECENT_MAX
+      recent.pop()
+    end while
+  end sub
+
+  ' The snapshot AA.
+  '
+  ' @param queue         - entries waiting for a slot: { req, queuedAt, waited, abandonedSeen }
+  ' @param inFlight      - one per slot: invalid when free, else { req, sentAt }
+  ' @param slotAnswerIds - one per slot: the requestId of the answer the slot holds, or invalid
+  ' @param unread        - requestIds of children the coordinator has not read yet
+  ' @param recent        - the last deliveries, newest first (see remember)
+  ' @param heldIds       - requestId to due time of answers an RTA `slow` rule is holding;
+  '                        a build with no RTA rules passes {}
+  ' @param nowMs         - the coordinator's clock now
+  ' @param reason        - what the asker wrote: a request id, or `rta-...` from the harness
+  function build(queue as object, inFlight as object, slotAnswerIds as object, unread as object, recent as object, heldIds as object, nowMs as integer, reason as string) as object
+    slots = []
+    for i = 0 to inFlight.count() - 1
+      entry = inFlight[i]
+      if not isValid(entry)
+        slots.push({ slot: i, state: "free" })
+        continue for
+      end if
+
+      requestId = entry.req.requestId
+      limitMs = apiTimeout.waitMs(entry.req)
+      onSlotMs = nowMs - entry.sentAt
+      ' Held first: a held answer is on purpose, whatever its age. A slot that wrote its
+      ' answer comes before one merely past its limit, because the answer is the finding.
+      state = "onSlot"
+      if heldIds.doesExist(requestId)
+        state = "held"
+      else if isValid(slotAnswerIds[i]) and slotAnswerIds[i] = requestId
+        state = "answerMissed"
+      else if onSlotMs > limitMs
+        state = "pastLimit"
+      end if
+      slots.push({ slot: i, requestId: requestId, onSlotMs: onSlotMs, limitMs: limitMs, state: state })
+    end for
+
+    queued = []
+    for each entry in queue
+      queued.push({
+        requestId: entry.req.requestId,
+        queuedMs: nowMs - entry.queuedAt,
+        waited: entry.waited,
+        abandoned: entry.abandonedSeen
+      })
+    end for
+
+    deliveries = []
+    for each item in recent
+      deliveries.push({
+        requestId: item.requestId,
+        agoMs: nowMs - item.at,
+        statusCode: item.statusCode,
+        ok: item.ok,
+        error: item.error
+      })
+    end for
+
+    return {
+      reason: reason,
+      atMs: nowMs,
+      slots: slots,
+      queued: queued,
+      unread: unread,
+      recent: deliveries
+    }
+  end function
+
+  ' One word for where `requestId` is in `snapshot`:
+  '   unread        a child the coordinator has not read yet
+  '   queued        waiting for a free slot
+  '   held          on a slot, its answer held on purpose by an RTA `slow` rule
+  '   answerMissed  the slot wrote its answer and the coordinator never handled the event
+  '   pastLimit     on a slot longer than its HTTP call can run
+  '   onSlot        on a slot, within its limit
+  '   delivered     answered, and still in the recent deliveries
+  '   unknown       in none of them: never submitted, skipped, or delivered longer ago than
+  '                 the recent deliveries reach
+  function where(snapshot as object, requestId as string) as string
+    for each id in snapshot.unread
+      if id = requestId then return "unread"
+    end for
+    for each entry in snapshot.queued
+      if entry.requestId = requestId then return "queued"
+    end for
+    for each slot in snapshot.slots
+      if slot.state <> "free" and slot.requestId = requestId then return slot.state
+    end for
+    for each item in snapshot.recent
+      if item.requestId = requestId then return "delivered"
+    end for
+    return "unknown"
+  end function
+
+end namespace

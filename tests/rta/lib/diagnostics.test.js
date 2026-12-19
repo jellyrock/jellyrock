@@ -23,6 +23,27 @@ import path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FAILURE_KINDS, isUnknownKind } from './diagnostics.js';
 
+/**
+ * The ODC half of the request-coordinator snapshot: `setValue` takes the ask, `getValue` answers
+ * with `snapshot` stamped with the reason last written, as the app does. `snapshot: null`
+ * answers with an older reason forever (a stuck coordinator); `setError` rejects the write.
+ * No `queue` at all leaves both calls off the mock, which `readQueueSnapshot` must survive.
+ */
+const queueOdc = (queue) => {
+  if (!queue) return {};
+  let written;
+  return {
+    setValue: async ({ value }) => {
+      if (queue.setError) throw new Error(queue.setError);
+      written = value;
+    },
+    getValue: async () => ({
+      found: true,
+      value: queue.snapshot ? { reason: written, ...queue.snapshot } : { reason: 'rta-old' },
+    }),
+  };
+};
+
 describe('the FAILURE_KINDS re-export', () => {
   // The registry itself moved to `scripts/run-record.js` (it has a second producer
   // now: `lib/jellyfin.js`, which must not import the device client to reach it),
@@ -88,12 +109,20 @@ describe('diagnosedError — the message a human reads and the record a baseline
   const diagnose = async (
     message,
     opts = {},
-    { results = HEALTHY, focused, meta, mediaPlayer = null, activeApp = NO_SCREENSAVER } = {},
+    {
+      results = HEALTHY,
+      focused,
+      meta,
+      mediaPlayer = null,
+      activeApp = NO_SCREENSAVER,
+      queue,
+    } = {},
   ) => {
     vi.resetModules();
     vi.doMock('roku-test-automation', () => ({
       odc: {
         getFocusedNode: async () => focused ?? null,
+        ...queueOdc(queue),
         getValues: async ({ requests }) => {
           sentRequests = requests;
           return results instanceof Error ? Promise.reject(results) : { results };
@@ -539,5 +568,97 @@ describe('diagnosedError — the message a human reads and the record a baseline
     });
     expect(record.state.focus.rowItemFocused).toBeUndefined();
     expect(error.message).not.toContain('rowItemFocused');
+  });
+});
+
+describe('readQueueSnapshot and the queue line of a failure', () => {
+  let tmpDir;
+
+  /** ODC lowercases the keys of an AA read whole, so the snapshots here use its keys. */
+  const BUSY = {
+    atms: 52000,
+    slots: [
+      { slot: 0, requestid: 'latest_abc', onslotms: 11000, limitms: 12000, state: 'pastLimit' },
+      { slot: 1, state: 'free' },
+    ],
+    queued: [{ requestid: 'q1', queuedms: 900, waited: true, abandoned: false }],
+    unread: ['u1', 'u2'],
+    recent: [],
+  };
+  const IDLE = { atms: 1, slots: [{ slot: 0, state: 'free' }], queued: [], unread: [], recent: [] };
+
+  const load = async (queue, results) => {
+    vi.resetModules();
+    vi.doMock('roku-test-automation', () => ({
+      odc: {
+        getFocusedNode: async () => null,
+        getValues: async () => ({ results: results ?? {} }),
+        ...queueOdc(queue),
+      },
+      ecp: { getMediaPlayer: async () => null, getActiveApp: async () => ({ app: {} }) },
+    }));
+    process.env.RTA_RECORD_DIR = tmpDir;
+    return import('./diagnostics.js');
+  };
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rta-queue-'));
+  });
+  afterEach(() => {
+    delete process.env.RTA_RECORD_DIR;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    vi.doUnmock('roku-test-automation');
+    vi.resetModules();
+  });
+
+  it('returns the snapshot whose reason is the one it asked with', async () => {
+    const { readQueueSnapshot } = await load({ snapshot: BUSY });
+    const snapshot = await readQueueSnapshot({ timeoutMs: 1000 });
+    expect(snapshot.slots[0].state).toBe('pastLimit');
+    expect(snapshot.reason).toMatch(/^rta-\d+$/);
+  });
+
+  it('ignores a stale snapshot with another reason and reports no answer', async () => {
+    const { readQueueSnapshot } = await load({ snapshot: null });
+    const snapshot = await readQueueSnapshot({ timeoutMs: 250 });
+    expect(snapshot.unanswered).toBe(true);
+    expect(snapshot.waitedMs).toBeGreaterThanOrEqual(250);
+  });
+
+  it('returns the error, and never throws, when the ask cannot be written', async () => {
+    const { readQueueSnapshot } = await load({ setError: 'device gone' });
+    await expect(readQueueSnapshot({ timeoutMs: 250 })).resolves.toEqual({ error: 'device gone' });
+  });
+
+  it('returns the error when ODC has no such call', async () => {
+    const { readQueueSnapshot } = await load(undefined);
+    const snapshot = await readQueueSnapshot({ timeoutMs: 250 });
+    expect(snapshot.error).toBeTruthy();
+  });
+
+  it('prints the queue line for a busy snapshot and keeps the snapshot in the record', async () => {
+    const mod = await load({ snapshot: BUSY });
+    const error = await mod.diagnosedError('home never settled', {
+      kind: mod.FAILURE_KINDS.WAIT_FOR_TIMEOUT,
+    });
+    expect(error.message).toContain(
+      'queue: 1 on slots (latest_abc 11000ms pastLimit) · 1 queued · 2 unread',
+    );
+    const record = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, 'failures.jsonl'), 'utf8').trim().split('\n').at(-1),
+    );
+    expect(record.state.apiQueue.slots[0].state).toBe('pastLimit');
+  });
+
+  it('prints nothing about the queue when every slot is free and nothing waits', async () => {
+    const mod = await load({ snapshot: IDLE });
+    const error = await mod.diagnosedError('x', { kind: mod.FAILURE_KINDS.WAIT_FOR_TIMEOUT });
+    expect(error.message).not.toContain('queue:');
+  });
+
+  it('prints that the coordinator did not answer', async () => {
+    const mod = await load({ snapshot: null });
+    const error = await mod.diagnosedError('x', { kind: mod.FAILURE_KINDS.WAIT_FOR_TIMEOUT });
+    expect(error.message).toContain('queue: no answer in 2s');
   });
 });

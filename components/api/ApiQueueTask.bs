@@ -1,5 +1,6 @@
 import "pkg:/source/api/apiFaults.bs"
 import "pkg:/source/api/apiPool.bs"
+import "pkg:/source/api/apiQueueSnapshot.bs"
 import "pkg:/source/api/apiResponse.bs"
 import "pkg:/source/api/apiTimeout.bs"
 import "pkg:/source/constants/apiPool.bs"
@@ -46,6 +47,11 @@ end sub
 '   so there is no TOCTOU race. Child appends from other threads go through SceneGraph rendezvous.
 sub runQueueLoop()
   m.queue = []
+  ' Stamps when an entry is queued and sent, and when an answer is delivered, for the snapshot
+  ' (answerSnapshot). Read from this thread's own clock, so a stamp costs no crossing.
+  m.snapshotClock = CreateObject("roTimespan")
+  ' The last deliveries, newest first (apiQueueSnapshot.remember).
+  m.recent = []
   #if perfTiming
     ' Per-window dispatch cost (see emitDispatchWindow).
     m.dispatchClock = CreateObject("roTimespan")
@@ -110,6 +116,7 @@ sub runQueueLoop()
   ' Kept for watchCaller, which subscribes waiting Tasks to this same loop.
   m.port = port
   m.top.observeField("enqueue", port)
+  m.top.observeField("snapshotRequest", port)
   #if ENABLE_RTA
     ' Requests an RTA spec makes fail or slow (see answeredOnPurpose). Read here and on each
     ' change, never per request: this loop is serial for every request the app makes.
@@ -163,6 +170,11 @@ sub runQueueLoop()
       if field = "enqueue"
         ' Wake-up signal from fetchRes; actual data is in children, not here.
         ' processNewChildren below handles it.
+
+      else if field = "snapshotRequest"
+        ' Before processNewChildren below, which would read the children the snapshot reports
+        ' as unread.
+        answerSnapshot(pool, msg.getData())
 
       else if field = "state"
         ' A Task waiting for a long request changed state (watchCaller).
@@ -220,12 +232,71 @@ sub deliverResponse(slotIdx as integer, entry as object, response as dynamic)
   #end if
   entry.resultNode.result = response
   entry.resultNode.isDone = true
+  rememberDelivery(entry, response)
   #if perfTiming
     m.deliverUs += m.dispatchClock.totalMicroseconds()
     m.deliverCount++
     emitDispatchWindow(0)
   #end if
   m.inFlight[slotIdx] = invalid
+end sub
+
+' Keeps what the snapshot reports as a recent delivery. Reads only `response`, the AA the
+' caller already holds, so it adds no node read to the delivery path.
+sub rememberDelivery(entry as object, response as dynamic)
+  item = { requestId: entry.req.requestId, at: m.snapshotClock.totalMilliseconds(), statusCode: invalid, ok: invalid, error: invalid }
+  if type(response) = "roAssociativeArray"
+    item.statusCode = response.statusCode
+    item.ok = response.ok
+    item.error = response.error
+  end if
+  apiQueueSnapshot.remember(m.recent, item)
+end sub
+
+' Answers a snapshotRequest: where every request is right now, written to `queueSnapshot` and
+' logged as one line (apiQueueSnapshot). `reason` is whatever the asker wrote.
+'
+' Asked for only after a wait has given up, so this is the one place the coordinator reads
+' nodes it does not already hold: the busy path gains two timestamps and one list push, and
+' nothing else. The read of each busy slot's `response` copies the answer that slot last wrote,
+' which is why it runs on request and never per delivery.
+sub answerSnapshot(pool as object, reason as dynamic)
+  if type(reason) <> "roString" and type(reason) <> "String" then reason = ""
+
+  ' What each busy slot last wrote: an answer the coordinator never handled shows as the
+  ' request that is still marked in flight there.
+  slotAnswerIds = []
+  for i = 0 to m.inFlight.count() - 1
+    answerId = invalid
+    if isValid(m.inFlight[i])
+      answer = pool[i].response
+      if type(answer) = "roAssociativeArray" then answerId = answer.requestId
+    end if
+    slotAnswerIds.push(answerId)
+  end for
+
+  ' Children appended but not yet read.
+  unread = []
+  for i = m.processedIndex to m.top.getChildCount() - 1
+    child = m.top.getChild(i)
+    if isValid(child) and isValid(child.request) then unread.push(child.request.requestId)
+  end for
+
+  for each entry in m.queue
+    entry.abandonedSeen = false
+    if isValid(entry.resultNode) then entry.abandonedSeen = entry.resultNode.abandoned
+  end for
+
+  heldIds = {}
+  #if ENABLE_RTA
+    for each held in m.rtaHeld
+      heldIds[held.entry.req.requestId] = held.dueAt
+    end for
+  #end if
+
+  snapshot = apiQueueSnapshot.build(m.queue, m.inFlight, slotAnswerIds, unread, m.recent, heldIds, m.snapshotClock.totalMilliseconds(), reason)
+  m.top.queueSnapshot = snapshot
+  m.log.warn("api-queue snapshot", "where", apiQueueSnapshot.where(snapshot, reason), "snapshot", FormatJson(snapshot))
 end sub
 
 ' The pool's width is chosen per device class (apiPool.widthFor, stored as
@@ -262,7 +333,7 @@ sub processNewChildren(pool as object)
     child = m.top.getChild(m.processedIndex)
     m.processedIndex++
     if isValid(child) and isValid(child.request)
-      entry = { req: child.request, resultNode: child, waited: false }
+      entry = { req: child.request, resultNode: child, waited: false, queuedAt: m.snapshotClock.totalMilliseconds() }
       #if ENABLE_RTA
         if answeredOnPurpose(entry) then continue while
       #end if
@@ -317,6 +388,7 @@ sub tryDispatch(pool as object)
     end if
     ' Writing request triggers ApiTask's port observer, starting execution.
     pool[pick.slot].request = pick.entry.req
+    pick.entry.sentAt = m.snapshotClock.totalMilliseconds()
     #if ENABLE_RTA
       ' A slowed request is due its hold time after it is SENT, as a slow server's would be.
       if isValid(pick.entry.rtaHoldMs) then pick.entry.rtaDueAt = m.rtaClock.totalMilliseconds() + pick.entry.rtaHoldMs
