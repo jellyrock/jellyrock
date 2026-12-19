@@ -546,7 +546,8 @@ A port that is open while the component never answers is a separate case: *"the 
 
 An RTA run owns the device's registry for the run and hands it back: [`scripts/rta-run.js`](../../scripts/rta-run.js) snapshots it before any seeding and restores it when the run ends, and every `test:rta` variant goes through it. How the snapshot, the checked restore and the snapshot file work is in [The registry lifecycle](../architecture/device-runs.md#the-registry-lifecycle).
 
-- **Ctrl-C is safe.** It stops the child, and the parent restores before exiting, which takes a while; press Ctrl-C again to abandon and repair later with `npm run rta:restore`. A plain `kill` of the runner, or an agent stopping its task, is safe too. A `kill -9` is not: nothing restores, and the device stays dirty until the next run or `npm run rta:restore` repairs it.
+- **Ctrl-C is safe.** In `test:rta` it stops the child, and the parent restores before exiting, which takes a while; press Ctrl-C again to abandon and repair later with `npm run rta:restore`. A plain `kill` of the runner, or an agent stopping its task, is safe too. A `kill -9` is not: nothing restores, and the device stays dirty until the next run or `npm run rta:restore` repairs it.
+- **A stop hands `screenshots:capture` and `demo` to a restore helper.** The prompt returns at once, and the helper prints its result in the same terminal when the restore ends, then frees the device. The stop line names the helper's process ID: to abandon the restore, `kill` that process, then run `npm run rta:restore`.
 - **A snapshot left in `.device-runs/registry-<host>.json` means the last run did not put the device back.** It is your real registry, `authToken` included, so treat it as a secret.
   - `npm run rta:restore` applies it.
   - The next run applies it automatically before taking its own snapshot, so a stranded state never becomes the new baseline.

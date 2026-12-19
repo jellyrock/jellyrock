@@ -54,6 +54,7 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { stopBeforeSuite, crashedAtLaunch, reportAppCrashes } from './lib/rta-early-exit.js';
+import { takeoverArgs } from './lib/restore-takeover.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { loadKnownFailures } from './lib/known-failures.js';
 import {
@@ -397,8 +398,9 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
       );
     }
     // A live helper frees the lock itself once this process is gone (`runTakeover`).
-    // Freeing it here too would admit the next run mid-restore, and the helper's later
-    // release, which does not check who holds the lock, would delete that run's lock.
+    // Freeing it here too would admit the next run mid-restore. The helper's later release
+    // then leaves that run's lock, since it frees only this run's, but the restore would
+    // already have raced that run's deploy.
     if (!isProcessAlive(helperPid)) await lock.release().catch(() => {});
     process.exit(1);
   });
@@ -611,10 +613,12 @@ function handOff() {
   helperPid = spawnOutsideTree(
     [
       path.join(repoRoot, 'scripts', 'rta-restore.js'),
-      '--takeover',
-      `--owner=${process.pid}`,
-      `--wait-group=${child.pid}`,
-      ...(lock.held ? ['--release-lock'] : []),
+      ...takeoverArgs({
+        owner: process.pid,
+        waitGroup: child.pid,
+        releaseLock: lock.held,
+        lockStartedAt: lock.meta?.holder?.startedAt,
+      }),
     ],
     ci ? { env: { ...process.env, RTA_CI_RESTORE_ID: executionId } } : undefined,
   );

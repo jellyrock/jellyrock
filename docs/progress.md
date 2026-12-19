@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-19
+last-updated: 2026-12-18
 ---
 
 # Progress
@@ -375,12 +375,6 @@ The `Detect test-relevant changes` pattern in `device-unit-tests.yml` leaves out
 
 **Fix shape:** add `scripts/run-roku-tests.js`, `scripts/lib/rooibos-summary.cjs` and the patches the run applies to the pattern.
 
-#### `screenshots:capture` and `demo` lose their registry restore when an agent stops the task `[fid: capture-demo-restore-cut-by-task-stop]` `[captured 2026-11-08]` `[touches: scripts/capture-screenshots.js, tests/rta/demos/run.mjs, scripts/lib/restore-takeover.js#runTakeover]`
-
-`scripts/capture-screenshots.js` and `tests/rta/demos/run.mjs` restore the registry inside their own process (`armRestoreOnInterrupt()` in `tests/rta/lib/registry.js`). An agent's task stop kills the whole process tree about a second after its first stop signal, so that restore is cut short and the device stays dirty until the next run repairs it from the snapshot. `scripts/rta-run.js` stopped having this problem in PR #1337 by handing its restore to `scripts/rta-restore.js --takeover`, started outside its tree by `spawnOutsideTree()`.
-
-Not done there because it is a separate fix for separate entry points, and a store capture is a long device run to retest. To close: give the helper a mode that waits for the entry point's own process to exit instead of a Vitest group (`runTakeover()` in `scripts/lib/restore-takeover.js` takes its process calls as `deps`), make both entry points hand off to it on a signal, and check a task stop on a device leaves no snapshot and a free lock.
-
 #### Upstream watch: BrighterScript compiling a member access after a const or enum member written with its namespace `[fid: bsc-namespace-const-inlining-upstream]` `[captured 2026-11-13]`
 
 BrighterScript 1.0.0-alpha.56 (pinned) and alpha.57 compile it wrong when a namespaced const or enum member is written with its namespace and a member access follows it: the dotted chain is read as one name. `ns.PREFIX.len()` compiles to `ns_PREFIX_len()`, `ns.Kind.Movie.len()` to `ns_Kind_Movie_len()` and `ns.CFG.width` to `ns_CFG_width`, none of which exists, so the app crashes or reads garbage at run time with no build diagnostic. A top-level enum member (`TE.A.len()` compiles to `"aaa".len()`), the relative form inside the namespace and a local that shares the name of a const all compile correctly (measured 2026-11-13 with the `bsc` CLI and the repo's compiler options). Found 2026-11-13, when the library screens' `libraryTab.serverLandings` crashed the unit suite on a Roku Ultra.
@@ -434,6 +428,14 @@ Not checked: GitHub's create-after-delete behavior. Not measured.
 Each local checkout keeps its device-run state in its own `.device-runs/` folder, so removing a finished worktree deletes its run ledger, and with it the history a per-spec pass rate reads. Measured 2026-12-14: the 168 clean RTA runs with per-spec results were spread over 12 checkouts, and this project's worktree held 38 of them. The per-spec pass rate pools every checkout that still exists (decided 2026-12-14, option `pool`), so history in a removed worktree is gone for good.
 
 CI already keeps one ledger outside the checkout through `RTA_STATE_ROOT` (`deviceStateRoot()` in `scripts/lib/device-state-path.cjs`). Closes by giving local runs one per-user root outside every checkout, the same way, and merging the existing ledgers into it once. Not now: the root also holds the lock residue, registry snapshots and per-run files that every device entry point reads, so it needs its own plan and a device check. Related: `device-runs-dir-no-operator-verb` (no verb to prune or clean the same folder).
+
+#### An entry point's own lock release deletes the device lock whoever holds it `[fid: device-lock-release-unchecked-holder]` `[captured 2026-12-18]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/device-lock.js#acquireDeviceLock, scripts/device-lock.js#releaseRef]`
+
+The lock object that `acquireDeviceLock()` returns in `scripts/device-lock.js` frees the lock with `releaseRef()`, which sends the DELETE without reading who holds the lock now. So when someone runs `device:release -- --force` mid-run and a second run takes the lock, the first run's own release (its normal exit, its `main().catch`, its stop path) deletes the second run's lock. Seen twice on a Stick 4K on 2026-12-18 during the device check of the restore handoff: a crashed demo and a finished one-screen capture each deleted another run's lock. The holder check added in that change (`holderRelease()`, `releaseHeldBy()`) applies only to the `release` command line, so the rule lives in one of the two release paths.
+
+Options: `own` (recommended): the lock object's `release()` reads the holder and applies `holderRelease()` with its own `meta.holder` before the DELETE, so every caller gets the rule from one source; its risk is one extra GitHub read per release, and a lock left behind for up to one 15-minute lease when the holder cannot be read. `callers`: switch only capture, demo and `rta-run.js` to a holder-checked release, which leaves `measure`, `package:signed` and `F5` with the gap.
+
+Not checked: how often a release would leave the lock behind because GitHub could not return the holder; no measurement was taken.
 
 ### components
 
@@ -2162,19 +2164,15 @@ Not checked: which test failed, and whether CI's history shows other one-off fai
 
 When a run's app crashes (at launch, or in the middle of the suite), the run ends with `the device registry restore failed` and the advice `Recover: npm run rta:restore`. That advice fails while the crashing build is still installed, because the restore reads and writes the registry through the app. Recovery needs a working RTA build deployed first, then `npm run rta:restore`. Seen twice on 2026-12-14 on the Streaming Stick 4K, in the device checks of the branch that added the `app-crash` failure record (`scripts/rta-run.js`, the registry restore after the suite): both the launch-crash and the crash-in-the-suite runs left the registry as the suite had set it, and the restore came back clean once a build without the crash was deployed. Not done in that branch: whether the runner should deploy a working build itself, or only say to when the run recorded an `app-crash`, is a design choice. Close when a run that recorded an `app-crash` leaves the device restored, or tells the operator the exact steps that restore it.
 
-#### The RTA restore helper frees the device lock without checking who holds it `[fid: rta-helper-release-unchecked-holder]` `[captured 2026-12-16]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/lib/restore-takeover.js#runTakeover, scripts/device-lock.js#releaseRef]`
-
-When a stopped RTA run hands its restore to `scripts/rta-restore.js --takeover`, the helper frees the device lock once the runner is gone (`runTakeover()` in `scripts/lib/restore-takeover.js`, its `deps.release()` runs `device-lock.js release`). That release deletes the lock ref whoever holds it. The comment above `lock.release()` in `scripts/rta-run.js`'s stop handler names the hazard: if a second run took the lock in the meantime, the helper's release deletes that run's lock, and a third run can then take the device under it.
-
-Found on 2026-12-16 (Stick 4K) while reproducing `rta-run-uncaught-econnreset`: a manual `device:release` admitted a second run mid-restore. The fix for that makes `device:release` refuse while the snapshot's owner lives, which closes the manual path, but the helper's own release stays unchecked.
-
-To close: make the helper release only a lock its runner took (compare the lock ref's holder with the runner's holder before deleting it, as `releaseRef()` could with a holder argument), with a unit test in `tests/scripts/unit/` for a lock taken over by another run. Not now: it needs the lock's holder identity passed to the helper, a design choice separate from the refusal fix.
-
 #### A Home cold start stalled on one Recently Added row with no answer, cause unknown `[fid: home-latest-row-stall-unexplained]` `[captured 2026-12-18]` `[project: device-tests-reliable:nightly-watch]`
 
 In the nightly of 2026-12-17 (run 49985498042, at `40fa29ba2`), `playback-advance`'s first cold start painted Home's rows in 773 ms and never settled in the 20 s `waitHome()` allows (`screen-settle-timeout`). The device console shows the Recently Added run never finishing: no `latest-rows run complete` line, which the other 139 Home starts in that run each print right after settling, and the API dispatch lines count 15 requests sent against 14 delivered, then silence for 19 s. A request answers or fails within `timeouts.HTTP_MS` (10 s), which should have resolved the row and settled Home well inside the wait, so either the request outlived that limit or the delivery never reached `onLatestRowsReady()`. The nightly server's log is on another machine and was not read; the 2026-12-18 nightly passed, and no earlier nightly or ledger has this failure.
 
 Why not now: it has happened once and cannot be reproduced on demand, and the record could not name the row. `ce58ff09c` adds `open` to the readiness record, so the next settle timeout's `last=` names the fill that never resolved. When one recurs, read its `open`, the console's API dispatch lines and that night's server log for the named request, find whether the pool, the pipeline or the server held it, and fix that. Closes on a fix proven by a reproduction, or after ten nightly runs with no recurrence, closing it as not reproduced.
+
+#### A demo take once failed to find its hero movie on the demo server, cause unknown `[fid: demo-cast-play-hero-unresolved]` `[captured 2026-12-18]` `[touches: tests/rta/demos/takes/cast-play.js]`
+
+One run of `npm run demo -- cast-play` (with `DEMO_NO_WAIT=1`) on a Stick 4K on 2026-12-18 failed on its own, with no stop sent, with `could not resolve the hero movie on the demo server`. It restored in-process and was recorded `crashed`. Other runs of the same take that day got past that step. Not investigated: whether the public demo server's content changed (it resets hourly) or the take's lookup in `tests/rta/demos/takes/cast-play.js` is fragile. Close when the cause is named and fixed, or the take is shown to fail only while the server is mid-reset.
 
 ### docs
 

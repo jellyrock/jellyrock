@@ -1070,6 +1070,110 @@ describe('device-lock: stranded-snapshot report', () => {
   });
 });
 
+describe('device-lock: releasing only from the holder', () => {
+  const ref = `device-lock/${DEVICE_KEY}`;
+  const deletion = `DELETE /git/refs/${ref}`;
+
+  async function held() {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const lock = await mod.acquireDeviceLock({ what: 'screenshots:capture', deviceHost: DEVICE });
+    lock.stopRefresh();
+    return { gh, holder: lock.meta.holder };
+  }
+  const releaseAs = (pid, startedAt) =>
+    mod._internals.releaseHeldBy({ deviceHost: DEVICE, pid, startedAt });
+
+  it('deletes the lock while the named holder still holds it', async () => {
+    const { gh, holder } = await held();
+    const verdict = await releaseAs(holder.pid, holder.startedAt);
+    expect(verdict).toMatchObject({ remove: true, code: 0 });
+    expect(gh.calls).toContain(deletion);
+    expect(gh.refs.has(ref)).toBe(false);
+  });
+
+  it('leaves the lock of a run that took the device since, and exits 0', async () => {
+    const { gh, holder } = await held();
+    const verdict = await releaseAs(holder.pid, '2026-01-01T00:00:00.000Z');
+    expect(verdict).toMatchObject({ remove: false, code: 0 });
+    expect(verdict.message).toMatch(/left the lock: it is held by screenshots:capture/);
+    expect(gh.calls).not.toContain(deletion);
+    expect(gh.refs.has(ref)).toBe(true);
+  });
+
+  it('leaves a lock held by another pid with the same start time', async () => {
+    const { gh, holder } = await held();
+    expect(await releaseAs(holder.pid + 1, holder.startedAt)).toMatchObject({ remove: false });
+    expect(gh.refs.has(ref)).toBe(true);
+  });
+
+  it('leaves a lock whose holder it cannot read, and exits 1', async () => {
+    const { gh, holder } = await held();
+    mod._internals.setTransport(async (pathname, opts = {}) =>
+      pathname.includes('/git/tags/') && (opts.method || 'GET') === 'GET'
+        ? { status: 502, json: {} }
+        : gh.handler(pathname, opts),
+    );
+    const verdict = await releaseAs(holder.pid, holder.startedAt);
+    expect(verdict).toMatchObject({ remove: false, code: 1 });
+    expect(verdict.message).toMatch(/could not tell who holds the lock/);
+    expect(verdict.message).toMatch(/npm run device:release/);
+    expect(gh.calls).not.toContain(deletion);
+    expect(gh.refs.has(ref)).toBe(true);
+  });
+
+  it('leaves the lock, and exits 1, when the read itself fails', async () => {
+    const { gh, holder } = await held();
+    mod._internals.setTransport(async (pathname, opts = {}) => {
+      if ((opts.method || 'GET') === 'GET' && pathname.includes('/git/ref/device-lock/')) {
+        throw new Error('ECONNRESET');
+      }
+      return gh.handler(pathname, opts);
+    });
+    expect(await releaseAs(holder.pid, holder.startedAt)).toMatchObject({ remove: false, code: 1 });
+    expect(gh.refs.has(ref)).toBe(true);
+  });
+
+  it('reports a free device as already free', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    expect(await releaseAs(4242, '2026-12-18T22:00:00.000Z')).toEqual({
+      remove: false,
+      code: 0,
+      message: 'already free',
+    });
+    expect(gh.calls).not.toContain(deletion);
+  });
+
+  it('treats a holder record without a pid or start time as unreadable', () => {
+    const expected = { pid: 4242, startedAt: '2026-12-18T22:00:00.000Z' };
+    for (const holder of [{ what: 'unparseable lock record' }, { pid: 4242 }, null]) {
+      expect(mod._internals.holderRelease({ holder }, expected)).toMatchObject({
+        remove: false,
+        code: 1,
+      });
+    }
+  });
+
+  it('parses both holder flags, or neither, and refuses one alone', () => {
+    const { holderFlags } = mod._internals;
+    expect(holderFlags(['release'])).toBeNull();
+    expect(
+      holderFlags(['release', '--holder-pid=4242', '--holder-started=2026-12-18T22:00:00.000Z']),
+    ).toEqual({ pid: 4242, startedAt: '2026-12-18T22:00:00.000Z' });
+    expect(holderFlags(['release', '--holder-pid=4242']).error).toMatch(/both/);
+    expect(holderFlags(['release', '--holder-started=2026-12-18T22:00:00.000Z']).error).toMatch(
+      /both/,
+    );
+    expect(holderFlags(['release', '--holder-pid=undefined', '--holder-started=x']).error).toMatch(
+      /process id/,
+    );
+    expect(holderFlags(['release', '--holder-pid=4242', '--holder-started=']).error).toMatch(
+      /process id/,
+    );
+  });
+});
+
 describe('device-lock: release refusal', () => {
   let dir;
 
