@@ -1732,6 +1732,29 @@ Check first: play the compatibility ID 6 `hvc1` and `dvh1` clips under `dovi-inv
 
 Not checked: any of this on 10.9 or 10.10 on a device; whether a Roku shows the out-of-spec Dolby Vision with the right colors.
 
+#### A network blip at startup signs the user out and deletes the saved token, as if the server had rejected it `[fid: saved-token-cleared-on-network-error]` `[captured 2026-12-18]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: source/loginRouter.bs#validateSavedToken, source/loginRouter.bs#resolveUser, source/api/baseRequest.bs#getJson, source/api/sdk.bs]` `[pinned]`
+
+At a cold start with a saved user, `resolveUser()` in `source/loginRouter.bs` checks the saved token with `validateSavedToken()`, which calls `AboutMe()` (`sdk.users.Get`, through `getJson()` in `source/api/baseRequest.bs`). `getJson()` returns `invalid` on a timeout, a canceled wait or an empty body, and never reads the HTTP status, so `validateSavedToken()` returns the same `false` for a network blip as for a 401. `resolveUser()` then tries a no-password login, which fails on the same network, and deletes `authToken`, `username`, `primaryImageTag` and `active_user`, then calls `user.Logout()`. The window: `ServerInfo()` answered, then `/Users/{id}` timed out or came back empty. Inherited from upstream v2.2.5 (present since `56ba33be0`).
+
+Design cause: `getJson()` is a second request path beside `requestWithJsonOnSuccess()` (same file), which returns `ok`, `statusCode` and `json`, and whose failures `apiResponse.jsonFailure()` classifies. Only `sdk.bs` still calls `getJson()`, from three places (`users.Get`, `users.GetPublic` and one more).
+
+Callers: every cold start with a saved user, the user picker's `onUserSelected` (falls back to a no-password login), and the server-connect path. No test reaches the network-failure branch; `SessionIsAuthenticated.spec.bs` covers only the node state.
+
+Why it belongs to device-tests-reliable: a sign-in that fails on a server blip signs the RTA device out mid-suite, so a sign-in or restart case can fail for a reason that is not the code under test.
+
+Options (from a /snag on 2026-12-18, session 36):
+
+- `one-path` (recommended): move the three `sdk.bs` callers to `requestWithJsonOnSuccess()` and delete `getJson()`; `validateSavedToken()` returns valid, rejected or unreachable; only a 401 or 403 clears the token, and unreachable keeps it and shows the server screen with the existing "Server not found, is it online?" message. Touches `baseRequest.bs`, `sdk.bs`, `loginRouter.bs`, `ApiClient.bs`, with Rooibos cases per outcome and a device sign-in check. Risk: server info and the public user list change how they report errors, so the sign-in flows need a device pass.
+- `login-only`: a status-carrying request and the three outcomes for the token check only; `getJson()` stays for the other two callers, so the weaker path stays.
+- `doc`: a hazard comment above `getJson()`; users keep losing their sign-in.
+
+Not done at capture: it needs its own plan, Rooibos cases and a device pass.
+
+Not checked: whether Jellyfin sends a JSON body with a server error status, in which case `getJson()` returns it as if it were a user (a second wrong path); how often the window is hit in the field.
+
+Closes when a timeout or empty answer during the token check keeps the saved sign-in, and only a rejected token clears it, with a Rooibos case for each outcome.
+NOTE: saved-token-cleared-on-network-error is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
+
 ### tests
 
 #### Remaining RTA gallery screens after #621 (`personDetails`/`seasonDetails`/`episodeDetails`/`audioDetails` are now done via the `openChildDetailByRowType` content-based row helper). Content-blocked on the richer custom server (zero demo content): `BoxSet`, `Photo`/`PhotoAlbum`, `MusicVideo`, Live TV, OSD per-button dialogs, and the non-cast extras rows (trailers/special features/similar). The `Networks` TV view is captured when the demo's series has a network, which varies, and skipped otherwise (`TV_NETWORK_PRESENT`). `[fid: rta-gallery-screens-remaining]` `[captured 2026-06-11]`
