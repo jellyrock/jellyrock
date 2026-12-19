@@ -28,16 +28,20 @@ const lockKey = (id) => createHash('sha256').update(id).digest('hex').slice(0, 1
 const DEVICE_KEY = lockKey(DEVICE_ID);
 
 /**
- * A fake GitHub with only enough surface for the lock: one ref namespace, a tag
- * object store, and a list of in-progress workflow runs.
+ * A fake GitHub with only enough surface for the lock: one ref namespace, a commit
+ * store (the holder records), a tag store (records from an older checkout) and the
+ * GraphQL `updateRefs` mutation. Like the real one, a conditional update whose
+ * expected sha is wrong, or whose ref is absent, answers HTTP 200 with
+ * `data.updateRefs: null` and an untyped error.
  */
 function fakeGitHub({ refs = new Map(), tags = new Map(), failWith = null } = {}) {
   let tagSeq = 0;
+  const commits = new Map();
   const calls = [];
   const handler = async (rawPath, opts = {}) => {
     const method = opts.method || 'GET';
     const pathname = rawPath.replace(`/repos/${REPO}`, '');
-    calls.push(`${method} ${pathname}`);
+    calls.push(`${method} ${pathname || '/repo'}`);
     if (failWith) throw new Error(failWith);
 
     const reply = (status, json) => ({ status, json });
@@ -45,8 +49,35 @@ function fakeGitHub({ refs = new Map(), tags = new Map(), failWith = null } = {}
     // so httpsTransport is what would JSON.stringify it on the wire.
     const body = opts.body;
 
-    if (pathname === '/git/ref/heads/main') {
-      return reply(200, { object: { sha: 'mainsha' } });
+    if (pathname === '') return reply(200, { node_id: 'R_fixture' });
+    if (pathname === '/git/commits' && method === 'POST') {
+      const sha = (++tagSeq).toString(16).padStart(40, '0');
+      commits.set(sha, { message: body.message, committer: { date: body.committer.date } });
+      return reply(201, { sha });
+    }
+    if (pathname.startsWith('/git/commits/')) {
+      const sha = pathname.split('/').pop();
+      return commits.has(sha) ? reply(200, commits.get(sha)) : reply(404, {});
+    }
+    if (pathname === '/graphql' && method === 'POST') {
+      const [update] = body.variables.input.refUpdates;
+      const name = update.name.replace('refs/', '');
+      const held = refs.get(name);
+      if (held === undefined || held !== update.beforeOid) {
+        return reply(200, {
+          data: { updateRefs: null },
+          errors: [{ message: 'Something went wrong while executing your query' }],
+        });
+      }
+      if (!commits.has(held)) {
+        return reply(200, {
+          data: { updateRefs: null },
+          errors: [{ message: 'Invalid object type tag, expected commit' }],
+        });
+      }
+      if (update.afterOid === '0'.repeat(40)) refs.delete(name);
+      else refs.set(name, update.afterOid);
+      return reply(200, { data: { updateRefs: { clientMutationId: null } } });
     }
     if (pathname === '/git/tags' && method === 'POST') {
       const sha = (++tagSeq).toString(16).padStart(40, '0');
@@ -66,7 +97,9 @@ function fakeGitHub({ refs = new Map(), tags = new Map(), failWith = null } = {}
     if (pathname.startsWith('/git/ref/device-lock/')) {
       const name = pathname.replace('/git/ref/', '');
       return refs.has(name)
-        ? reply(200, { object: { sha: refs.get(name), type: 'tag' } })
+        ? reply(200, {
+            object: { sha: refs.get(name), type: commits.has(refs.get(name)) ? 'commit' : 'tag' },
+          })
         : reply(404, {});
     }
     if (pathname.startsWith('/git/refs/device-lock/') && method === 'DELETE') {
@@ -89,7 +122,26 @@ function fakeGitHub({ refs = new Map(), tags = new Map(), failWith = null } = {}
     }
     return reply(404, {});
   };
-  return { handler, refs, tags, calls };
+  return { handler, refs, tags, commits, calls };
+}
+
+/**
+ * Put a holder's lock into the fake as another run would have left it, and return its sha.
+ * `kind: 'tag'` is a record from a checkout older than the commit records. `ref: false` only
+ * stores the record.
+ */
+async function seedRecord(
+  gh,
+  holder,
+  { date = new Date().toISOString(), kind = 'commit', ref = true } = {},
+) {
+  const [path, body] =
+    kind === 'tag'
+      ? ['/git/tags', { message: JSON.stringify(holder), tagger: { date } }]
+      : ['/git/commits', { message: JSON.stringify(holder), committer: { date } }];
+  const { json } = await gh.handler(`/repos/${REPO}${path}`, { method: 'POST', body });
+  if (ref) gh.refs.set(`device-lock/${DEVICE_KEY}`, json.sha);
+  return json.sha;
 }
 
 /**
@@ -150,7 +202,6 @@ describe('device-lock: private request trace', () => {
   const ref = `device-lock/${DEVICE_KEY}`;
   const lookup = `/git/ref/${ref}`;
   const create = '/git/refs';
-  const update = `/git/refs/${ref}`;
   const requestId = 'A1B2:C3D4:123456:ABCDEF:64D7C063';
   let root;
   let trace;
@@ -198,76 +249,55 @@ describe('device-lock: private request trace', () => {
       ['create', 201],
       ['refresh', 200],
       ['lookup', 200],
-      ['lookup', 200],
-      ['release', 204],
+      ['release', 200],
       ['lookup', 404],
       ['create', 201],
-      ['lookup', 200],
-      ['release', 204],
+      ['release', 200],
     ]);
-    expect(records[1].tagFingerprint).toEqual(expect.any(String));
-    expect(records[2].tagFingerprint).toBe(records[1].tagFingerprint);
-    expect(records[0].tagFingerprint).not.toBe(records[1].tagFingerprint);
+    expect(records[0].tagFingerprint).toEqual(expect.any(String));
+    expect(records[2].tagFingerprint).toEqual(expect.any(String));
+    expect(records[0].tagFingerprint).not.toBe(records[2].tagFingerprint);
     expect(gh.calls).toEqual([
-      'GET /git/ref/heads/main',
-      'POST /git/tags',
+      'POST /git/commits',
       `POST ${create}`,
-      'GET /git/ref/heads/main',
-      'POST /git/tags',
-      `PATCH ${update}`,
+      'POST /git/commits',
+      'GET /repo',
+      'POST /graphql',
       `GET ${lookup}`,
-      `GET /git/tags/${'2'.padStart(40, '0')}`,
+      `GET /git/commits/${'2'.padStart(40, '0')}`,
+      'POST /graphql',
       `GET ${lookup}`,
-      `GET /git/tags/${'2'.padStart(40, '0')}`,
-      `DELETE ${update}`,
-      `GET ${lookup}`,
-      'GET /git/ref/heads/main',
-      'POST /git/tags',
+      'POST /git/commits',
       `POST ${create}`,
-      `GET ${lookup}`,
-      `GET /git/tags/${'3'.padStart(40, '0')}`,
-      `DELETE ${update}`,
+      'POST /graphql',
     ]);
   });
 
   it.each([
-    [422, 'unknown', 'already_exists'],
-    [204, null, 'validation_failed'],
+    ['already_exists', undefined],
+    ['validation_failed', { message: 'Validation Failed' }],
   ])(
-    'distinguishes a release HTTP %i even when both contenders see the same holder',
-    async (status, releaseClass, createClass) => {
+    'distinguishes a create refused as %s even when both contenders see the same holder',
+    async (createClass, refusal) => {
       const gh = fakeGitHub();
       mod._internals.setTransport(gh.handler);
       const first = await acquire('outgoing holder');
       expect(first.held).toBe(true);
-      const outgoingTag = gh.refs.get(ref);
       mod._internals.setTransport(async (url, opts) => {
-        if (url.endsWith(update) && opts.method === 'DELETE' && status === 422) {
-          return { status, json: { message: 'reflected private message' } };
-        }
-        if (url.endsWith(create) && status === 204) {
-          return { status: 422, json: { message: 'Validation Failed' } };
-        }
-        if (url.endsWith(lookup)) {
-          return { status: 200, json: { object: { sha: outgoingTag } } };
-        }
+        if (url.endsWith(create) && refusal) return { status: 422, json: refusal };
         return gh.handler(url, opts);
       });
-      expect(await first.release()).toBe(true);
-      expect(gh.refs.has(ref)).toBe(status === 422);
       await expect(acquire('next run')).rejects.toThrow('in use by outgoing holder');
       const records = rows();
       expect(
         records.map(({ operation, status, classification }) => [operation, status, classification]),
       ).toEqual([
         ['create', 201, null],
-        ['lookup', 200, null],
-        ['release', status, releaseClass],
         ['create', 422, createClass],
         ['lookup', 200, null],
       ]);
-      expect(records[0].tagFingerprint).toBe(records[4].tagFingerprint);
-      expect(records[3].tagFingerprint).not.toBe(records[4].tagFingerprint);
+      expect(records[0].tagFingerprint).toBe(records[2].tagFingerprint);
+      expect(records[1].tagFingerprint).not.toBe(records[2].tagFingerprint);
     },
   );
 
@@ -526,45 +556,80 @@ describe('device-lock: acquiring', () => {
     await expect(run).rejects.not.toThrow(/ECONNRESET/);
   });
 
-  it('keeps an expired lease when its confirming read fails', async () => {
+  it('steals an expired commit lock with no wait', async () => {
     const gh = fakeGitHub();
+    await seedRecord(
+      gh,
+      { pid: 999999, what: 'abandoned', where: 'local' },
+      { date: '2026-01-01T00:00:00.000Z' },
+    );
     mod._internals.setTransport(gh.handler);
-    const first = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-    first.stopRefresh();
-    let lockReads = 0;
-    mod._internals.setTransport(async (pathname, opts) => {
-      if (
-        pathname.includes('/git/ref/device-lock/') &&
-        (!opts?.method || opts.method === 'GET') &&
-        ++lockReads > 1
-      )
-        throw new Error('ECONNRESET');
-      return gh.handler(pathname, opts);
+
+    const lock = await mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE });
+
+    expect(lock.held).toBe(true);
+    expect((await mod.readDeviceLock({ deviceHost: DEVICE })).holder.what).toBe('screenshots');
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/stole an expired lease held by abandoned/),
+    );
+    lock.stopRefresh();
+  });
+
+  it('deletes nothing when the ref moved on to a fresh lock after the expired record was read', async () => {
+    const gh = fakeGitHub();
+    await seedRecord(
+      gh,
+      { pid: 999999, what: 'abandoned', where: 'local' },
+      { date: '2026-01-01T00:00:00.000Z' },
+    );
+    const fresh = await seedRecord(
+      gh,
+      { pid: process.pid, what: 'fresh holder', where: 'local' },
+      { ref: false },
+    );
+    const ref = `device-lock/${DEVICE_KEY}`;
+    // The conflict read returns the old record, but by the time the steal runs the ref has moved.
+    let reads = 0;
+    mod._internals.setTransport(async (pathname, opts = {}) => {
+      const res = await gh.handler(pathname, opts);
+      if (pathname.endsWith(`/git/ref/${ref}`) && ++reads === 1) gh.refs.set(ref, fresh);
+      return res;
     });
-    vi.useFakeTimers({ toFake: ['setTimeout'] });
-    try {
-      const run = mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE, leaseMs: 0 });
-      const verdict = expect(run).rejects.toThrow(/in use by test:rta/);
-      await vi.advanceTimersByTimeAsync(mod._internals.STEAL_CONFIRM_MS);
-      await verdict;
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+
+    await expect(
+      mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE }),
+    ).rejects.toThrow(/in use by abandoned/);
+
+    expect(gh.refs.get(ref)).toBe(fresh);
+  });
+
+  it('never steals an expired tag record, and names device:release in the refusal', async () => {
+    const gh = fakeGitHub();
+    const sha = await seedRecord(
+      gh,
+      { pid: process.pid, what: 'old checkout', where: 'local' },
+      { kind: 'tag', date: '2026-01-01T00:00:00.000Z' },
+    );
+    mod._internals.setTransport(gh.handler);
+
+    const run = mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE, leaseMs: 0 });
+    await expect(run).rejects.toThrow(/in use by old checkout/);
+    await expect(run).rejects.toThrow(`older than this one`);
+    await expect(run).rejects.toThrow(`ROKU_IP=${DEVICE} npm run device:release`);
+
+    expect(gh.refs.get(`device-lock/${DEVICE_KEY}`)).toBe(sha);
+    expect(gh.calls).not.toContain('POST /graphql');
+    const line = mod._internals.lockStateLine(
+      await mod.readDeviceLock({ deviceHost: DEVICE }),
+      DEVICE,
+    );
+    expect(line.startsWith('held')).toBe(true);
+    expect(line).toContain(`ROKU_IP=${DEVICE} npm run device:release`);
   });
 
   describe('a holder record that is not this process', () => {
     /** Put a holder's lock into the fake, as another run would have left it. */
-    async function seedHolder(gh, holder) {
-      const tag = await gh.handler(`/repos/${REPO}/git/tags`, {
-        method: 'POST',
-        body: {
-          message: JSON.stringify(holder),
-          tagger: { date: new Date().toISOString() },
-        },
-      });
-      gh.refs.set(`device-lock/${DEVICE_KEY}`, tag.json.sha);
-    }
+    const seedHolder = (gh, holder) => seedRecord(gh, holder);
     const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
     const acquireMessage = async (gh) => {
       mod._internals.setTransport(gh.handler);
@@ -609,14 +674,16 @@ describe('device-lock: acquiring', () => {
 
 describe('device-lock: releasing the ref', () => {
   const WARNING = '[device-lock] could not release the lock; the lease will expire on its own';
+  const ref = `device-lock/${DEVICE_KEY}`;
+  const isUpdate = (pathname, opts) => pathname === '/graphql' && opts?.method === 'POST';
 
-  /** Wraps the fake GitHub so the first DELETEs answer `outcomes` in order. */
-  async function lockWithDeleteOutcomes(outcomes) {
+  /** Wraps the fake GitHub so the first conditional updates answer `outcomes` in order. */
+  async function lockWithUpdateOutcomes(outcomes) {
     const gh = fakeGitHub();
-    let deletes = 0;
+    let updates = 0;
     mod._internals.setTransport(async (pathname, opts) => {
-      if (opts?.method === 'DELETE') {
-        deletes++;
+      if (isUpdate(pathname, opts)) {
+        updates++;
         const next = outcomes.shift();
         if (next instanceof Error) throw next;
         if (next) return next;
@@ -624,71 +691,70 @@ describe('device-lock: releasing the ref', () => {
       return gh.handler(pathname, opts);
     });
     const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-    return { gh, lock, deletes: () => deletes };
+    lock.stopRefresh();
+    return { gh, lock, updates: () => updates };
   }
 
-  it('retries a DELETE that throws once, then releases with no warning', async () => {
-    const { gh, lock, deletes } = await lockWithDeleteOutcomes([new Error('ECONNRESET')]);
+  it('retries an update that throws once, then releases with no warning', async () => {
+    const { gh, lock, updates } = await lockWithUpdateOutcomes([new Error('ECONNRESET')]);
 
-    await lock.release();
+    expect(await lock.release()).toBe(true);
 
-    expect(deletes()).toBe(2);
+    expect(updates()).toBe(2);
     expect(gh.refs.size).toBe(0);
     expect(console.warn).not.toHaveBeenCalledWith(WARNING);
   });
 
-  it('retries a DELETE that answers 500, then releases', async () => {
-    const { gh, lock, deletes } = await lockWithDeleteOutcomes([{ status: 500, json: null }]);
+  it('retries an update that answers 500, then releases', async () => {
+    const { gh, lock, updates } = await lockWithUpdateOutcomes([{ status: 500, json: null }]);
 
-    await lock.release();
+    expect(await lock.release()).toBe(true);
 
-    expect(deletes()).toBe(2);
+    expect(updates()).toBe(2);
     expect(gh.refs.size).toBe(0);
     expect(console.warn).not.toHaveBeenCalledWith(WARNING);
   });
 
-  it('warns once, after three failed tries', async () => {
-    const { lock, deletes } = await lockWithDeleteOutcomes([
+  it('warns once, after three failed tries, while the lock is still its own', async () => {
+    const { gh, lock, updates } = await lockWithUpdateOutcomes([
       new Error('ECONNRESET'),
       { status: 500, json: null },
       new Error('timeout'),
     ]);
 
-    await lock.release();
+    expect(await lock.release()).toBe(false);
 
-    expect(deletes()).toBe(3);
+    expect(updates()).toBe(3);
+    expect(gh.refs.has(ref)).toBe(true);
     expect(console.warn.mock.calls.filter(([m]) => m === WARNING)).toHaveLength(1);
   });
 
-  it('takes a 404 as already released, with no retry and no warning', async () => {
-    const { lock, deletes } = await lockWithDeleteOutcomes([{ status: 404, json: {} }]);
+  it('deletes its own lock even when every ref read answers 404', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(async (pathname, opts = {}) =>
+      pathname.includes('/git/ref/') ? { status: 404, json: {} } : gh.handler(pathname, opts),
+    );
+    const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    lock.stopRefresh();
 
-    await lock.release();
+    expect(await lock.release()).toBe(true);
 
-    expect(deletes()).toBe(1);
+    expect(gh.refs.has(ref)).toBe(false);
     expect(console.warn).not.toHaveBeenCalledWith(WARNING);
   });
 
-  it('takes a 422 as already released, with no retry and no warning', async () => {
-    const { lock, deletes } = await lockWithDeleteOutcomes([{ status: 422, json: {} }]);
-
-    await lock.release();
-
-    expect(deletes()).toBe(1);
-    expect(console.warn).not.toHaveBeenCalledWith(WARNING);
-  });
-
-  it('gives each DELETE try its own short time limit, so a stalled network cannot hold the exit', async () => {
+  it('gives each update try its own short time limit, so a stalled network cannot hold the exit', async () => {
     const limits = [];
     const gh = fakeGitHub();
     mod._internals.setTransport(async (pathname, opts) => {
-      if (opts?.method === 'DELETE') {
+      if (isUpdate(pathname, opts)) {
         limits.push(opts.timeoutMs);
         if (limits.length < 3) throw new Error('timeout');
       }
       return gh.handler(pathname, opts);
     });
     const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    lock.stopRefresh();
 
     await lock.release();
 
@@ -698,70 +764,40 @@ describe('device-lock: releasing the ref', () => {
     expect(limits).toEqual(Array(3).fill(RELEASE_TRY_MS));
   });
 
-  it('leaves the lock of a run that took the device after a force release', async () => {
+  it('leaves the lock of a run that took the device after a force release, with no warning', async () => {
     const gh = fakeGitHub();
     mod._internals.setTransport(gh.handler);
     const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
     lock.stopRefresh();
-    const ref = `device-lock/${DEVICE_KEY}`;
     gh.refs.delete(ref);
-    const { json } = await gh.handler(`/repos/${REPO}/git/tags`, {
-      method: 'POST',
-      body: {
-        message: JSON.stringify({
-          pid: 999999,
-          what: 'other run',
-          where: 'local',
-          startedAt: '2026-01-01T00:00:00.000Z',
-        }),
-        tagger: { date: new Date().toISOString() },
-      },
-    });
-    gh.refs.set(ref, json.sha);
+    const other = await seedRecord(gh, { pid: 999999, what: 'other run', where: 'local' });
 
     expect(await lock.release()).toBe(true);
 
-    expect(gh.calls.filter((c) => c.startsWith('DELETE'))).toEqual([]);
-    expect(gh.refs.has(ref)).toBe(true);
-    expect(console.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/left the lock: it is held by other run/),
-    );
+    expect(gh.refs.get(ref)).toBe(other);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
-  it('resolves false when every DELETE try fails', async () => {
-    const { lock } = await lockWithDeleteOutcomes([
-      new Error('ECONNRESET'),
-      { status: 500, json: null },
-      new Error('timeout'),
-    ]);
-
-    expect(await lock.release()).toBe(false);
-  });
-
-  it('leaves its own lock and resolves false when the holder cannot be read', async () => {
-    const gh = fakeGitHub();
-    mod._internals.setTransport(gh.handler);
-    const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-    lock.stopRefresh();
-    mod._internals.setTransport(async (pathname, opts = {}) =>
-      pathname.includes('/git/tags/') && (opts.method || 'GET') === 'GET'
-        ? { status: 502, json: {} }
-        : gh.handler(pathname, opts),
-    );
-
-    expect(await lock.release()).toBe(false);
-
-    expect(gh.calls.filter((c) => c.startsWith('DELETE'))).toEqual([]);
-    expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
-    expect(console.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/could not tell who holds the lock/),
-    );
+  it('never sends a PATCH or a REST DELETE through acquire, heartbeat and release', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.spyOn(globalThis, 'setInterval');
+    try {
+      const gh = fakeGitHub();
+      mod._internals.setTransport(gh.handler);
+      const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+      const [tick] = setInterval.mock.lastCall;
+      await tick();
+      expect(await lock.release()).toBe(true);
+      expect(gh.calls.filter((c) => c.startsWith('PATCH') || c.startsWith('DELETE'))).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
 describe('device-lock: releasing during a heartbeat', () => {
   const ref = `device-lock/${DEVICE_KEY}`;
-  const deletion = `DELETE /git/refs/${ref}`;
+  const updates = (gh) => gh.calls.filter((c) => c === 'POST /graphql');
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -783,12 +819,38 @@ describe('device-lock: releasing during a heartbeat', () => {
     expect(lock.held).toBe(true);
   }
 
-  it('releases during tag preparation without letting the heartbeat replace the successor', async () => {
+  it('moves the ref to a fresh record each tick', async () => {
+    const { gh, lock, tick } = await startLease();
+    const first = gh.refs.get(ref);
+
+    await tick();
+
+    expect(gh.refs.get(ref)).not.toBe(first);
+    expect((await mod.readDeviceLock({ deviceHost: DEVICE })).holder.what).toBe('first holder');
+    expect(await lock.release()).toBe(true);
+    expect(gh.refs.has(ref)).toBe(false);
+  });
+
+  it('never overwrites a lock another run took', async () => {
+    const { gh, tick } = await startLease();
+    gh.refs.delete(ref);
+    const other = await seedRecord(gh, { pid: 999999, what: 'other run', where: 'local' });
+
+    await tick();
+
+    expect(updates(gh)).toHaveLength(1);
+    expect(gh.refs.get(ref)).toBe(other);
+  });
+
+  it('releases during record preparation without letting the heartbeat replace the successor', async () => {
     const { gh, lock, tick } = await startLease();
     const preparing = Promise.withResolvers();
     const resume = Promise.withResolvers();
     mod._internals.setTransport(async (pathname, opts) => {
-      if (pathname.endsWith('/git/tags') && JSON.parse(opts.body.message).what === 'first holder') {
+      if (
+        pathname.endsWith('/git/commits') &&
+        JSON.parse(opts.body.message).what === 'first holder'
+      ) {
         preparing.resolve();
         await resume.promise;
       }
@@ -799,64 +861,91 @@ describe('device-lock: releasing during a heartbeat', () => {
     await preparing.promise;
     expect(await lock.release()).toBe(true);
     await acquireSuccessor();
-    const successorTag = gh.refs.get(ref);
+    const successorRecord = gh.refs.get(ref);
+    const updatesBefore = updates(gh).length;
     resume.resolve();
     await heartbeat;
 
-    expect(gh.refs.get(ref)).toBe(successorTag);
-    expect(gh.calls).not.toContain(`PATCH /git/refs/${ref}`);
+    expect(gh.refs.get(ref)).toBe(successorRecord);
+    expect(updates(gh)).toHaveLength(updatesBefore);
   });
 
   it.each(['success', 'rejection'])(
-    'waits for an in-flight PATCH (%s) before deleting',
+    'waits for an in-flight update (%s) before deleting',
     async (outcome) => {
       const { gh, lock, tick } = await startLease();
-      const patchStarted = Promise.withResolvers();
-      const settlePatch = Promise.withResolvers();
+      const updateStarted = Promise.withResolvers();
+      const settleUpdate = Promise.withResolvers();
+      let sent = 0;
       mod._internals.setTransport(async (pathname, opts) => {
-        if (opts.method === 'PATCH') {
-          patchStarted.resolve();
-          await settlePatch.promise;
+        if (pathname === '/graphql' && ++sent === 1) {
+          updateStarted.resolve();
+          await settleUpdate.promise;
         }
         return gh.handler(pathname, opts);
       });
 
       const heartbeat = tick();
-      await patchStarted.promise;
+      await updateStarted.promise;
       const release = lock.release();
       await new Promise((resolve) => setImmediate(resolve));
-      const callsWhilePending = [...gh.calls];
-      if (outcome === 'rejection') settlePatch.reject(new Error('heartbeat transport timed out'));
-      else settlePatch.resolve();
+      const updatesWhilePending = sent;
+      if (outcome === 'rejection') settleUpdate.reject(new Error('heartbeat transport timed out'));
+      else settleUpdate.resolve();
       expect(await release).toBe(true);
       await heartbeat;
 
-      expect(callsWhilePending).not.toContain(deletion);
+      expect(updatesWhilePending).toBe(1);
       expect(gh.refs.has(ref)).toBe(false);
       await acquireSuccessor();
       expect((await mod.readDeviceLock({ deviceHost: DEVICE })).holder.what).toBe('successor');
     },
   );
 
-  it('skips a tick while a heartbeat is pending and gives its PATCH a deadline', async () => {
+  it.each([
+    ['applied', true],
+    ['not applied', false],
+  ])(
+    'still deletes after a heartbeat update whose response was lost (%s)',
+    async (_name, applied) => {
+      const { gh, lock, tick } = await startLease();
+      let lost = false;
+      mod._internals.setTransport(async (pathname, opts) => {
+        if (pathname === '/graphql' && !lost) {
+          lost = true;
+          if (applied) await gh.handler(pathname, opts);
+          throw new Error('response lost');
+        }
+        return gh.handler(pathname, opts);
+      });
+
+      await tick();
+      expect(await lock.release()).toBe(true);
+
+      expect(gh.refs.has(ref)).toBe(false);
+      expect(console.warn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('skips a tick while a heartbeat is pending and gives its update a deadline', async () => {
     const { gh, lock, tick } = await startLease();
-    const patchStarted = Promise.withResolvers();
-    const settlePatch = Promise.withResolvers();
+    const updateStarted = Promise.withResolvers();
+    const settleUpdate = Promise.withResolvers();
     const deadline = vi.spyOn(AbortSignal, 'timeout');
     mod._internals.setTransport(async (pathname, opts) => {
-      if (opts.method === 'PATCH') {
-        patchStarted.resolve(opts.signal);
-        await settlePatch.promise;
+      if (pathname === '/graphql') {
+        updateStarted.resolve(opts.signal);
+        await settleUpdate.promise;
       }
       return gh.handler(pathname, opts);
     });
 
     const heartbeat = tick();
-    const signal = await patchStarted.promise;
+    const signal = await updateStarted.promise;
     const callsBeforeTick = [...gh.calls];
     const nextTick = tick();
     const callsAfterTick = [...gh.calls];
-    settlePatch.resolve();
+    settleUpdate.resolve();
     await Promise.all([heartbeat, nextTick]);
     await lock.release();
 
@@ -1028,9 +1117,9 @@ describe('device-lock: helpers', () => {
     expect(mod._internals.deviceKey('a.b.c')).toMatch(/^[0-9a-f]{16}$/);
   });
 
-  it('treats a ref whose tag it cannot read as HELD, not free', async () => {
-    // The REF existing is the authority; the tag only names the holder. An
-    // earlier revision returned null on a failed tag fetch, which let a tokenless
+  it('treats a ref whose record it cannot read as HELD, not free', async () => {
+    // The REF existing is the authority; the record only names the holder. An
+    // earlier revision returned null on a failed record fetch, which let a tokenless
     // CI observer (whose only signal is this read) conclude "free" on a
     // transient 5xx while a local run held the lock.
     const gh = fakeGitHub();
@@ -1040,13 +1129,34 @@ describe('device-lock: helpers', () => {
     await goTokenless();
     process.env.GITHUB_ACTIONS = 'true';
     mod._internals.setTransport(async (pathname, opts) => {
-      if (pathname.includes('/git/tags/')) return { status: 500, json: null };
+      if (pathname.includes('/git/commits/')) return { status: 500, json: null };
       return gh.handler(pathname, opts);
     });
 
     await expect(mod.acquireDeviceLock({ what: 'test:all', deviceHost: DEVICE })).rejects.toThrow(
       /in use by/,
     );
+  });
+
+  it('reads a commit record for its holder and date, and marks a tag record legacy with no date', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const date = '2026-12-19T10:00:00.000Z';
+    const holder = { pid: 4242, what: 'measure', where: 'local' };
+    const sha = await seedRecord(gh, holder, { date });
+    expect(await mod.readDeviceLock({ deviceHost: DEVICE })).toEqual({
+      holder,
+      acquiredAt: date,
+      recordSha: sha,
+      legacy: false,
+    });
+    const tagSha = await seedRecord(gh, holder, { date, kind: 'tag' });
+    expect(await mod.readDeviceLock({ deviceHost: DEVICE })).toEqual({
+      holder,
+      acquiredAt: null,
+      recordSha: tagSha,
+      legacy: true,
+    });
   });
 
   it('refuses to lock a device it cannot identify, rather than inventing a key', async () => {
@@ -1130,8 +1240,8 @@ describe('device-lock: helpers', () => {
   });
 
   it('never records the machine hostname — the lock ref lives in a PUBLIC repo', async () => {
-    // `refs/device-lock/*` and the tag object it points at are both readable
-    // unauthenticated (`git ls-remote`, `GET /git/tags/{sha}`), so anything put
+    // `refs/device-lock/*` and the commit it points at are both readable
+    // unauthenticated (`git ls-remote`, `GET /git/commits/{sha}`), so anything put
     // in the holder record is published for as long as the lock is held. A
     // hostname identifies the person, not the run. This is a gate, not a note:
     // the field was there once and a reviewer would not spot it coming back.
@@ -1142,8 +1252,8 @@ describe('device-lock: helpers', () => {
 
     expect(lock.meta.holder).not.toHaveProperty('host');
     expect(JSON.stringify(lock.meta)).not.toContain(os.hostname());
-    // The tag message is the copy that actually reaches GitHub.
-    expect([...gh.tags.values()].map((t) => t.message).join('')).not.toContain(os.hostname());
+    // The commit message is the copy that actually reaches GitHub.
+    expect([...gh.commits.values()].map((t) => t.message).join('')).not.toContain(os.hostname());
   });
 
   describe('the lock state line of device:status', () => {
@@ -1190,6 +1300,16 @@ describe('device-lock: helpers', () => {
       expect(line.startsWith('held by')).toBe(true);
       expect(line).toContain('is not running on this machine');
       expect(line).toContain('npm run device:release');
+    });
+
+    it('names device:release under a lock record from an older checkout', () => {
+      const line = mod._internals.lockStateLine(
+        { holder: { what: 'old checkout' }, acquiredAt: null, legacy: true },
+        DEVICE,
+        now,
+      );
+      expect(line.startsWith('held by old checkout')).toBe(true);
+      expect(line).toContain(`ROKU_IP=${DEVICE} npm run device:release`);
     });
 
     it('treats a lock whose date cannot be read as held', () => {
@@ -1326,7 +1446,7 @@ describe('device-lock: stranded-snapshot report', () => {
 
 describe('device-lock: releasing only from the holder', () => {
   const ref = `device-lock/${DEVICE_KEY}`;
-  const deletion = `DELETE /git/refs/${ref}`;
+  const deletion = 'POST /graphql';
 
   async function held() {
     const gh = fakeGitHub();
@@ -1364,7 +1484,7 @@ describe('device-lock: releasing only from the holder', () => {
   it('leaves a lock whose holder it cannot read, and exits 1', async () => {
     const { gh, holder } = await held();
     mod._internals.setTransport(async (pathname, opts = {}) =>
-      pathname.includes('/git/tags/') && (opts.method || 'GET') === 'GET'
+      pathname.includes('/git/commits/') && (opts.method || 'GET') === 'GET'
         ? { status: 502, json: {} }
         : gh.handler(pathname, opts),
     );
@@ -1388,15 +1508,55 @@ describe('device-lock: releasing only from the holder', () => {
     expect(gh.refs.has(ref)).toBe(true);
   });
 
-  it('reports a free device as already free', async () => {
+  it('reports a free device as already free, after reading again', async () => {
     const gh = fakeGitHub();
     mod._internals.setTransport(gh.handler);
-    expect(await releaseAs(4242, '2026-12-18T22:00:00.000Z')).toEqual({
-      remove: false,
-      code: 0,
-      message: 'already free',
-    });
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const run = releaseAs(4242, '2026-12-18T22:00:00.000Z');
+      await vi.advanceTimersByTimeAsync(mod._internals.HELPER_REREAD_MS);
+      expect(await run).toEqual({ remove: false, code: 0, message: 'already free' });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(gh.calls.filter((c) => c.startsWith('GET /git/ref/'))).toHaveLength(2);
     expect(gh.calls).not.toContain(deletion);
+  });
+
+  it('reads again after a first read that finds no lock, and deletes when the second names the holder', async () => {
+    const { gh, holder } = await held();
+    let reads = 0;
+    mod._internals.setTransport(async (pathname, opts = {}) =>
+      pathname.includes('/git/ref/device-lock/') && ++reads === 1
+        ? { status: 404, json: {} }
+        : gh.handler(pathname, opts),
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const run = releaseAs(holder.pid, holder.startedAt);
+      await vi.advanceTimersByTimeAsync(mod._internals.HELPER_REREAD_MS - 1);
+      expect(reads).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await run).toMatchObject({ remove: true, code: 0, deleted: true });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(gh.refs.has(ref)).toBe(false);
+  });
+
+  it('leaves a lock record from an older checkout, even when its holder matches', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const startedAt = '2026-12-18T22:00:00.000Z';
+    await seedRecord(
+      gh,
+      { pid: 4242, startedAt, what: 'old checkout', where: 'local' },
+      { kind: 'tag' },
+    );
+    const verdict = await releaseAs(4242, startedAt);
+    expect(verdict).toMatchObject({ remove: false, code: 0 });
+    expect(verdict.message).toMatch(/left the lock: it is held by old checkout/);
+    expect(gh.refs.has(ref)).toBe(true);
   });
 
   it('treats a holder record without a pid or start time as unreadable', () => {

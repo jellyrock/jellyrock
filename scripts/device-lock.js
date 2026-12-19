@@ -63,7 +63,8 @@
  * infrastructure and no daemon to keep alive: `POST /git/refs` returns 422
  * "Reference already exists" on conflict. Verified against this repo on
  * 2026-08-10 (201, then 422, then 204 on delete), not assumed. Holder identity
- * and the lease clock come from a tag object the ref points at.
+ * and the lease clock come from a commit object the ref points at: its message
+ * is the holder record and its committer date is the lease clock.
  *
  * ## The ref name carries no hardware identity
  *
@@ -72,7 +73,7 @@
  * the raw ECP `device-id`, which partially encodes the serial (on the devices
  * checked, the two share a tail). Both
  * parties hash the same input, so they still agree on the name. The holder
- * record in the tag object is scrubbed for the same reason: `where` and a pid,
+ * record in the commit message is scrubbed for the same reason: `where` and a pid,
  * never a hostname.
  *
  * Keying on identity rather than address is what makes agreement possible at
@@ -88,14 +89,17 @@
  * CI's own exclusivity against other CI jobs already comes from the fact that
  * exactly one runner carries the `roku-device` label and takes one job at a time.
  *
- * ## Reads are eventually consistent; writes are not
+ * ## Reads are eventually consistent; writes are conditional
  *
- * Measured against this repo on 2026-08-10: `POST /git/refs` conflict detection
- * is immediate and reliable (422 on the second create, every time), but a GET of
- * an aged ref came back stale 2/24 times. So correctness never rests on a read
- * being empty. The CAS decides who holds the lock; a read only names the holder
- * for a human and feeds the staleness check, and the steal path re-confirms
- * before acting.
+ * A read of a live ref can come back stale or 404, while `POST /git/refs` conflict
+ * detection is immediate. So no read decides a write. The create is the compare-and-swap
+ * that takes the lock, and every write after it (heartbeat, release, steal) is a
+ * conditional GraphQL `updateRefs` that names the sha the writer expects the ref to
+ * hold: success is the only proof of a write, and a refusal changes nothing. A read
+ * only names the holder for a human and judges expiry. A lock record from a checkout
+ * that still wrote tag objects is reported as held and never stolen; `device:release`
+ * frees it. The decision note `device-lock-conditional-writes` in `docs/decisions.md`
+ * has the measurements.
  *
  * ## Degraded mode is recorded, not only logged
  *
@@ -154,11 +158,14 @@ const REFRESH_MS = 5 * 60 * 1000;
  */
 const DEFAULT_LEASE_MS = 3 * REFRESH_MS;
 
-/**
- * Gap between the two reads that authorise a steal. Long enough to decorrelate
- * replica routing, short enough that recovering a crashed holder stays painless.
- */
-const STEAL_CONFIRM_MS = 10 * 1000;
+/** The empty tree: every holder record is a parentless commit on it. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** `updateRefs` deletes a ref when its new sha is all zeros. */
+const ZERO_OID = '0'.repeat(40);
+
+/** How long the restore helper waits before it reads again after a read that found no lock. */
+const HELPER_REREAD_MS = 10_000;
 
 /** How long one GitHub request may sit silent before it is cut off. */
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -330,7 +337,7 @@ async function getRepo() {
  * no longer holds.
  *
  * `token` is optional. jellyrock/jellyrock is public and both endpoints the lock
- * reads (`git/ref`, `git/tags`) answer unauthenticated, which is what lets
+ * reads (`git/ref`, `git/commits`) answer unauthenticated, which is what lets
  * `device-unit-tests.yml` run the check WITHOUT being handed a credential it
  * would then expose to fork code. Writes still need one, so a tokenless caller
  * is read-only by construction.
@@ -401,10 +408,10 @@ function httpsTransport(
 let transport = httpsTransport;
 
 /**
- * Identity written into the tag object, so a contender can be named to a human.
+ * Identity written into the commit message, so a contender can be named to a human.
  *
- * No hostname, on purpose. This ref and the tag object it points at live in a
- * PUBLIC repo (`git ls-remote` and `GET /git/tags/{sha}` both answer
+ * No hostname, on purpose. This ref and the commit it points at live in a
+ * PUBLIC repo (`git ls-remote` and `GET /git/commits/{sha}` both answer
  * unauthenticated), so every field here is world-readable for as long as the
  * lock is held. `where` plus a pid already separates the only cases a human
  * needs to tell apart (a second terminal on this machine vs. CI); a machine name
@@ -443,8 +450,10 @@ export function describeHolder(holder) {
 /**
  * Read the current holder, or null when free.
  *
- * A read can be stale (see the header), so this is for REPORTING and for the
- * staleness check, never for deciding that the lock is free.
+ * A read can be stale (see the header), so this is for REPORTING and for judging
+ * expiry, never for deciding that the lock is free or what to write. `recordSha` is the
+ * sha the ref pointed at when read. `legacy` marks a record from a checkout that wrote
+ * tag objects: it names its holder but has no lease clock, so it never expires here.
  */
 export async function readDeviceLock({ deviceHost = process.env.ROKU_IP } = {}) {
   const token = await getToken();
@@ -454,51 +463,116 @@ export async function readDeviceLock({ deviceHost = process.env.ROKU_IP } = {}) 
   const ref = `device-lock/${key}`;
   const got = await api(`/repos/${repo}/git/ref/${ref}`, { token }, 'lookup', key);
   if (got.status !== 200 || !got.json?.object?.sha) return null;
-  const tagSha = got.json.object.sha;
-  // The REF existing is the authority; the tag only NAMES the holder. A failed
-  // tag fetch therefore means "someone holds it, we cannot say who", never "the
+  const recordSha = got.json.object.sha;
+  const legacy = got.json.object.type !== 'commit';
+  // The REF existing is the authority; the record only NAMES the holder. A failed
+  // fetch therefore means "someone holds it, we cannot say who", never "the
   // device is free". An earlier revision returned null here, which let CI (whose
   // only signal is this read) conclude free on a transient 5xx while a local run
   // held the lock. That is the module's own rule (never infer free from a read)
   // being broken by its own helper.
-  const tag = await api(`/repos/${repo}/git/tags/${tagSha}`, { token });
-  if (tag.status !== 200) return { holder: null, acquiredAt: null, tagSha };
+  const record = await api(`/repos/${repo}/git/${legacy ? 'tags' : 'commits'}/${recordSha}`, {
+    token,
+  });
+  if (record.status !== 200) return { holder: null, acquiredAt: null, recordSha, legacy };
   let holder;
   try {
-    holder = JSON.parse(tag.json.message);
+    holder = JSON.parse(record.json.message);
   } catch {
     holder = { what: 'unparseable lock record' };
   }
-  return { holder, acquiredAt: tag.json?.tagger?.date ?? null, tagSha };
+  const acquiredAt = legacy ? null : (record.json?.committer?.date ?? null);
+  return { holder, acquiredAt, recordSha, legacy };
 }
 
-/** Create the tag object that carries holder metadata, and return its sha. */
-async function createHolderTag(repo, token, deviceHost, holder) {
-  const head = await api(`/repos/${repo}/git/ref/heads/main`, { token });
-  const anchor = head.json?.object?.sha;
-  if (!anchor) throw new Error('cannot resolve main to anchor the lock tag');
-  const tag = await api(`/repos/${repo}/git/tags`, {
+/** Create the commit that carries holder metadata, and return its sha. */
+async function createHolderRecord(repo, token, holder) {
+  const who = {
+    name: 'jellyrock-device-lock',
+    email: 'device-lock@jellyrock.invalid',
+    date: new Date().toISOString(),
+  };
+  const commit = await api(`/repos/${repo}/git/commits`, {
     method: 'POST',
     token,
     body: {
-      tag: `device-lock-${await resolveDeviceKey(deviceHost)}`,
       message: JSON.stringify(holder),
-      object: anchor,
-      type: 'commit',
-      tagger: {
-        name: 'jellyrock-device-lock',
-        email: 'device-lock@jellyrock.invalid',
-        date: new Date().toISOString(),
-      },
+      tree: EMPTY_TREE,
+      parents: [],
+      author: who,
+      committer: who,
     },
   });
-  if (!tag.json?.sha) throw new Error(`could not create lock record (HTTP ${tag.status})`);
-  return tag.json.sha;
+  if (!commit.json?.sha) throw new Error(`could not create lock record (HTTP ${commit.status})`);
+  return commit.json.sha;
+}
+
+const UPDATE_REFS =
+  'mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }';
+
+const repositoryIds = new Map();
+/** The repository's GraphQL node id, which `updateRefs` needs. Null when the lookup fails. */
+async function getRepositoryId(repo, token) {
+  if (repositoryIds.has(repo)) return repositoryIds.get(repo);
+  const got = await api(`/repos/${repo}`, { token });
+  const id = got.status === 200 ? (got.json?.node_id ?? null) : null;
+  if (id) repositoryIds.set(repo, id);
+  return id;
 }
 
 /**
- * Whether a lock's lease has run out: its tag date, which every heartbeat re-stamps, is at least
- * `leaseMs` old. A lock whose date cannot be read has not expired, so the rule never infers free.
+ * One conditional ref update: 'ok', 'refused' or 'unknown'.
+ *
+ * GraphQL `updateRefs` with `beforeOid` moves or deletes the ref only while it still
+ * points at `beforeSha`. A wrong or absent ref answers HTTP 200 with `data.updateRefs`
+ * null and an untyped error, so success is exactly: HTTP 200, `data.updateRefs` non-null,
+ * no `errors`. 'unknown' is an answer that may still have been applied (a thrown request
+ * or a 5xx). Never throws.
+ */
+async function tryUpdateRef(repo, token, ref, beforeSha, afterSha, opts = {}) {
+  const { operation, key, timeoutMs, signal } = opts;
+  try {
+    const repositoryId = await getRepositoryId(repo, token);
+    if (!repositoryId) return 'refused';
+    const res = await api(
+      '/graphql',
+      {
+        method: 'POST',
+        token,
+        timeoutMs,
+        signal,
+        body: {
+          query: UPDATE_REFS,
+          variables: {
+            input: {
+              repositoryId,
+              refUpdates: [
+                { name: `refs/${ref}`, beforeOid: beforeSha, afterOid: afterSha, force: true },
+              ],
+            },
+          },
+        },
+      },
+      operation,
+      key,
+    );
+    if (res.status >= 500) return 'unknown';
+    return res.status === 200 && res.json?.data?.updateRefs != null && !res.json.errors
+      ? 'ok'
+      : 'refused';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Whether the ref moved from `beforeSha` to `afterSha`: true only on a proven success. */
+async function updateRefIf(repo, token, ref, beforeSha, afterSha, opts) {
+  return (await tryUpdateRef(repo, token, ref, beforeSha, afterSha, opts)) === 'ok';
+}
+
+/**
+ * Whether a lock's lease has run out: its record date, which every heartbeat re-stamps, is at
+ * least `leaseMs` old. A lock whose date cannot be read has not expired, so the rule never infers free.
  */
 function leaseExpired(current, leaseMs = DEFAULT_LEASE_MS, now = Date.now()) {
   if (!current?.acquiredAt) return false;
@@ -506,37 +580,15 @@ function leaseExpired(current, leaseMs = DEFAULT_LEASE_MS, now = Date.now()) {
 }
 
 /**
- * Drop an abandoned lock.
- *
- * Conservative on purpose, because a DELETE is unconditional and reads are
- * eventually consistent: re-read and require the SAME tag sha and a still-expired
- * clock before touching anything. A lock that was released and freshly retaken
- * between the two reads changes sha, so it is left alone.
- *
- * The confirming read is SEPARATED IN TIME on purpose. Measured on 2026-08-10,
- * ref staleness is not a propagation window that closes: it is per-read replica
- * routing, and the stale hit landed on the 4th of 8 consecutive reads, not the
- * 1st. Two back-to-back reads can therefore hit the same stale replica and agree
- * with each other while both are wrong, which would let us delete a lock that had
- * been released and freshly retaken by someone else. A gap decorrelates them.
- * This costs STEAL_CONFIRM_MS on the rare crashed-holder path and nothing at all
- * on the normal one.
- *
- * A failed confirming read or DELETE steals nothing.
+ * Drop an abandoned lock: delete the ref only while it still points at the expired record
+ * that was read. A stale read can cause a refused attempt, never the loss of a fresh lock.
  */
-async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
+async function stealIfExpired(repo, token, ref, current, leaseMs) {
   if (!leaseExpired(current, leaseMs)) return false;
-  await new Promise((r) => setTimeout(r, STEAL_CONFIRM_MS));
-  const confirm = await readDeviceLock({ deviceHost }).catch(() => null);
-  // The same tag object carries the same date, so an unchanged tag is still expired.
-  if (!confirm || confirm.tagSha !== current.tagSha) return false;
-  const del = await api(
-    `/repos/${repo}/git/refs/${ref}`,
-    { method: 'DELETE', token },
-    'steal',
-    ref.slice('device-lock/'.length),
-  ).catch(() => null);
-  return del?.status === 204 || del?.status === 200;
+  return updateRefIf(repo, token, ref, current.recordSha, ZERO_OID, {
+    operation: 'steal',
+    key: ref.slice('device-lock/'.length),
+  });
 }
 
 /** The refusal's extra line when a local holder's process is not running on this machine, or ''. */
@@ -544,6 +596,11 @@ function deadLocalHolderLine(holder, deviceHost) {
   if (isCI() || holder?.where !== 'local') return '';
   if (!Number.isInteger(holder.pid) || isProcessAlive(holder.pid)) return '';
   return `\n        pid ${holder.pid} is not running on this machine. If that run was here, it was killed:\n        free the device with \`ROKU_IP=${deviceHost} npm run device:release\``;
+}
+
+/** The extra line for a lock record written by a checkout older than this one. */
+function legacyHolderLine(deviceHost) {
+  return `\n        its lock record comes from a checkout older than this one, so this code never takes it over. If that run has stopped, free the device: \`ROKU_IP=${deviceHost} npm run device:release\``;
 }
 
 const minutesAgo = (iso, now) => `${Math.round((now - Date.parse(iso)) / 60000)}min ago`;
@@ -559,7 +616,11 @@ function lockStateLine(current, deviceHost, now = Date.now()) {
     return `expired lease of ${who}, last renewed ${minutesAgo(current.acquiredAt, now)}: the next run takes it`;
   }
   const renewed = current.acquiredAt ? `, renewed ${minutesAgo(current.acquiredAt, now)}` : '';
-  return `held by ${who}${renewed}` + deadLocalHolderLine(current.holder, deviceHost);
+  return (
+    `held by ${who}${renewed}` +
+    deadLocalHolderLine(current.holder, deviceHost) +
+    (current.legacy ? legacyHolderLine(deviceHost) : '')
+  );
 }
 
 /**
@@ -634,12 +695,14 @@ export async function acquireDeviceLock({
     let tookRef = false;
     let conflict = false;
     let cannotWrite = !token; // tokenless == observer; don't even try to write
+    let createdSha;
+    let legacyLock = false;
     try {
       if (cannotWrite) throw new SkipWrite();
-      const tagSha = await createHolderTag(repo, token, deviceHost, holder);
+      createdSha = await createHolderRecord(repo, token, holder);
       const created = await api(
         `/repos/${repo}/git/refs`,
-        { method: 'POST', token, body: { ref: `refs/${ref}`, sha: tagSha } },
+        { method: 'POST', token, body: { ref: `refs/${ref}`, sha: createdSha } },
         'create',
         key,
       );
@@ -658,7 +721,11 @@ export async function acquireDeviceLock({
     if (conflict) {
       // A failed read leaves the CAS verdict standing.
       const current = await readDeviceLock({ deviceHost }).catch(() => null);
-      if (current && (await stealIfExpired(repo, token, ref, deviceHost, current, leaseMs))) {
+      if (
+        current &&
+        !current.legacy &&
+        (await stealIfExpired(repo, token, ref, current, leaseMs))
+      ) {
         console.warn(
           `[device-lock] stole an expired lease held by ${describeHolder(current.holder)}`,
         );
@@ -668,6 +735,7 @@ export async function acquireDeviceLock({
       // (stale replica) we still know someone holds the lock, because the CAS
       // said so.
       contender = current?.holder ?? { what: 'another device run' };
+      legacyLock = current?.legacy === true;
     } else if (cannotWrite) {
       let current;
       try {
@@ -675,15 +743,17 @@ export async function acquireDeviceLock({
       } catch (e) {
         return unavailable(`could not read the device lock (${e.message})`);
       }
-      if (current) contender = current.holder ?? { what: 'a device run' };
+      if (current) {
+        contender = current.holder ?? { what: 'a device run' };
+        legacyLock = current.legacy === true;
+      }
     }
 
     if (contender) {
-      // Do not sit on our own ref while refusing.
-      if (tookRef) await releaseRef(repo, token, ref, true);
       throw new Error(
         `The Roku at ${deviceHost} is in use by ${describeHolder(contender)}.` +
           deadLocalHolderLine(contender, deviceHost) +
+          (legacyLock ? legacyHolderLine(deviceHost) : '') +
           `\n        Wait for it, or run \`ROKU_IP=${deviceHost} npm run device:status\` for detail.\n` +
           `        Another Roku on the LAN is free game: ROKU_IP=<other-ip> npm run <script>` +
           (isCI() ? '' : '\n        Override (at your own risk): RTA_SKIP_LOCK=1'),
@@ -695,7 +765,7 @@ export async function acquireDeviceLock({
     const mode = tookRef ? 'publisher' : 'observer';
     // Started here rather than on demand: an unbounded hold (watch mode, a long
     // capture matrix) must renew or the lease expires under a live run.
-    const refresh = tookRef ? startRefresh(repo, token, ref, deviceHost, holder) : null;
+    const refresh = tookRef ? startRefresh(repo, token, ref, holder, createdSha) : null;
     const stopRefresh = refresh?.stop ?? (() => {});
     return {
       held: tookRef,
@@ -704,11 +774,11 @@ export async function acquireDeviceLock({
       meta: { locked: tookRef, mode, degraded: false, holder, deviceKey: key },
       release: async () => {
         stopRefresh();
-        // Drain a sent PATCH before deleting the ref a successor can take.
-        const pendingPatch = refresh?.pendingPatch;
-        if (pendingPatch) await pendingPatch.catch(() => {});
+        // Drain a sent update before deleting the ref a successor can take.
+        const pendingUpdate = refresh?.pendingUpdate;
+        if (pendingUpdate) await pendingUpdate.catch(() => {});
         if (!tookRef) return true;
-        return releaseOwn(deviceHost, holder);
+        return releaseRecord(repo, token, ref, deviceHost, refresh.candidates);
       },
       stopRefresh,
     };
@@ -749,8 +819,11 @@ const RELEASE_RETRY_MS = 250;
 // on its own and `device:release` frees it at once.
 const RELEASE_TRY_MS = 8_000;
 
-async function releaseRef(repo, token, ref, tookRef) {
-  if (!tookRef) return true;
+/**
+ * The operator's release (`device:release`): an unconditional DELETE, the escape hatch that
+ * frees a lock of any record kind. A run's own release is `releaseRecord()`.
+ */
+async function releaseRef(repo, token, ref) {
   const key = ref.slice('device-lock/'.length);
   for (let attempt = 1; attempt <= RELEASE_TRIES; attempt++) {
     try {
@@ -771,6 +844,38 @@ async function releaseRef(repo, token, ref, tookRef) {
   // release is not fatal.
   console.warn('[device-lock] could not release the lock; the lease will expire on its own');
   return false;
+}
+
+/**
+ * A run frees its own lock: a conditional delete of the record it wrote, with no read first.
+ * `candidates` are the shas the ref may point at, newest first, and the tries cycle through
+ * them. When every try fails, one read only words the outcome: a lock that is still this
+ * run's is warned about; anything else is not this run's lock, so there is nothing to free.
+ * Resolves true once the lock is not this run's, false when it was left to its lease.
+ */
+async function releaseRecord(repo, token, ref, deviceHost, candidates) {
+  const key = ref.slice('device-lock/'.length);
+  for (let attempt = 1; attempt <= RELEASE_TRIES; attempt++) {
+    const sha = candidates[(attempt - 1) % candidates.length];
+    if (
+      await updateRefIf(repo, token, ref, sha, ZERO_OID, {
+        operation: 'release',
+        key,
+        timeoutMs: RELEASE_TRY_MS,
+      })
+    ) {
+      return true;
+    }
+    if (attempt < RELEASE_TRIES) await new Promise((r) => setTimeout(r, RELEASE_RETRY_MS));
+  }
+  const current = await readDeviceLock({ deviceHost }).catch(() => null);
+  if (current && candidates.includes(current.recordSha)) {
+    // A leaked lease expires on its own once the heartbeat stops, so a failed
+    // release is not fatal.
+    console.warn('[device-lock] could not release the lock; the lease will expire on its own');
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -799,9 +904,9 @@ function holderFlags(argv) {
  * Whether `release --holder-pid --holder-started` may delete the lock it read.
  *
  * Only a holder record that names the same `pid` and `startedAt` is that run's lock. A
- * lock whose holder can't be read is kept: the module never infers in the deleting
- * direction. A read can still be stale (see the header), and GitHub has no conditional
- * ref delete, so a holder that changes between this read and the DELETE is not caught.
+ * lock whose holder can't be read is kept, and so is a record from an older checkout:
+ * the module never infers in the deleting direction. The delete that follows is
+ * conditional on the record that was read, so a holder that changes in between is kept.
  *
  * @param {{ holder: object | null } | null | undefined} current `readDeviceLock()`'s answer,
  *   `undefined` when the read threw.
@@ -820,7 +925,11 @@ function holderRelease(current, expected) {
         '  to free it now: npm run device:release',
     };
   }
-  if (Number(holder.pid) === expected.pid && holder.startedAt === expected.startedAt) {
+  if (
+    !current.legacy &&
+    Number(holder.pid) === expected.pid &&
+    holder.startedAt === expected.startedAt
+  ) {
     return { remove: true, code: 0, message: 'released' };
   }
   return {
@@ -832,71 +941,75 @@ function holderRelease(current, expected) {
 
 /**
  * Frees the lock only while the given holder still holds it. Resolves to `holderRelease()`'s
- * verdict, after the DELETE when it removes; a removing verdict also carries `deleted`,
- * `releaseRef()`'s result.
+ * verdict, after the conditional delete when it removes; a removing verdict also carries
+ * `deleted`, whether that delete went through. A read that finds no lock is read once more
+ * after `HELPER_REREAD_MS`, since a read of a live ref can come back 404.
  */
 async function releaseHeldBy({ deviceHost, pid, startedAt }) {
-  const current = await readDeviceLock({ deviceHost }).catch(() => undefined);
+  let current = await readDeviceLock({ deviceHost }).catch(() => undefined);
+  if (current === null) {
+    await new Promise((r) => setTimeout(r, HELPER_REREAD_MS));
+    current = await readDeviceLock({ deviceHost }).catch(() => undefined);
+  }
   const verdict = holderRelease(current, { pid, startedAt });
   if (verdict.remove) {
     const token = await getToken();
     const repo = await getRepo();
-    const deleted = await releaseRef(
-      repo,
-      token,
-      `device-lock/${await resolveDeviceKey(deviceHost)}`,
-      true,
-    );
+    const ref = `device-lock/${await resolveDeviceKey(deviceHost)}`;
+    const deleted = await updateRefIf(repo, token, ref, current.recordSha, ZERO_OID, {
+      operation: 'release',
+      key: ref.slice('device-lock/'.length),
+    });
     return { ...verdict, deleted };
   }
   return verdict;
 }
 
 /**
- * Frees the lock a run took, only while that run still holds it, by `holderRelease()`'s rule:
- * after `device:release` and another run's take, the other run's lock stays. Resolves true once
- * the lock is not this run's, false when it was left to its lease.
+ * Keep a lease alive by moving the ref to a fresh record, which re-stamps the lease clock.
+ * Runs for every publisher, not only watch mode. This is what makes DEFAULT_LEASE_MS a lease
+ * timeout rather than a cap on run length. The move is conditional, so it never overwrites a
+ * lock another run took.
+ *
+ * `candidates` are the shas the ref may point at, newest first, at most two: the record last
+ * moved to, plus the one before it when that move's outcome is unknown (a lost response may
+ * have applied it). `unref()` so the timer never keeps the process up.
  */
-async function releaseOwn(deviceHost, holder) {
-  const verdict = await releaseHeldBy({ deviceHost, pid: holder.pid, startedAt: holder.startedAt });
-  if (verdict.remove) return verdict.deleted;
-  if (verdict.message !== 'already free') console.warn(`[device-lock] ${verdict.message}`);
-  return verdict.code === 0;
-}
-
-/**
- * Keep a lease alive by re-stamping the tag date. Runs for every publisher, not
- * only watch mode. This is what makes DEFAULT_LEASE_MS a lease timeout rather
- * than a cap on run length.
- * `unref()` so the timer never keeps the process up.
- */
-function startRefresh(repo, token, ref, deviceHost, holder) {
+function startRefresh(repo, token, ref, holder, createdSha) {
   const key = ref.slice('device-lock/'.length);
   let stopped = false;
   let refreshing = false;
-  let pendingPatch;
+  let pendingUpdate;
+  let candidates = [createdSha];
+  const move = async (newSha) => {
+    const tried = candidates;
+    let firstUnknown = false;
+    for (const [i, before] of tried.entries()) {
+      const outcome = await tryUpdateRef(repo, token, ref, before, newSha, {
+        operation: 'refresh',
+        key,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (outcome === 'ok') {
+        candidates = [newSha];
+        return;
+      }
+      if (i === 0 && outcome === 'unknown') firstUnknown = true;
+    }
+    if (firstUnknown) candidates = [newSha, tried[0]];
+  };
   const timer = setInterval(async () => {
     if (stopped || refreshing) return;
     refreshing = true;
     try {
-      const tagSha = await createHolderTag(repo, token, deviceHost, holder);
+      const newSha = await createHolderRecord(repo, token, holder);
       if (stopped) return;
-      pendingPatch = api(
-        `/repos/${repo}/git/refs/${ref}`,
-        {
-          method: 'PATCH',
-          token,
-          body: { sha: tagSha, force: true },
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        },
-        'refresh',
-        key,
-      );
-      await pendingPatch;
+      pendingUpdate = move(newSha);
+      await pendingUpdate;
     } catch {
       // Best effort; the next acquire's staleness check is the backstop.
     } finally {
-      pendingPatch = undefined;
+      pendingUpdate = undefined;
       refreshing = false;
     }
   }, REFRESH_MS);
@@ -906,8 +1019,11 @@ function startRefresh(repo, token, ref, deviceHost, holder) {
       stopped = true;
       clearInterval(timer);
     },
-    get pendingPatch() {
-      return pendingPatch;
+    get pendingUpdate() {
+      return pendingUpdate;
+    },
+    get candidates() {
+      return [...candidates];
     },
   };
 }
@@ -1094,7 +1210,7 @@ export function confirmHold({ deviceHost, dir = '.device-runs' }) {
 }
 
 export const _internals = {
-  STEAL_CONFIRM_MS,
+  HELPER_REREAD_MS,
   deviceKey,
   resolveDeviceKey,
   /** Test seam: avoids needing a real Roku on the LAN. */
@@ -1403,7 +1519,7 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     }
     const token = await getToken();
     const repo = await getRepo();
-    await releaseRef(repo, token, `device-lock/${await resolveDeviceKey(host)}`, true);
+    await releaseRef(repo, token, `device-lock/${await resolveDeviceKey(host)}`);
     console.log('released');
   } else if (cmd === 'confirm-hold') {
     const confirmHost = opt('host') ?? host;
