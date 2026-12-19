@@ -20,7 +20,8 @@
 # push says whether /open-pr may offer the push, from the merge settings read as lands reads them, the
 # commits since <base> and the `SUBJECT exit` number that check printed. It prints one line: PUSH hold
 # when a squash merge keeps this branch's one commit's subject and that subject fails, or when the settings
-# cannot be read and it fails, and PUSH offer otherwise. The model never works this out from the lines.
+# cannot be read and it fails, with what the draft then says, and PUSH offer otherwise. The model never
+# works this out from the lines.
 # check reads the draft on standard input, in issue-link.sh's format: a line `=== title` and the
 # title, then a line `=== body` and the body, which every draft needs since the scan reads it too.
 # In the checker's command the word @title becomes the title, @body a file holding the body and
@@ -30,7 +31,10 @@
 # git. Its words may hold no whitespace, and a word that would run its text as code (eval, or
 # @title, @body or @branch right after -c or -e) is refused. Then the title, a blank line and the
 # body go through issue-link.sh --scan, found in the report-issue folder beside this one, so the
-# draft is typed once for both.
+# draft is typed once for both. When the title passes and the subject fails or differs from it, an
+# AMEND line gives the command that sets the subject to the title, quoted for the shell, so the title
+# is never quoted by hand and no separate call prints it. check --none runs no checker: for a project
+# that names none, it prints the subject, the AMEND line when the subject differs, and the scan.
 #
 # state reads, in one call, everything /open-pr decides before it drafts, each part a fact with one right
 # answer: the sign-in (issue-link.sh --auth, whose stop it passes on word for word), the repository
@@ -45,19 +49,18 @@
 #        pr-title.sh gather <base> <owner/name>
 #        pr-title.sh push <base> <owner/name> <subject exit>
 #        pr-title.sh check <checker command, with @title and optionally @body and @branch> <<'OPEN_PR_DRAFT_END'
-#        pr-title.sh amend <<'OPEN_PR_TITLE_END'
-# Prints the checker's output, then `TITLE exit <n>`, `SUBJECT: <subject>` and `SUBJECT exit <n>`, then
-# the scan's `HIT` and `EMPTY` lines as it prints them and `SCAN exit <n>`.
+#        pr-title.sh check --none <<'OPEN_PR_DRAFT_END'
+# check prints the checker's output, then `TITLE exit <n>`, `SUBJECT: <subject>` and `SUBJECT exit <n>`
+# (with --none only the SUBJECT line), then any `AMEND: <command>` line, then the scan's `HIT` and
+# `EMPTY` lines as it prints them and `SCAN exit <n>`.
 # push prints one line, `PUSH hold: <reason>` or `PUSH offer`.
 # Exit: 0 the checks ran (read their exit lines), 2 a usage or draft error.
 # state exits 0 to go on, 3 at a STOP line, 4 at the sign-in's stop, 5 when the repository is unknown
 # and 1 when GitHub could not be read.
-# amend reads the title as the one line on standard input and prints the amend command with the title
-# quoted for the shell, so the title is never quoted by hand.
 set -uo pipefail
 
 die() { printf 'pr-title: %s\n' "$1" >&2; exit 2; }
-usage="usage: pr-title.sh state [<owner/name>] | changes | upstream <remote> | gather <base> <owner/name> | push <base> <owner/name> <subject exit> | check <checker command with @title> | amend"
+usage="usage: pr-title.sh state [<owner/name>] | changes | upstream <remote> | gather <base> <owner/name> | push <base> <owner/name> <subject exit> | check <checker command with @title> | check --none"
 
 # is_masked <path>: a character device itself, never a link to one
 is_masked() { [ -c "$1" ] && [ ! -L "$1" ]; }
@@ -98,7 +101,7 @@ upstream() {
   if [ "$(git config --get "branch.$name.remote")" = "$remote" ] && [ "$(git config --get "branch.$name.merge")" = "refs/heads/$name" ]; then
     echo "UPSTREAM set"
   else
-    echo "UPSTREAM not set"
+    echo "UPSTREAM not set: the branch was pushed, but a plain git push will not know where to go. Say so, print the command below alone in a text block for the user's own terminal, and go on."
     printf '  git branch --set-upstream-to=%q\n' "$remote/$name"
   fi
 }
@@ -165,18 +168,19 @@ lands() {
 push() {
   [ "$#" -eq 3 ] || die "$usage"
   local base="$1" repo="$2" rc="$3" got='' title='' message='' squash='' read_ok=''
+  local hold_do=" Offer no push and give no other reason: end the draft with the amend command and \"Reply \`edit: <text>\` to change the draft, such as adding or rewording why you made the change.\""
   [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || die "the repository is owner/name"
   [[ "$rc" =~ ^[0-9]+$ ]] || die "the subject exit is a non-negative number: $usage"
   git rev-parse -q --verify --end-of-options "$base^{commit}" >/dev/null || die "the base is not a commit here: $base"
   if [ "$rc" -eq 0 ]; then echo "PUSH offer"; return 0; fi
   read_settings "$repo"
   if [ -z "$read_ok" ]; then
-    echo "PUSH hold: the merge settings could not be read, so it is not known whether a failing commit subject lands."
+    echo "PUSH hold: the merge settings could not be read, so it is not known whether a failing commit subject lands.$hold_do"
     return 0
   fi
   read -r title message squash _ <<<"$got"
   if [ "$squash" != false ] && [ "$title" = COMMIT_OR_PR_TITLE ] && [ "$(git rev-list --count "$base..HEAD")" -eq 1 ]; then
-    echo "PUSH hold: a squash merge keeps this branch's one commit's subject, and that subject fails the title rule."
+    echo "PUSH hold: a squash merge keeps this branch's one commit's subject, and that subject fails the title rule.$hold_do"
   else
     echo "PUSH offer"
   fi
@@ -221,9 +225,13 @@ run_checker() {
 
 check() {
   [ "$#" -gt 0 ] || die "$usage"
-  local word before='' takes_title='' takes_branch='' branch
+  local word before='' takes_title='' takes_branch='' branch none=''
   branch="$(git symbolic-ref -q --short HEAD)" || branch=''
-  case "$1" in eval|source|.|exec|@title|@body|@branch) die "name the checker's program first, not $1" ;; esac
+  if [ "$1" = --none ]; then
+    [ "$#" -eq 1 ] || die "check --none takes no checker command"
+    none=1; set --
+  fi
+  [ -n "$none" ] || case "$1" in eval|source|.|exec|@title|@body|@branch) die "name the checker's program first, not $1" ;; esac
   for word in "$@"; do
     case "$word" in
       *[[:space:]]*) die "the title goes on standard input, not in the command: write @title in its place" ;;
@@ -237,7 +245,7 @@ check() {
     esac
     before="$word"
   done
-  [ -n "$takes_title" ] || die "write @title where the checker takes the title"
+  [ -n "$none" ] || [ -n "$takes_title" ] || die "write @title where the checker takes the title"
   [ -z "$takes_branch" ] || [ -n "$branch" ] || die "the checkout is detached, so there is no branch name for @branch"
   [ ! -t 0 ] || die "give the draft on standard input"
 
@@ -264,25 +272,21 @@ check() {
   [ -f "$scan" ] || die "the scan is missing: $scan"
   subject="$(git log -1 --format=%s)" || die "cannot read the last commit's subject"
 
-  rc=0; run_checker "$title" "$file" "$branch" "$@" || rc=$?
-  echo "TITLE exit $rc"
+  local title_rc=0 subject_rc=0
+  if [ -z "$none" ]; then
+    run_checker "$title" "$file" "$branch" "$@" || title_rc=$?
+    echo "TITLE exit $title_rc"
+  fi
   echo "SUBJECT: $subject"
-  rc=0; run_checker "$subject" "$file" "$branch" "$@" || rc=$?
-  echo "SUBJECT exit $rc"
+  if [ -z "$none" ]; then
+    run_checker "$subject" "$file" "$branch" "$@" || subject_rc=$?
+    echo "SUBJECT exit $subject_rc"
+  fi
+  if [ "$title_rc" -eq 0 ] && { [ "$subject" != "$title" ] || [ "$subject_rc" -ne 0 ]; }; then
+    printf "AMEND: git commit --amend -m '%s'\n" "${title//\'/\'\\\'\'}"
+  fi
   rc=0; { printf '%s\n\n' "$title"; cat "$file"; } | bash "$scan" --scan || rc=$?
   echo "SCAN exit $rc"
-}
-
-amend() {
-  [ ! -t 0 ] || die "give the title on standard input"
-  local title='' line
-  while IFS= read -r line || [ -n "$line" ]; do
-    [ -n "$line" ] || continue
-    [ -z "$title" ] || die "the title is one line"
-    title="$line"
-  done
-  [ -n "$title" ] || die "amend needs the title on standard input"
-  printf "git commit --amend -m '%s'\n" "${title//\'/\'\\\'\'}"
 }
 
 # indent: standard input two spaces in, each line ended, a blank line left blank
@@ -482,6 +486,5 @@ case "${1:-}" in
   gather) shift; gather "$@" ;;
   push) shift; push "$@" ;;
   check) shift; check "$@" ;;
-  amend) shift; amend "$@" ;;
   *) die "$usage" ;;
 esac
