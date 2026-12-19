@@ -4,16 +4,17 @@
  *
  *   npm run test:rta:servers -- <vitest filter args>
  *
- * It builds once, then runs `scripts/rta-run.js` per server with RTA_SERVER_URL set to
+ * It runs `scripts/rta-run.js` per server with RTA_SERVER_URL set to
  * that server and RTA_SERVER_USER / RTA_SERVER_PASS taken from
- * JELLYFIN_VERSION_SERVERS_USER / _PASS. The arguments pass straight through to Vitest.
+ * JELLYFIN_VERSION_SERVERS_USER / _PASS. The first run builds and deploys, and the rest reuse
+ * that build. The arguments pass straight through to Vitest.
  * Exit 1 when any server failed, 2 on bad configuration.
  *
  * A run the device lock refuses waits and retries, because another session holding the
  * device is the ordinary reason. Any other failure is recorded and the loop goes on.
  */
 import './lib/load-env.cjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { parseServerList } from './jellyfin-matrix.js';
@@ -118,12 +119,6 @@ async function main(argv) {
     return 2;
   }
   const pass = process.env.JELLYFIN_VERSION_SERVERS_PASS;
-
-  if (process.env.RTA_NO_DEPLOY !== '1') {
-    console.log('[servers] building once ...');
-    const built = spawnSync('npm', ['run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
-    if (built.status !== 0) return 1;
-  }
 
   const rows = [];
   let deployed = process.env.RTA_NO_DEPLOY === '1';

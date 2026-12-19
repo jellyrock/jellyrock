@@ -2,13 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { startVitest } from 'vitest/node';
 import RunRecordReporter from '../../rta/setup/run-record-reporter.js';
 import { readTimings } from '../../../scripts/run-record.js';
 import {
   assessExecution,
+  buildStepsBeforeDeploy,
   executionArgs,
+  printsSkipNotes,
   specTimes,
   summarizeFailure,
   RUN_RECORD_REPORTER,
@@ -288,5 +290,40 @@ it('summarizes a red run from the per-file and per-case records', () => {
         { spec: never, name: 'never ran' },
       ],
     },
+  });
+});
+
+describe('buildStepsBeforeDeploy', () => {
+  it('checks the install and builds before a local deploy', () => {
+    expect(buildStepsBeforeDeploy({ ci: null, noDeploy: false })).toEqual([
+      'check:install',
+      'build',
+    ]);
+  });
+
+  it('builds nothing in CI, which builds in its own step', () => {
+    expect(buildStepsBeforeDeploy({ ci: {}, noDeploy: false })).toEqual([]);
+  });
+
+  it('builds nothing when the run deploys nothing', () => {
+    expect(buildStepsBeforeDeploy({ ci: null, noDeploy: true })).toEqual([]);
+  });
+});
+
+describe('printsSkipNotes', () => {
+  it('prints for a probe with no Vitest arguments', () => {
+    expect(printsSkipNotes({ affected: false, probe: true, passthrough: [] })).toBe(true);
+  });
+
+  it('prints for an affected run', () => {
+    expect(printsSkipNotes({ affected: true, probe: false, passthrough: [] })).toBe(true);
+  });
+
+  it('prints for a filtered run', () => {
+    expect(printsSkipNotes({ affected: false, probe: false, passthrough: ['-t', 'x'] })).toBe(true);
+  });
+
+  it('stays quiet for a full run', () => {
+    expect(printsSkipNotes({ affected: false, probe: false, passthrough: [] })).toBe(false);
   });
 });

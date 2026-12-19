@@ -4,6 +4,25 @@ export const RUN_RECORD_REPORTER = './tests/rta/setup/run-record-reporter.js';
 export const CASE_STATES = ['passed', 'failed', 'skipped', 'pending'];
 export const AFFECTED_VARIANT = 'test:rta:affected';
 
+/**
+ * The npm scripts the runner runs before it deploys, in order. CI builds in its own
+ * timed workflow step before `--ci-full`, and `RTA_NO_DEPLOY=1` deploys nothing, so
+ * neither builds here.
+ */
+export function buildStepsBeforeDeploy({ ci, noDeploy }) {
+  if (ci) return [];
+  if (noDeploy) return [];
+  return ['check:install', 'build'];
+}
+
+/**
+ * Whether the run prints its "No executed cases" skip notes: any run narrower than
+ * the full suite does, a probe included.
+ */
+export function printsSkipNotes({ affected, probe, passthrough }) {
+  return Boolean(affected || probe || passthrough.length > 0);
+}
+
 export function executionArgs(args, watch) {
   if (watch) return args;
   const reporters = [];

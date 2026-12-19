@@ -43,7 +43,7 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | --- | --- |
 | `npm run test:rta` | Builds (dev), deploys the RTA build and runs every screen test. The regression command |
 | `npm run test:rta:affected` | Selects specs for recognized changes, then builds, deploys and runs them. Falls back to the full suite when it cannot narrow the run. Runs nothing when every change is docs, agent or lint files |
-| `npm run test:rta:tdd` | Watch mode: deploys once and re-runs specs on save |
+| `npm run test:rta:tdd` | Watch mode: builds, deploys once and re-runs specs on save |
 | `npm run test:rta:fast` | `RTA_NO_DEPLOY=1`: runs against the build already on the device |
 | `npm run test:rta:servers -- <filter>` | Runs the suite once per server in `JELLYFIN_VERSION_SERVERS`. See [One run across several servers](#one-run-across-several-servers) |
 | `npm run test:rta:capture` | Also saves a raw screenshot per screen to `out/rta-captures/` |
@@ -53,6 +53,8 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | `RTA_SERVER_URL=… RTA_SERVER_USER=… RTA_SERVER_PASS=… npm run test:rta` | Runs against the server you name. See [Choose the server](#choose-the-server) |
 | `RTA_DEMO=1 npm run test:rta` | Runs against the public demo on purpose. The demo server is a control, not a substitute: it has a few libraries where a real server has about ten, so anything that scales with library count reads low on it |
 | `RTA_HERO_MOVIE=… RTA_SEEK_SECONDS=… npm run test:rta` | Changes the content the suite expects. See [`.env.example`](../../.env.example) for all fixture inputs, including `RTA_SPARSE_HINTS_QUERY` for one to five suggestions and `RTA_AUDIO_FLAC_TRACK` and `RTA_AUDIO_MP3_TRACK` for a unique, readable track of that format (both default to the shortest track of the format long enough to seek in). `resolveContent()` in [`tests/rta/config.js`](../../tests/rta/config.js) applies the demo defaults |
+
+Every command that deploys builds this checkout first, the runner included when you call `node scripts/rta-run.js` yourself, so a run never sideloads a Rooibos test build or an older build left in `build/`.
 
 Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.config/jellyrock/env`, as for the Rooibos device tests. The `RTA_*` server values can also come from a fixture file named by `JELLYROCK_RTA_ENV` ([the env sources](unit-tests-tdd.md#roku-settings-env-and-your-per-user-file)). Run `npm run device:check` first; if no device answers, say the probe failed and don't claim a pass.
 
@@ -318,7 +320,7 @@ The file holds auth tokens the app printed. It lives in the gitignored `.device-
 
 `npm run test:rta -- --help` prints the wrapper's usage and Vitest's options without taking the device, building or deploying.
 
-`npm run test:rta:servers -- <vitest filter>` builds once, then runs `scripts/rta-run.js` for each URL in `JELLYFIN_VERSION_SERVERS`, signed in with `JELLYFIN_VERSION_SERVERS_USER` and `_PASS` (see `.env.example`). Except for a standalone help flag, everything after `--` goes to Vitest. If the [device lock](#when-the-device-is-locked) refuses a run, it waits 30 seconds and tries again, up to 20 times. Any other failure is recorded and the next server runs. It ends with one table: server number, Jellyfin version, Vitest's `Tests` line and the console file, and exits 1 if any server failed. Each server's console goes to `.device-runs/rta/servers/`, which keeps the newest 12. A spec that expects demo-server content fails on a server without it; that is a finding about the spec, not the script.
+`npm run test:rta:servers -- <vitest filter>` runs `scripts/rta-run.js` for each URL in `JELLYFIN_VERSION_SERVERS`, signed in with `JELLYFIN_VERSION_SERVERS_USER` and `_PASS` (see `.env.example`). The first run builds and deploys, and the rest reuse that build. Except for a standalone help flag, everything after `--` goes to Vitest. If the [device lock](#when-the-device-is-locked) refuses a run, it waits 30 seconds and tries again, up to 20 times. Any other failure is recorded and the next server runs. It ends with one table: server number, Jellyfin version, Vitest's `Tests` line and the console file, and exits 1 if any server failed. Each server's console goes to `.device-runs/rta/servers/`, which keeps the newest 12. A spec that expects demo-server content fails on a server without it; that is a finding about the spec, not the script.
 
 ## Test hooks in RTA builds
 
