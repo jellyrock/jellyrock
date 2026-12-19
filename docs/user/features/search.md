@@ -9,6 +9,10 @@ screenshots: search, searchTyping, searchRecent
 
 Search finds movies, shows, episodes, people, music, Live TV, and more across every library on your server. Suggestions appear as you type, and your recent searches are a press away.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## Open search
 
 Select the **Search** icon at the top of the screen, beside the **Settings** icon.

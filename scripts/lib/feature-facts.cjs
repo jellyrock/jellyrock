@@ -234,6 +234,40 @@ function troubleshootingSymptoms(content) {
   return symptoms;
 }
 
+// The bullets that open a page's `## What you need` section, each as its bold lead
+// sentence, as written. `found` is false when the page has no such section;
+// `problems` names each way the section breaks its shape: it opens with a list,
+// and every top-level bullet in that list starts with one bold sentence.
+// Explanations may follow the list; only the list is read.
+function whatYouNeed(content) {
+  const lines = pageBody(content).split(/\r?\n/);
+  const start = lines.findIndex((l) => /^## What you need\s*$/.test(l));
+  if (start === -1) return { found: false, leads: [], problems: [] };
+  const leads = [];
+  const problems = [];
+  let i = start + 1;
+  while (i < lines.length && lines[i].trim() === '') i++;
+  if (i >= lines.length || !/^- /.test(lines[i])) {
+    problems.push('`## What you need` must open with a list of what the feature needs');
+    return { found: true, leads, problems };
+  }
+  for (; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^- /.test(line)) {
+      const bold = line.match(/^- (\*\*[^*]+?[.?!]\*\*)/);
+      if (bold) leads.push(bold[1].replace(/\*\*/g, ''));
+      else problems.push(`bullet doesn't start with one bold sentence: ${line.slice(0, 80)}`);
+    } else if (line.trim() === '' || /^#{1,2}\s/.test(line) || !/^\s/.test(line)) {
+      break; // the list ends at its first blank line, heading or paragraph
+    }
+  }
+  return { found: true, leads, problems };
+}
+
+// What a page needs, as the website lists it: each lead sentence with its links,
+// bold and quote marks gone and no closing period.
+const needsEntries = (content) => whatYouNeed(content).leads.map(listEntry);
+
 // A symptom as the Troubleshooting page lists it: no links, bold, or quote marks, and no closing
 // period. The guides quote on-screen messages so the reader can match the exact words; in a list
 // of problems the quotes only make the entries uneven.
@@ -269,4 +303,6 @@ module.exports = {
   parseFeaturePage,
   openingParagraph,
   troubleshootingSymptoms,
+  whatYouNeed,
+  needsEntries,
 };

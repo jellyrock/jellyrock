@@ -10,8 +10,9 @@ Play the music on your Jellyfin server: browse it by artist, album, or genre, pl
 
 ## What you need
 
-- A music library on your Jellyfin server.
-- For lyrics, Jellyfin 10.9 or later, and lyrics your server already has for the song.
+- **Any Jellyfin server JellyRock supports.**
+- **A music library on your server.**
+- **For lyrics, Jellyfin 10.9 or later, and lyrics your server already has for the song.**
 
 ## Browse your music
 

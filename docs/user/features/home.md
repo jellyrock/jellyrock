@@ -8,6 +8,10 @@ server: 10.7.0
 
 Home is the first screen after you sign in. Its rows show what you were watching, the next episode of each show you follow, and what's new in each of your libraries.
 
+## What you need
+
+- **Any Jellyfin server JellyRock supports.**
+
 ## What's on Home
 
 - **Continue Watching**: what you started and didn't finish.

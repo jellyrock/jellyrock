@@ -24,7 +24,7 @@ Every feature a user can see has one page in [`docs/user/features/`](../user/fea
 2. Start it with the frontmatter below, then a sentence-case `#` title.
 3. Write these parts, and leave out one that has nothing to say:
    - An opening paragraph: what the feature does for the viewer. The feature's page on jellyrock.app leads with it under the title, and the feature's cards show the pitch instead, so the paragraph has to stand on its own. Keep it to plain text and **bold**: links in it show as their text there.
-   - `## What you need`: the server version, any plugin, account permissions and Roku models it depends on.
+   - `## What you need`: everything the feature depends on, such as the server version, any plugin, account permissions, and Roku or TV models. Every page has it. Open it with a list, and start each bullet with one bold sentence that names the need; detail and explanations may follow. jellyrock.app lists the bold sentences on the feature's page, under the Roku OS floor. A feature that runs on any supported server says so in a bullet that starts with **Any Jellyfin server JellyRock supports.**, with no version number to go stale. `npm run lint:docs` fails when the section is missing, breaks this shape, or leaves out a need the frontmatter names: a newer `server`, each plugin, and the HTTPS server and plugins.
    - How to use it, under a heading in the user's words.
    - `## Settings`: the settings that change it, each linked to its entry in [App settings](../user/app-settings.md).
    - `## Troubleshooting`: what goes wrong and how to tell why. Start each bullet with what the user sees, in bold, as one sentence, or put it in a table's first column. The [Troubleshooting](../user/troubleshooting.md) page lists those, each linked to this section. It drops quote marks and the closing period, so the sentence must read well without them: quote an on-screen message in the guide, but name the problem first when the message is only part of the sentence (**A recording won't schedule or cancel.** JellyRock says "Failed to schedule recording").
@@ -58,7 +58,7 @@ Write one `key: value` per line, with no quotes and no nesting. `npm run lint:do
 
 ## What the catalog adds
 
-`npm run docs:features` writes the pages' facts to `docs/feature-catalog.json`, which the website reads. Each feature's `intro` is its opening paragraph. The website builds a page for each released feature from these facts, at `jellyrock.app/features/<file name>/`. The catalog adds facts no page holds, so never write them in frontmatter:
+`npm run docs:features` writes the pages' facts to `docs/feature-catalog.json`, which the website reads. Each feature's `intro` is its opening paragraph, and its `needs` are the bold sentences of its `## What you need` list. The website builds a page for each released feature from these facts, at `jellyrock.app/features/<file name>/`. The catalog adds facts no page holds, so never write them in frontmatter:
 
 - `sinceDate`: the date of the feature's `since` release, read from that release's heading in `CHANGELOG.md`, or `null` while the page says `unreleased`. The website marks a feature new for a while after this date.
 - `app.serverNewest`: the `newest:` line in the version map. See [Claim a new major line](jellyfin-server-versioning.md#claim-a-new-major-line).

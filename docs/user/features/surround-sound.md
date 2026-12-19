@@ -10,8 +10,9 @@ JellyRock asks your Roku which surround formats your TV, soundbar, or receiver c
 
 ## What you need
 
-- A soundbar, receiver, or TV that plays surround sound, connected to your Roku.
-- Your Roku's audio settings set to send surround to it. The formats your Roku reports are the ones JellyRock asks for.
+- **Any Jellyfin server JellyRock supports.**
+- **A soundbar, receiver, or TV that plays surround sound, connected to your Roku.**
+- **Your Roku's audio settings set to send surround to it.** The formats your Roku reports are the ones JellyRock asks for.
 
 ## How each format plays
 

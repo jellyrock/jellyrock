@@ -905,8 +905,18 @@ describe('docs-check: feature pages', () => {
       '| [Open Subtitles](https://example.com/os) | Subtitles |\n| [Intro Skipper](https://example.com/is) | Skips |\n',
   };
 
-  const page = (frontmatter) =>
-    (frontmatter === null ? '' : `---\n${frontmatter}\n---\n\n`) + '# A feature\n\nBody.\n';
+  // A `## What you need` list that names every need the frontmatter cases below set, so
+  // each case fails or passes on its own field alone.
+  const NEEDS = [
+    '- **Any Jellyfin server JellyRock supports.**',
+    '- **Jellyfin 10.10 or later.**',
+    '- **Jellyfin 12.4 or later.**',
+    '- **The Intro Skipper plugin on your server.** Detail after the bold sentence.',
+    '- **On an HTTPS server, Jellyfin 10.11 or later, with Intro Skipper.**',
+  ].join('\n');
+  const page = (frontmatter, needs = NEEDS) =>
+    (frontmatter === null ? '' : `---\n${frontmatter}\n---\n\n`) +
+    `# A feature\n\nBody.\n\n${needs === null ? '' : `## What you need\n\n${needs}\n\n`}## Use it\n\nSteps.\n`;
 
   // The registry's names, read once: each run of the check would otherwise start a process for them.
   const GALLERY = { GALLERY_SCREENS: JSON.stringify(['home', 'osd']) };
@@ -1091,6 +1101,52 @@ describe('docs-check: feature pages', () => {
 
     it('still accepts a numeric `highlight:`', () => {
       expect(run(`${good}\nhighlight: 3`).found).toEqual([]);
+    });
+  });
+
+  describe('the What you need section', () => {
+    const runNeeds = (frontmatter, needs) => {
+      dir = setup({ ...sources, 'docs/user/features/a-feature.md': page(frontmatter, needs) });
+      const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json'], { env: GALLERY });
+      const found = JSON.parse(stdout).errors.filter((e) => e.category === 'feature-frontmatter');
+      return { exitCode, messages: found.map((e) => e.message).join('\n'), found };
+    };
+    const base = 'pitch: Hi.\nsince: 2.9.0\nserver: 10.7.0';
+
+    it('passes a list of bold sentences, with explanations after it', () => {
+      const needs =
+        '- **Any Jellyfin server JellyRock supports.**\n- **A remote.** It has buttons.\n\nMore detail.';
+      expect(runNeeds(base, needs).found).toEqual([]);
+    });
+
+    it('FAILs a page with no section', () => {
+      const { exitCode, messages } = runNeeds(base, null);
+      expect(exitCode).toBe(1);
+      expect(messages).toMatch(/has no `## What you need` section/);
+    });
+
+    it('FAILs a section that opens with a paragraph, or a bullet with no bold sentence', () => {
+      expect(runNeeds(base, 'A remote.').messages).toMatch(/must open with a list/);
+      expect(
+        runNeeds(base, '- **Any Jellyfin server JellyRock supports.**\n- A remote.').messages,
+      ).toMatch(/bullet doesn't start with one bold sentence: - A remote\./);
+    });
+
+    it('FAILs a floor-server page without the any-server sentence', () => {
+      expect(runNeeds(base, '- **A remote.**').messages).toMatch(
+        /server is the floor, so a bullet must start with "\*\*Any Jellyfin server JellyRock supports\.\*\*"/,
+      );
+    });
+
+    it('FAILs a newer server, a plugin, or an HTTPS need that no bold sentence names', () => {
+      const fm = `${base.replace('10.7.0', '10.10.0')}\nplugins: Intro Skipper\nhttpsserver: 10.11.0\nhttpsplugins: Intro Skipper`;
+      const { messages } = runNeeds(
+        fm,
+        '- **A remote.** Jellyfin 10.10 or later, with Intro Skipper.',
+      );
+      expect(messages).toMatch(/server: 10\.10\.0, but no bullet names "Jellyfin 10\.10 or later"/);
+      expect(messages).toMatch(/plugins names Intro Skipper, but no bullet's bold sentence does/);
+      expect(messages).toMatch(/httpsserver is set, but no bullet's bold sentence names HTTPS/);
     });
   });
 

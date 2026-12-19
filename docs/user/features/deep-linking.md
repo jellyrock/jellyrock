@@ -44,6 +44,13 @@ If JellyRock doesn't recognize the action, it uses `open`. A command written for
 
 ## What you need
 
+- **Any Jellyfin server JellyRock supports.**
+- **Your Roku's IP address.**
+- **The ID of the item to open.**
+- **JellyRock's channel ID, to start it when it's closed.**
+
+## Find the three values
+
 ### 1. Your Roku's IP address
 
 On the Roku, go to **Settings → Network → About**, or find it in your router's device list. It looks like `192.168.1.50`. In this guide, `<roku-ip>` means this address.

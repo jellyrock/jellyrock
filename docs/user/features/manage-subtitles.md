@@ -13,7 +13,8 @@ It needs a subtitle provider plugin on your server. [Jellyfin server plugins](..
 
 ## What you need
 
-You need a subtitle provider plugin on the server, signed in to its provider account.
+- **Any Jellyfin server JellyRock supports.**
+- **A subtitle provider plugin on your server, such as Open Subtitles, signed in to its provider account.**
 
 JellyRock is tested with **Open Subtitles**. Any Jellyfin subtitle provider should work. JellyRock never talks to a provider itself: it asks your server, which searches every installed provider and merges the results.
 

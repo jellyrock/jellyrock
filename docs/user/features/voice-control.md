@@ -10,7 +10,8 @@ Use your Roku voice remote to search your libraries and to control what's playin
 
 ## What you need
 
-A Roku voice remote. Roku decides which words it understands; JellyRock acts on the commands Roku passes on.
+- **Any Jellyfin server JellyRock supports.**
+- **A Roku voice remote.** Roku decides which words it understands; JellyRock acts on the commands Roku passes on.
 
 ## Search by voice
 

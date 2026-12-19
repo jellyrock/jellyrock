@@ -10,8 +10,9 @@ Typing a password with a Roku remote is slow. With Quick Connect, JellyRock show
 
 ## What you need
 
+- **Any Jellyfin server JellyRock supports.**
 - **Quick Connect turned on for your server.** An admin turns it on in Jellyfin. On Jellyfin 10.8 and later, JellyRock shows the **Quick Connect** button only when it's on.
-- **Jellyfin on another device** where you're already signed in: the web app in a browser, or a Jellyfin app on your phone.
+- **Jellyfin on another device where you're already signed in.** The web app in a browser, or a Jellyfin app on your phone.
 
 ## Sign in with a code
 

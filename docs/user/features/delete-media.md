@@ -14,7 +14,8 @@ The **Delete** button on an item's details page deletes that item from your Jell
 
 ## What you need
 
-Permission to delete media on your Jellyfin account. An admin sets it for each user in the Jellyfin dashboard, for every library or only some of them.
+- **Any Jellyfin server JellyRock supports.**
+- **Permission to delete media on your Jellyfin account.** An admin sets it for each user in the Jellyfin dashboard, for every library or only some of them.
 
 JellyRock shows **Delete** only on items your server says your account may delete, so you never see a button that can't work.
 

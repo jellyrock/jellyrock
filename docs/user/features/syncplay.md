@@ -13,6 +13,7 @@ SyncPlay keeps a group of people watching the same video at the same moment. Whe
 
 ## What you need
 
+- **Any Jellyfin server JellyRock supports.**
 - **SyncPlay access on your Jellyfin account.** An admin sets it for each user in the Jellyfin dashboard. If your account has no SyncPlay access, JellyRock doesn't show the **SyncPlay** icon. To start a group, your account needs permission to create groups as well as join them.
 - **On an HTTPS server, the JellyRock Companion plugin, on Jellyfin 10.11 or later.** On an HTTP server you need nothing else. See [Jellyfin server plugins](../jellyfin-server-plugins.md) to install it.
 
