@@ -3379,6 +3379,16 @@ Every Home tab's row list reports readiness through one per-row ledger (`rowList
 
 Every RTA cold start writes a `launch` record with a `cause` and its call `site`: `hardRelaunch()` takes a `reason` from the frozen `COLD_START_REASONS` set (`reuse-check`, `seed`, `under-test`, `sign-in`, `server-state`, `restore`) and writes the restart record itself, so no call site can skip it, and a scan test in `driver.test.js` fails a call that names none. Rejected free-text reasons at the call sites: a new wording would split a group, the same reason `FAILURE_KINDS` is frozen. `startFrom()` keeps its verdict text as `reason`, since its detail explains each restart; `cause` is the field to group by.
 
+## decision-id: local-run-refuses-without-lock
+
+**date**: 2026-12-18
+**status**: accepted
+**related-files**: scripts/device-lock.js, scripts/run-record.js, docs/dev/rta-tests.md
+
+Outside CI, a device run that cannot take the lock (GitHub unreachable, no `gh` token, a device it cannot identify) refuses before it deploys, naming the reason and the override `RTA_SKIP_LOCK=1`. CI still goes ahead, recorded as degraded, since it is alone on its device; the run ledger records why as `lockReason`. Going ahead unlocked let a `run-roku-tests` run deploy over an RTA run that held the lock on 2026-11-10, and the ledger could not say why that run had no lock.
+
+Ruled out: reading the lock before going ahead unlocked and refusing only if it is held, which misses the cases where the read fails too (GitHub down, the device not identified); and only recording the reason, which leaves the next run free to deploy over a held lock. The cost: a GitHub outage or a signed-out `gh` stops local device runs until it is fixed or the override is set.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
