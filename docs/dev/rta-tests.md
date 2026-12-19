@@ -148,6 +148,7 @@ The app shell's fields answer on every screen. Each prints only when set:
 | `videoNode=<state>` | The app's Video node | The app's side, so a mismatch with `player` says which side an unopened OSD is stuck on |
 | `playerError=true` | The OS media player | The player itself faulted |
 | `dialog=<type>("<title>")` | The open overlay dialog (`#jrDialog`) | Which dialog was up when the wait gave up. Focus alone only says `#jrDialog.#buttonRow.0` |
+| `queue: <n> on slots (<id> <ms>ms <state>, …) · <n> queued · <n> unread` | The request coordinator's snapshot (`apiQueue.queueSnapshot`) | Where every API request was when the wait gave up. Printed only when a slot is busy or something is queued or unread; `queue: no answer in 2s` means the coordinator's thread did not answer. The record keeps the whole snapshot, with the lowercased keys ODC returns. What each state means: [Finding a lost request](../architecture/api.md#finding-a-lost-request) |
 
 The dialog's `message` is never read: it can hold a search term or cast text. Its title can hold server data, such as an item name or a SyncPlay group, so keep waits behind their seed. Keyboard dialogs open through `scene.dialog` without the overlay id, so they aren't named.
 

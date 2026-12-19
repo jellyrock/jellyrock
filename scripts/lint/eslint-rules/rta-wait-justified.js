@@ -84,6 +84,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // sgRouter's `sgrouter_dispatchRouterState()` holds NavigationEnd until the next navigation.
   '__router.routerState.type',
   '#buttons.buttonFocused',
+  // `ApiQueueTask.answerSnapshot` writes the answer to an ask once and nothing else writes it
+  // until the next ask, which the pipeline makes once per run and the harness only on a failure.
+  // Terminal, not a pulse. Read against the app source 2026-12-19.
+  'apiQueue.queueSnapshot',
   // The screen readiness ledger's record (`publish()` in `source/utils/screenReadiness.bs`).
   // `settled` is terminal for a load and a new load takes a higher `load`, so a poll cannot
   // miss it: not a pulse.

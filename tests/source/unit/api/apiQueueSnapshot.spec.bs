@@ -1,0 +1,167 @@
+import "pkg:/source/api/apiQueueSnapshot.bs"
+import "pkg:/source/api/apiTimeout.bs"
+import "pkg:/source/constants/timeouts.bs"
+
+namespace tests
+
+  @suite("apiQueueSnapshot - where a request is when a wait gives up")
+  class ApiQueueSnapshotTests extends tests.BaseTestSuite
+
+    ' A request AA with the default limit: its wait is timeouts.API_WAIT_MS. `seq` is the
+    ' coordinator's per-dispatch sequence number.
+    private function req(id as string, seq = 5 as integer) as object
+      return { requestId: id, url: "x", dispatchSeq: seq }
+    end function
+
+    ' An empty world: every slot free, nothing queued, nothing recent.
+    private function snap(inFlight = [invalid, invalid] as object, queue = [] as object, slotAnswerSeqs = [] as object, unread = [] as object, recent = [] as object, heldIds = {} as object, nowMs = 100000 as integer) as object
+      return apiQueueSnapshot.build(queue, inFlight, slotAnswerSeqs, unread, recent, heldIds, nowMs, "why")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("build() - the record")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("carries the reason and the time it was asked")
+    function _()
+      s = apiQueueSnapshot.build([], [invalid], [], [], [], {}, 4242, "latest_abc")
+      m.assertEqual(s.reason, "latest_abc")
+      m.assertEqual(s.atMs, 4242)
+    end function
+
+    @it("reads a free slot as free, with nothing else on it")
+    function _()
+      s = m.snap()
+      m.assertEqual(s.slots.count(), 2)
+      m.assertEqual(s.slots[0].state, "free")
+      m.assertEqual(s.slots[1].slot, 1)
+      m.assertFalse(s.slots[0].doesExist("requestId"))
+    end function
+
+    @it("reports how long a request has been on its slot and the limit it is held to")
+    function _()
+      s = m.snap([{ req: m.req("a"), sentAt: 98000 }, invalid])
+      m.assertEqual(s.slots[0].requestId, "a")
+      m.assertEqual(s.slots[0].onSlotMs, 2000)
+      m.assertEqual(s.slots[0].limitMs, apiTimeout.waitMs(m.req("a")))
+    end function
+
+    @it("reports a queued request's age, whether it waited and whether its caller left")
+    function _()
+      s = m.snap([invalid], [{ req: m.req("q"), queuedAt: 99000, waited: true, abandonedSeen: true }])
+      m.assertEqual(s.queued[0].requestId, "q")
+      m.assertEqual(s.queued[0].queuedMs, 1000)
+      m.assertTrue(s.queued[0].waited)
+      m.assertTrue(s.queued[0].abandoned)
+    end function
+
+    @it("turns each recent delivery's time into its age")
+    function _()
+      s = m.snap([invalid], [], [], [], [{ requestId: "d", at: 90000, statusCode: 200, ok: true, error: invalid }])
+      m.assertEqual(s.recent[0].agoMs, 10000)
+      m.assertEqual(s.recent[0].statusCode, 200)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("where() - one answer per place")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("says unread for a child the coordinator has not read")
+    function _()
+      s = m.snap([invalid], [], [], ["u"])
+      m.assertEqual(apiQueueSnapshot.where(s, "u"), "unread")
+    end function
+
+    @it("says queued for a request waiting for a slot")
+    function _()
+      s = m.snap([invalid], [{ req: m.req("q"), queuedAt: 1, waited: true, abandonedSeen: false }])
+      m.assertEqual(apiQueueSnapshot.where(s, "q"), "queued")
+    end function
+
+    @it("says onSlot for a request on a slot within its limit")
+    function _()
+      s = m.snap([{ req: m.req("a"), sentAt: 100000 - 500 }])
+      m.assertEqual(apiQueueSnapshot.where(s, "a"), "onSlot")
+    end function
+
+    @it("says onSlot at exactly the limit, pastLimit one millisecond over")
+    function _()
+      limit = apiTimeout.waitMs(m.req("a"))
+      atLimit = m.snap([{ req: m.req("a"), sentAt: 100000 - limit }])
+      m.assertEqual(apiQueueSnapshot.where(atLimit, "a"), "onSlot")
+      over = m.snap([{ req: m.req("a"), sentAt: 100000 - limit - 1 }])
+      m.assertEqual(apiQueueSnapshot.where(over, "a"), "pastLimit")
+    end function
+
+    @it("honors a request's own longer limit")
+    function _()
+      long = { requestId: "g", url: "x", timeoutMs: 60000 }
+      s = m.snap([{ req: long, sentAt: 100000 - 20000 }])
+      m.assertEqual(apiQueueSnapshot.where(s, "g"), "onSlot")
+    end function
+
+    @it("says answerMissed when the slot's answer is to this dispatch, even past its limit")
+    function _()
+      limit = apiTimeout.waitMs(m.req("a"))
+      s = m.snap([{ req: m.req("a", 5), sentAt: 100000 - limit - 5000 }], [], [5])
+      m.assertEqual(apiQueueSnapshot.where(s, "a"), "answerMissed")
+    end function
+
+    @it("reads onSlot, never answerMissed, when the slot's last answer reused this id from an earlier dispatch")
+    function _()
+      ' Ids repeat across loads: slot 0 answered latestRow-X for dispatch 4 and now runs
+      ' latestRow-X again as dispatch 5.
+      s = m.snap([{ req: m.req("a", 5), sentAt: 99000 }], [], [4])
+      m.assertEqual(apiQueueSnapshot.where(s, "a"), "onSlot")
+    end function
+
+    @it("reads pastLimit once an earlier dispatch's answer with the same id sits on a slot over its limit")
+    function _()
+      limit = apiTimeout.waitMs(m.req("a"))
+      s = m.snap([{ req: m.req("a", 5), sentAt: 100000 - limit - 1 }], [], [4])
+      m.assertEqual(apiQueueSnapshot.where(s, "a"), "pastLimit")
+    end function
+
+    @it("puts the dispatch sequence on each busy slot and each recent delivery")
+    function _()
+      s = m.snap([{ req: m.req("a", 7), sentAt: 99000 }], [], [], [], [{ requestId: "d", dispatchSeq: 3, at: 99000, statusCode: 200, ok: true, error: invalid }])
+      m.assertEqual(s.slots[0].dispatchSeq, 7)
+      m.assertEqual(s.recent[0].dispatchSeq, 3)
+    end function
+
+    @it("says held for an answer an RTA rule is holding, whatever its age or answer")
+    function _()
+      limit = apiTimeout.waitMs(m.req("a"))
+      s = m.snap([{ req: m.req("a"), sentAt: 100000 - limit - 5000 }], [], [5], [], [], { a: 125000 })
+      m.assertEqual(apiQueueSnapshot.where(s, "a"), "held")
+    end function
+
+    @it("says delivered for a request answered recently")
+    function _()
+      s = m.snap([invalid], [], [], [], [{ requestId: "d", at: 99000, statusCode: 200, ok: true, error: invalid }])
+      m.assertEqual(apiQueueSnapshot.where(s, "d"), "delivered")
+    end function
+
+    @it("says unknown for a request in none of them")
+    function _()
+      m.assertEqual(apiQueueSnapshot.where(m.snap(), "nope"), "unknown")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("remember()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("keeps the newest first and trims at RECENT_MAX")
+    function _()
+      recent = []
+      for i = 0 to apiQueueSnapshot.RECENT_MAX + 4
+        apiQueueSnapshot.remember(recent, { requestId: "r" + i.toStr().trim() })
+      end for
+      m.assertEqual(recent.count(), apiQueueSnapshot.RECENT_MAX)
+      m.assertEqual(recent[0].requestId, "r" + (apiQueueSnapshot.RECENT_MAX + 4).toStr().trim())
+      m.assertEqual(recent[apiQueueSnapshot.RECENT_MAX - 1].requestId, "r5")
+    end function
+
+  end class
+
+end namespace
