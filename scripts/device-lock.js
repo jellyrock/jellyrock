@@ -580,7 +580,7 @@ export async function acquireDeviceLock({
   if (!repo) return unavailable('cannot resolve the repo');
 
   // No token means read-only. That is the DESIGNED state in CI (which runs under
-  // `contents: read`) and a degraded one locally: an observer can see an existing
+  // `contents: read`) and a refusal locally: an observer can see an existing
   // lock but cannot publish its own, so a second local run would not see IT.
   if (!token && !isCI()) {
     return unavailable('no GitHub token (run `gh auth login`)');
