@@ -755,29 +755,28 @@ describe('device-lock: read-only (CI) mode', () => {
     );
   });
 
-  it('degrades rather than silently observing when a LOCAL run has no token', async () => {
+  it('refuses a local run with no token, naming the reason and the override', async () => {
     // Locally, read-only is not good enough: without publishing a ref, a second
-    // local run cannot see this one. That must be flagged, not passed off as fine.
+    // local run cannot see this one, so the run refuses instead of going ahead.
     await goTokenless();
     const gh = fakeGitHub();
     mod._internals.setTransport(gh.handler);
 
-    const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-    expect(lock.degraded).toBe(true);
-    expect(lock.meta.reason).toMatch(/no GitHub token/);
+    const run = mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    await expect(run).rejects.toThrow(/no GitHub token/);
+    await expect(run).rejects.toThrow(/RTA_SKIP_LOCK=1/);
+    expect(gh.refs.size).toBe(0);
   });
 });
 
 describe('device-lock: degraded mode', () => {
-  it('warns and proceeds unlocked when GitHub is unreachable', async () => {
+  it('refuses a local run when GitHub is unreachable, naming the reason and the override', async () => {
     const gh = fakeGitHub({ failWith: 'ENOTFOUND api.github.com' });
     mod._internals.setTransport(gh.handler);
 
-    const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-
-    expect(lock.held).toBe(false);
-    expect(lock.degraded).toBe(true);
-    expect(lock.meta.reason).toMatch(/could not reach GitHub/);
+    const run = mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    await expect(run).rejects.toThrow(/could not reach GitHub/);
+    await expect(run).rejects.toThrow(/RTA_SKIP_LOCK=1/);
   });
 
   it('hard-fails instead when RTA_REQUIRE_LOCK=1', async () => {
@@ -789,14 +788,19 @@ describe('device-lock: degraded mode', () => {
     ).rejects.toThrow(/Device lock required but unavailable/);
   });
 
-  it('records degradation in the run meta, not only in the log', async () => {
+  it('records degradation and its reason in the run meta', async () => {
     // The whole point: a degraded green must stay identifiable after the run,
     // because an agent reads stdout minutes too late and the exit code is 0.
     const gh = fakeGitHub({ failWith: 'offline' });
     mod._internals.setTransport(gh.handler);
 
+    process.env.RTA_SKIP_LOCK = '1';
     const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
-    expect(lock.meta).toMatchObject({ locked: false, degraded: true });
+    expect(lock.meta).toMatchObject({
+      locked: false,
+      degraded: true,
+      reason: expect.stringMatching(/RTA_SKIP_LOCK=1/),
+    });
   });
 
   it('lets RTA_SKIP_LOCK=1 bypass, but never over RTA_REQUIRE_LOCK=1', async () => {
@@ -861,10 +865,23 @@ describe('device-lock: helpers', () => {
       throw new Error('EHOSTUNREACH');
     });
 
+    await expect(mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE })).rejects.toThrow(
+      /could not identify the device/,
+    );
+    expect(gh.refs.size).toBe(0);
+  });
+
+  it('degrades a CI run on a device it cannot identify', async () => {
+    process.env.GITHUB_ACTIONS = 'true';
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    mod._internals.setDeviceIdLookup(async () => {
+      throw new Error('EHOSTUNREACH');
+    });
+
     const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
     expect(lock.degraded).toBe(true);
     expect(lock.meta.reason).toMatch(/could not identify the device/);
-    expect(gh.refs.size).toBe(0);
   });
 
   it('gives two different devices two different locks', async () => {
@@ -1273,15 +1290,13 @@ describe('device-lock: hold (F5 debug sessions)', () => {
     expect(holdFiles()).toEqual([]);
   });
 
-  it('still reports ready when the lock is degraded, so F5 is never left waiting', async () => {
+  it('refuses an F5 hold when GitHub is unreachable, and writes no hold record', async () => {
     const gh = fakeGitHub({ failWith: 'ECONNRESET' });
     mod._internals.setTransport(gh.handler);
 
-    const hold = await mod.holdDeviceLock({ deviceHost: DEVICE, what: 'F5: Deploy', dir });
-
-    expect(hold.readyLine).toBe(`[device-lock] ready: degraded on ${DEVICE} for F5: Deploy`);
-    expect(holdFiles()).toHaveLength(1);
-    await hold.release();
+    await expect(
+      mod.holdDeviceLock({ deviceHost: DEVICE, what: 'F5: Deploy', dir }),
+    ).rejects.toThrow(/could not reach GitHub/);
     expect(holdFiles()).toEqual([]);
   });
 });

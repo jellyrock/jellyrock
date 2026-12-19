@@ -1118,10 +1118,12 @@ export function summarizeRun({
     // The lock state the run held, off `acquireDeviceLock`'s `meta`. `run-meta.json`
     // is overwritten each run and no workflow uploads it, so this line is the only
     // place a degraded (unlocked) green stays identifiable. `null` when the run had
-    // no lock meta: unknown, never a claim that a lock was held.
+    // no lock meta: unknown, never a claim that a lock was held. `lockReason` says
+    // why a degraded run had no lock; null when it held one.
     locked: lockState.locked ?? null,
     mode: lockState.mode ?? null,
     degraded: lockState.degraded ?? null,
+    lockReason: lockState.reason ?? null,
     // The sixth filter key, and the only one that is about the run rather than the
     // invocation. `null` when the entry point did not say: honest, and the same
     // "missing would mean you have to know the convention" argument as the four
@@ -1685,6 +1687,7 @@ export function endRun({
       locked: lock?.meta?.locked,
       mode: lock?.meta?.mode,
       degraded: lock?.meta?.degraded,
+      reason: lock?.meta?.reason,
     },
     // Resolved at the OPEN and carried here, so the exit net folds the same
     // provenance an explicit close would, and so no git subprocess runs on the

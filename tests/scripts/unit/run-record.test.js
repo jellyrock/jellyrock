@@ -593,8 +593,8 @@ describe('the run lifecycle — where a run s records actually land', () => {
     });
 
     it('reports a null device rather than inventing one on the degraded lock path', async () => {
-      // `acquireDeviceLock` degrades to an unlocked run when GitHub is unreachable
-      // or the device cannot be identified over ECP, and that meta carries no
+      // `acquireDeviceLock` degrades to an unlocked run under `RTA_SKIP_LOCK=1`, or in CI
+      // when the device cannot be identified over ECP, and that meta carries no
       // `deviceKey`. Such a run really IS of unknown provenance, which is the
       // honest thing for a baseline to see, and a reason to exclude it.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
@@ -627,8 +627,19 @@ describe('the run lifecycle — where a run s records actually land', () => {
       });
     });
 
+    it('records why a degraded lock ran unlocked', async () => {
+      const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
+      const reason = 'RTA_SKIP_LOCK=1 was set explicitly';
+      beginRun({
+        lock: { meta: { locked: false, mode: 'degraded', degraded: true, reason } },
+        run: 'test:rta',
+      }).close();
+      expect(ledger(runsLedgerPath())[0].lockReason).toBe(reason);
+    });
+
     it('records null lock state, not a claim of a held lock, when the run has no lock meta', () => {
       const summary = summarizeRun({ startedAt: 'a', endedAt: 'b', run: 'test:rta' });
+      expect(summary.lockReason).toBeNull();
       expect(summary.locked).toBeNull();
       expect(summary.mode).toBeNull();
       expect(summary.degraded).toBeNull();

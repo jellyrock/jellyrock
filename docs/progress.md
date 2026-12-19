@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-19
+last-updated: 2026-12-18
 ---
 
 # Progress
@@ -382,16 +382,6 @@ The `Detect test-relevant changes` pattern in `device-unit-tests.yml` leaves out
 `scripts/capture-screenshots.js` and `tests/rta/demos/run.mjs` restore the registry inside their own process (`armRestoreOnInterrupt()` in `tests/rta/lib/registry.js`). An agent's task stop kills the whole process tree about a second after its first stop signal, so that restore is cut short and the device stays dirty until the next run repairs it from the snapshot. `scripts/rta-run.js` stopped having this problem in PR #1337 by handing its restore to `scripts/rta-restore.js --takeover`, started outside its tree by `spawnOutsideTree()`.
 
 Not done there because it is a separate fix for separate entry points, and a store capture is a long device run to retest. To close: give the helper a mode that waits for the entry point's own process to exit instead of a Vitest group (`runTakeover()` in `scripts/lib/restore-takeover.js` takes its process calls as `deps`), make both entry points hand off to it on a signal, and check a task stop on a device leaves no snapshot and a free lock.
-
-#### Another checkout's test run deployed over an RTA run that held the device lock `[fid: deploy-over-held-device-lock]` `[captured 2026-11-10]`
-
-An RTA run that held the device lock was interrupted by another checkout's deploy to the same Stick 4K (2026-11-10). The `syncplay-correction` run started at 16:33:57 UTC with `locked: true` in its ledger record. The device console shows the app exiting at 16:35:15 with no crash trace and a different build (`JellyRock run-312130b1`) compiling three seconds later; every later case failed with "Failed to connect to Roku at ... port 9000", and the run was recorded `blocked`. Right after, `npm run device:status` showed the lock held by `roku device tests` (`scripts/run-roku-tests.js`) from the main clone, building `bsconfig-tdd-tmp-migrations.json`, and the device left mid-restore.
-
-Both runners take the lock through `acquireDeviceLock` (`scripts/rta-run.js`, `scripts/run-roku-tests.js`), so one of them went around it. Not checked: whether that run degraded (`RTA_SKIP_LOCK`, a read-only path, a failed write) or keyed the lock differently, and whether its own log says it ran unlocked. Related: `no-lock-across-multi-step-campaign`, `acquire-lock-unguarded-read-throws`.
-
-Why it matters: a run that loses the device mid-way reads as an app failure until someone finds the other build in the console, and the registry restore it leaves owed holds an auth token.
-
-Closes with: the cause found from the other run's record and the lock's history for that minute, and a runner that refuses to deploy over a held lock, or the reason it had to.
 
 #### Upstream watch: BrighterScript compiling a member access after a const or enum member written with its namespace `[fid: bsc-namespace-const-inlining-upstream]` `[captured 2026-11-13]`
 
