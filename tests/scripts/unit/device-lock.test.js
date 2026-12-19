@@ -198,9 +198,11 @@ describe('device-lock: private request trace', () => {
       ['create', 201],
       ['refresh', 200],
       ['lookup', 200],
+      ['lookup', 200],
       ['release', 204],
       ['lookup', 404],
       ['create', 201],
+      ['lookup', 200],
       ['release', 204],
     ]);
     expect(records[1].tagFingerprint).toEqual(expect.any(String));
@@ -215,11 +217,15 @@ describe('device-lock: private request trace', () => {
       `PATCH ${update}`,
       `GET ${lookup}`,
       `GET /git/tags/${'2'.padStart(40, '0')}`,
+      `GET ${lookup}`,
+      `GET /git/tags/${'2'.padStart(40, '0')}`,
       `DELETE ${update}`,
       `GET ${lookup}`,
       'GET /git/ref/heads/main',
       'POST /git/tags',
       `POST ${create}`,
+      `GET ${lookup}`,
+      `GET /git/tags/${'3'.padStart(40, '0')}`,
       `DELETE ${update}`,
     ]);
   });
@@ -255,12 +261,13 @@ describe('device-lock: private request trace', () => {
         records.map(({ operation, status, classification }) => [operation, status, classification]),
       ).toEqual([
         ['create', 201, null],
+        ['lookup', 200, null],
         ['release', status, releaseClass],
         ['create', 422, createClass],
         ['lookup', 200, null],
       ]);
-      expect(records[0].tagFingerprint).toBe(records[3].tagFingerprint);
-      expect(records[2].tagFingerprint).not.toBe(records[3].tagFingerprint);
+      expect(records[0].tagFingerprint).toBe(records[4].tagFingerprint);
+      expect(records[3].tagFingerprint).not.toBe(records[4].tagFingerprint);
     },
   );
 
@@ -594,6 +601,66 @@ describe('device-lock: releasing the ref', () => {
     expect(RELEASE_TRY_MS).toBeGreaterThan(0);
     expect(RELEASE_TRY_MS).toBeLessThan(REQUEST_TIMEOUT_MS);
     expect(limits).toEqual(Array(3).fill(RELEASE_TRY_MS));
+  });
+
+  it('leaves the lock of a run that took the device after a force release', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    lock.stopRefresh();
+    const ref = `device-lock/${DEVICE_KEY}`;
+    gh.refs.delete(ref);
+    const { json } = await gh.handler(`/repos/${REPO}/git/tags`, {
+      method: 'POST',
+      body: {
+        message: JSON.stringify({
+          pid: 999999,
+          what: 'other run',
+          where: 'local',
+          startedAt: '2026-01-01T00:00:00.000Z',
+        }),
+        tagger: { date: new Date().toISOString() },
+      },
+    });
+    gh.refs.set(ref, json.sha);
+
+    expect(await lock.release()).toBe(true);
+
+    expect(gh.calls.filter((c) => c.startsWith('DELETE'))).toEqual([]);
+    expect(gh.refs.has(ref)).toBe(true);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/left the lock: it is held by other run/),
+    );
+  });
+
+  it('resolves false when every DELETE try fails', async () => {
+    const { lock } = await lockWithDeleteOutcomes([
+      new Error('ECONNRESET'),
+      { status: 500, json: null },
+      new Error('timeout'),
+    ]);
+
+    expect(await lock.release()).toBe(false);
+  });
+
+  it('leaves its own lock and resolves false when the holder cannot be read', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const lock = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    lock.stopRefresh();
+    mod._internals.setTransport(async (pathname, opts = {}) =>
+      pathname.includes('/git/tags/') && (opts.method || 'GET') === 'GET'
+        ? { status: 502, json: {} }
+        : gh.handler(pathname, opts),
+    );
+
+    expect(await lock.release()).toBe(false);
+
+    expect(gh.calls.filter((c) => c.startsWith('DELETE'))).toEqual([]);
+    expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/could not tell who holds the lock/),
+    );
   });
 });
 

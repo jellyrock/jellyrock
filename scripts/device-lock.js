@@ -670,7 +670,8 @@ export async function acquireDeviceLock({
         // Drain a sent PATCH before deleting the ref a successor can take.
         const pendingPatch = refresh?.pendingPatch;
         if (pendingPatch) await pendingPatch.catch(() => {});
-        return releaseRef(repo, token, ref, tookRef);
+        if (!tookRef) return true;
+        return releaseOwn(deviceHost, holder);
       },
       stopRefresh,
     };
@@ -794,7 +795,8 @@ function holderRelease(current, expected) {
 
 /**
  * Frees the lock only while the given holder still holds it. Resolves to `holderRelease()`'s
- * verdict, after the DELETE when it removes.
+ * verdict, after the DELETE when it removes; a removing verdict also carries `deleted`,
+ * `releaseRef()`'s result.
  */
 async function releaseHeldBy({ deviceHost, pid, startedAt }) {
   const current = await readDeviceLock({ deviceHost }).catch(() => undefined);
@@ -802,9 +804,27 @@ async function releaseHeldBy({ deviceHost, pid, startedAt }) {
   if (verdict.remove) {
     const token = await getToken();
     const repo = await getRepo();
-    await releaseRef(repo, token, `device-lock/${await resolveDeviceKey(deviceHost)}`, true);
+    const deleted = await releaseRef(
+      repo,
+      token,
+      `device-lock/${await resolveDeviceKey(deviceHost)}`,
+      true,
+    );
+    return { ...verdict, deleted };
   }
   return verdict;
+}
+
+/**
+ * Frees the lock a run took, only while that run still holds it, by `holderRelease()`'s rule:
+ * after `device:release` and another run's take, the other run's lock stays. Resolves true once
+ * the lock is not this run's, false when it was left to its lease.
+ */
+async function releaseOwn(deviceHost, holder) {
+  const verdict = await releaseHeldBy({ deviceHost, pid: holder.pid, startedAt: holder.startedAt });
+  if (verdict.remove) return verdict.deleted;
+  if (verdict.message !== 'already free') console.warn(`[device-lock] ${verdict.message}`);
+  return verdict.code === 0;
 }
 
 /**

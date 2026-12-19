@@ -430,14 +430,6 @@ Each local checkout keeps its device-run state in its own `.device-runs/` folder
 
 CI already keeps one ledger outside the checkout through `RTA_STATE_ROOT` (`deviceStateRoot()` in `scripts/lib/device-state-path.cjs`). Closes by giving local runs one per-user root outside every checkout, the same way, and merging the existing ledgers into it once. Not now: the root also holds the lock residue, registry snapshots and per-run files that every device entry point reads, so it needs its own plan and a device check. Related: `device-runs-dir-no-operator-verb` (no verb to prune or clean the same folder).
 
-#### An entry point's own lock release deletes the device lock whoever holds it `[fid: device-lock-release-unchecked-holder]` `[captured 2026-12-18]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/device-lock.js#acquireDeviceLock, scripts/device-lock.js#releaseRef]`
-
-The lock object that `acquireDeviceLock()` returns in `scripts/device-lock.js` frees the lock with `releaseRef()`, which sends the DELETE without reading who holds the lock now. So when someone runs `device:release -- --force` mid-run and a second run takes the lock, the first run's own release (its normal exit, its `main().catch`, its stop path) deletes the second run's lock. Seen twice on a Stick 4K on 2026-12-18 during the device check of the restore handoff: a crashed demo and a finished one-screen capture each deleted another run's lock. The holder check added in that change (`holderRelease()`, `releaseHeldBy()`) applies only to the `release` command line, so the rule lives in one of the two release paths.
-
-Options: `own` (recommended): the lock object's `release()` reads the holder and applies `holderRelease()` with its own `meta.holder` before the DELETE, so every caller gets the rule from one source; its risk is one extra GitHub read per release, and a lock left behind for up to one 15-minute lease when the holder cannot be read. `callers`: switch only capture, demo and `rta-run.js` to a holder-checked release, which leaves `measure`, `package:signed` and `F5` with the gap.
-
-Not checked: how often a release would leave the lock behind because GitHub could not return the holder; no measurement was taken.
-
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
