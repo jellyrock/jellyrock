@@ -2179,6 +2179,12 @@ Found on 2026-12-16 (Stick 4K) while reproducing `rta-run-uncaught-econnreset`: 
 
 To close: make the helper release only a lock its runner took (compare the lock ref's holder with the runner's holder before deleting it, as `releaseRef()` could with a holder argument), with a unit test in `tests/scripts/unit/` for a lock taken over by another run. Not now: it needs the lock's holder identity passed to the helper, a design choice separate from the refusal fix.
 
+#### A Home cold start stalled on one Recently Added row with no answer, cause unknown `[fid: home-latest-row-stall-unexplained]` `[captured 2026-12-18]` `[project: device-tests-reliable:nightly-watch]`
+
+In the nightly of 2026-12-17 (run 49985498042, at `40fa29ba2`), `playback-advance`'s first cold start painted Home's rows in 773 ms and never settled in the 20 s `waitHome()` allows (`screen-settle-timeout`). The device console shows the Recently Added run never finishing: no `latest-rows run complete` line, which the other 139 Home starts in that run each print right after settling, and the API dispatch lines count 15 requests sent against 14 delivered, then silence for 19 s. A request answers or fails within `timeouts.HTTP_MS` (10 s), which should have resolved the row and settled Home well inside the wait, so either the request outlived that limit or the delivery never reached `onLatestRowsReady()`. The nightly server's log is on another machine and was not read; the 2026-12-18 nightly passed, and no earlier nightly or ledger has this failure.
+
+Why not now: it has happened once and cannot be reproduced on demand, and the record could not name the row. `ce58ff09c` adds `open` to the readiness record, so the next settle timeout's `last=` names the fill that never resolved. When one recurs, read its `open`, the console's API dispatch lines and that night's server log for the named request, find whether the pool, the pipeline or the server held it, and fix that. Closes on a fix proven by a reproduction, or after ten nightly runs with no recurrence, closing it as not reproduced.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`
