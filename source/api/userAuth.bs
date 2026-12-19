@@ -1,5 +1,6 @@
 ' needed for SignOut() and ServerInfo()
 import "pkg:/source/api/ApiClient.bs"
+import "pkg:/source/enums/SavedTokenCheck.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/session.bs"
 
@@ -58,6 +59,29 @@ function userDataFromAuthResult(json as dynamic) as dynamic
   return userdata
 end function
 
+' What a saved-token check found, from the AboutMe() result.
+'
+' Jellyfin answers GET /Users/{id} with 200 and the user, or 401 or 403 when it refuses the
+' token, or 404 when the user no longer exists (a JSON body). From 10.11 it may answer 503 with
+' an HTML body. Only a refusal (401, 403, 404) is REJECTED: the token is dead, so the caller
+' clears it. Everything else that is not the user, such as no answer, a timeout, a 5xx or a 2xx
+' with an unusable body, is UNREACHABLE: the caller keeps the saved sign-in.
+' A 404 should later trigger a full cleanup of that user's saved settings
+' ([fid: saved-user-404-full-cleanup]).
+'
+' @param res - the AboutMe() result, any type
+' @return a SavedTokenCheck value
+function checkSavedToken(res as dynamic) as string
+  if type(res) <> "roAssociativeArray" then return SavedTokenCheck.UNREACHABLE
+  if isBooleanTrue(res.ok) and type(res.json) = "roAssociativeArray" then return SavedTokenCheck.VALID
+  status = res.statusCode
+  if status = 401 or status = 403 or status = 404 then return SavedTokenCheck.REJECTED
+  return SavedTokenCheck.UNREACHABLE
+end function
+
+' Checks the user with the server: returns what GetUser() returns, the roku-requests result
+' (`ok`, `statusCode`, `json`), or invalid when there is no user id or no server. Read it with
+' checkSavedToken().
 function AboutMe(id = "" as string)
   if id = ""
     globalUser = m.global.user

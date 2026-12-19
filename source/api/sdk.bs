@@ -7,14 +7,16 @@ import "pkg:/source/utils/misc.bs"
 ' Most endpoints have been migrated to Build*Request() methods on ApiClient,
 ' which return request AAs routed through the API pool (fetchRes/fetchJson/SubmitSideEffect).
 ' The remaining functions here are auth/login/config flows that execute synchronously
-' during startup before the pool is available.
+' during startup before the pool is available. They share the pool's request function
+' (executeHttpRequest) and return its roku-requests result (`ok`, `statusCode`, `json`), or
+' invalid when no server is set, so a caller can tell a refusal from no answer.
 namespace sdk
 
   namespace displayPreferences
     ' Get Display Preferences.
     function Get(id as string, params = {} as object)
-      req = APIRequest(Substitute("/displaypreferences/{0}", id), params)
-      return getJson(req)
+      req = { method: "GET", url: buildURL(Substitute("/displaypreferences/{0}", id), params) }
+      return executeHttpRequest(req, "GET", "sdk.displayPreferences.Get")
     end function
   end namespace
 
@@ -32,20 +34,20 @@ namespace sdk
       if id <> ""
         url = url + "/" + id
       end if
-      req = APIRequest(url)
-      return getJson(req)
+      req = { method: "GET", url: buildURL(url) }
+      return executeHttpRequest(req, "GET", "sdk.users.Get")
     end function
 
     ' Gets a list of publicly visible users for display on a login screen.
     function GetPublic()
-      resp = APIRequest("/users/public")
-      return getJson(resp)
+      req = { method: "GET", url: buildURL("/users/public") }
+      return executeHttpRequest(req, "GET", "sdk.users.GetPublic")
     end function
 
     ' Authenticates a user by name.
     function AuthenticateByName(username as string, password as string)
-      req = APIRequest("users/authenticatebyname")
-      return postJson(req, FormatJson({ "Username": username, "Pw": password }))
+      req = { method: "POST", url: buildURL("users/authenticatebyname"), body: FormatJson({ "Username": username, "Pw": password }) }
+      return executeHttpRequest(req, "POST", "sdk.users.AuthenticateByName")
     end function
   end namespace
 

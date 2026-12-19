@@ -602,7 +602,7 @@ class ApiClient
   ' @param params - Query parameters
   ' @returns API response or invalid on error
   function GetDisplayPreferences(id as string, params = {} as object) as dynamic
-    return sdk.displayPreferences.Get(id, params)
+    return apiResponse.bodyJson(sdk.displayPreferences.Get(id, params))
   end function
 
   ' ═══════════════════════════════════════════════════════════════════════════
@@ -614,12 +614,13 @@ class ApiClient
   ' @param password - User's password
   ' @returns API response with auth token or invalid on error
   function AuthenticateByName(username as string, password as string) as dynamic
-    return sdk.users.AuthenticateByName(username, password)
+    return apiResponse.bodyJson(sdk.users.AuthenticateByName(username, password))
   end function
 
   ' Get user by ID
   ' @param userId - The user ID
-  ' @returns API response or invalid on error
+  ' @returns the roku-requests result (`ok`, `statusCode`, `json`), or invalid when no server is set:
+  '   the saved-token check needs the status, so this one does not unwrap the body
   function GetUser(userId as string) as dynamic
     return sdk.users.Get(userId)
   end function
@@ -628,7 +629,7 @@ class ApiClient
   ' Synchronous, so it bypasses the pool's shape check (listReq); the list is read here instead.
   ' @returns an roArray of UserDto, or invalid on error or a body that holds no list
   function GetPublicUsers() as dynamic
-    return apiResponse.listFrom(sdk.users.GetPublic())
+    return apiResponse.listFrom(apiResponse.bodyJson(sdk.users.GetPublic()))
   end function
 
   ' Build a request AA to exchange an APPROVED Quick Connect secret for an auth

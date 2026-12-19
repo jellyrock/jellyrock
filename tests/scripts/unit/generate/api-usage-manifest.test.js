@@ -102,14 +102,13 @@ describe('endpoint extraction', () => {
     expect(r.unresolved).toHaveLength(0);
   });
 
-  it('treats APIRequest() as an endpoint sink and maps getJson/postJson to methods', () => {
-    const get = extractFromSource(fn('  req = APIRequest("/users/public")\n  return getJson(req)'));
-    expect(findEndpoint(get, '/users/public').methods).toEqual(['GET']);
-
-    const post = extractFromSource(
-      fn('  req = APIRequest("users/authenticatebyname")\n  return postJson(req, body)'),
+  it('reads the method from the request AA passed to executeHttpRequest()', () => {
+    const r = extractFromSource(
+      fn(
+        '  return executeHttpRequest({ method: "POST", url: buildURL("users/authenticatebyname"), body: b }, "POST", "x")',
+      ),
     );
-    const ep = findEndpoint(post, '/users/authenticatebyname');
+    const ep = findEndpoint(r, '/users/authenticatebyname');
     expect(ep.methods).toEqual(['POST']);
   });
 

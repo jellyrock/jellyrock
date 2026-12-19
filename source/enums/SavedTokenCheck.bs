@@ -1,0 +1,10 @@
+' What the check of a saved sign-in token found (checkSavedToken in source/api/userAuth.bs),
+' and what the sign-in flow does with each.
+enum SavedTokenCheck
+  ' The server answered with the user. The caller logs the user in.
+  VALID = "valid"
+  ' The server refused the token or no longer has the user. The caller clears the saved sign-in.
+  REJECTED = "rejected"
+  ' The server did not give a usable answer. The caller keeps every saved setting.
+  UNREACHABLE = "unreachable"
+end enum

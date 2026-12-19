@@ -255,6 +255,12 @@ end sub
 sub onScreenShown()
   ' Clear backdrop on config screens
   m.global.sceneManager.callFunc("setBackgroundImage", "")
+
+  ' A cold start whose saved server did not answer the token check lands here with the text.
+  route = m.top.route
+  if isValid(route) and isValid(route.context) and route.context.serverUnreachable = true
+    m.top.errorMessage = translate(translationKeys.MessageServerNotFoundIsItOnline)
+  end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

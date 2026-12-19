@@ -1,4 +1,5 @@
 import "pkg:/source/api/ApiClient.bs"
+import "pkg:/source/enums/SavedTokenCheck.bs"
 
 ' ===========================================================================
 ' Pre-login coordinator
@@ -67,7 +68,9 @@ function beginLogin() as object
 
   if startOver or invalidServer
     ' Need to pick a server interactively.
-    return { status: "server" }
+    ' serverUnreachable: a saved server that did not answer gets the "not found" text on the
+    ' server screen; a first run with no saved server gets none.
+    return { status: "server", serverUnreachable: isValid(serverUrl) }
   end if
 
   ' Server is valid: resolve the user.
@@ -75,11 +78,15 @@ function beginLogin() as object
 end function
 
 ' Validate a saved auth token: set it on the local user and verify it with AboutMe().
-' On success, logs the user in (user.Login) and returns true. On failure returns false:
-' the caller owns the cleanup/fallback, which diverges between the two call sites (cold
-' start unsets active_user + recurses; the user picker falls through to a no-password login).
+' Returns a SavedTokenCheck value (checkSavedToken in source/api/userAuth.bs):
+'   VALID        logs the user in (user.Login)
+'   REJECTED     the server refused the token or has no such user
+'   UNREACHABLE  the server gave no usable answer, so the token's state is unknown
+' The caller owns the cleanup/fallback, which diverges between the two call sites (cold
+' start unsets active_user + recurses; the user picker falls through to a no-password login),
+' and only REJECTED may clear the saved sign-in.
 ' Shared by resolveUser (cold start) and onUserSelected (user picker).
-function validateSavedToken(localUser as object, token as string) as boolean
+function validateSavedToken(localUser as object, token as string) as string
   localUser.authToken = token
   print "Attempting to use API with auth token"
   ' TWO fills, because one number here was actively misleading. Measured on `.177` on 2026-08-15, the
@@ -91,21 +98,23 @@ function validateSavedToken(localUser as object, token as string) as boolean
   ' The fills no-op when no ledger is open, which is the `onUserSelected` path: the user
   ' picker calls this too, and that load is not one `beginLogin` opened.
   screenLoad.pending("session")
-  currentUser = AboutMe()
+  res = AboutMe()
   screenLoad.resolve("session")
-  if isValid(currentUser)
+  outcome = checkSavedToken(res)
+  if outcome = SavedTokenCheck.VALID
     print "Success! Auth token is still valid"
     screenLoad.pending("userLoad")
-    user.Login(currentUser, true)
+    user.Login(res.json, true)
     screenLoad.resolve("userLoad")
-    return true
   end if
-  return false
+  return outcome
 end function
 
 ' Decide the user step given a valid server. Returns one of:
 '   { status: "success" }                already authenticated (fast path)
 '   { status: "users", users: [...] }    show the user picker, even with no users
+'   { status: "server", serverUnreachable: true }
+'                                        the server did not answer the token check
 ' enterDecision maps each status to its route; the decision carries only payload.
 ' Covers both the active-user branch and the no-active-user branch.
 function resolveUser() as object
@@ -142,7 +151,13 @@ function resolveUser() as object
     ' `validateSavedToken` declares its own `session` + `userLoad` fills. The split lives
     ' there because that is where the two halves are, and because the user-picker path
     ' calls the same function.
-    if not validateSavedToken(localUser, myAuthToken)
+    outcome = validateSavedToken(localUser, myAuthToken)
+    if outcome = SavedTokenCheck.UNREACHABLE
+      print "Server did not answer the token check: keeping the saved sign-in"
+      user.Logout()
+      return { status: "server", serverUnreachable: true }
+    end if
+    if outcome = SavedTokenCheck.REJECTED
       print "Auth token is no longer valid - attempting no-password login"
       screenLoad.pending("noPasswordLogin")
       userData = getToken(myUsername, "")
@@ -271,7 +286,7 @@ sub enterDecision(decision as object, signInWait = invalid as dynamic, variant =
   if decision.status = "success"
     finishLogin(signInWait)
   else if decision.status = "server"
-    routerNav("/server", {}, signInWait)
+    routerNav("/server", { serverUnreachable: decision.serverUnreachable = true }, signInWait)
   else if decision.status = "users"
     routerNav("/users", { users: decision.users }, signInWait)
   end if
@@ -357,13 +372,7 @@ sub onServerSubmitted()
   end if
 
   if isConnected = false or not isValid(serverInfoResult) or (isValid(serverInfoResult.Error) and serverInfoResult.Error)
-    ' Failure stays here: end the wait so SetServerScreen re-shows with the error.
-    ' Not painted, on purpose: a connect that failed is not a load, so the run stays open and
-    ' emits nothing rather than publishing a time for something that did not happen. The next
-    ' attempt's `begin` restarts it.
-    appWaits.fail(wait, "server not found")
-    print "Server not found, is it online?"
-    view.errorMessage = translate(translationKeys.MessageServerNotFoundIsItOnline)
+    showServerNotFound(view, wait)
     SignOut(false)
     return
   end if
@@ -373,6 +382,14 @@ sub onServerSubmitted()
   ' wait stays up across the async nav and ends at NavigationEnd, so the hidden SetServerScreen
   ' isn't re-shown for a frame before the destination mounts.
   decision = resolveUser()
+  ' The server answered but not the token check: stay on this screen with the text. The attempt
+  ' is undone like a cancel, so the previous saved server stays. Before the commit, so nothing
+  ' is persisted or navigated.
+  if decision.status = "server"
+    showServerNotFound(view, wait)
+    undoServerConnect(previousServerSetting)
+    return
+  end if
   if not signInStep.commit(wait)
     undoServerConnect(previousServerSetting)
     return
@@ -384,6 +401,17 @@ sub onServerSubmitted()
   end if
   SaveServerList()
   enterDecision(decision, wait, "connect")
+end sub
+
+' A connect that did not reach a usable server: end the wait so SetServerScreen re-shows with
+' the error. The caller cleans up what the attempt set up.
+sub showServerNotFound(view as object, wait as dynamic)
+  ' Not painted, on purpose: a connect that failed is not a load, so the run stays open and
+  ' emits nothing rather than publishing a time for something that did not happen. The next
+  ' attempt's `begin` restarts it.
+  appWaits.fail(wait, "server not found")
+  print "Server not found, is it online?"
+  view.errorMessage = translate(translationKeys.MessageServerNotFoundIsItOnline)
 end sub
 
 ' A server connect canceled with Back after it reached the server: sign out of what it set up,
@@ -419,18 +447,25 @@ sub onUserSelected()
   myToken = getUserSetting("authToken")
   if isValid(myToken)
     print "Auth token found in registry for selected user"
-    isTokenValid = validateSavedToken(localUser, myToken)
+    outcome = validateSavedToken(localUser, myToken)
     ' Canceled: drop the speculative user this attempt set up (user.Logout is local).
     if signInStep.canceled(wait)
       user.Logout()
       return
     end if
-    if isTokenValid
+    if outcome = SavedTokenCheck.VALID
       if not signInStep.commit(wait)
         user.Logout()
         return
       end if
       finishLogin(wait)
+      return
+    end if
+    if outcome = SavedTokenCheck.UNREACHABLE
+      ' The token's state is unknown: keep it, and stay on the picker.
+      user.Logout()
+      appWaits.fail(wait, "server not found")
+      displayToast(translate(translationKeys.MessageServerNotFoundIsItOnline), "error")
       return
     end if
     print "Auth token is no longer valid - deleting token"

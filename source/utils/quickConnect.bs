@@ -9,7 +9,7 @@
 '
 ' Step 2 is the one that used to be wrong, and it was wrong because the old
 ' implementation could not SEE the difference it had to act on. It went through
-' the sync `getJson` helper, which returns `invalid` for anything it cannot parse.
+' a sync helper that returned `invalid` for anything it could not parse.
 ' So an expired secret and a code the user had not approved yet arrived as the
 ' same value, and the dialog polled a dead code forever with no feedback.
 '

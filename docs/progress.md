@@ -1727,6 +1727,12 @@ Not checked: whether Jellyfin sends a JSON body with a server error status, in w
 Closes when a timeout or empty answer during the token check keeps the saved sign-in, and only a rejected token clears it, with a Rooibos case for each outcome.
 NOTE: saved-token-cleared-on-network-error is not on origin/main yet (as of the last fetch): uncommitted. A worktree started from origin/main (a project's or a build's) will not have it: push or land that first.
 
+#### A saved user the server answers 404 for keeps their settings and preferences on the device `[fid: saved-user-404-full-cleanup]` `[captured 2026-12-19]` `[touches: source/loginRouter.bs#resolveUser, source/loginRouter.bs#validateSavedToken]`
+
+When the saved-token check gets a 404 for the saved user (`/Users/{userId}` answers 404 in every spec from 10.7.0 to 10.11.9, meaning the user no longer exists on the server), the user is gone, not only their sign-in. The `saved-token-cleared-on-network-error` fix (branch `fix/saved-token-network-error`) counts a 404 as rejected and clears the token, username and image tag, the same as a 401, but it leaves that user's registry section (their settings and preferences) and any saved-user entry for that server on the device, where the user picker can still list them.
+
+Asked for by the operator on 2026-12-19. Why not now: it needs its own design (what "everything for that user" is: the user's registry section, the saved-user list entry, cached avatars, per-user display keys), and it must never run on a 401 or 403, where the user still exists. Closes when a 404 from the saved-token check runs one user-deletion routine that removes every registry key the app keeps for that user on that server, with a Rooibos case per removed kind and a device check that the user picker no longer lists them.
+
 ### tests
 
 #### Remaining RTA gallery screens after #621 (`personDetails`/`seasonDetails`/`episodeDetails`/`audioDetails` are now done via the `openChildDetailByRowType` content-based row helper). Content-blocked on the richer custom server (zero demo content): `BoxSet`, `Photo`/`PhotoAlbum`, `MusicVideo`, Live TV, OSD per-button dialogs, and the non-cast extras rows (trailers/special features/similar). The `Networks` TV view is captured when the demo's series has a network, which varies, and skipped otherwise (`TV_NETWORK_PRESENT`). `[fid: rta-gallery-screens-remaining]` `[captured 2026-06-11]`
