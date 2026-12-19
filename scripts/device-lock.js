@@ -4,6 +4,8 @@
  *   import { acquireDeviceLock } from './device-lock.js'   // library
  *   node scripts/device-lock.js status                     // who holds it?
  *   node scripts/device-lock.js release [--force]          // recovery escape hatch
+ *   node scripts/device-lock.js release --holder-pid=<pid> --holder-started=<iso>
+ *                                                          // free it only from that holder
  *   node scripts/device-lock.js hold --host=<ip>           // hold for a VS Code F5 session
  *   node scripts/device-lock.js confirm-hold --host=<ip>   // exit 1 unless a hold covers it
  *   node scripts/device-lock.js release-hold               // end this checkout's holds
@@ -734,6 +736,78 @@ async function releaseRef(repo, token, ref, tookRef) {
 }
 
 /**
+ * Parses `release`'s holder flags: both, neither (null) or an `{ error }`.
+ *
+ * @param {string[]} argv
+ * @returns {{ pid: number, startedAt: string } | { error: string } | null}
+ */
+function holderFlags(argv) {
+  const value = (name) => argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+  const pid = value('holder-pid');
+  const startedAt = value('holder-started');
+  if (pid === undefined && startedAt === undefined) return null;
+  if (pid === undefined || startedAt === undefined) {
+    return {
+      error: 'release: pass both --holder-pid=<pid> and --holder-started=<iso>, or neither.',
+    };
+  }
+  if (!/^[1-9]\d*$/.test(pid) || !startedAt) {
+    return { error: 'release: --holder-pid must be a process id and --holder-started a time.' };
+  }
+  return { pid: Number(pid), startedAt };
+}
+
+/**
+ * Whether `release --holder-pid --holder-started` may delete the lock it read.
+ *
+ * Only a holder record that names the same `pid` and `startedAt` is that run's lock. A
+ * lock whose holder can't be read is kept: the module never infers in the deleting
+ * direction. A read can still be stale (see the header), and GitHub has no conditional
+ * ref delete, so a holder that changes between this read and the DELETE is not caught.
+ *
+ * @param {{ holder: object | null } | null | undefined} current `readDeviceLock()`'s answer,
+ *   `undefined` when the read threw.
+ * @param {{ pid: number, startedAt: string }} expected
+ * @returns {{ remove: boolean, code: 0 | 1, message: string }}
+ */
+function holderRelease(current, expected) {
+  if (current === null) return { remove: false, code: 0, message: 'already free' };
+  const holder = current?.holder;
+  if (!holder || holder.pid === undefined || !holder.startedAt) {
+    return {
+      remove: false,
+      code: 1,
+      message:
+        `could not tell who holds the lock, so it was left. Its lease expires within ${DEFAULT_LEASE_MS / 60_000} minutes;\n` +
+        '  to free it now: npm run device:release',
+    };
+  }
+  if (Number(holder.pid) === expected.pid && holder.startedAt === expected.startedAt) {
+    return { remove: true, code: 0, message: 'released' };
+  }
+  return {
+    remove: false,
+    code: 0,
+    message: `left the lock: it is held by ${describeHolder(holder)}, not by pid ${expected.pid}`,
+  };
+}
+
+/**
+ * Frees the lock only while the given holder still holds it. Resolves to `holderRelease()`'s
+ * verdict, after the DELETE when it removes.
+ */
+async function releaseHeldBy({ deviceHost, pid, startedAt }) {
+  const current = await readDeviceLock({ deviceHost }).catch(() => undefined);
+  const verdict = holderRelease(current, { pid, startedAt });
+  if (verdict.remove) {
+    const token = await getToken();
+    const repo = await getRepo();
+    await releaseRef(repo, token, `device-lock/${await resolveDeviceKey(deviceHost)}`, true);
+  }
+  return verdict;
+}
+
+/**
  * Keep a lease alive by re-stamping the tag date. Runs for every publisher, not
  * only watch mode. This is what makes DEFAULT_LEASE_MS a lease timeout rather
  * than a cap on run length.
@@ -984,6 +1058,9 @@ export const _internals = {
   liveSnapshotOwner,
   releaseRefusal,
   acceptedResidueLines,
+  holderFlags,
+  holderRelease,
+  releaseHeldBy,
 };
 
 /**
@@ -1248,10 +1325,21 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     // re-report, because accepting is what cleared the file a run would have found.
     for (const line of acceptedResidueLines(deviceStateRoot())) console.log(line);
   } else if (cmd === 'release') {
+    // `--force` skips only the snapshot-owner refusal; the holder check below is separate.
+    const holder = holderFlags(process.argv);
+    if (holder?.error) {
+      console.error(holder.error);
+      process.exit(1);
+    }
     const refusal = releaseRefusal(host, { force: process.argv.includes('--force') });
     if (refusal) {
       console.error(refusal);
       process.exit(1);
+    }
+    if (holder) {
+      const verdict = await releaseHeldBy({ deviceHost: host, ...holder });
+      (verdict.code ? console.error : console.log)(`[device-lock] ${verdict.message}`);
+      process.exit(verdict.code);
     }
     const token = await getToken();
     const repo = await getRepo();

@@ -27,21 +27,27 @@ const POLL_MS = 100;
  * @param {boolean} [o.waitOwner] Wait for the owner itself to exit, for an entry point that
  *   drives the device from its own process.
  * @param {boolean} o.releaseLock Whether the owner holds the device lock.
+ * @param {string} [o.lockStartedAt] The lock holder's `startedAt`. With the owner's pid it
+ *   names the holder, so the helper frees the lock only while the owner still holds it.
  */
-export function takeoverArgs({ owner, waitGroup, waitOwner = false, releaseLock }) {
+export function takeoverArgs({ owner, waitGroup, waitOwner = false, releaseLock, lockStartedAt }) {
   return [
     '--takeover',
     `--owner=${owner}`,
     ...(waitOwner ? ['--wait-owner'] : [`--wait-group=${waitGroup}`]),
-    ...(releaseLock ? ['--release-lock'] : []),
+    ...(releaseLock ? ['--release-lock', `--lock-started=${lockStartedAt}`] : []),
   ];
 }
 
 // A missing or low id turns the signals into something else: `kill(-0)` reaches this
 // helper's own group, and `kill(-1)` every process the user owns. Returns the error line.
-function badArgs({ owner, waitGroup, waitOwner }) {
+function badArgs({ owner, waitGroup, waitOwner, releaseLock, lockStartedAt }) {
   if ((waitGroup !== undefined) === Boolean(waitOwner)) {
     return '[rta-restore] pass exactly one of --wait-group=<pgid> and --wait-owner.';
+  }
+  // Without the holder's start time the helper cannot tell its owner's lock from the next run's.
+  if (releaseLock && !lockStartedAt) {
+    return "[rta-restore] --release-lock needs --lock-started=<iso>, the lock holder's start time.";
   }
   const pids = [['--owner', owner]];
   if (!waitOwner) pids.push(['--wait-group', waitGroup]);
@@ -76,8 +82,9 @@ async function waitForOwnerExit(owner, deps) {
 }
 
 /**
- * Takes over the owner's snapshot, waits for the device's last writer to exit, restores the
- * registry and relaunches the channel. Resolves to the exit code.
+ * Takes over the owner's snapshot, waits for the device's last writer to exit, starts the
+ * channel if it is closed, restores the registry and relaunches the channel. Resolves to the
+ * exit code.
  *
  * The last writer is Vitest's group (`waitGroup`) for `rta-run.js`, or the owner itself
  * (`waitOwner`) for an entry point that drives the device from its own process.
@@ -92,13 +99,24 @@ async function waitForOwnerExit(owner, deps) {
  * @param {number} [o.waitGroup] Vitest's process group.
  * @param {boolean} [o.waitOwner] Wait for the owner itself instead of a group.
  * @param {boolean} o.releaseLock Whether the owner held the device lock.
+ * @param {string} [o.lockStartedAt] The lock holder's start time, required with `releaseLock`;
+ *   `deps.release()` frees the lock only while that holder has it.
  * @param {{ file: string, values: object }} o.snapshot
  * @param {object} o.deps `adopt(owner, file)`, `groupGone(pgid)`, `killGroup(pgid)`,
- *   `killOwner(pid)`, `restore(values)`, `relaunch()`, `ownerAlive(pid)`, `release()`,
- *   `sleep(ms)`, `now()`, `log(line)`, `error(line)`.
+ *   `killOwner(pid)`, `ensureChannel()` (see `launchIfAbsent()`), `restore(values)`,
+ *   `relaunch()`, `ownerAlive(pid)`, `release()`, `sleep(ms)`, `now()`, `log(line)`,
+ *   `error(line)`.
  */
-export async function runTakeover({ owner, waitGroup, waitOwner, releaseLock, snapshot, deps }) {
-  const bad = badArgs({ owner, waitGroup, waitOwner });
+export async function runTakeover({
+  owner,
+  waitGroup,
+  waitOwner,
+  releaseLock,
+  lockStartedAt,
+  snapshot,
+  deps,
+}) {
+  const bad = badArgs({ owner, waitGroup, waitOwner, releaseLock, lockStartedAt });
   if (bad) {
     deps.error(bad);
     return 1;
@@ -120,6 +138,14 @@ export async function runTakeover({ owner, waitGroup, waitOwner, releaseLock, sn
       deps.killGroup(waitGroup);
       await waitUntil(gone, GROUP_KILL_WAIT_MS, deps);
     }
+  }
+
+  // A stop can land while the app is closed (mid cold start), and the restore needs the
+  // on-device component. A failed launch still goes on: the restore reports its own failure.
+  try {
+    await deps.ensureChannel();
+  } catch (e) {
+    deps.error(`[rta-restore] could not start the channel: ${e.message}`);
   }
 
   let ok = false;
@@ -149,6 +175,20 @@ async function releaseQuietly(deps) {
 }
 
 /**
+ * `deps.ensureChannel()`'s decision: launch the channel only when nothing listens on the
+ * on-device component's port. No boot wait here: the restore's first read already waits,
+ * bounded, for the component, and a hand-off at the end of every run should not pay a
+ * fixed sleep when the app is up.
+ *
+ * @param {object} o
+ * @param {() => Promise<boolean>} o.resident Whether the component answers (`odcIsResident`).
+ * @param {() => Promise<unknown>} o.launch Launches the dev channel.
+ */
+export async function launchIfAbsent({ resident, launch }) {
+  if (!(await resident())) await launch();
+}
+
+/**
  * A hand-off that finds no snapshot: the owner finished its own restore right before the
  * stop. `rta-run.js` waits on this helper and frees its own lock, so a group hand-off
  * only exits. An owner hand-off still holds the lock nobody else will free, so the helper
@@ -159,11 +199,19 @@ async function releaseQuietly(deps) {
  * @param {number} [o.waitGroup]
  * @param {boolean} [o.waitOwner]
  * @param {boolean} o.releaseLock
+ * @param {string} [o.lockStartedAt]
  * @param {object} o.deps `ownerAlive(pid)`, `killOwner(pid)`, `release()`, `sleep(ms)`,
  *   `now()`, `log(line)`, `error(line)`.
  */
-export async function takeoverWithoutSnapshot({ owner, waitGroup, waitOwner, releaseLock, deps }) {
-  const bad = badArgs({ owner, waitGroup, waitOwner });
+export async function takeoverWithoutSnapshot({
+  owner,
+  waitGroup,
+  waitOwner,
+  releaseLock,
+  lockStartedAt,
+  deps,
+}) {
+  const bad = badArgs({ owner, waitGroup, waitOwner, releaseLock, lockStartedAt });
   if (bad) {
     deps.error(bad);
     return 1;

@@ -398,8 +398,9 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
       );
     }
     // A live helper frees the lock itself once this process is gone (`runTakeover`).
-    // Freeing it here too would admit the next run mid-restore, and the helper's later
-    // release, which does not check who holds the lock, would delete that run's lock.
+    // Freeing it here too would admit the next run mid-restore. The helper's later release
+    // then leaves that run's lock, since it frees only this run's, but the restore would
+    // already have raced that run's deploy.
     if (!isProcessAlive(helperPid)) await lock.release().catch(() => {});
     process.exit(1);
   });
@@ -612,7 +613,12 @@ function handOff() {
   helperPid = spawnOutsideTree(
     [
       path.join(repoRoot, 'scripts', 'rta-restore.js'),
-      ...takeoverArgs({ owner: process.pid, waitGroup: child.pid, releaseLock: lock.held }),
+      ...takeoverArgs({
+        owner: process.pid,
+        waitGroup: child.pid,
+        releaseLock: lock.held,
+        lockStartedAt: lock.meta?.holder?.startedAt,
+      }),
     ],
     ci ? { env: { ...process.env, RTA_CI_RESTORE_ID: executionId } } : undefined,
   );

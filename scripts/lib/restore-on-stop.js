@@ -25,7 +25,8 @@ const RESTORE_SCRIPT = path.join(
  *
  * @param {object} o
  * @param {string} o.name The log prefix (`capture`, `demo`).
- * @param {{ held: boolean, release: () => Promise<unknown> }} o.lock
+ * @param {{ held: boolean, meta?: { holder?: { startedAt?: string } },
+ *   release: () => Promise<unknown> }} o.lock
  * @param {{ close: (outcome: string) => unknown }} o.run The run record.
  * @param {() => boolean} o.restorePending True from the snapshot until this process's own
  *   restore succeeds.
@@ -56,7 +57,12 @@ export function createStopHandler({ name, lock, run, restorePending, deps }) {
     let pid;
     try {
       pid = deps.spawnHelper(
-        takeoverArgs({ owner: deps.pid, waitOwner: true, releaseLock: lock.held }),
+        takeoverArgs({
+          owner: deps.pid,
+          waitOwner: true,
+          releaseLock: lock.held,
+          lockStartedAt: lock.meta?.holder?.startedAt,
+        }),
       );
     } catch (e) {
       // No helper means nobody restores: free the lock so the next run repairs the device

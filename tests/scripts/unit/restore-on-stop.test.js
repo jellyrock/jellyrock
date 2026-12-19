@@ -10,6 +10,7 @@ import { RUN_OUTCOMES } from '../../../scripts/run-record.js';
 
 const PID = 4242;
 const HELPER = 9191;
+const STARTED = '2026-12-18T22:00:00.000Z';
 
 function fakes({ pending = true, held = true, spawnThrows = null } = {}) {
   let clock = 0;
@@ -17,6 +18,7 @@ function fakes({ pending = true, held = true, spawnThrows = null } = {}) {
   const lines = { log: [], error: [] };
   const lock = {
     held,
+    meta: { holder: { pid: PID, startedAt: STARTED } },
     release: async () => calls.push(['release']),
   };
   const run = { close: (outcome) => calls.push(['close', outcome]) };
@@ -49,7 +51,16 @@ describe('createStopHandler', () => {
     await f.handler('SIGINT');
     expect(f.calls).toEqual([
       ['close', RUN_OUTCOMES.INTERRUPTED],
-      ['spawn', ['--takeover', `--owner=${PID}`, '--wait-owner', '--release-lock']],
+      [
+        'spawn',
+        [
+          '--takeover',
+          `--owner=${PID}`,
+          '--wait-owner',
+          '--release-lock',
+          `--lock-started=${STARTED}`,
+        ],
+      ],
       ['exit', 130],
     ]);
     expect(f.names()).not.toContain('release');

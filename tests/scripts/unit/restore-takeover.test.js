@@ -10,11 +10,13 @@ import {
   onTakeoverCrash,
   takeoverArgs,
   takeoverWithoutSnapshot,
+  launchIfAbsent,
   GROUP_EXIT_WAIT_MS,
 } from '../../../scripts/lib/restore-takeover.js';
 
 const OWNER = 4242;
 const GROUP = 5151;
+const STARTED = '2026-12-18T22:00:00.000Z';
 const SNAPSHOT = { file: '/tmp/registry-test.json', values: { JellyRock: { a: '1' } } };
 
 /**
@@ -30,6 +32,7 @@ function fakes({
   ownerSurvivesKill = false,
   adoptThrows = null,
   restoreThrows = null,
+  ensureThrows = null,
 } = {}) {
   let clock = 0;
   let killed = false;
@@ -45,6 +48,10 @@ function fakes({
     killGroup: (pgid) => {
       calls.push(['killGroup', pgid, clock]);
       killed = true;
+    },
+    ensureChannel: async () => {
+      calls.push(['ensureChannel', clock]);
+      if (ensureThrows) throw new Error(ensureThrows);
     },
     restore: async (values) => {
       calls.push(['restore', values, clock]);
@@ -73,7 +80,14 @@ function fakes({
 }
 
 const run = (deps, { releaseLock = true } = {}) =>
-  runTakeover({ owner: OWNER, waitGroup: GROUP, releaseLock, snapshot: SNAPSHOT, deps });
+  runTakeover({
+    owner: OWNER,
+    waitGroup: GROUP,
+    releaseLock,
+    lockStartedAt: STARTED,
+    snapshot: SNAPSHOT,
+    deps,
+  });
 
 describe('runTakeover', () => {
   it("refuses a snapshot the runner doesn't own, touching nothing else", async () => {
@@ -91,7 +105,13 @@ describe('runTakeover', () => {
     ['waitGroup', Number.NaN],
   ])('refuses %s %s, touching nothing', async (field, value) => {
     const f = fakes();
-    const args = { owner: OWNER, waitGroup: GROUP, releaseLock: true, snapshot: SNAPSHOT };
+    const args = {
+      owner: OWNER,
+      waitGroup: GROUP,
+      releaseLock: true,
+      lockStartedAt: STARTED,
+      snapshot: SNAPSHOT,
+    };
     expect(await runTakeover({ ...args, [field]: value, deps: f.deps })).toBe(1);
     expect(f.names()).toEqual([]);
     expect(f.lines.error.join('\n')).toMatch(/\[rta-restore\].*process id above 1/);
@@ -169,7 +189,14 @@ describe('runTakeover', () => {
 
 describe('runTakeover, waiting for the owner', () => {
   const runOwner = (deps, { releaseLock = true } = {}) =>
-    runTakeover({ owner: OWNER, waitOwner: true, releaseLock, snapshot: SNAPSHOT, deps });
+    runTakeover({
+      owner: OWNER,
+      waitOwner: true,
+      releaseLock,
+      lockStartedAt: STARTED,
+      snapshot: SNAPSHOT,
+      deps,
+    });
 
   it('waits for the owner to exit, then restores, reports and frees the lock', async () => {
     const f = fakes({ ownerExitsAt: 2_000 });
@@ -213,6 +240,7 @@ describe('runTakeover, waiting for the owner', () => {
       await runTakeover({
         owner: OWNER,
         releaseLock: true,
+        lockStartedAt: STARTED,
         snapshot: SNAPSHOT,
         ...modes,
         deps: f.deps,
@@ -229,6 +257,7 @@ describe('runTakeover, waiting for the owner', () => {
         owner: 1,
         waitOwner: true,
         releaseLock: true,
+        lockStartedAt: STARTED,
         snapshot: SNAPSHOT,
         deps: f.deps,
       }),
@@ -245,6 +274,7 @@ describe('takeoverWithoutSnapshot', () => {
         owner: OWNER,
         waitOwner: true,
         releaseLock: true,
+        lockStartedAt: STARTED,
         deps: f.deps,
       }),
     ).toBe(0);
@@ -259,6 +289,7 @@ describe('takeoverWithoutSnapshot', () => {
         owner: OWNER,
         waitOwner: true,
         releaseLock: true,
+        lockStartedAt: STARTED,
         deps: f.deps,
       }),
     ).toBe(1);
@@ -283,6 +314,7 @@ describe('takeoverWithoutSnapshot', () => {
         owner: OWNER,
         waitGroup: GROUP,
         releaseLock: true,
+        lockStartedAt: STARTED,
         deps: f.deps,
       }),
     ).toBe(0);
@@ -290,22 +322,135 @@ describe('takeoverWithoutSnapshot', () => {
   });
 });
 
+describe('starting the channel before the restore', () => {
+  it('runs after the group wait and before the restore', async () => {
+    const f = fakes({ groupExitsAt: 2_000 });
+    expect(await run(f.deps)).toBe(0);
+    expect(f.names()).toContain('ensureChannel');
+    expect(f.names()).toContain('restore');
+    expect(f.names().indexOf('ensureChannel')).toBeLessThan(f.names().indexOf('restore'));
+    expect(f.calls.find((c) => c[0] === 'ensureChannel')[1]).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it('runs after the owner wait and before the restore', async () => {
+    const f = fakes({ ownerExitsAt: 2_000 });
+    await runTakeover({
+      owner: OWNER,
+      waitOwner: true,
+      releaseLock: false,
+      snapshot: SNAPSHOT,
+      deps: f.deps,
+    });
+    expect(f.names()).toContain('ensureChannel');
+    expect(f.names()).toContain('restore');
+    expect(f.names().indexOf('ensureChannel')).toBeLessThan(f.names().indexOf('restore'));
+    expect(f.calls.find((c) => c[0] === 'ensureChannel')[1]).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it('is not reached while the owner survives the kill', async () => {
+    const f = fakes({ ownerExitsAt: Infinity, ownerSurvivesKill: true });
+    await runTakeover({
+      owner: OWNER,
+      waitOwner: true,
+      releaseLock: false,
+      snapshot: SNAPSHOT,
+      deps: f.deps,
+    });
+    expect(f.names()).not.toContain('ensureChannel');
+  });
+
+  it('still restores when the probe or launch fails, and the restore reports its own result', async () => {
+    const f = fakes({ ensureThrows: 'ECP launch refused' });
+    expect(await run(f.deps)).toBe(0);
+    expect(f.names()).toContain('restore');
+    expect(f.lines.error.join('\n')).toMatch(/could not start the channel: ECP launch refused/);
+    expect(f.lines.log.join('\n')).toMatch(/device registry restored/);
+  });
+
+  it('launches the channel when nothing is listening', async () => {
+    const launched = [];
+    await launchIfAbsent({ resident: async () => false, launch: async () => launched.push(1) });
+    expect(launched).toHaveLength(1);
+  });
+
+  it('leaves a running channel alone', async () => {
+    const launched = [];
+    await launchIfAbsent({ resident: async () => true, launch: async () => launched.push(1) });
+    expect(launched).toHaveLength(0);
+  });
+
+  it('passes a failed launch to its caller', async () => {
+    await expect(
+      launchIfAbsent({
+        resident: async () => false,
+        launch: async () => {
+          throw new Error('ECP launch refused');
+        },
+      }),
+    ).rejects.toThrow('ECP launch refused');
+  });
+});
+
 describe('takeoverArgs', () => {
-  it('builds the group form', () => {
-    expect(takeoverArgs({ owner: OWNER, waitGroup: GROUP, releaseLock: true })).toEqual([
+  it('builds the group form, naming the lock holder with --release-lock', () => {
+    expect(
+      takeoverArgs({ owner: OWNER, waitGroup: GROUP, releaseLock: true, lockStartedAt: STARTED }),
+    ).toEqual([
       '--takeover',
       `--owner=${OWNER}`,
       `--wait-group=${GROUP}`,
       '--release-lock',
+      `--lock-started=${STARTED}`,
     ]);
   });
 
-  it('builds the owner form, without --release-lock when no lock is held', () => {
-    expect(takeoverArgs({ owner: OWNER, waitOwner: true, releaseLock: false })).toEqual([
-      '--takeover',
-      `--owner=${OWNER}`,
-      '--wait-owner',
-    ]);
+  it('builds the owner form, with no lock flags when no lock is held', () => {
+    expect(
+      takeoverArgs({ owner: OWNER, waitOwner: true, releaseLock: false, lockStartedAt: STARTED }),
+    ).toEqual(['--takeover', `--owner=${OWNER}`, '--wait-owner']);
+  });
+});
+
+describe('the lock holder argument', () => {
+  it('refuses --release-lock without the holder start time, touching nothing', async () => {
+    const f = fakes();
+    expect(
+      await runTakeover({
+        owner: OWNER,
+        waitOwner: true,
+        releaseLock: true,
+        snapshot: SNAPSHOT,
+        deps: f.deps,
+      }),
+    ).toBe(1);
+    expect(f.names()).toEqual([]);
+    expect(f.lines.error.join('\n')).toMatch(/--release-lock needs --lock-started=<iso>/);
+  });
+
+  it('refuses it in a hand-off with no snapshot too', async () => {
+    const f = fakes();
+    expect(
+      await takeoverWithoutSnapshot({
+        owner: OWNER,
+        waitOwner: true,
+        releaseLock: true,
+        deps: f.deps,
+      }),
+    ).toBe(1);
+    expect(f.names()).toEqual([]);
+  });
+
+  it('needs no start time without --release-lock', async () => {
+    const f = fakes({ ownerExitsAt: 0 });
+    expect(
+      await runTakeover({
+        owner: OWNER,
+        waitOwner: true,
+        releaseLock: false,
+        snapshot: SNAPSHOT,
+        deps: f.deps,
+      }),
+    ).toBe(0);
   });
 });
 
