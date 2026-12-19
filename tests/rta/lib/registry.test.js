@@ -24,6 +24,8 @@ import {
   writeSnapshotFile,
   adoptSnapshotFile,
   snapshotRegistry,
+  signedOutOnRestart,
+  restoreFailureMessage,
 } from './registry.js';
 import { runsLedgerPath } from '../../../scripts/run-record.js';
 import { _internals as lockInternals } from '../../../scripts/device-lock.js';
@@ -85,32 +87,47 @@ describe('planRestore', () => {
 // a cold boot, so writing the snapshot's token back could never converge, and the
 // kept snapshot then wedged every LATER run. Reproduced on `.177` before the fix.
 describe('session credentials the app re-mints for itself', () => {
-  const SNAP = { user1: { authToken: 'token-A', username: 'demo', serverId: 'srv' } };
+  const SNAP = {
+    JellyRock: { active_user: 'user1' },
+    user1: { authToken: 'token-A', username: 'demo', serverId: 'srv' },
+  };
 
   it('accepts a token the app re-minted for the same user', () => {
     // THE regression gate. Byte-comparing this is what made the restore
     // unconvergeable; presence is what the guarantee actually rests on.
-    const live = { user1: { authToken: 'token-B', username: 'demo', serverId: 'srv' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { authToken: 'token-B', username: 'demo', serverId: 'srv' },
+    };
     expect(compareRegistries(SNAP, live)).toEqual([]);
   });
 
   it('still fails when the session was DESTROYED', () => {
     // The direction that matters: a device signed out is precisely the damage
     // this module exists to prevent, so the exemption must not cover it.
-    const live = { user1: { username: 'demo', serverId: 'srv' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { username: 'demo', serverId: 'srv' },
+    };
     expect(compareRegistries(SNAP, live).map((d) => d.key)).toEqual(['authToken']);
   });
 
   it('treats an empty-string token as destroyed, not as present', () => {
-    const live = { user1: { authToken: '', username: 'demo', serverId: 'srv' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { authToken: '', username: 'demo', serverId: 'srv' },
+    };
     expect(compareRegistries(SNAP, live).map((d) => d.key)).toEqual(['authToken']);
   });
 
   it('still fails when a credential was LEFT BEHIND in a section that had none', () => {
     // The leak direction: a token we added to a real user's section. Reported by
     // the appeared-key pass, which presence-comparison does not soften.
-    const saved = { user1: { username: 'demo' } };
-    const live = { user1: { username: 'demo', authToken: 'leaked' } };
+    const saved = { JellyRock: { active_user: 'user1' }, user1: { username: 'demo' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { username: 'demo', authToken: 'leaked' },
+    };
     expect(compareRegistries(saved, live).map((d) => d.key)).toEqual(['authToken']);
   });
 
@@ -118,7 +135,10 @@ describe('session credentials the app re-mints for itself', () => {
     // `username` and `serverId` are re-written by the same login with STABLE
     // values, so they stay byte-asserted. Widening the exemption to the app's whole
     // `sessionKeys` list would buy nothing and cost the assertion.
-    const live = { user1: { authToken: 'token-B', username: 'someone-else', serverId: 'srv' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { authToken: 'token-B', username: 'someone-else', serverId: 'srv' },
+    };
     expect(compareRegistries(SNAP, live).map((d) => d.key)).toEqual(['username']);
   });
 
@@ -129,12 +149,18 @@ describe('session credentials the app re-mints for itself', () => {
     // refuted it: with an invalid token planted on purpose, the restore left that
     // token in place and reported converged. "As we found it" means the USER's
     // value. If it has expired the app re-logins on next boot, as it would anyway.
-    const live = { user1: { authToken: 'token-B', username: 'demo', serverId: 'srv' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { authToken: 'token-B', username: 'demo', serverId: 'srv' },
+    };
     expect(planRestore(SNAP, live).writes).toEqual({ user1: { authToken: 'token-A' } });
   });
 
   it('restores a credential the device lost entirely', () => {
-    const live = { user1: { username: 'demo', serverId: 'srv' } };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { username: 'demo', serverId: 'srv' },
+    };
     expect(planRestore(SNAP, live).writes).toEqual({ user1: { authToken: 'token-A' } });
   });
 
@@ -144,14 +170,23 @@ describe('session credentials the app re-mints for itself', () => {
     // block in `session.bs` (both branches), written from the same login response.
     // That reasoning is exactly what a test has to pin, because nothing else will
     // catch it if the set and the app's write block ever drift apart.
-    const saved = { user1: { primaryImageTag: 'tag-A', username: 'demo' } };
+    const saved = {
+      JellyRock: { active_user: 'user1' },
+      user1: { primaryImageTag: 'tag-A', username: 'demo' },
+    };
     expect(
-      compareRegistries(saved, { user1: { primaryImageTag: 'tag-B', username: 'demo' } }),
+      compareRegistries(saved, {
+        JellyRock: { active_user: 'user1' },
+        user1: { primaryImageTag: 'tag-B', username: 'demo' },
+      }),
     ).toEqual([]);
     // ...and only on the same terms: losing it is still a difference.
-    expect(compareRegistries(saved, { user1: { username: 'demo' } }).map((d) => d.key)).toEqual([
-      'primaryImageTag',
-    ]);
+    expect(
+      compareRegistries(saved, {
+        JellyRock: { active_user: 'user1' },
+        user1: { username: 'demo' },
+      }).map((d) => d.key),
+    ).toEqual(['primaryImageTag']);
   });
 });
 
@@ -278,6 +313,98 @@ describe('compareRegistries', () => {
       JellyRock: { available_users: '[{"username":"testuser"},{"username":"demo"}]' },
     };
     expect(compareRegistries(saved, live)).toHaveLength(1);
+  });
+
+  it('ignores a homeSection key that changed, vanished or appeared', () => {
+    const saved = { user1: { homeSection0: 'resume', homeSection1: 'nextup', username: 'demo' } };
+    const live = {
+      user1: { homeSection0: 'latestmedia', homeSection2: 'resume', username: 'demo' },
+    };
+    expect(compareRegistries(saved, live)).toEqual([]);
+  });
+
+  it('still writes a homeSection key back', () => {
+    const saved = { user1: { homeSection0: 'resume', homeSection1: 'nextup', username: 'demo' } };
+    const live = {
+      user1: { homeSection0: 'latestmedia', homeSection2: 'resume', username: 'demo' },
+    };
+    expect(planRestore(saved, live).writes.user1).toEqual({
+      homeSection0: 'resume',
+      homeSection1: 'nextup',
+      homeSection2: null,
+    });
+  });
+});
+
+describe('the credential exemption covers only the active user', () => {
+  it("holds another user's token to its value", () => {
+    const saved = {
+      JellyRock: { active_user: 'user1' },
+      user1: { authToken: 'a' },
+      user2: { authToken: 'b' },
+    };
+    const live = {
+      JellyRock: { active_user: 'user1' },
+      user1: { authToken: 'a2' },
+      user2: { authToken: 'b2' },
+    };
+    expect(compareRegistries(saved, live).map((d) => `${d.section}.${d.key}`)).toEqual([
+      'user2.authToken',
+    ]);
+  });
+
+  it('holds every token to its value when the snapshot was taken signed out', () => {
+    expect(
+      compareRegistries({ user1: { authToken: 'a' } }, { user1: { authToken: 'a2' } }),
+    ).toHaveLength(1);
+  });
+});
+
+describe('signedOutOnRestart', () => {
+  const saved = { JellyRock: { active_user: 'u' }, u: { authToken: 't', username: 'rta' } };
+
+  it('names the user the app signed out on the restart', () => {
+    expect(signedOutOnRestart(saved, { JellyRock: {}, u: {} })).toEqual({
+      section: 'u',
+      username: 'rta',
+    });
+  });
+
+  it('is null when the active user is still signed in', () => {
+    expect(signedOutOnRestart(saved, clone(saved))).toBeNull();
+  });
+
+  it('is null when the verify read came back empty', () => {
+    expect(signedOutOnRestart(saved, {})).toBeNull();
+  });
+
+  it('is null when the snapshot was taken signed out', () => {
+    expect(signedOutOnRestart({ u: { username: 'rta' } }, { u: {} })).toBeNull();
+  });
+});
+
+describe('restoreFailureMessage', () => {
+  const base = {
+    label: 'restoreRegistry',
+    attempts: 3,
+    diffs: [{}],
+    detail: '    x',
+    snapshotFile: '/s.json',
+  };
+
+  it('sends a signed-out device to --accept and a fresh sign-in, not another restore', () => {
+    const text = restoreFailureMessage({
+      ...base,
+      signedOut: { section: 'u', username: 'rta' },
+    });
+    expect(text).toContain('npm run rta:restore -- --accept, then sign in as "rta"');
+    expect(text).not.toContain('Recover with: npm run rta:restore  (');
+  });
+
+  it('keeps the plain restore advice for any other difference', () => {
+    const text = restoreFailureMessage({ ...base, signedOut: null });
+    expect(text).toContain('Recover with: npm run rta:restore  (snapshot kept at /s.json)');
+    expect(text).toContain('failed after 3 attempts');
   });
 });
 
