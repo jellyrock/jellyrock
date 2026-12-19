@@ -435,7 +435,7 @@
       "slug": "trickplay",
       "title": "Trickplay (preview thumbnails while seeking)",
       "pitch": "See preview pictures of the scene you're skipping to while you fast-forward or rewind.",
-      "intro": "When you fast-forward, rewind, or skip through a video, JellyRock shows a row of preview pictures above the progress bar: the scene at the point you'd land on in the middle, with the scenes before and after it on each side. So you can stop on the exact scene you want, without guessing. It works with Jellyfin's default trickplay settings, so your server needs no changes.",
+      "intro": "When you fast-forward, rewind, or skip through a video, JellyRock shows a row of preview pictures above the progress bar: the scene at the point you'd land on in the middle, with the scenes before and after it on each side. So you can stop on the exact scene you want, without guessing. It supports Jellyfin's default 10 by 10 trickplay tiles, so default server settings need no changes.",
       "needs": [
         "Jellyfin 10.9 or later",
         "Trickplay images for the video on your server"
