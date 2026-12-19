@@ -512,6 +512,8 @@ async function createHolderTag(repo, token, deviceHost, holder) {
  * been released and freshly retaken by someone else. A gap decorrelates them.
  * This costs STEAL_CONFIRM_MS on the rare crashed-holder path and nothing at all
  * on the normal one.
+ *
+ * A failed confirming read or DELETE steals nothing.
  */
 async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
   // `acquiredAt` is the tag date, which every heartbeat re-stamps, so this is
@@ -519,7 +521,7 @@ async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
   const renewed = current.acquiredAt ? Date.parse(current.acquiredAt) : NaN;
   if (!Number.isFinite(renewed) || Date.now() - renewed < leaseMs) return false;
   await new Promise((r) => setTimeout(r, STEAL_CONFIRM_MS));
-  const confirm = await readDeviceLock({ deviceHost });
+  const confirm = await readDeviceLock({ deviceHost }).catch(() => null);
   if (!confirm || confirm.tagSha !== current.tagSha) return false;
   const stillExpired = confirm.acquiredAt && Date.now() - Date.parse(confirm.acquiredAt) >= leaseMs;
   if (!stillExpired) return false;
@@ -528,8 +530,15 @@ async function stealIfExpired(repo, token, ref, deviceHost, current, leaseMs) {
     { method: 'DELETE', token },
     'steal',
     ref.slice('device-lock/'.length),
-  );
-  return del.status === 204 || del.status === 200;
+  ).catch(() => null);
+  return del?.status === 204 || del?.status === 200;
+}
+
+/** The refusal's extra line when a local holder's process is not running on this machine, or ''. */
+function deadLocalHolderLine(holder, deviceHost) {
+  if (isCI() || holder?.where !== 'local') return '';
+  if (!Number.isInteger(holder.pid) || isProcessAlive(holder.pid)) return '';
+  return `\n        pid ${holder.pid} is not running on this machine. If that run was here, it was killed:\n        free the device with \`ROKU_IP=${deviceHost} npm run device:release\``;
 }
 
 /**
@@ -626,7 +635,8 @@ export async function acquireDeviceLock({
 
     let contender = null;
     if (conflict) {
-      const current = await readDeviceLock({ deviceHost });
+      // A failed read leaves the CAS verdict standing.
+      const current = await readDeviceLock({ deviceHost }).catch(() => null);
       if (current && (await stealIfExpired(repo, token, ref, deviceHost, current, leaseMs))) {
         console.warn(
           `[device-lock] stole an expired lease held by ${describeHolder(current.holder)}`,
@@ -638,7 +648,12 @@ export async function acquireDeviceLock({
       // said so.
       contender = current?.holder ?? { what: 'another device run' };
     } else if (cannotWrite) {
-      const current = await readDeviceLock({ deviceHost });
+      let current;
+      try {
+        current = await readDeviceLock({ deviceHost });
+      } catch (e) {
+        return unavailable(`could not read the device lock (${e.message})`);
+      }
       if (current) contender = current.holder ?? { what: 'a device run' };
     }
 
@@ -646,8 +661,9 @@ export async function acquireDeviceLock({
       // Do not sit on our own ref while refusing.
       if (tookRef) await releaseRef(repo, token, ref, true);
       throw new Error(
-        `The Roku at ${deviceHost} is in use by ${describeHolder(contender)}.\n` +
-          `        Wait for it, or run \`ROKU_IP=${deviceHost} npm run device:status\` for detail.\n` +
+        `The Roku at ${deviceHost} is in use by ${describeHolder(contender)}.` +
+          deadLocalHolderLine(contender, deviceHost) +
+          `\n        Wait for it, or run \`ROKU_IP=${deviceHost} npm run device:status\` for detail.\n` +
           `        Another Roku on the LAN is free game: ROKU_IP=<other-ip> npm run <script>` +
           (isCI() ? '' : '\n        Override (at your own risk): RTA_SKIP_LOCK=1'),
       );
@@ -1057,6 +1073,7 @@ export function confirmHold({ deviceHost, dir = '.device-runs' }) {
 }
 
 export const _internals = {
+  STEAL_CONFIRM_MS,
   deviceKey,
   resolveDeviceKey,
   /** Test seam: avoids needing a real Roku on the LAN. */

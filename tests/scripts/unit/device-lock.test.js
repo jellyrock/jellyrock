@@ -10,7 +10,7 @@
 // 2026-08-10 (see the module header): 201 on create, 422 "Reference already
 // exists" on a conflicting create, 204 on delete.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
@@ -510,6 +510,101 @@ describe('device-lock: acquiring', () => {
       mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE }),
     ).rejects.toThrow(`ROKU_IP=${DEVICE} npm run device:status`);
   });
+
+  it('refuses as in use when the lock read fails after a conflict', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    mod._internals.setTransport(async (pathname, opts) => {
+      if (pathname.includes('/git/ref/device-lock/') && (!opts?.method || opts.method === 'GET'))
+        throw new Error('ECONNRESET');
+      return gh.handler(pathname, opts);
+    });
+
+    const run = mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE });
+    await expect(run).rejects.toThrow(/in use by another device run/);
+    await expect(run).rejects.not.toThrow(/ECONNRESET/);
+  });
+
+  it('keeps an expired lease when its confirming read fails', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const first = await mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    first.stopRefresh();
+    let lockReads = 0;
+    mod._internals.setTransport(async (pathname, opts) => {
+      if (
+        pathname.includes('/git/ref/device-lock/') &&
+        (!opts?.method || opts.method === 'GET') &&
+        ++lockReads > 1
+      )
+        throw new Error('ECONNRESET');
+      return gh.handler(pathname, opts);
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const run = mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE, leaseMs: 0 });
+      const verdict = expect(run).rejects.toThrow(/in use by test:rta/);
+      await vi.advanceTimersByTimeAsync(mod._internals.STEAL_CONFIRM_MS);
+      await verdict;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+  });
+
+  describe('a holder record that is not this process', () => {
+    /** Put a holder's lock into the fake, as another run would have left it. */
+    async function seedHolder(gh, holder) {
+      const tag = await gh.handler(`/repos/${REPO}/git/tags`, {
+        method: 'POST',
+        body: {
+          message: JSON.stringify(holder),
+          tagger: { date: new Date().toISOString() },
+        },
+      });
+      gh.refs.set(`device-lock/${DEVICE_KEY}`, tag.json.sha);
+    }
+    const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
+    const acquireMessage = async (gh) => {
+      mod._internals.setTransport(gh.handler);
+      try {
+        await mod.acquireDeviceLock({ what: 'screenshots', deviceHost: DEVICE });
+      } catch (e) {
+        return e.message;
+      }
+      throw new Error('expected a refusal');
+    };
+
+    it("names device:release when a local holder's process is not running here", async () => {
+      const gh = fakeGitHub();
+      const pid = deadPid();
+      await seedHolder(gh, { pid, what: 'measure', where: 'local' });
+      const message = await acquireMessage(gh);
+      expect(message.split('\n')[0]).toMatch(
+        new RegExp(`^The Roku at ${DEVICE} is in use by measure `),
+      );
+      expect(message).toContain(`pid ${pid} is not running on this machine`);
+      expect(message).toContain(`ROKU_IP=${DEVICE} npm run device:release`);
+    });
+
+    it('adds no hint for a local holder whose process is running', async () => {
+      const gh = fakeGitHub();
+      await seedHolder(gh, { pid: process.pid, what: 'measure', where: 'local' });
+      expect(await acquireMessage(gh)).not.toContain('is not running on this machine');
+    });
+
+    it('adds no hint in CI', async () => {
+      const gh = fakeGitHub();
+      await seedHolder(gh, { pid: deadPid(), what: 'measure', where: 'local' });
+      process.env.GITHUB_ACTIONS = 'true';
+      try {
+        expect(await acquireMessage(gh)).not.toContain('is not running on this machine');
+      } finally {
+        delete process.env.GITHUB_ACTIONS;
+      }
+    });
+  });
 });
 
 describe('device-lock: releasing the ref', () => {
@@ -833,6 +928,38 @@ describe('device-lock: read-only (CI) mode', () => {
     await expect(run).rejects.toThrow(/no GitHub token/);
     await expect(run).rejects.toThrow(/RTA_SKIP_LOCK=1/);
     expect(gh.refs.size).toBe(0);
+  });
+
+  it('degrades a CI run whose lock read fails', async () => {
+    await goTokenless();
+    process.env.GITHUB_ACTIONS = 'true';
+    const gh = fakeGitHub();
+    mod._internals.setTransport(async (pathname, opts) => {
+      if (pathname.includes('/git/ref/device-lock/') && (!opts?.method || opts.method === 'GET'))
+        throw new Error('ECONNRESET');
+      return gh.handler(pathname, opts);
+    });
+
+    const lock = await mod.acquireDeviceLock({ what: 'test:all', deviceHost: DEVICE });
+
+    expect(lock.degraded).toBe(true);
+    expect(lock.meta.reason).toMatch(/could not read the device lock/);
+  });
+
+  it('refuses a local run whose lock read fails, naming the reason and the override', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(async (pathname, opts) => {
+      if (pathname === '/repos/' + REPO + '/git/refs' && opts?.method === 'POST') {
+        return { status: 403, json: {} };
+      }
+      if (pathname.includes('/git/ref/device-lock/') && (!opts?.method || opts.method === 'GET'))
+        throw new Error('ECONNRESET');
+      return gh.handler(pathname, opts);
+    });
+
+    const run = mod.acquireDeviceLock({ what: 'test:rta', deviceHost: DEVICE });
+    await expect(run).rejects.toThrow(/could not read the device lock/);
+    await expect(run).rejects.toThrow(/RTA_SKIP_LOCK=1/);
   });
 });
 
