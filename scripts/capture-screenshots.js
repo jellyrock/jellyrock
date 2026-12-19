@@ -77,11 +77,7 @@ import {
   seedLibraryLanding,
   assertSeedTookEffect,
 } from '../tests/rta/lib/seed.js';
-import {
-  snapshotRegistry,
-  restoreRegistry,
-  armRestoreOnInterrupt,
-} from '../tests/rta/lib/registry.js';
+import { snapshotRegistry, restoreRegistry } from '../tests/rta/lib/registry.js';
 import {
   firstUnmetRequirement,
   withScreenState,
@@ -103,6 +99,7 @@ import {
 } from './lib/screenshot-gallery.js';
 import { generateIndex } from './screenshots-index.js';
 import { summarizeSkips } from './lib/capture-skips.js';
+import { installRestoreOnStop } from './lib/restore-on-stop.js';
 
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -513,35 +510,12 @@ async function main() {
     run: 'capture-screenshots',
     serverResetsHourly: serverResetsHourly(server),
   });
-  // Registered BEFORE armRestoreOnInterrupt() below, which installs its own signal
-  // handlers ending in process.exit(). Node runs listeners in registration order,
-  // so this gets to start the release first.
-  //
-  // The two windows need OPPOSITE handling, and getting either wrong is a real
-  // failure. Both were measured on `.177`:
-  //
-  //  - Armed: do not await, and do not exit. `await lock.release(); process.exit(130)`
-  //    used to win the race against armRestore's registry restore, which takes tens of
-  //    seconds (the release is a GitHub DELETE, usually under a second and retried up
-  //    to three times within `RELEASE_TRY_MS` each in `device-lock.js`, or a no-op when
-  //    degraded), killing the restore and leaving the device signed into the demo
-  //    server: the #800 bug, live on this path until now. That handler owns the exit
-  //    here.
-  //  - Not armed: there is nothing to restore and nothing else will exit, so this
-  //    handler must. But it must AWAIT the release first: a fire-and-forget DELETE
-  //    that never lands strands the lock for the full 15-minute lease, which then
-  //    refuses the next run outright.
-  let restoreArmed = false;
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, async () => {
-      if (restoreArmed) {
-        void lock.release(); // the ~30s restore gives the DELETE time to land
-        return;
-      }
-      await lock.release();
-      process.exit(130);
-    });
-  }
+  // A stop before the snapshot below only frees the lock. Once it is taken, the restore is
+  // handed to a helper outside this process's tree and this process exits: a task stop
+  // kills the tree about a second after its first signal, far sooner than a restore ends.
+  // A matrix run takes tens of minutes, so it is the most likely thing anyone stops.
+  let restorePending = false;
+  installRestoreOnStop({ name: 'capture', lock, run, restorePending: () => restorePending });
 
   if (deploy) {
     console.log('Deploying screenshot build (ENABLE_RTA) ...');
@@ -551,10 +525,8 @@ async function main() {
   // Good citizen: snapshot the device's current session so we can restore it after
   // (capturing logs the device into the capture server; we put it back the way we found it).
   const savedRegistry = await snapshotRegistry();
-  // A matrix run takes tens of minutes, so it is the most likely thing anyone Ctrl-Cs, and the
-  // `finally` below is not reached when the process is killed.
-  armRestoreOnInterrupt(savedRegistry);
-  restoreArmed = true; // from here the restore handler owns the exit (see above)
+  // The `finally` below is not reached when the process is stopped, so a stop hands off.
+  restorePending = true;
 
   const captureServer = plan.signIn;
   console.log(`Authenticating ${captureServer.username}@${captureServer.url} ...`);
@@ -748,6 +720,7 @@ async function main() {
   } finally {
     console.log('\nRestoring original device session ...');
     await restoreRegistry(savedRegistry);
+    restorePending = false;
     await ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }).catch(() => {});
   }
 
@@ -775,9 +748,8 @@ async function main() {
 main().catch(async (e) => {
   console.error('capture failed:', e?.stack || e?.message || e);
   // No endRun here: `beginRun` arms a process-exit net that folds any run an entry
-  // point did not close, which covers this path AND the interrupt above, where a
-  // hand-rolled call could not run at all, because armRestoreOnInterrupt owns the
-  // exit. See `armCloseOnExit` in scripts/run-record.js.
+  // point did not close, which covers this path. A stop closes its own run
+  // (`installRestoreOnStop`). See `armCloseOnExit` in scripts/run-record.js.
   await activeLock?.release();
   process.exit(1);
 });

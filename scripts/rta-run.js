@@ -54,6 +54,7 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { stopBeforeSuite, crashedAtLaunch, reportAppCrashes } from './lib/rta-early-exit.js';
+import { takeoverArgs } from './lib/restore-takeover.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { loadKnownFailures } from './lib/known-failures.js';
 import {
@@ -611,10 +612,7 @@ function handOff() {
   helperPid = spawnOutsideTree(
     [
       path.join(repoRoot, 'scripts', 'rta-restore.js'),
-      '--takeover',
-      `--owner=${process.pid}`,
-      `--wait-group=${child.pid}`,
-      ...(lock.held ? ['--release-lock'] : []),
+      ...takeoverArgs({ owner: process.pid, waitGroup: child.pid, releaseLock: lock.held }),
     ],
     ci ? { env: { ...process.env, RTA_CI_RESTORE_ID: executionId } } : undefined,
   );

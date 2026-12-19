@@ -393,9 +393,8 @@ export function signalPolicy(signal, { kind = null, host = null, interrupted = f
   if (interrupted) {
     // Never trap someone in an un-killable process. The snapshot is on disk before any
     // seeding, so abandoning is recoverable rather than destructive: the same trade
-    // `armRestoreOnInterrupt` makes in `tests/rta/lib/registry.js`, and the reason the
-    // repair command travels with the message rather than being left to the summary
-    // (there will not be one).
+    // `rta-run.js` makes on a second Ctrl-C, and the reason the repair command travels
+    // with the message rather than being left to the summary (there will not be one).
     return {
       lines: [
         `second ${signal} — abandoning the restore, exiting now.`,

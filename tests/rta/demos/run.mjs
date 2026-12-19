@@ -18,10 +18,11 @@
 import { PUBLIC_DEMO_SERVER, RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, firstMovie } from '../lib/jellyfin.js';
 import { seedHome, seedHomeWithSavedServers } from '../lib/seed.js';
-import { snapshotRegistry, restoreRegistry, armRestoreOnInterrupt } from '../lib/registry.js';
+import { snapshotRegistry, restoreRegistry } from '../lib/registry.js';
 import { setupRtaEnv, relaunch, hardRelaunch, ecp, odc } from '../lib/driver.js';
 import { acquireDeviceLock } from '../../../scripts/device-lock.js';
 import { beginRun, RUN_OUTCOMES } from '../../../scripts/run-record.js';
+import { installRestoreOnStop } from '../../../scripts/lib/restore-on-stop.js';
 import { setFailureContext } from '../lib/diagnostics.js';
 import {
   press,
@@ -210,33 +211,21 @@ async function main() {
   // ruined take.
   const run = beginRun({ lock: activeLock, run: 'demo' });
   setFailureContext({ take: take.name });
-  // Registered BEFORE armRestoreOnInterrupt() below, because that installs its
-  // own signal handlers which end in process.exit(). Node runs listeners in
-  // registration order, so this gets to start the release first. It is
-  // fire-and-forget by necessity: on the abandon path the process leaves
-  // before the DELETE lands, and the lock's TTL is what covers that.
-  //
-  // Exiting is conditional for the same reason it is in capture-screenshots: once
-  // the restore is armed that handler owns the exit, but BEFORE it is armed nothing
-  // else would exit, so a bare fire-and-forget swallows the signal and hangs the
-  // run through the relaunch + snapshot below.
-  let restoreArmed = false;
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, async () => {
-      if (restoreArmed) {
-        void activeLock?.release();
-        return;
-      }
-      await activeLock?.release();
-      process.exit(130);
-    });
-  }
+  // A stop before the snapshot below only frees the lock. Once it is taken, the restore is
+  // handed to a helper outside this process's tree and this process exits: a task stop
+  // kills the tree about a second after its first signal, far sooner than a restore ends.
+  let restorePending = false;
+  installRestoreOnStop({
+    name: 'demo',
+    lock: activeLock,
+    run,
+    restorePending: () => restorePending,
+  });
   // Wake the device + bring the RTA channel (and its ODC component) up BEFORE the first registry
   // call: snapshotRegistry is an ODC call and would fail on a suspended/relaunched device.
   await relaunch();
   const saved = await snapshotRegistry(); // restore the real session afterward, no matter what
-  armRestoreOnInterrupt(saved); // ...including when the operator Ctrl-Cs a recording
-  restoreArmed = true; // from here the restore handler owns the exit (see above)
+  restorePending = true; // ...including when the operator stops a recording
   let cleanlyRestored = false;
   try {
     const sessions = {};
@@ -278,10 +267,11 @@ async function main() {
     // `process.on('exit')` handler, where a write to a PIPE is asynchronous on
     // macOS, so `npm run demo | tee` can lose the summary entirely
     // (`exit-net-summary-lost-on-macos-pipe` in tech-debt.md). This is the path
-    // that can afford an explicit close, so it takes it; the net still covers the
-    // interrupt and early-exit paths, where nothing here could run.
+    // that can afford an explicit close, so it takes it; a stop closes its own, and the
+    // net still covers the early-exit paths, where nothing here could run.
     run.close(RUN_OUTCOMES.PASSED);
     await restoreRegistry(saved);
+    restorePending = false;
     await relaunch();
     cleanlyRestored = true;
     console.log('· session restored — app relaunched into your real session.');
@@ -291,15 +281,15 @@ async function main() {
     // relaunch could flash the real session on camera mid-take.
     if (!cleanlyRestored) {
       await restoreRegistry(saved);
+      restorePending = false;
       console.log('· session restored to the registry after an early exit (app not relaunched).');
     }
   }
 }
 
-// Neither of these folds the run: the clean path already closed it above, and on
-// every other path `beginRun`'s process-exit net does. That net is what covers the
-// interrupt, where armRestoreOnInterrupt owns the exit and a hand-rolled call could
-// never run at all. See `armCloseOnExit` in scripts/run-record.js.
+// Neither of these folds the run: the clean path already closed it above, a stop
+// closes its own (`installRestoreOnStop`), and on every other path `beginRun`'s
+// process-exit net does. See `armCloseOnExit` in scripts/run-record.js.
 main()
   .then(async () => {
     await activeLock?.release();

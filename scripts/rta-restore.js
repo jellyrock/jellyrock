@@ -32,17 +32,21 @@
  * refusal below for why that is normally the wrong thing to do.
  *
  *   node scripts/rta-restore.js --takeover --owner=<pid> --wait-group=<pgid> [--release-lock]
+ *   node scripts/rta-restore.js --takeover --owner=<pid> --wait-owner [--release-lock]
  *
- * ...is how `rta-run.js` restores: it starts this as a helper outside its own process
- * tree, so a stop that kills the runner cannot cut the restore short. The helper adopts
- * the snapshot, waits for Vitest's group to exit, restores, and releases the device lock.
+ * ...is how an RTA entry point restores on a stop: it starts this as a helper outside its
+ * own process tree, so a stop that kills the entry point cannot cut the restore short. The
+ * helper adopts the snapshot, waits for the device's last writer to exit, restores, and
+ * releases the device lock. `rta-run.js` passes `--wait-group`, Vitest's group;
+ * `screenshots:capture` and `demo` drive the device from their own process, hand off and
+ * exit, and pass `--wait-owner`. `takeoverArgs()` in `lib/restore-takeover.js` builds both.
  */
 import { setupRtaEnv, ecp, device } from '../tests/rta/lib/driver.js';
 import { readSnapshotFile, restoreRegistry, adoptSnapshotFile } from '../tests/rta/lib/registry.js';
 import { sleep } from '../tests/rta/lib/steps.js';
 import { RTA_CONFIG } from '../tests/rta/config.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
-import { runTakeover, onTakeoverCrash } from './lib/restore-takeover.js';
+import { runTakeover, onTakeoverCrash, takeoverWithoutSnapshot } from './lib/restore-takeover.js';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,7 +65,7 @@ setupRtaEnv();
 const host = device.getCurrentDeviceConfig().host;
 
 const snapshot = readSnapshotFile();
-if (!snapshot) {
+if (!snapshot && !takeover) {
   console.log(`Nothing to restore: no saved registry snapshot for ${host}.`);
   console.log('(A snapshot only survives a run that failed to restore — this is the good case.)');
   process.exit(0);
@@ -73,6 +77,8 @@ if (takeover) {
     'device-lock.js',
   );
   const owner = Number(arg('owner'));
+  const waitGroup = arg('wait-group') === undefined ? undefined : Number(arg('wait-group'));
+  const waitOwner = process.argv.includes('--wait-owner');
   const releaseLock = process.argv.includes('--release-lock');
   const deps = {
     adopt: adoptSnapshotFile,
@@ -91,6 +97,13 @@ if (takeover) {
         /* gone meanwhile */
       }
     },
+    killOwner: (pid) => {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        /* gone meanwhile */
+      }
+    },
     restore: (values) => restoreRegistry(values),
     relaunch: () => ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }),
     ownerAlive: isProcessAlive,
@@ -104,8 +117,12 @@ if (takeover) {
     now: Date.now,
     log: (line) => console.log(line),
     error: (line) => console.error(line),
-    snapshotLeft: () => fs.existsSync(snapshot.file),
+    snapshotLeft: () => Boolean(snapshot) && fs.existsSync(snapshot.file),
   };
+  // The owner may have finished its own restore right before the stop.
+  if (!snapshot) {
+    process.exit(await takeoverWithoutSnapshot({ owner, waitGroup, waitOwner, releaseLock, deps }));
+  }
   // A reset ODC socket raises an `error` event outside runTakeover()'s await chain.
   let crashed = false;
   for (const event of ['uncaughtException', 'unhandledRejection']) {
@@ -117,7 +134,8 @@ if (takeover) {
   }
   const code = await runTakeover({
     owner,
-    waitGroup: Number(arg('wait-group')),
+    waitGroup,
+    waitOwner,
     releaseLock,
     snapshot,
     deps,

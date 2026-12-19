@@ -1625,7 +1625,7 @@ let netArmed = false;
  * The safety net that closes a run nobody closed.
  *
  * The entry points hand their exit to signal handlers ending in `process.exit()`
- * (`armRestoreOnInterrupt`'s among them), so an explicit `endRun` on the happy path
+ * (`installRestoreOnStop`'s among them), so an explicit `endRun` on the happy path
  * alone skips the fold on exactly the interrupt a long matrix run is most
  * likely to end with. Registering here rather than in each entry point is what
  * keeps that true for an entry point added later.

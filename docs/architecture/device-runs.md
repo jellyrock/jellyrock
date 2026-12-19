@@ -111,7 +111,9 @@ An RTA run drives a device someone uses, so it owns the device's registry for th
   - **It lives outside `out/`** for the ledger's reason: a build would delete it before the next run could use it to repair the device.
   - **It is shared across entry points,** so a device stranded by `npm run demo` is repaired by the next `test:rta`, and `rta:restore` finds it with no arguments.
   - **It is your real registry, `authToken` included,** so treat it as a secret. It is gitignored, and nothing prints its contents. Only a checked restore or `rta:restore` removes it, so it can sit there indefinitely.
-- **The lifecycle can't live inside Vitest.** A plain `kill` of the runner, or an agent stopping its task, still restores, because the restore runs in a helper outside the runner's process tree. `afterAll` never runs in a killed process, and Vitest's own interrupt handler exits too soon for a restore.
+- **The lifecycle can't live inside Vitest, nor inside any entry point's own process.** A plain `kill` of an entry point, or an agent stopping its task, still restores, because the restore runs in a helper (`rta-restore.js --takeover`) outside the entry point's process tree. A task stop kills the whole tree about a second after its first signal, `afterAll` never runs in a killed process, and Vitest's own interrupt handler exits too soon for a restore. The helper never restores while something can still write the registry, so it waits in one of two modes:
+  - **`--wait-group`, for `test:rta`.** `rta-run.js` stops Vitest's process group and stays alive; the helper waits for the group to exit, and the runner reports and frees the lock.
+  - **`--wait-owner`, for `screenshots:capture` and `demo`.** These drive the device from their own process, so on a stop they close the run as `interrupted`, hand off and exit at once. The helper waits for that process to be gone, restores, reports and frees the lock, so no other run takes the device mid-restore. A demo can't run its device work in a child group instead, because it reads ENTER from the terminal.
 
 ### The second owner: `measure:devices --sign-in`
 

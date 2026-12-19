@@ -1,13 +1,15 @@
 /**
- * Gate on the decisions the restore helper makes after `rta-run.js` hands off: it takes
- * only the runner's snapshot, never restores while Vitest can still write the registry,
- * and reports and frees the lock only once the runner is gone. Every process, device and
+ * Gate on the decisions the restore helper makes after an entry point hands off: it takes
+ * only the owner's snapshot, never restores while Vitest or the owner can still write the
+ * registry, and reports and frees the lock only once the owner is gone. Every process, device and
  * clock call is a fake, so the 15 s wait costs nothing here.
  */
 import { describe, it, expect } from 'vitest';
 import {
   runTakeover,
   onTakeoverCrash,
+  takeoverArgs,
+  takeoverWithoutSnapshot,
   GROUP_EXIT_WAIT_MS,
 } from '../../../scripts/lib/restore-takeover.js';
 
@@ -17,16 +19,21 @@ const SNAPSHOT = { file: '/tmp/registry-test.json', values: { JellyRock: { a: '1
 
 /**
  * Fakes for `deps`. `groupExitsAt` is the fake time Vitest's group exits (Infinity: never,
- * until killed). `calls` records each call in order, so a test can check what ran before what.
+ * until killed). `ownerExitsAt`, when set, is the fake time the owner exits, and replaces the
+ * fixed `ownerAlive`; `ownerSurvivesKill` keeps it alive through a kill. `calls` records each
+ * call in order, so a test can check what ran before what.
  */
 function fakes({
   groupExitsAt = 0,
   ownerAlive = false,
+  ownerExitsAt,
+  ownerSurvivesKill = false,
   adoptThrows = null,
   restoreThrows = null,
 } = {}) {
   let clock = 0;
   let killed = false;
+  let ownerKilled = false;
   const calls = [];
   const lines = { log: [], error: [] };
   const deps = {
@@ -44,9 +51,14 @@ function fakes({
       if (restoreThrows) throw new Error(restoreThrows);
     },
     relaunch: async () => calls.push(['relaunch']),
+    killOwner: (pid) => {
+      calls.push(['killOwner', pid, clock]);
+      ownerKilled = !ownerSurvivesKill;
+    },
     ownerAlive: (pid) => {
       calls.push(['ownerAlive', pid]);
-      return ownerAlive;
+      if (ownerExitsAt === undefined) return ownerAlive;
+      return !ownerKilled && clock < ownerExitsAt;
     },
     release: async () => calls.push(['release']),
     sleep: async (ms) => {
@@ -152,6 +164,148 @@ describe('runTakeover', () => {
     expect(await run(f.deps)).toBe(1);
     expect(f.lines.error.join('\n')).toMatch(/Recover: npm run rta:restore/);
     expect(f.names()).toContain('release');
+  });
+});
+
+describe('runTakeover, waiting for the owner', () => {
+  const runOwner = (deps, { releaseLock = true } = {}) =>
+    runTakeover({ owner: OWNER, waitOwner: true, releaseLock, snapshot: SNAPSHOT, deps });
+
+  it('waits for the owner to exit, then restores, reports and frees the lock', async () => {
+    const f = fakes({ ownerExitsAt: 2_000 });
+    expect(await runOwner(f.deps)).toBe(0);
+    expect(f.names()).not.toContain('killOwner');
+    const restore = f.calls.find((c) => c[0] === 'restore');
+    expect(restore[2]).toBeGreaterThanOrEqual(2_000);
+    expect(f.names()).toContain('release');
+    expect(f.names()).toContain('restore');
+    expect(f.names().indexOf('release')).toBeGreaterThan(f.names().indexOf('restore'));
+    expect(f.lines.log.join('\n')).toMatch(/device registry restored: left as found/);
+  });
+
+  it('kills an owner still alive after the wait, and restores only after the kill', async () => {
+    const f = fakes({ ownerExitsAt: Infinity });
+    expect(await runOwner(f.deps)).toBe(0);
+    expect(f.names()).toContain('killOwner');
+    const kill = f.calls.find((c) => c[0] === 'killOwner');
+    expect(kill[1]).toBe(OWNER);
+    expect(kill[2]).toBeGreaterThanOrEqual(GROUP_EXIT_WAIT_MS);
+    expect(f.names()).toContain('restore');
+    expect(f.names().indexOf('killOwner')).toBeLessThan(f.names().indexOf('restore'));
+    expect(f.names()).not.toContain('killGroup');
+  });
+
+  it('never restores or frees the lock while the owner survives the kill', async () => {
+    const f = fakes({ ownerExitsAt: Infinity, ownerSurvivesKill: true });
+    expect(await runOwner(f.deps)).toBe(1);
+    expect(f.names()).toContain('killOwner');
+    expect(f.names()).not.toContain('restore');
+    expect(f.names()).not.toContain('release');
+    expect(f.lines.error.join('\n')).toMatch(/still running after a kill/);
+  });
+
+  it.each([
+    ['both modes', { waitGroup: GROUP, waitOwner: true }],
+    ['neither mode', {}],
+  ])('refuses %s, touching nothing', async (_, modes) => {
+    const f = fakes();
+    expect(
+      await runTakeover({
+        owner: OWNER,
+        releaseLock: true,
+        snapshot: SNAPSHOT,
+        ...modes,
+        deps: f.deps,
+      }),
+    ).toBe(1);
+    expect(f.names()).toEqual([]);
+    expect(f.lines.error.join('\n')).toMatch(/exactly one of --wait-group=<pgid> and --wait-owner/);
+  });
+
+  it('still refuses a low owner pid', async () => {
+    const f = fakes();
+    expect(
+      await runTakeover({
+        owner: 1,
+        waitOwner: true,
+        releaseLock: true,
+        snapshot: SNAPSHOT,
+        deps: f.deps,
+      }),
+    ).toBe(1);
+    expect(f.names()).toEqual([]);
+  });
+});
+
+describe('takeoverWithoutSnapshot', () => {
+  it('waits for an owner that restored itself, then frees its lock', async () => {
+    const f = fakes({ ownerExitsAt: 1_000 });
+    expect(
+      await takeoverWithoutSnapshot({
+        owner: OWNER,
+        waitOwner: true,
+        releaseLock: true,
+        deps: f.deps,
+      }),
+    ).toBe(0);
+    expect(f.names()).toContain('release');
+    expect(f.names()).not.toContain('killOwner');
+  });
+
+  it('keeps the lock while the owner survives the kill', async () => {
+    const f = fakes({ ownerExitsAt: Infinity, ownerSurvivesKill: true });
+    expect(
+      await takeoverWithoutSnapshot({
+        owner: OWNER,
+        waitOwner: true,
+        releaseLock: true,
+        deps: f.deps,
+      }),
+    ).toBe(1);
+    expect(f.names()).not.toContain('release');
+  });
+
+  it('keeps the lock when the owner held none', async () => {
+    const f = fakes({ ownerExitsAt: 0 });
+    await takeoverWithoutSnapshot({
+      owner: OWNER,
+      waitOwner: true,
+      releaseLock: false,
+      deps: f.deps,
+    });
+    expect(f.names()).not.toContain('release');
+  });
+
+  it("leaves a group hand-off's lock to the runner, which is waiting on this helper", async () => {
+    const f = fakes({ ownerAlive: true });
+    expect(
+      await takeoverWithoutSnapshot({
+        owner: OWNER,
+        waitGroup: GROUP,
+        releaseLock: true,
+        deps: f.deps,
+      }),
+    ).toBe(0);
+    expect(f.names()).toEqual([]);
+  });
+});
+
+describe('takeoverArgs', () => {
+  it('builds the group form', () => {
+    expect(takeoverArgs({ owner: OWNER, waitGroup: GROUP, releaseLock: true })).toEqual([
+      '--takeover',
+      `--owner=${OWNER}`,
+      `--wait-group=${GROUP}`,
+      '--release-lock',
+    ]);
+  });
+
+  it('builds the owner form, without --release-lock when no lock is held', () => {
+    expect(takeoverArgs({ owner: OWNER, waitOwner: true, releaseLock: false })).toEqual([
+      '--takeover',
+      `--owner=${OWNER}`,
+      '--wait-owner',
+    ]);
   });
 });
 

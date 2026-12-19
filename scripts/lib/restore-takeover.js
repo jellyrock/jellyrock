@@ -1,22 +1,86 @@
 /**
- * The restore `rta-run.js` hands off: `scripts/rta-restore.js --takeover` runs this outside
- * the runner's process tree, so a stop that kills the runner cannot cut it short.
+ * The restore an RTA entry point hands off on a stop: `scripts/rta-restore.js --takeover`
+ * runs this outside the entry point's process tree, so a stop that kills the entry point
+ * cannot cut it short. `rta-run.js` hands off while Vitest's group stops (`waitGroup`);
+ * `capture-screenshots.js` and the demo runner drive the device from their own process, so
+ * they hand off and exit, and the helper waits for that process (`waitOwner`).
  *
  * Every process, device and clock call comes in through `deps`, so the decisions here
- * (whose snapshot to take, how long to wait for Vitest, who reports and who frees the
- * lock) are testable without a device.
+ * (whose snapshot to take, how long to wait for the device's last writer, who reports and
+ * who frees the lock) are testable without a device.
  */
 
-// Vitest's own SIGINT handling usually finishes well inside this. Past it, Vitest is
-// killed: a restore must never run while a worker can still write the registry.
+// Vitest's own SIGINT handling, or an entry point's exit after its hand-off, usually finishes
+// well inside this. Past it, the writer is killed: a restore must never run while a worker or
+// the entry point can still write the registry.
 export const GROUP_EXIT_WAIT_MS = 15_000;
 // SIGKILL cannot be caught, so this only covers the kernel tearing the group down.
 export const GROUP_KILL_WAIT_MS = 3_000;
 const POLL_MS = 100;
 
 /**
- * Takes over the runner's snapshot, waits for Vitest's group to exit, restores the
+ * The argv after `rta-restore.js` for a hand-off, so every caller builds the same flags.
+ *
+ * @param {object} o
+ * @param {number} o.owner The entry point's pid, which owns the snapshot.
+ * @param {number} [o.waitGroup] Vitest's process group, for `rta-run.js`.
+ * @param {boolean} [o.waitOwner] Wait for the owner itself to exit, for an entry point that
+ *   drives the device from its own process.
+ * @param {boolean} o.releaseLock Whether the owner holds the device lock.
+ */
+export function takeoverArgs({ owner, waitGroup, waitOwner = false, releaseLock }) {
+  return [
+    '--takeover',
+    `--owner=${owner}`,
+    ...(waitOwner ? ['--wait-owner'] : [`--wait-group=${waitGroup}`]),
+    ...(releaseLock ? ['--release-lock'] : []),
+  ];
+}
+
+// A missing or low id turns the signals into something else: `kill(-0)` reaches this
+// helper's own group, and `kill(-1)` every process the user owns. Returns the error line.
+function badArgs({ owner, waitGroup, waitOwner }) {
+  if ((waitGroup !== undefined) === Boolean(waitOwner)) {
+    return '[rta-restore] pass exactly one of --wait-group=<pgid> and --wait-owner.';
+  }
+  const pids = [['--owner', owner]];
+  if (!waitOwner) pids.push(['--wait-group', waitGroup]);
+  for (const [name, pid] of pids) {
+    if (!Number.isInteger(pid) || pid <= 1) {
+      return `[rta-restore] ${name} must be a process id above 1, not ${pid}.`;
+    }
+  }
+  return null;
+}
+
+async function waitUntil(gone, ms, deps) {
+  const end = deps.now() + ms;
+  while (!gone() && deps.now() < end) await deps.sleep(POLL_MS);
+}
+
+/**
+ * Waits for the owner process to exit, and kills it past the wait. Resolves to whether it
+ * is gone: the device's last writer must be gone before anything restores or frees it.
+ */
+async function waitForOwnerExit(owner, deps) {
+  const gone = () => !deps.ownerAlive(owner);
+  await waitUntil(gone, GROUP_EXIT_WAIT_MS, deps);
+  if (!gone()) {
+    deps.killOwner(owner);
+    await waitUntil(gone, GROUP_KILL_WAIT_MS, deps);
+  }
+  if (gone()) return true;
+  deps.error(`[rta-restore] pid ${owner} is still running after a kill; leaving the device.`);
+  deps.error('[rta-restore] Recover once it is gone: npm run rta:restore');
+  return false;
+}
+
+/**
+ * Takes over the owner's snapshot, waits for the device's last writer to exit, restores the
  * registry and relaunches the channel. Resolves to the exit code.
+ *
+ * The last writer is Vitest's group (`waitGroup`) for `rta-run.js`, or the owner itself
+ * (`waitOwner`) for an entry point that drives the device from its own process.
  *
  * Whoever is still running reports the result: the runner when it is alive (it waits on
  * this helper and reads the snapshot), this helper when the runner is gone. The same
@@ -24,25 +88,20 @@ const POLL_MS = 100;
  * way, since only this process has it.
  *
  * @param {object} o
- * @param {number} o.owner The runner's pid, which must own the snapshot now.
- * @param {number} o.waitGroup Vitest's process group.
- * @param {boolean} o.releaseLock Whether the runner held the device lock.
+ * @param {number} o.owner The entry point's pid, which must own the snapshot now.
+ * @param {number} [o.waitGroup] Vitest's process group.
+ * @param {boolean} [o.waitOwner] Wait for the owner itself instead of a group.
+ * @param {boolean} o.releaseLock Whether the owner held the device lock.
  * @param {{ file: string, values: object }} o.snapshot
  * @param {object} o.deps `adopt(owner, file)`, `groupGone(pgid)`, `killGroup(pgid)`,
- *   `restore(values)`, `relaunch()`, `ownerAlive(pid)`, `release()`, `sleep(ms)`,
- *   `now()`, `log(line)`, `error(line)`.
+ *   `killOwner(pid)`, `restore(values)`, `relaunch()`, `ownerAlive(pid)`, `release()`,
+ *   `sleep(ms)`, `now()`, `log(line)`, `error(line)`.
  */
-export async function runTakeover({ owner, waitGroup, releaseLock, snapshot, deps }) {
-  // A missing or low id turns the group signals into something else: `kill(-0)` reaches
-  // this helper's own group, and `kill(-1)` every process the user owns.
-  for (const [name, pid] of [
-    ['--owner', owner],
-    ['--wait-group', waitGroup],
-  ]) {
-    if (!Number.isInteger(pid) || pid <= 1) {
-      deps.error(`[rta-restore] ${name} must be a process id above 1, not ${pid}.`);
-      return 1;
-    }
+export async function runTakeover({ owner, waitGroup, waitOwner, releaseLock, snapshot, deps }) {
+  const bad = badArgs({ owner, waitGroup, waitOwner });
+  if (bad) {
+    deps.error(bad);
+    return 1;
   }
 
   try {
@@ -52,14 +111,15 @@ export async function runTakeover({ owner, waitGroup, releaseLock, snapshot, dep
     return 1;
   }
 
-  const waitForGroup = async (ms) => {
-    const end = deps.now() + ms;
-    while (!deps.groupGone(waitGroup) && deps.now() < end) await deps.sleep(POLL_MS);
-  };
-  await waitForGroup(GROUP_EXIT_WAIT_MS);
-  if (!deps.groupGone(waitGroup)) {
-    deps.killGroup(waitGroup);
-    await waitForGroup(GROUP_KILL_WAIT_MS);
+  if (waitOwner) {
+    if (!(await waitForOwnerExit(owner, deps))) return 1;
+  } else {
+    const gone = () => deps.groupGone(waitGroup);
+    await waitUntil(gone, GROUP_EXIT_WAIT_MS, deps);
+    if (!gone()) {
+      deps.killGroup(waitGroup);
+      await waitUntil(gone, GROUP_KILL_WAIT_MS, deps);
+    }
   }
 
   let ok = false;
@@ -76,14 +136,43 @@ export async function runTakeover({ owner, waitGroup, releaseLock, snapshot, dep
     if (ok) deps.log('[rta-restore] device registry restored: left as found.');
     else deps.error('[rta-restore] the restore failed. Recover: npm run rta:restore');
   }
-  if (releaseLock && runnerGone) {
-    try {
-      await deps.release();
-    } catch (e) {
-      deps.error(`[rta-restore] could not release the device lock: ${e.message}`);
-    }
-  }
+  if (releaseLock && runnerGone) await releaseQuietly(deps);
   return ok ? 0 : 1;
+}
+
+async function releaseQuietly(deps) {
+  try {
+    await deps.release();
+  } catch (e) {
+    deps.error(`[rta-restore] could not release the device lock: ${e.message}`);
+  }
+}
+
+/**
+ * A hand-off that finds no snapshot: the owner finished its own restore right before the
+ * stop. `rta-run.js` waits on this helper and frees its own lock, so a group hand-off
+ * only exits. An owner hand-off still holds the lock nobody else will free, so the helper
+ * waits for the owner to be gone and frees it. Resolves to the exit code.
+ *
+ * @param {object} o
+ * @param {number} o.owner
+ * @param {number} [o.waitGroup]
+ * @param {boolean} [o.waitOwner]
+ * @param {boolean} o.releaseLock
+ * @param {object} o.deps `ownerAlive(pid)`, `killOwner(pid)`, `release()`, `sleep(ms)`,
+ *   `now()`, `log(line)`, `error(line)`.
+ */
+export async function takeoverWithoutSnapshot({ owner, waitGroup, waitOwner, releaseLock, deps }) {
+  const bad = badArgs({ owner, waitGroup, waitOwner });
+  if (bad) {
+    deps.error(bad);
+    return 1;
+  }
+  if (!waitOwner) return 0;
+  deps.log('[rta-restore] nothing to restore: the run had already put the device back.');
+  if (!(await waitForOwnerExit(owner, deps))) return 1;
+  if (releaseLock) await releaseQuietly(deps);
+  return 0;
 }
 
 /**

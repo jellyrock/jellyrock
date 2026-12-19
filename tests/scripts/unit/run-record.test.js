@@ -820,10 +820,9 @@ describe('the process-exit net — the fold nobody calls', () => {
   /**
    * These need a REAL process exit, so they run in a subprocess.
    *
-   * `armCloseOnExit` is the only fold three of the four entry points have on their
-   * interrupt path: `capture-screenshots` and `demos` both hand their exit to
-   * `armRestoreOnInterrupt`, whose handler ends in `process.exit()`, so nothing they
-   * could write runs after it. It is also the whole fold for any path that throws.
+   * `armCloseOnExit` is the fold an entry point has on any exit it did not close
+   * itself: a stop before `capture-screenshots` or `demos` takes its snapshot ends in
+   * `process.exit()` with the run still open, and so does any path that throws.
    * In-process that mechanism cannot be exercised at all: emitting `exit` by hand
    * proves the listener is attached, not that Node runs it on a real exit, and
    * `process.exit()` inside Vitest would take the runner down with it.

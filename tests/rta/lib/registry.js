@@ -619,7 +619,6 @@ export async function restoreRegistry(saved, { attempts = 3, accept = false } = 
     const attemptDir = ciAttemptDir(deviceStateRoot(), GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT);
     fs.writeFileSync(path.join(attemptDir, 'restored'), receipt, { mode: 0o600, flag: 'wx' });
   }
-  armed = null; // nothing left for the interrupt handler to do
 }
 
 const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
@@ -699,57 +698,5 @@ async function applyRestore(saved, { attempts, label, accept = false }) {
         }),
       );
     }
-  }
-}
-
-// ── Interrupt-safe restore ──────────────────────────────────────────────────
-//
-// A Ctrl-C during a ~13-minute suite terminates before any `finally` /
-// `afterAll` / teardown runs. Arming registers signal handlers that run the
-// same verified restore before exiting.
-//
-// This is now BEST-EFFORT convenience rather than the safety net it used to
-// have to be: the snapshot is on disk before any seeding, so even a SIGKILL is
-// recoverable: the next run repairs the device automatically, and
-// `npm run rta:restore` does it on demand.
-let armed = null;
-let restoring = false;
-let handlersInstalled = false;
-
-/**
- * Restore `saved` if this process is interrupted. Call right after
- * `snapshotRegistry()`; a successful `restoreRegistry()` disarms it.
- *
- * A second interrupt abandons the restore and exits immediately, so a wedged
- * device can never trap someone in an un-killable process. The snapshot file
- * makes that safe to do.
- */
-export function armRestoreOnInterrupt(saved) {
-  armed = saved;
-  if (handlersInstalled) return;
-  handlersInstalled = true;
-
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => {
-      if (!armed) process.exit(130);
-      if (restoring) {
-        console.log(`\n[registry] second ${signal} — abandoning restore, exiting now.`);
-        console.log(`[registry] recover with: npm run rta:restore`);
-        process.exit(130);
-      }
-      restoring = true;
-      const saving = armed;
-      console.log(
-        `\n[registry] ${signal} received — restoring the device registry before exit.` +
-          ' This takes ~30s (cold restart + verify). Ctrl-C again to abandon.',
-      );
-      restoreRegistry(saving, { attempts: 2 })
-        .then(() => console.log('[registry] VERIFIED CLEAN — device left as found.'))
-        .catch((e) => {
-          console.error(`[registry] FAILED: ${e.message}`);
-          console.error('[registry] recover with: npm run rta:restore');
-        })
-        .finally(() => process.exit(130));
-    });
   }
 }
