@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-18
+last-updated: 2026-12-19
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-19: chore(device-lock): Refuse a local run that cannot take the lock
 - 2026-12-19: fix(settings): Keep Home's section order out of the registry
 - 2026-12-19: test(rta): Skip Home section keys in the restore and name a sign-out
 - 2026-12-19: test(rta): Name the fills a stuck screen still waits on
