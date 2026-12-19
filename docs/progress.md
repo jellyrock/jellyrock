@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-19: docs: Say plainly that default trickplay tiles need no server changes
 - 2026-12-19: docs: Say you can cast to JellyRock while it's closed
 - 2026-12-19: chore(rta): Look up the demo hero on the public demo
 - 2026-12-19: chore(rta): Wait for the component in a standalone `rta:restore`
