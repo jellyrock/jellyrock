@@ -1466,6 +1466,19 @@ describe('device-lock: releasing only from the holder', () => {
     expect(gh.refs.has(ref)).toBe(false);
   });
 
+  it('retries the delete once when its first update fails, then deletes', async () => {
+    const { gh, holder } = await held();
+    let updates = 0;
+    mod._internals.setTransport(async (pathname, opts = {}) => {
+      if (pathname === '/graphql' && ++updates === 1) throw new Error('ECONNRESET');
+      return gh.handler(pathname, opts);
+    });
+    const verdict = await releaseAs(holder.pid, holder.startedAt);
+    expect(verdict).toMatchObject({ remove: true, code: 0, deleted: true });
+    expect(updates).toBe(2);
+    expect(gh.refs.has(ref)).toBe(false);
+  });
+
   it('leaves the lock of a run that took the device since, and exits 0', async () => {
     const { gh, holder } = await held();
     const verdict = await releaseAs(holder.pid, '2026-01-01T00:00:00.000Z');

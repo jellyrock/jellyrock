@@ -847,13 +847,10 @@ async function releaseRef(repo, token, ref) {
 }
 
 /**
- * A run frees its own lock: a conditional delete of the record it wrote, with no read first.
- * `candidates` are the shas the ref may point at, newest first, and the tries cycle through
- * them. When every try fails, one read only words the outcome: a lock that is still this
- * run's is warned about; anything else is not this run's lock, so there is nothing to free.
- * Resolves true once the lock is not this run's, false when it was left to its lease.
+ * Up to `RELEASE_TRIES` conditional deletes, `RELEASE_RETRY_MS` apart, cycling through
+ * `candidates` (the shas the ref may point at, newest first). True at the first success.
  */
-async function releaseRecord(repo, token, ref, deviceHost, candidates) {
+async function deleteRefConditionally(repo, token, ref, candidates) {
   const key = ref.slice('device-lock/'.length);
   for (let attempt = 1; attempt <= RELEASE_TRIES; attempt++) {
     const sha = candidates[(attempt - 1) % candidates.length];
@@ -868,6 +865,18 @@ async function releaseRecord(repo, token, ref, deviceHost, candidates) {
     }
     if (attempt < RELEASE_TRIES) await new Promise((r) => setTimeout(r, RELEASE_RETRY_MS));
   }
+  return false;
+}
+
+/**
+ * A run frees its own lock: a conditional delete of the record it wrote, with no read first.
+ * `candidates` are the shas the ref may point at, newest first, and the tries cycle through
+ * them. When every try fails, one read only words the outcome: a lock that is still this
+ * run's is warned about; anything else is not this run's lock, so there is nothing to free.
+ * Resolves true once the lock is not this run's, false when it was left to its lease.
+ */
+async function releaseRecord(repo, token, ref, deviceHost, candidates) {
+  if (await deleteRefConditionally(repo, token, ref, candidates)) return true;
   const current = await readDeviceLock({ deviceHost }).catch(() => null);
   if (current && candidates.includes(current.recordSha)) {
     // A leaked lease expires on its own once the heartbeat stops, so a failed
@@ -956,10 +965,7 @@ async function releaseHeldBy({ deviceHost, pid, startedAt }) {
     const token = await getToken();
     const repo = await getRepo();
     const ref = `device-lock/${await resolveDeviceKey(deviceHost)}`;
-    const deleted = await updateRefIf(repo, token, ref, current.recordSha, ZERO_OID, {
-      operation: 'release',
-      key: ref.slice('device-lock/'.length),
-    });
+    const deleted = await deleteRefConditionally(repo, token, ref, [current.recordSha]);
     return { ...verdict, deleted };
   }
   return verdict;
