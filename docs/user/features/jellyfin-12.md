@@ -6,7 +6,7 @@ server: 12.0.0
 
 # Jellyfin 12
 
-JellyRock works with Jellyfin 12, and everything it does on older servers works on 12 too. JellyRock follows the API changes Jellyfin 12 made, and it also uses the features below, which only Jellyfin 12 offers.
+JellyRock works with Jellyfin 12, and everything it does on older servers works on 12 too. JellyRock follows the API changes Jellyfin 12 made, and it also uses features that only Jellyfin 12 offers.
 
 ## What you need
 
@@ -44,6 +44,6 @@ In a movie library, open **Filter** in the row under the tabs. It has **Audio La
 
 | Symptom | Likely cause |
 | --- | --- |
-| None of these features show | Your server is older than 12.0. |
+| Jellyfin 12 features don't show | Your server is older than 12.0. |
 | No **Collections** row on an item | The item isn't in a collection, or only its series is. |
 | The original language doesn't play | JellyRock's **Audio Language Preference** is set to **Use Roku Language** or a custom language, your server doesn't know the item's original language, or the item has no track in it. |

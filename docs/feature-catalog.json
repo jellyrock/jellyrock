@@ -160,7 +160,7 @@
       "slug": "jellyfin-12",
       "title": "Jellyfin 12",
       "pitch": "Works with Jellyfin 12 and uses what's new in it, from collections and language filters to episode versions.",
-      "intro": "JellyRock works with Jellyfin 12, and everything it does on older servers works on 12 too. JellyRock follows the API changes Jellyfin 12 made, and it also uses the features below, which only Jellyfin 12 offers.",
+      "intro": "JellyRock works with Jellyfin 12, and everything it does on older servers works on 12 too. JellyRock follows the API changes Jellyfin 12 made, and it also uses features that only Jellyfin 12 offers.",
       "since": "2.30.0",
       "sinceDate": "2026-09-17",
       "server": "12.0.0",

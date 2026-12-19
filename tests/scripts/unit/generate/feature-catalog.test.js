@@ -30,6 +30,7 @@ const segments = [
   '',
   '- **No skip button.** Your server is older than 10.10.',
   '- **"Segments unavailable"** on an item. The provider found none.',
+  '- **No sound.** See [Playback troubleshooting](../playback-troubleshooting.md).',
   '',
   'For other problems, see [Playback troubleshooting](../playback-troubleshooting.md).',
   '',
@@ -142,7 +143,7 @@ describe('feature-catalog', () => {
     expect(stderr).toMatch(/roku-os-floor\.yml is missing/);
   });
 
-  it('writes the troubleshooting page from each Troubleshooting section, skipping pages without one', () => {
+  it('writes the troubleshooting page from each Troubleshooting section, skipping pages without one and bullets that only link elsewhere', () => {
     dir = setupTree();
     expect(spawnScript(SCRIPT, [dir]).exitCode).toBe(0);
     const page = read(dir, 'docs/user/troubleshooting.md');
@@ -154,6 +155,8 @@ describe('feature-catalog', () => {
         '- [No Skip row](features/media-segments.md#troubleshooting)\n',
     );
     expect(page).not.toContain('Manage subtitles');
+    expect(page).not.toContain('[No sound]');
+    expect(page).toContain("Find the problem you're having in the list below.");
     expect(page).toContain('[Playback troubleshooting](playback-troubleshooting.md)');
     // The site reads no troubleshooting list from the catalog.
     const catalog = JSON.parse(read(dir, 'docs/feature-catalog.json'));

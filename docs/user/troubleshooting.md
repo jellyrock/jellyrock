@@ -2,9 +2,9 @@
 
 <!-- Generated from the feature pages' Troubleshooting sections by npm run docs:features. Edit the pages, not this file. -->
 
-Find what you see below, then follow its link to the fix on that feature's page.
+Find the problem you're having in the list below. Each one links to the fix in that feature's guide.
 
-No sound, no picture, stuttering or the wrong audio? Start with [Playback troubleshooting](playback-troubleshooting.md).
+No sound, no picture, stuttering, or the wrong audio? Start with [Playback troubleshooting](playback-troubleshooting.md).
 
 ## Cast from another Jellyfin app
 
@@ -31,11 +31,10 @@ No sound, no picture, stuttering or the wrong audio? Start with [Playback troubl
 - [A Dolby Vision file plays as HDR10](features/hdr-dolby-vision.md#troubleshooting)
 - [A Dolby Vision mp4 file is repackaged by the server](features/hdr-dolby-vision.md#troubleshooting)
 - [HDR video looks washed out or dark](features/hdr-dolby-vision.md#troubleshooting)
-- [Other playback problems](features/hdr-dolby-vision.md#troubleshooting)
 
 ## Jellyfin 12
 
-- [None of these features show](features/jellyfin-12.md#troubleshooting)
+- [Jellyfin 12 features don't show](features/jellyfin-12.md#troubleshooting)
 - [No Collections row on an item](features/jellyfin-12.md#troubleshooting)
 - [The original language doesn't play](features/jellyfin-12.md#troubleshooting)
 
@@ -91,7 +90,6 @@ No sound, no picture, stuttering or the wrong audio? Start with [Playback troubl
 
 - [Garbled or distorted surround sound](features/surround-sound.md#troubleshooting)
 - [Stereo where you expected surround](features/surround-sound.md#troubleshooting)
-- [No sound at all](features/surround-sound.md#troubleshooting)
 
 ## SyncPlay (watch together)
 
@@ -110,7 +108,6 @@ No sound, no picture, stuttering or the wrong audio? Start with [Playback troubl
 ## Watch in original quality
 
 - [A video transcodes and you expected it not to](features/original-quality.md#troubleshooting)
-- [No sound, no picture or stuttering](features/original-quality.md#troubleshooting)
 
 ## Still stuck?
 

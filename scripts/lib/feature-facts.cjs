@@ -221,13 +221,21 @@ function troubleshootingSymptoms(content) {
     if (/^#{1,2}\s/.test(line)) break;
     let text = null;
     const bullet = line.match(/^- (.+)$/);
-    if (bullet) text = leadSentence(bullet[1]);
+    if (bullet) {
+      text = leadSentence(bullet[1]);
+      // A bullet whose only fix is a link to another page sends the reader on twice: skip it, so
+      // the list links straight to fixes. The Troubleshooting page leads with Playback troubleshooting.
+      if (POINTER_ONLY.test(bullet[1].slice(text.length).trim())) text = null;
+    }
     const row = line.match(/^\|([^|]+)\|/);
     if (row && !/^\|\s*-/.test(line) && !/^\|\s*Symptom\s*\|/i.test(line)) text = row[1];
     if (text) symptoms.push(unlink(text).replace(/\*\*/g, '').trim().replace(/\.$/, ''));
   }
   return symptoms;
 }
+
+// What follows a bullet's lead sentence when the bullet only points to another page.
+const POINTER_ONLY = /^See \[[^\]]+\]\([^)]+\)\.?$/;
 
 // A bullet's first sentence: up to the first `.`, `?` or `!` that, past any closing
 // quote or bold mark, is followed by a space and a capital letter, or ends the line.
