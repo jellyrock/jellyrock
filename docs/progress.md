@@ -429,6 +429,14 @@ Each local checkout keeps its device-run state in its own `.device-runs/` folder
 
 CI already keeps one ledger outside the checkout through `RTA_STATE_ROOT` (`deviceStateRoot()` in `scripts/lib/device-state-path.cjs`). Closes by giving local runs one per-user root outside every checkout, the same way, and merging the existing ledgers into it once. Not now: the root also holds the lock residue, registry snapshots and per-run files that every device entry point reads, so it needs its own plan and a device check. Related: `device-runs-dir-no-operator-verb` (no verb to prune or clean the same folder).
 
+#### An entry point's own lock release deletes the device lock whoever holds it `[fid: device-lock-release-unchecked-holder]` `[captured 2026-12-18]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/device-lock.js#acquireDeviceLock, scripts/device-lock.js#releaseRef]`
+
+The lock object that `acquireDeviceLock()` returns in `scripts/device-lock.js` frees the lock with `releaseRef()`, which sends the DELETE without reading who holds the lock now. So when someone runs `device:release -- --force` mid-run and a second run takes the lock, the first run's own release (its normal exit, its `main().catch`, its stop path) deletes the second run's lock. Seen twice on a Stick 4K on 2026-12-18 during the device check of the restore handoff: a crashed demo and a finished one-screen capture each deleted another run's lock. The holder check added in that change (`holderRelease()`, `releaseHeldBy()`) applies only to the `release` command line, so the rule lives in one of the two release paths.
+
+Options: `own` (recommended): the lock object's `release()` reads the holder and applies `holderRelease()` with its own `meta.holder` before the DELETE, so every caller gets the rule from one source; its risk is one extra GitHub read per release, and a lock left behind for up to one 15-minute lease when the holder cannot be read. `callers`: switch only capture, demo and `rta-run.js` to a holder-checked release, which leaves `measure`, `package:signed` and `F5` with the gap.
+
+Not checked: how often a release would leave the lock behind because GitHub could not return the holder; no measurement was taken.
+
 ### components
 
 #### Consolidate the `SceneManager` `reloadHomeRequested` Home-reload signal onto `JRScene` (alongside `contentVersion`), so both view-refresh signals live on the router host instead of split across `SceneManager`. Surfaced while cleaning up a stale `JRScene.xml` comment during the #550 sgRouter PR-hardening pass. `[fid: reload-home-requested-onto-jrscene]` `[captured 2026-06-28]`
@@ -2161,6 +2169,10 @@ When a run's app crashes (at launch, or in the middle of the suite), the run end
 In the nightly of 2026-12-17 (run 49985498042, at `40fa29ba2`), `playback-advance`'s first cold start painted Home's rows in 773 ms and never settled in the 20 s `waitHome()` allows (`screen-settle-timeout`). The device console shows the Recently Added run never finishing: no `latest-rows run complete` line, which the other 139 Home starts in that run each print right after settling, and the API dispatch lines count 15 requests sent against 14 delivered, then silence for 19 s. A request answers or fails within `timeouts.HTTP_MS` (10 s), which should have resolved the row and settled Home well inside the wait, so either the request outlived that limit or the delivery never reached `onLatestRowsReady()`. The nightly server's log is on another machine and was not read; the 2026-12-18 nightly passed, and no earlier nightly or ledger has this failure.
 
 Why not now: it has happened once and cannot be reproduced on demand, and the record could not name the row. `ce58ff09c` adds `open` to the readiness record, so the next settle timeout's `last=` names the fill that never resolved. When one recurs, read its `open`, the console's API dispatch lines and that night's server log for the named request, find whether the pool, the pipeline or the server held it, and fix that. Closes on a fix proven by a reproduction, or after ten nightly runs with no recurrence, closing it as not reproduced.
+
+#### A demo take once failed to find its hero movie on the demo server, cause unknown `[fid: demo-cast-play-hero-unresolved]` `[captured 2026-12-18]` `[touches: tests/rta/demos/takes/cast-play.js]`
+
+One run of `npm run demo -- cast-play` (with `DEMO_NO_WAIT=1`) on a Stick 4K on 2026-12-18 failed on its own, with no stop sent, with `could not resolve the hero movie on the demo server`. It restored in-process and was recorded `crashed`. Other runs of the same take that day got past that step. Not investigated: whether the public demo server's content changed (it resets hourly) or the take's lookup in `tests/rta/demos/takes/cast-play.js` is fragile. Close when the cause is named and fixed, or the take is shown to fail only while the server is mid-reset.
 
 ### docs
 
