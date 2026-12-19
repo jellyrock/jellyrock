@@ -54,7 +54,7 @@ import {
   spawnOutsideTree,
 } from './lib/process-group.js';
 import { stopBeforeSuite, crashedAtLaunch, reportAppCrashes } from './lib/rta-early-exit.js';
-import { takeoverArgs } from './lib/restore-takeover.js';
+import { takeoverArgs, restoreRecovery } from './lib/restore-takeover.js';
 import { isProcessAlive } from './lib/process-liveness.cjs';
 import { loadKnownFailures } from './lib/known-failures.js';
 import {
@@ -328,6 +328,8 @@ let child = null;
 // The restore helper's pid once `handOff()` has started it. Declared here for the same
 // reason as `child`: the crash handler below reads it.
 let helperPid = null;
+// Whether the run recorded an app crash: the restore helper then relaunches the app first.
+let appCrashed = false;
 // The run record, for the same reason: the handlers below read it, and a stop or crash
 // before `beginRun` finds it `null`.
 let run = null;
@@ -357,6 +359,7 @@ const stopBeforeSpawn = onStopOnce(
 );
 for (const event of ['uncaughtException', 'unhandledRejection']) {
   process.on(event, async (err) => {
+    let launchCrashed = false;
     console.error(`\n[rta] ${event}: stopping the run.\n${err?.stack || err?.message || err}`);
     // An app that crashed at launch is a build that cannot start: count it failed, not
     // crashed. Any other crash is left to the exit net. Never let this block the release below.
@@ -364,6 +367,7 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
       if (run && consoleFile) {
         const crashes = readAppCrashes(consoleFile);
         if (crashedAtLaunch(crashes)) {
+          launchCrashed = true;
           reportAppCrashes({ crashes, consoleFile, record: recordFailure, log: console.log });
           run.close(RUN_OUTCOMES.FAILED);
         }
@@ -394,7 +398,7 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
       console.log(
         isProcessAlive(helperPid)
           ? `[rta] the restore helper (pid ${helperPid}) is still restoring the device, and frees it when done.`
-          : '[rta] the device is left dirty. Recover: npm run rta:restore',
+          : `[rta] the device is left dirty. ${restoreRecovery(launchCrashed)}`,
       );
     }
     // A live helper frees the lock itself once this process is gone (`runTakeover`).
@@ -618,6 +622,7 @@ function handOff() {
         waitGroup: child.pid,
         releaseLock: lock.held,
         lockStartedAt: lock.meta?.holder?.startedAt,
+        relaunch: appCrashed,
       }),
     ],
     ci ? { env: { ...process.env, RTA_CI_RESTORE_ID: executionId } } : undefined,
@@ -739,11 +744,12 @@ await recordHost('end');
 // A red run reads its console for app crashes; a passed run never does, since the harness's
 // own exits can crash a closing app.
 if (childExitCode !== 0 && !interrupting) {
-  reportAppCrashes({
-    crashes: readAppCrashes(consoleFile),
-    record: recordFailure,
-    log: console.log,
-  });
+  appCrashed =
+    reportAppCrashes({
+      crashes: readAppCrashes(consoleFile),
+      record: recordFailure,
+      log: console.log,
+    }) > 0;
 }
 
 // Only a nonzero child verdict needs the failure records to classify it.
@@ -804,7 +810,7 @@ if (ci) {
 if (restored) {
   console.log('[rta] device registry restored — left as found.');
 } else {
-  console.error('\n[rta] the device registry restore failed. Recover: npm run rta:restore');
+  console.error(`\n[rta] the device registry restore failed. ${restoreRecovery(appCrashed)}`);
   if (!ci) {
     await lock.release();
     process.exit(1);

@@ -65,6 +65,8 @@ import {
  * recovery note in `docs/dev/rta-tests.md` can go. The orphaned `.finally()` in the same
  * function is a separate defect; see `ensureOdcReachable` in `driver.js`.
  *
+ * A crashed app stopped in the debugger gives the same symptom: an open port that never answers.
+ *
  * 60 s is ~10,000x a healthy ODC round trip (~5.4 ms on the slower of the two devices), so
  * it bounds the hang without being reachable by a slow-but-working read. It is a diagnosis,
  * not a performance gate, the same posture as `DEPLOY_TIMEOUT_MS`.
@@ -78,12 +80,13 @@ const REGISTRY_READ_TIMEOUT_MS = 60 * 1000;
 /** Why a registry read gave up, said in terms of what to do about it. */
 const readTimedOut = (what, timeoutMs) =>
   `the ODC port is open but the component never answered ${what} within ` +
-  `${timeoutMs / 1000}s. This is roku-test-automation's setupClientSocket ` +
-  'defect (see REGISTRY_READ_TIMEOUT_MS in tests/rta/lib/registry.js): a failed post-connect ' +
-  'handshake leaves the cached socket promise unsettled, so every later ODC call awaits a ' +
-  'dead promise and no RTA timeout can fire. Recovery is a kill plus a re-deploy — ' +
-  '`npm run test:rta` does it for you, since snapshotRegistry restores from the stranded ' +
-  'snapshot first.';
+  `${timeoutMs / 1000}s. Either the app crashed and is stopped in the debugger (the device ` +
+  "console names the error; `test:rta` prints it as `app crash:`), or roku-test-automation's " +
+  'setupClientSocket defect hit (see REGISTRY_READ_TIMEOUT_MS in tests/rta/lib/registry.js): ' +
+  'a failed post-connect handshake leaves the cached socket promise unsettled, so every later ' +
+  'ODC call awaits a dead promise and no RTA timeout can fire. Recovery for both is a kill ' +
+  'plus a re-deploy of a build that starts: `npm run test:rta` does it for you, since ' +
+  'snapshotRegistry restores from the stranded snapshot first.';
 
 /**
  * A registry read that cannot hang, and cannot be reached without a live component.
