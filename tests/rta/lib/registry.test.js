@@ -412,8 +412,9 @@ describe('restoreFailureMessage', () => {
 describe('the snapshot survives a build', () => {
   // THE regression gate for a bug that disabled recovery on the likeliest path to
   // need it. The snapshot lived in `out/rta/`, every `build*` script opens with
-  // `npx rimraf build/ out/`, and the RTA runner builds before it snapshots. So: abandon a run (device left dirty, snapshot
-  // kept on purpose), then re-run `npm run test:rta`. The build deleted the
+  // `npx rimraf build/ out/`, and the RTA runner builds before it snapshots. So:
+  // abandon a run (device left dirty, snapshot kept on purpose), then re-run
+  // `npm run test:rta`. The build deleted the
   // snapshot before `snapshotRegistry()` could restore from it, so the run captured
   // the demo-server state as the user's session and restored that forever after.
   //
