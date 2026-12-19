@@ -10,6 +10,8 @@
 //   - docs/user/features/index.md: the features index on the docs site.
 //   - README.md: the highlighted features, in their `highlight:` rank, between
 //     its generated markers, then a link to the features index.
+//   - docs/user/troubleshooting.md: every feature page's `## Troubleshooting`
+//     section as a list of what goes wrong, each linked to its fix.
 //
 // It refuses a page whose frontmatter is missing a required field or holds an
 // unknown one, rather than publish it; `npm run lint:docs` checks every value.
@@ -36,6 +38,8 @@ const {
   appFacts,
   featurePageFiles,
   parseFeaturePage,
+  openingParagraph,
+  troubleshootingSymptoms,
   readServerNewest,
   releaseDates,
 } = require('../lib/feature-facts.cjs');
@@ -56,6 +60,7 @@ const RELEASE_REF = flagValue('--ref');
 const CATALOG_REL = 'docs/feature-catalog.json';
 const INDEX_REL = `${FEATURES_REL}/${INDEX_FILE}`;
 const README_REL = 'README.md';
+const TROUBLESHOOTING_REL = 'docs/user/troubleshooting.md';
 const README_BEGIN = '<!-- BEGIN generated features (npm run docs:features) -->';
 const README_END = '<!-- END generated features -->';
 const DOCS_SITE = 'https://docs.jellyrock.app';
@@ -76,11 +81,8 @@ function readFeatures() {
   }
   for (const name of featurePageFiles(ROOT_DIR)) {
     const rel = `${FEATURES_REL}/${name}`;
-    const {
-      title,
-      fields,
-      problems: lines,
-    } = parseFeaturePage(fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8'));
+    const content = fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
+    const { title, fields, problems: lines } = parseFeaturePage(content);
     const found = [...lines];
     if (fields === null) found.push('has no frontmatter');
     else {
@@ -104,6 +106,7 @@ function readFeatures() {
       slug,
       title,
       pitch: fields.pitch,
+      intro: openingParagraph(content),
       since: fields.since,
       sinceDate,
       server: fields.server,
@@ -113,6 +116,7 @@ function readFeatures() {
         ? { server: fields.httpsserver, plugins: fields.httpsplugins || [] }
         : null,
       highlight: fields.highlight ? Number(fields.highlight) : null,
+      troubleshooting: troubleshootingSymptoms(content),
       page: rel,
       url: `${DOCS_SITE}/features/${slug}/`,
     });
@@ -126,7 +130,8 @@ function readFeatures() {
 }
 
 function buildCatalog(features) {
-  const { languages, themes, floor } = appFacts(ROOT_DIR);
+  const { languages, themes, floor, rokuOsFloor } = appFacts(ROOT_DIR);
+  if (!rokuOsFloor) fail('docs/dev/roku-os-floor.yml is missing: it records the Roku OS floor');
   let newest;
   try {
     newest = readServerNewest(ROOT_DIR);
@@ -136,9 +141,11 @@ function buildCatalog(features) {
   const catalog = {
     _comment: `Generated from the frontmatter of ${FEATURES_REL}/*.md by npm run docs:features. Edit the pages, not this file.`,
     schema: 1,
-    app: { languages, themes, serverFloor: floor, serverNewest: newest },
-    // The README's pick is not a fact about the feature: the site reads none of it.
-    features: features.map(({ highlight: _highlight, ...feature }) => feature),
+    app: { languages, themes, serverFloor: floor, serverNewest: newest, rokuOsFloor },
+    // The README's pick and the troubleshooting list are not facts the site reads.
+    features: features.map(
+      ({ highlight: _highlight, troubleshooting: _troubleshooting, ...feature }) => feature,
+    ),
   };
   return `${JSON.stringify(catalog, null, 2)}\n`;
 }
@@ -160,6 +167,32 @@ function buildIndex(features) {
     '| Feature | What you get | Jellyfin server | Server plugin |',
     '| --- | --- | --- | --- |',
     ...rows,
+    '',
+  ].join('\n');
+}
+
+function buildTroubleshooting(features) {
+  const sections = features
+    .filter((f) => f.troubleshooting.length)
+    .flatMap((f) => [
+      `## ${f.title}`,
+      '',
+      ...f.troubleshooting.map((s) => `- [${s}](features/${f.slug}.md#troubleshooting)`),
+      '',
+    ]);
+  return [
+    '# Troubleshooting',
+    '',
+    "<!-- Generated from the feature pages' Troubleshooting sections by npm run docs:features. Edit the pages, not this file. -->",
+    '',
+    "Find what you see below, then follow its link to the fix on that feature's page.",
+    '',
+    'No sound, no picture, stuttering or the wrong audio? Start with [Playback troubleshooting](playback-troubleshooting.md).',
+    '',
+    ...sections,
+    '## Still stuck?',
+    '',
+    'Ask in [GitHub Discussions](https://github.com/jellyrock/jellyrock/discussions) or the [Matrix chat](https://matrix.to/#/#jellyrock-app:matrix.org). Found a bug? [Open an issue](https://github.com/jellyrock/jellyrock/issues/new/choose).',
     '',
   ].join('\n');
 }
@@ -236,6 +269,7 @@ const outputs = [
   [CATALOG_REL, buildCatalog(features)],
   [INDEX_REL, buildIndex(features)],
   [README_REL, buildReadme(features, fs.readFileSync(readmePath, 'utf8'))],
+  [TROUBLESHOOTING_REL, buildTroubleshooting(features)],
 ];
 
 const stale = outputs.filter(([rel, content]) => {

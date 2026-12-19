@@ -852,6 +852,31 @@ describe('docs-check: store listing', () => {
     ]);
   });
 
+  it('FAILs a Roku OS version that is not the floor in roku-os-floor.yml', () => {
+    dir = setup({
+      ...sources,
+      'docs/dev/roku-os-floor.yml': "floor: '15.1'\n",
+      'README.md': '# JellyRock\n\n- A Roku on Roku OS 15.0 or later\n',
+    });
+    const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json']);
+    const found = JSON.parse(stdout).errors.filter((e) => e.category === 'readme-counts');
+    expect(exitCode).toBe(1);
+    expect(found.map((e) => e.message)).toEqual([
+      'README.md says Roku OS 15.0, but docs/dev/roku-os-floor.yml says 15.1',
+    ]);
+  });
+
+  it('passes the Roku OS floor that roku-os-floor.yml records', () => {
+    dir = setup({
+      ...sources,
+      'docs/dev/roku-os-floor.yml': "floor: '15.1'\n",
+      'README.md': '# JellyRock\n\n- A Roku on Roku OS 15.1 or later\n',
+    });
+    const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json']);
+    expect(JSON.parse(stdout).errors).toEqual([]);
+    expect(exitCode).toBe(0);
+  });
+
   it('is silent when the repo has no store listing', () => {
     dir = setup(sources);
     const { exitCode, stdout } = spawnScript(SCRIPT, [dir, '--json']);

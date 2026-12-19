@@ -113,7 +113,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-14
+last-reviewed: 2026-12-15
 ---
 
 # Build and tooling
@@ -643,7 +643,7 @@ CI and local work never share a Roku: CI uses its own device, named by an org-le
 | `lint:comment-voice` | | ✓ | Runs on every push, so a baseline-only change is checked too |
 | `lint:skill-placeholders` | ✓ | ✓ | Pre-commit checks the staged skills; pre-push checks every skill |
 | `docs:dev-index:check` | | ✓ | Drift in a generated table |
-| `docs:features:check` | | ✓ | Drift in the feature catalog, the features index and the README list, all generated from the feature pages |
+| `docs:features:check` | | ✓ | Drift in the feature catalog, the features index, the README list and the Troubleshooting page, all generated from the feature pages |
 | `update-translations` | | ✓ | Regenerates from `en_US.json` |
 | `lint:language-coverage` | | ✓ | Only when its inputs change |
 | `lint:issue-templates` | | ✓ | Only when the templates change |

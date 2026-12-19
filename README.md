@@ -81,6 +81,7 @@ It needs Jellyfin server 10.11 or later. To install it, and to see the other plu
 - [Jellyfin server feature matrix](docs/user/jellyfin-server-feature-matrix.md)
 - [Jellyfin server plugins](docs/user/jellyfin-server-plugins.md)
 - [Playback troubleshooting](docs/user/playback-troubleshooting.md)
+- [Troubleshooting](docs/user/troubleshooting.md): what goes wrong with each feature, and the fix
 - [Changelog](CHANGELOG.md)
 
 Have a question? Ask in [GitHub Discussions](https://github.com/jellyrock/jellyrock/discussions) or the [Matrix chat](https://matrix.to/#/#jellyrock-app:matrix.org). Found a bug or want a feature? [Open an issue](https://github.com/jellyrock/jellyrock/issues/new/choose).

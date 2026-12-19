@@ -835,6 +835,7 @@ const NUMBER_WORDS = [
 ];
 const COUNT_RE = new RegExp(`\\b(\\d+|${NUMBER_WORDS.join('|')}) (languages|themes)\\b`, 'gi');
 const SERVER_RE = /\bJellyfin (\d+\.\d+(?:\.\d+)?) or later\b/g;
+const ROKU_OS_RE = /\bRoku OS (\d+\.\d+) or later\b/g;
 
 function checkStoreListing() {
   if (!fs.existsSync(STORE_LISTING_PATH)) return; // silent when absent
@@ -858,7 +859,8 @@ function checkStoreListing() {
 }
 
 // Each count a text cites ("98 languages", "nine themes", "Jellyfin 10.7 or
-// later") must match the app. `name` labels the text in the message.
+// later", "Roku OS 15.1 or later") must match the app. `name` labels the text
+// in the message.
 function checkCitedCounts(text, name, facts, fail) {
   for (const [, said, noun] of text.matchAll(COUNT_RE)) {
     const value = /^\d+$/.test(said) ? Number(said) : NUMBER_WORDS.indexOf(said.toLowerCase());
@@ -875,6 +877,14 @@ function checkCitedCounts(text, name, facts, fail) {
   for (const [, said] of text.matchAll(SERVER_RE)) {
     if (facts.floor === said || facts.floor.startsWith(`${said}.`)) continue;
     fail(`${name} says Jellyfin ${said}, but the supported floor is ${facts.floor}`, 'floor');
+  }
+  if (!facts.rokuOsFloor) return;
+  for (const [, said] of text.matchAll(ROKU_OS_RE)) {
+    if (said === facts.rokuOsFloor) continue;
+    fail(
+      `${name} says Roku OS ${said}, but docs/dev/roku-os-floor.yml says ${facts.rokuOsFloor}`,
+      'roku-os',
+    );
   }
 }
 

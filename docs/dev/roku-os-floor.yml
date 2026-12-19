@@ -1,0 +1,8 @@
+# The oldest Roku OS JellyRock runs on: the minimum OS version set for the app in
+# the Roku Developer Dashboard. Raised to 15.1 in #1126.
+#
+# The one place this fact is written down. npm run docs:features publishes it in
+# docs/feature-catalog.json for the website, and npm run lint:docs fails while the
+# README or the store listing names another version. When the store floor
+# changes, change it here and in the README in the same pull request.
+floor: '15.1'
