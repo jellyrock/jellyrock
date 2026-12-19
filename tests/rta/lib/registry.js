@@ -107,6 +107,9 @@ export async function readRegistryValues() {
 /** Test seams. The bound above is the point of this module's ODC handling, so it has a gate. */
 export const _internals = { readRegistryBounded, REGISTRY_READ_TIMEOUT_MS };
 
+/** The app's global registry section. */
+export const GLOBAL_SECTION = 'JellyRock';
+
 /**
  * Keys the app itself rewrites as a normal consequence of booting, so they
  * cannot be held to the snapshot across the restore's cold start.
@@ -122,6 +125,22 @@ export const _internals = { readRegistryBounded, REGISTRY_READ_TIMEOUT_MS };
  * than passing silently, which is the direction the old design got wrong.
  */
 const APP_OWNED_KEYS = new Set(['lastrunversion']);
+
+/**
+ * Home's section order, one `homeSection<N>` key per slot. The server owns it: the app
+ * fills it from Jellyfin's DisplayPreferences at every sign-in and never reads it from the
+ * registry (the sign-in load skips it), while a development build's start deletes it from
+ * any user section marked older than the 2.13.0 cleanup (`removeHomeSectionKeys` in
+ * `migrations.bs`). A restore can write it back but cannot make it survive the restart,
+ * and a value it cannot hold is not the user's state.
+ */
+const SERVER_OWNED_KEY = /^homesection\d+$/;
+
+/** Keys neither direction of the compare looks at. */
+const notCompared = (key) => {
+  const lower = key.toLowerCase();
+  return APP_OWNED_KEYS.has(lower) || SERVER_OWNED_KEY.test(lower);
+};
 
 /**
  * Credentials the app RE-MINTS for the same user on the same server, so their
@@ -158,6 +177,11 @@ const APP_OWNED_KEYS = new Set(['lastrunversion']);
  * with STABLE values, so they compare equal and losing that assertion would buy
  * nothing.
  *
+ * The exemption holds only in the snapshot's active user section
+ * (`JellyRock.active_user`), since `resolveUser()` re-mints only that user's token;
+ * another section's token, and every token in a snapshot taken signed out, is
+ * compared by value.
+ *
  * This is the same split the measurement guard settled on independently: assert
  * IDENTITY, record everything else. `serverId` / `userId` / every setting stay
  * exact; only what the app mints for itself is exempt.
@@ -165,6 +189,12 @@ const APP_OWNED_KEYS = new Set(['lastrunversion']);
 const SESSION_CREDENTIAL_KEYS = new Set(['authtoken', 'primaryimagetag']);
 
 const isPresent = (v) => v !== null && v !== undefined && v !== '';
+
+/** The section of the user a registry says is signed in, or null when none is. */
+export function activeUserSection(registry) {
+  const id = registry?.[GLOBAL_SECTION]?.active_user;
+  return isPresent(id) ? id : null;
+}
 
 /** Values are secrets when the key says so. Used to redact diff output. */
 const SECRET_KEY = /token|password|secret/i;
@@ -209,7 +239,8 @@ function redact(key, value) {
  * Every difference between a snapshot and a live read, as `{section, key, want, got}`.
  *
  * Three tiers, narrowest exemption first:
- *   - `APP_OWNED_KEYS`: ignored outright; the app rewrites them about itself.
+ *   - `APP_OWNED_KEYS` and `SERVER_OWNED_KEY`: ignored outright; the app rewrites the
+ *     first about itself, and the server owns the second.
  *   - `SESSION_CREDENTIAL_KEYS`: compared on PRESENCE, because the app re-mints
  *     the value for the same user. See that constant for why, and for the two
  *     directions that still fail.
@@ -218,21 +249,22 @@ function redact(key, value) {
  */
 export function compareRegistries(saved, live) {
   const diffs = [];
-  const sameEnough = (key, want, got) =>
-    SESSION_CREDENTIAL_KEYS.has(key.toLowerCase())
+  const active = activeUserSection(saved);
+  const sameEnough = (section, key, want, got) =>
+    section === active && SESSION_CREDENTIAL_KEYS.has(key.toLowerCase())
       ? isPresent(want) === isPresent(got)
       : want === got;
 
   for (const [section, keys] of Object.entries(saved)) {
     for (const [key, want] of Object.entries(keys)) {
-      if (APP_OWNED_KEYS.has(key.toLowerCase())) continue;
+      if (notCompared(key)) continue;
       const got = live[section]?.[key] ?? null;
-      if (!sameEnough(key, want, got)) diffs.push({ section, key, want, got });
+      if (!sameEnough(section, key, want, got)) diffs.push({ section, key, want, got });
     }
   }
   for (const [section, keys] of Object.entries(live)) {
     for (const key of Object.keys(keys)) {
-      if (APP_OWNED_KEYS.has(key.toLowerCase())) continue;
+      if (notCompared(key)) continue;
       // A key the snapshot never had is a leak whatever its name. A session
       // credential appearing in a section that had none is precisely the "left
       // signed into the demo server" damage, so presence-comparison does not
@@ -243,6 +275,49 @@ export function compareRegistries(saved, live) {
     }
   }
   return diffs;
+}
+
+/**
+ * The user the app signed out on the restore's restart, as `{ section, username }`, or null.
+ * `resolveUser()` does this when the saved token fails and a sign-in with no password fails
+ * too: it unsets the token and `active_user`. Retrying cannot help, because the restore
+ * writes the same saved sign-in back. An `after` with no global section is a read that
+ * returned nothing, not a sign-out.
+ */
+export function signedOutOnRestart(saved, after) {
+  const section = activeUserSection(saved);
+  if (!section || !after?.[GLOBAL_SECTION] || activeUserSection(after)) return null;
+  if (!isPresent(saved[section]?.authToken) || isPresent(after[section]?.authToken)) return null;
+  return { section, username: saved[section]?.username ?? null };
+}
+
+/** The error a restore that did not verify throws. */
+export function restoreFailureMessage({ label, attempts, diffs, detail, signedOut, snapshotFile }) {
+  const head =
+    `${label} failed after ${attempts} attempts — this device is NOT as we found it.\n` +
+    `  ${diffs.length} difference(s):\n${detail}\n`;
+  const trust = '  Do not trust any on-device measurement from this device until it is fixed.';
+  if (signedOut) {
+    const who = signedOut.username
+      ? `"${signedOut.username}"`
+      : `the user of section ${signedOut.section}`;
+    return (
+      head +
+      `  The app signed out ${who} when it restarted: the saved sign-in was not accepted,\n` +
+      '  and a sign-in with no password failed. Another restore writes the same sign-in back,\n' +
+      '  so it cannot fix this.\n' +
+      `  Recover with: npm run rta:restore -- --accept, then sign in as ${who} on the device.\n` +
+      `  (snapshot kept at ${snapshotFile})\n` +
+      trust
+    );
+  }
+  return (
+    head +
+    `  Recover with: npm run rta:restore  (snapshot kept at ${snapshotFile})\n` +
+    '  If it keeps failing on the same keys, `npm run rta:restore -- --accept`\n' +
+    '  records them and clears the snapshot, so the next run is not blocked too.\n' +
+    trust
+  );
 }
 
 /** The writes + section deletions that turn `live` back into `saved`. */
@@ -614,12 +689,14 @@ async function applyRestore(saved, { attempts, label, accept = false }) {
         return;
       }
       throw new Error(
-        `${label} failed after ${attempts} attempts — this device is NOT as we found it.\n` +
-          `  ${diffs.length} difference(s):\n${detail}\n` +
-          `  Recover with: npm run rta:restore  (snapshot kept at ${snapshotPath()})\n` +
-          '  If it keeps failing on the same keys, `npm run rta:restore -- --accept`\n' +
-          '  records them and clears the snapshot, so the next run is not blocked too.\n' +
-          '  Do not trust any on-device measurement from this device until it is fixed.',
+        restoreFailureMessage({
+          label,
+          attempts,
+          diffs,
+          detail,
+          signedOut: signedOutOnRestart(saved, after),
+          snapshotFile: snapshotPath(),
+        }),
       );
     }
   }

@@ -550,6 +550,7 @@ An RTA run owns the device's registry for the run and hands it back: [`scripts/r
   - The next run applies it automatically before taking its own snapshot, so a stranded state never becomes the new baseline.
   - While the run that wrote it is alive, the next run and `rta:restore` refuse to touch it. If the process is gone and its number reused, `npm run rta:restore -- --force` repairs it.
   - When a restore won't converge and you are done with the device, `npm run rta:restore -- --accept` prints what it couldn't restore and clears the snapshot; use it rather than `rm`, which deletes the device's only backup. What you accepted is written, redacted, to `.device-runs/accepted-<host>.json`, and `npm run device:status` reports it until you delete that file.
+    - When the restore says the app signed out its user, run `npm run rta:restore -- --accept`, then sign in again on the device, because another restore writes the same sign-in back.
   - **`npm run device:status` reports every snapshot on disk,** for any host, with when it was taken. It shows a live run as `IN PROGRESS` and withholds the repair command; `rta:restore` refuses then too (`-- --force` overrides). The lock is not the signal for this: a degraded run holds none, and a stale lease outlives a finished run.
 - **Don't run `vitest --config vitest.rta.config.js` directly.** `globalSetup` refuses, because that path takes no snapshot.
 

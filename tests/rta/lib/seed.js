@@ -11,9 +11,9 @@
 import fs from 'node:fs';
 import { odc } from 'roku-test-automation';
 import { getJson } from './jellyfin.js';
-import { readRegistryValues } from './registry.js';
+import { GLOBAL_SECTION, readRegistryValues } from './registry.js';
 
-export const GLOBAL = 'JellyRock';
+export const GLOBAL = GLOBAL_SECTION;
 
 /** The settings node the app saves every setting from (JellyfinUserSettings.onSettingChanged). */
 const SETTINGS_XML = new URL(
