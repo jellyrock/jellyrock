@@ -1,12 +1,12 @@
 ---
-pitch: Browse your music by artist, album or genre, play albums and instant mixes, and read a song's lyrics.
+pitch: Browse your music by artist, album, or genre, play albums and instant mixes, and read a song's lyrics.
 since: 1.0.0
 server: 10.7.0
 ---
 
 # Music
 
-Play the music on your Jellyfin server: browse it by artist, album or genre, play or shuffle an album, start an instant mix, and read along with the lyrics.
+Play the music on your Jellyfin server: browse it by artist, album, or genre, play or shuffle an album, start an instant mix, and read along with the lyrics.
 
 ## What you need
 
@@ -15,14 +15,14 @@ Play the music on your Jellyfin server: browse it by artist, album or genre, pla
 
 ## Browse your music
 
-Open your music library from Home. Its tabs at the top of the screen choose how to browse it: **Albums**, **Album Artists**, **Artists** or **Genres**. In the row under the tabs, **Sort** orders the list by title, date added or at random, and **Filter** narrows it to your favorites. See [Browse a library](browse-a-library.md).
+Open your music library from Home. Its tabs at the top of the screen choose how to browse it: **Albums**, **Album Artists**, **Artists**, or **Genres**. In the row under the tabs, **Sort** orders the list by title, date added, or at random, and **Filter** narrows it to your favorites. See [Browse a library](browse-a-library.md).
 
 ## Play music
 
-- On an album, artist or song page, press **Play** to start it. On an album or artist page, **Shuffle** plays it in random order.
-- Press **Instant Mix** on an artist, album or song page for a mix of similar music from your library.
+- On an album, artist, or song page, press **Play** to start it. On an album or artist page, **Shuffle** plays it in random order.
+- Press **Instant Mix** on an artist, album, or song page for a mix of similar music from your library.
 
-The now-playing screen shows the album art, the song, the artist and the progress, with buttons for previous, play and pause, next, **shuffle** and **repeat**. Press **Back** to leave it; the music stops.
+The now-playing screen shows the album art, the song, the artist, and the progress, with buttons for previous, play and pause, next, **shuffle**, and **repeat**. Press **Back** to leave it; the music stops.
 
 You can also control the music by voice, shuffle and repeat included: see [Voice control](voice-control.md).
 

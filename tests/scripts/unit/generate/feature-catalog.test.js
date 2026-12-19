@@ -23,7 +23,20 @@ const segments = [
   '',
   '# Media segments',
   '',
-  'Body.',
+  'Skip the **parts** your server marked,',
+  'as [Playback Info](../x.md) shows.',
+  '',
+  '## Troubleshooting',
+  '',
+  '- **No skip button.** Your server is older than 10.10.',
+  '- **"Segments unavailable"** on an item. The provider found none.',
+  '- **No sound.** See [Playback troubleshooting](../playback-troubleshooting.md).',
+  '',
+  'For other problems, see [Playback troubleshooting](../playback-troubleshooting.md).',
+  '',
+  '| Symptom | Likely cause |',
+  '| --- | --- |',
+  '| No **Skip** row | The plugin is off. |',
   '',
 ].join('\n');
 
@@ -62,6 +75,7 @@ function setupTree(pages = { 'media-segments.md': segments, 'manage-subtitles.md
   const files = {
     'package.json': JSON.stringify({ version: '3.2.0' }),
     'docs/dev/jellyfin-version-boundaries.yml': "floor: '10.7.0'\nnewest: '12'\n",
+    'docs/dev/roku-os-floor.yml': "floor: '15.1'\n",
     'CHANGELOG.md': changelog,
     'locale/languages.json': JSON.stringify([{ code: '' }, { code: 'en_US' }, { code: 'fr' }]),
     'settings/settings.json': JSON.stringify([
@@ -98,12 +112,14 @@ describe('feature-catalog', () => {
       themes: 1,
       serverFloor: '10.7.0',
       serverNewest: '12',
+      rokuOsFloor: '15.1',
     });
     expect(catalog.features.map((f) => f.slug)).toEqual(['manage-subtitles', 'media-segments']);
     expect(catalog.features[1]).toEqual({
       slug: 'media-segments',
       title: 'Media segments',
       pitch: 'Skip the intros your server has marked.',
+      intro: 'Skip the **parts** your server marked, as Playback Info shows.',
       since: '2.9.0',
       sinceDate: '2026-04-02',
       server: '10.10.0',
@@ -115,6 +131,39 @@ describe('feature-catalog', () => {
     });
     expect(catalog.features[0].since).toBe('unreleased');
     expect(catalog.features[0].sinceDate).toBeNull();
+    // A page with nothing under its title has no opening paragraph.
+    expect(catalog.features[0].intro).toBeNull();
+  });
+
+  it('fails when roku-os-floor.yml is missing', () => {
+    dir = setupTree();
+    rmSync(join(dir, 'docs/dev/roku-os-floor.yml'));
+    const { exitCode, stderr } = spawnScript(SCRIPT, [dir]);
+    expect(exitCode).toBe(1);
+    expect(stderr).toMatch(/roku-os-floor\.yml is missing/);
+  });
+
+  it('writes the troubleshooting page from each Troubleshooting section, skipping pages without one and bullets that only link elsewhere', () => {
+    dir = setupTree();
+    expect(spawnScript(SCRIPT, [dir]).exitCode).toBe(0);
+    const page = read(dir, 'docs/user/troubleshooting.md');
+    expect(page).toMatch(/^# Troubleshooting\n/);
+    expect(page).toContain(
+      '## Media segments\n\n' +
+        '- [No skip button](features/media-segments.md#troubleshooting)\n' +
+        '- [Segments unavailable on an item](features/media-segments.md#troubleshooting)\n' +
+        '- [No Skip row](features/media-segments.md#troubleshooting)\n',
+    );
+    expect(page).not.toContain('Manage subtitles');
+    expect(page).not.toContain('[No sound]');
+    // The guides quote on-screen messages; the list drops the quotes, so its entries read alike.
+    const entries = page.split('\n').filter((l) => l.startsWith('- ['));
+    expect(entries.filter((l) => /["“”]/.test(l.slice(0, l.indexOf(']('))))).toEqual([]);
+    expect(page).toContain("Find the problem you're having in the list below.");
+    expect(page).toContain('[Playback troubleshooting](playback-troubleshooting.md)');
+    // The site reads no troubleshooting list from the catalog.
+    const catalog = JSON.parse(read(dir, 'docs/feature-catalog.json'));
+    expect(catalog.features[1]).not.toHaveProperty('troubleshooting');
   });
 
   it("dates a feature from the end of its release's heading, not from dates in the link", () => {
@@ -209,7 +258,7 @@ describe('feature-catalog', () => {
     const { exitCode, stderr } = spawnScript(SCRIPT, [dir, '--check']);
     expect(exitCode).toBe(1);
     expect(stderr).toMatch(
-      /out of date: docs\/feature-catalog\.json, docs\/user\/features\/index\.md, README\.md/,
+      /out of date: docs\/feature-catalog\.json, docs\/user\/features\/index\.md, README\.md\./,
     );
     expect(stderr).toMatch(/npm run docs:features/);
   });

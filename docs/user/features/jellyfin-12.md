@@ -6,7 +6,7 @@ server: 12.0.0
 
 # Jellyfin 12
 
-JellyRock works with Jellyfin 12, and everything it does on older servers works on 12 too. JellyRock follows the API changes Jellyfin 12 made, and it also uses the features below, which only Jellyfin 12 offers.
+JellyRock works with Jellyfin 12, and everything it does on older servers works on 12 too. JellyRock follows the API changes Jellyfin 12 made, and it also uses features that only Jellyfin 12 offers.
 
 ## What you need
 
@@ -30,7 +30,7 @@ This follows your Jellyfin setting while [Audio Language Preference](../app-sett
 
 ## The collections an item is in
 
-On a movie, show or episode's page, the **Collections** row lists the collections it is in, so you can open one from there. Only collections the item was added to directly are listed: an episode shows its own collections, not its series'.
+On a movie, show, or episode's page, the **Collections** row lists the collections it is in, so you can open one from there. Only collections the item was added to directly are listed: an episode shows its own collections, not its series'.
 
 ## A library's collections
 
@@ -44,6 +44,6 @@ In a movie library, open **Filter** in the row under the tabs. It has **Audio La
 
 | Symptom | Likely cause |
 | --- | --- |
-| None of these features show | Your server is older than 12.0. |
+| Jellyfin 12 features don't show | Your server is older than 12.0. |
 | No **Collections** row on an item | The item isn't in a collection, or only its series is. |
 | The original language doesn't play | JellyRock's **Audio Language Preference** is set to **Use Roku Language** or a custom language, your server doesn't know the item's original language, or the item has no track in it. |

@@ -7,7 +7,7 @@ screenshots: trickplay
 
 # Trickplay (preview thumbnails while seeking)
 
-When you fast-forward, rewind or skip through a video, JellyRock shows a row of preview pictures above the progress bar: the scene at the point you'd land on in the middle, with the scenes before and after it on each side. You see where you're going before you let go.
+When you fast-forward, rewind, or skip through a video, JellyRock shows a row of preview pictures above the progress bar: the scene at the point you'd land on in the middle, with the scenes before and after it on each side. So you can stop on the exact scene you want, without guessing.
 
 ## What you need
 
@@ -16,7 +16,7 @@ When you fast-forward, rewind or skip through a video, JellyRock shows a row of 
 
 ## Use it
 
-While a video plays, press **Left**, **Right**, **Fast Forward** or **Rewind** to start seeking. The preview pictures follow the position on the progress bar: the picture in the middle is where playback goes on from when you finish seeking.
+While a video plays, press **Left**, **Right**, **Fast Forward**, or **Rewind** to start seeking. The preview pictures follow the position on the progress bar: the picture in the middle is where playback goes on from when you finish seeking.
 
 JellyRock picks the size of the pictures your server made that best fits your screen, and loads them ahead in the direction you're seeking, so they keep up while you hold the button.
 

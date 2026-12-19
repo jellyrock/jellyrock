@@ -7,7 +7,7 @@
   Changes made here by hand are lost on the next run.
 -->
 
-Every setting you can change in JellyRock, grouped as in the app's **Settings** screen. Each entry shows its default, its options and the name JellyRock stores it under.
+Every setting you can change in JellyRock, grouped as in the app's **Settings** screen. Each entry shows its default, its options, and the name JellyRock stores it under.
 
 _Generated from `settings/settings.json` by `npm run docs:settings`. To change this page, edit that file and run the command._
 

@@ -59,6 +59,18 @@ function readServerNewest(root) {
   return match[1];
 }
 
+// The oldest Roku OS JellyRock runs on: `floor:` in docs/dev/roku-os-floor.yml,
+// the one place that records the floor set in the Roku Developer Dashboard.
+// null when the file is absent, as in a test's tree; a file without the line fails.
+function readRokuOsFloor(root) {
+  const rel = path.join(root, 'docs/dev/roku-os-floor.yml');
+  if (!fs.existsSync(rel)) return null;
+  const file = fs.readFileSync(rel, 'utf8');
+  const match = file.match(/^floor: '(\d+\.\d+)'$/m);
+  if (!match) throw new Error("no `floor: 'X.Y'` in docs/dev/roku-os-floor.yml");
+  return match[1];
+}
+
 // Each release's date, from the `## [x.y.z](<compare link>) - YYYY-MM-DD`
 // headings that scripts/changelog-syncer.js writes when a release is published.
 // The date is read from the end of the line, since a link can hold dates too.
@@ -92,7 +104,12 @@ function appFacts(root) {
     }
   };
   walk(readJson(root, 'settings/settings.json'));
-  return { languages, themes, floor: readServerFloor(root) };
+  return {
+    languages,
+    themes,
+    floor: readServerFloor(root),
+    rokuOsFloor: readRokuOsFloor(root),
+  };
 }
 
 function appVersion(root) {
@@ -164,6 +181,76 @@ function parseFeaturePage(content) {
   return { title, fields, raw, problems };
 }
 
+// A page's text after its frontmatter.
+function pageBody(content) {
+  return readFrontmatter(content) === null
+    ? content
+    : content.slice(content.indexOf('\n---', 3) + 4);
+}
+
+// Markdown links read as their text: `[Playback Info](../x.md)` becomes `Playback Info`.
+const unlink = (text) => text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+
+// The paragraph right under a page's `#` title, on one line, links read as their
+// text and bold kept. null when a heading or nothing comes first.
+function openingParagraph(content) {
+  const lines = pageBody(content).split(/\r?\n/);
+  const h1 = lines.findIndex((l) => /^#\s/.test(l));
+  if (h1 === -1) return null;
+  const paragraph = [];
+  for (const line of lines.slice(h1 + 1)) {
+    if (!line.trim()) {
+      if (paragraph.length) break;
+      continue;
+    }
+    if (/^(#|[-*|>]|\d+\.|<|```)/.test(line.trim())) break;
+    paragraph.push(line.trim());
+  }
+  return paragraph.length ? unlink(paragraph.join(' ')) : null;
+}
+
+// What goes wrong, as the page's `## Troubleshooting` section names it: the lead
+// sentence of each top-level bullet, or the first cell of each table row. Bold
+// marks and links are read as plain text. Empty when the page has no section.
+function troubleshootingSymptoms(content) {
+  const lines = pageBody(content).split(/\r?\n/);
+  const start = lines.findIndex((l) => /^## Troubleshooting\s*$/.test(l));
+  if (start === -1) return [];
+  const symptoms = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^#{1,2}\s/.test(line)) break;
+    let text = null;
+    const bullet = line.match(/^- (.+)$/);
+    if (bullet) {
+      text = leadSentence(bullet[1]);
+      // A bullet whose only fix is a link to another page sends the reader on twice: skip it, so
+      // the list links straight to fixes. The Troubleshooting page leads with Playback troubleshooting.
+      if (POINTER_ONLY.test(bullet[1].slice(text.length).trim())) text = null;
+    }
+    const row = line.match(/^\|([^|]+)\|/);
+    if (row && !/^\|\s*-/.test(line) && !/^\|\s*Symptom\s*\|/i.test(line)) text = row[1];
+    if (text) symptoms.push(listEntry(text));
+  }
+  return symptoms;
+}
+
+// A symptom as the Troubleshooting page lists it: no links, bold, or quote marks, and no closing
+// period. The guides quote on-screen messages so the reader can match the exact words; in a list
+// of problems the quotes only make the entries uneven.
+function listEntry(text) {
+  return unlink(text).replace(/\*\*/g, '').replace(/["“”]/g, '').trim().replace(/[.]$/, '');
+}
+
+// What follows a bullet's lead sentence when the bullet only points to another page.
+const POINTER_ONLY = /^See \[[^\]]+\]\([^)]+\)\.?$/;
+
+// A bullet's first sentence: up to the first `.`, `?` or `!` that, past any closing
+// quote or bold mark, is followed by a space and a capital letter, or ends the line.
+function leadSentence(text) {
+  const end = text.match(/^.*?[.?!]["”]?(?:\*\*)?["”]?(?= [A-Z"“]|$)/);
+  return end ? end[0] : text;
+}
+
 module.exports = {
   FEATURES_REL,
   INDEX_FILE,
@@ -171,6 +258,7 @@ module.exports = {
   README_HIGHLIGHTS_MAX,
   readServerFloor,
   readServerNewest,
+  readRokuOsFloor,
   releaseDates,
   appFacts,
   appVersion,
@@ -179,4 +267,6 @@ module.exports = {
   screenshotKeys,
   featurePageFiles,
   parseFeaturePage,
+  openingParagraph,
+  troubleshootingSymptoms,
 };

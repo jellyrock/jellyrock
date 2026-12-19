@@ -1,5 +1,5 @@
 ---
-pitch: Watch HDR10, HDR10+, HLG and Dolby Vision as they were made, on a 4K Roku and a TV that shows them.
+pitch: Watch HDR10, HDR10+, HLG, and Dolby Vision as they were made, on a 4K Roku and a TV that shows them.
 since: 1.0.0
 server: 10.7.0
 ---
@@ -11,7 +11,7 @@ JellyRock asks your Roku which HDR formats your TV can show and tells your Jelly
 ## What you need
 
 - A Roku that plays 4K video.
-- A TV that shows the HDR format of the video: HDR10, HDR10+, HLG or Dolby Vision. JellyRock asks for each format only when your Roku reports that your TV shows it.
+- A TV that shows the HDR format of the video: HDR10, HDR10+, HLG, or Dolby Vision. JellyRock asks for each format only when your Roku reports that your TV shows it.
 - For Dolby Vision in MKV files, Jellyfin 10.9 or later. See [Dolby Vision in MKV files](#dolby-vision-in-mkv-files).
 
 ## How HDR plays

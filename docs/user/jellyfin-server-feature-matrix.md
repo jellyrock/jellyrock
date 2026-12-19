@@ -10,7 +10,7 @@ Features that need a server plugin are in [Jellyfin server plugins](jellyfin-ser
 | --- | --- | --- | --- | --- | --- | --- |
 | Trickplay thumbnails | ❌ | ❌ | ✅ | ✅ | ✅ | Preview images while you scrub through a video |
 | Quick Connect | ✅ | ✅ | ✅ | ✅ | ✅ | Sign in with a code instead of a password |
-| Media segments | ❌ | ❌ | ❌ | ✅ | ✅ | Skip intros, outros, recaps and more |
+| Media segments | ❌ | ❌ | ❌ | ✅ | ✅ | Skip intros, outros, recaps, and more |
 | Song lyrics | ❌ | ❌ | ✅ | ✅ | ✅ | Lyrics your library already has |
 | Collections row | ❌ | ❌ | ❌ | ❌ | ✅ | The collections an item is in, on its details page |
 | Collections view | ❌ | ❌ | ❌ | ❌ | ✅ | Browse one library's collections from its **View** menu |
@@ -34,13 +34,13 @@ On Jellyfin 10.8 and later, JellyRock hides the **Quick Connect** button when yo
 
 ## Media segments
 
-Media segments let JellyRock skip intros, outros, recaps, previews and commercials. They need Jellyfin 10.10 or later; 10.9 and earlier do not have the feature.
+Media segments let JellyRock skip intros, outros, recaps, previews, and commercials. They need Jellyfin 10.10 or later; 10.9 and earlier do not have the feature.
 
 Your server also needs a media segment provider plugin to find the segments. See [Media segments](features/media-segments.md) for the plugins JellyRock is tested with, how to choose what happens for each segment type, and troubleshooting.
 
 ## Collections row
 
-An item's details page lists the collections it belongs to, so you can open a collection from any movie, series or episode in it. It needs Jellyfin 12.0 or later; 10.11 and earlier do not have the feature.
+An item's details page lists the collections it belongs to, so you can open a collection from any movie, series, or episode in it. It needs Jellyfin 12.0 or later; 10.11 and earlier do not have the feature.
 
 Only collections the item was added to directly are listed. An episode shows the collections that episode is in, not the ones its series is in.
 

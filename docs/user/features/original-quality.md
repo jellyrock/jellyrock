@@ -15,15 +15,15 @@ Your server picks one of three ways for each file:
 
 - **Direct playing:** your Roku plays the file as it is. This is the best quality.
 - **Direct streaming:** the server repackages the file without changing the picture or sound, for example when your Roku can play what's inside but not the file type.
-- **Transcoding:** the server converts the picture, the sound or both, because your Roku can't play them as they are, or because a setting asks for a lower quality.
+- **Transcoding:** the server converts the picture, the sound, or both, because your Roku can't play them as they are, or because a setting asks for a lower quality.
 
 ## See how something is playing
 
 While a video plays, press **Up** or **Down** to show the player controls, and select the info button at the right. **Playback Info** shows:
 
-- whether the video is direct playing, direct streaming or transcoding;
+- whether the video is direct playing, direct streaming, or transcoding;
 - the reason the server gave for any conversion, and the JellyRock setting behind it when there is one;
-- the video, audio and subtitle tracks, and what the server converts them to when it says;
+- the video, audio, and subtitle tracks, and what the server converts them to when it says;
 - where the stream comes from.
 
 Take a photo of this screen when you report a playback problem.
@@ -43,6 +43,6 @@ On a slow connection, select the gear button next to the info button and set a *
 ## Troubleshooting
 
 - **A video transcodes and you expected it not to.** Open **Playback Info**: it names the reason. If it names a JellyRock setting, change that setting.
-- **No sound, no picture or stuttering.** See [Playback troubleshooting](../playback-troubleshooting.md).
+- **No sound, no picture, or stuttering.** See [Playback troubleshooting](../playback-troubleshooting.md).
 
 Sound and HDR have pages of their own: [Surround sound](surround-sound.md) and [HDR and Dolby Vision](hdr-dolby-vision.md).

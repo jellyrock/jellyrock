@@ -1,5 +1,5 @@
 ---
-pitch: Find anything on your server as you type, with live suggestions, your recent searches and a row for each kind of result.
+pitch: Find anything on your server as you type, with live suggestions, recent searches, and a row for each kind of result.
 since: 1.0.0
 server: 10.7.0
 screenshots: search, searchTyping, searchRecent
@@ -7,7 +7,7 @@ screenshots: search, searchTyping, searchRecent
 
 # Search
 
-Search finds movies, shows, episodes, people, music, Live TV and more across every library on your server. Suggestions appear as you type, and your recent searches are a press away.
+Search finds movies, shows, episodes, people, music, Live TV, and more across every library on your server. Suggestions appear as you type, and your recent searches are a press away.
 
 ## Open search
 
@@ -15,7 +15,7 @@ Select the **Search** icon at the top of the screen, beside the **Settings** ico
 
 ## Type a search
 
-The keyboard slides down over the results while you type. It is in alphabetical order: the top row holds **Space**, **A** to **G**, **Backspace** and **Clear**, and the digits are on the bottom row.
+The keyboard slides down over the results while you type. It is in alphabetical order: the top row holds **Space**, **A** to **G**, **Backspace**, and **Clear**, and the digits are on the bottom row.
 
 - **Suggestions** from your server fill the column beside the keyboard as you type, each with a hint such as the series it belongs to or **People**. Select one to search for it.
 - **Run the search** by pressing **Down** from the keyboard's bottom row, or past the last suggestion.
@@ -23,7 +23,7 @@ The keyboard slides down over the results while you type. It is in alphabetical 
 
 ## The results
 
-The keyboard slides away and the results fill the screen, one row for each kind of item the search found: movies, shows, episodes, people, playlists, artists, albums, songs, videos, music videos, programs, channels, recordings, photo albums, photos and collections. A kind with nothing to show has no row.
+The keyboard slides away and the results fill the screen, one row for each kind of item the search found: movies, shows, episodes, people, playlists, artists, albums, songs, videos, music videos, programs, channels, recordings, photo albums, photos, and collections. A kind with nothing to show has no row.
 
 - Each row holds up to 50 items. If the one you want isn't there, type more of its name.
 - The number of results shows at the right of the search box. A **+** after it means your server may have more.

@@ -17,9 +17,9 @@ Made by a former maintainer of the original Jellyfin Roku app. Open source, with
 
 <!-- BEGIN generated features (npm run docs:features) -->
 
-- **[SyncPlay (watch together)](docs/user/features/syncplay.md):** Watch together. Join a SyncPlay group and play, pause and seek in step with people on other Jellyfin apps.
-- **[Cast from another Jellyfin app](docs/user/features/cast-to-jellyrock.md):** Cast from a Jellyfin app on your phone or browser to your Roku, then pause, seek and skip from there.
-- **[Delete media](docs/user/features/delete-media.md):** Delete a movie, an episode or any other item from your server, right from your Roku, if your account allows it.
+- **[SyncPlay (watch together)](docs/user/features/syncplay.md):** Watch together. Join a SyncPlay group and play, pause, and seek in step with people on other Jellyfin apps.
+- **[Cast from another Jellyfin app](docs/user/features/cast-to-jellyrock.md):** Cast from a Jellyfin app on your phone or browser to your Roku, then pause, seek, and skip from there.
+- **[Delete media](docs/user/features/delete-media.md):** Delete a movie, an episode, or any other item from your server, right from your Roku, if your account allows it.
 - **[Watch in original quality](docs/user/features/original-quality.md):** Play your files as they are, with no conversion, whenever your Roku can, and see why when it can't.
 
 See [all features](docs/user/features/index.md).
@@ -81,6 +81,7 @@ It needs Jellyfin server 10.11 or later. To install it, and to see the other plu
 - [Jellyfin server feature matrix](docs/user/jellyfin-server-feature-matrix.md)
 - [Jellyfin server plugins](docs/user/jellyfin-server-plugins.md)
 - [Playback troubleshooting](docs/user/playback-troubleshooting.md)
+- [Troubleshooting](docs/user/troubleshooting.md): known problems with each feature, and how to fix them
 - [Changelog](CHANGELOG.md)
 
 Have a question? Ask in [GitHub Discussions](https://github.com/jellyrock/jellyrock/discussions) or the [Matrix chat](https://matrix.to/#/#jellyrock-app:matrix.org). Found a bug or want a feature? [Open an issue](https://github.com/jellyrock/jellyrock/issues/new/choose).
