@@ -31,10 +31,11 @@
       "slug": "cast-to-jellyrock",
       "title": "Cast from another Jellyfin app",
       "pitch": "Cast from a Jellyfin app on your phone or browser to your Roku, then pause, seek, and skip from there.",
-      "intro": "Pick something in the Jellyfin app on your phone or in your browser, send it to your Roku, and JellyRock plays it. Then use that app as a remote: pause, seek, skip, or stop without picking up the Roku remote. JellyRock is the first Roku client for Jellyfin to support casting and display mirroring.",
+      "intro": "Pick something in the Jellyfin app on your phone or in your browser, send it to your Roku, and JellyRock plays it. Then use that app as a remote: pause, seek, skip, or stop without picking up the Roku remote. With the JellyRock Companion plugin on your server, you don't even open JellyRock first: your Roku shows up as a cast target while JellyRock is closed. JellyRock is the first Roku client for Jellyfin to support casting, display mirroring, and casting while the app is closed.",
       "needs": [
         "Any Jellyfin server JellyRock supports",
-        "JellyRock open and signed in to the same server as the app you cast from",
+        "JellyRock signed in to the same server as the app you cast from",
+        "To cast while JellyRock is closed, the JellyRock Companion plugin on Jellyfin 10.11 or later",
         "On an HTTPS server, the JellyRock Companion plugin, on Jellyfin 10.11 or later"
       ],
       "since": "2.23.0",

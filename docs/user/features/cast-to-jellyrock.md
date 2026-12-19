@@ -9,12 +9,13 @@ highlight: 2
 
 # Cast from another Jellyfin app
 
-Pick something in the Jellyfin app on your phone or in your browser, send it to your Roku, and JellyRock plays it. Then use that app as a remote: pause, seek, skip, or stop without picking up the Roku remote. JellyRock is the first Roku client for Jellyfin to support casting and display mirroring.
+Pick something in the Jellyfin app on your phone or in your browser, send it to your Roku, and JellyRock plays it. Then use that app as a remote: pause, seek, skip, or stop without picking up the Roku remote. With the JellyRock Companion plugin on your server, you don't even open JellyRock first: your Roku shows up as a cast target while JellyRock is closed. JellyRock is the first Roku client for Jellyfin to support casting, display mirroring, and casting while the app is closed.
 
 ## What you need
 
 - **Any Jellyfin server JellyRock supports.**
-- **JellyRock open and signed in to the same server as the app you cast from.** To cast while JellyRock is closed, see [Cast while JellyRock is closed](#cast-while-jellyrock-is-closed).
+- **JellyRock signed in to the same server as the app you cast from.** Without the JellyRock Companion plugin, JellyRock has to be open on your Roku.
+- **To cast while JellyRock is closed, the JellyRock Companion plugin on Jellyfin 10.11 or later.** See [Cast while JellyRock is closed](#cast-while-jellyrock-is-closed).
 - **On an HTTPS server, the JellyRock Companion plugin, on Jellyfin 10.11 or later.** On an HTTP server you need nothing else. See [Jellyfin server plugins](../jellyfin-server-plugins.md) to install it.
 
 ## Cast something
@@ -50,7 +51,7 @@ Jellyfin sends cast commands over a connection that stays open. On an HTTP serve
 
 ## Troubleshooting
 
-- **Your Roku isn't in the cast list.** Open JellyRock and sign in, to the same server as the app you're casting from. On an HTTPS server, install the JellyRock Companion plugin.
+- **Your Roku isn't in the cast list.** Open JellyRock and sign in, to the same server as the app you're casting from. To cast while JellyRock is closed, or on an HTTPS server, install the JellyRock Companion plugin.
 - **Dragging the progress bar does nothing.** Use the app's skip buttons instead; the web app doesn't send a drag to a cast device.
 - **Only the first track of an album plays.** JellyRock plays the first item of what you cast. Queue the rest from JellyRock.
 
