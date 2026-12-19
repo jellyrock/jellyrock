@@ -3419,6 +3419,16 @@ The request coordinator describes where every request is only when asked: a pipe
 
 Ruled out: logging each request on the busy path, which costs every request the app makes; raising `waitHome()` past the pipeline's 20 s budget, which would pass a test while users wait on a stuck row; and an asking from the app alone. Why now: followup `home-latest-row-stall-unexplained` recurred, and the readiness record's `open` list named the row, but no layer could say where its request was.
 
+## decision-id: device-lock-conditional-writes
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: scripts/device-lock.js, tests/scripts/unit/device-lock.test.js, docs/architecture/device-runs.md
+
+The device lock writes only conditionally. The holder record is a commit on the empty tree (the message holds the holder JSON, the committer date is the lease clock) instead of a tag object, and release, steal and heartbeat change the ref through `GraphQL updateRefs` with the expected old object id, so no read decides a write. Measured 2026-12-19 against this repo on scratch refs: a conditional move or delete succeeds on a commit ref and leaves the ref untouched when the expected object id is wrong or the ref is gone (5 of 5 each way), but the refusal is an untyped "Something went wrong" error, so any non-success means not done; a ref pointing at a tag object is refused with "Invalid object type tag, expected commit". The same day, a read right after a create came back 404 in 1 of 80 tries (2 of 24 on an older ref on 2026-08-10), and since #1634 such a read made `release()` skip its DELETE and leave the lock for its 15-minute lease. The heartbeat's `PATCH force: true` also overwrote another run's lock after `device:release --force` and a retake, and the steal's two-read gap only narrowed a race a conditional delete removes.
+
+Ruled out: `reread` (keep tags, read again when release reads free), which shrinks the release leak but leaves the steal race and the heartbeat overwrite; and `delete-on-null` (delete when release reads free), which reopens what #1634 closed. For the changeover, `commit-only` over `compat`: new code reads only commit records and reports a tag record as held by a run from an older checkout, freed with `device:release` and never stolen, since that failure is safe and a second steal path would serve only stale checkouts. The 2026-12-10 refusal of `device-lock-refuses-just-released-lease` did not reproduce (create right after delete: 201 in 40 of 40; read right after delete: 404 in 40 of 40) and is closed; a recurrence is a new `/snag` with this note as its history.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

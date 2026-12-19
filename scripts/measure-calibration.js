@@ -140,7 +140,7 @@ let interrupted = false;
  *
  * ## Why the acquire RETRIES instead of dying
  *
- * The lock is a GitHub ref, and `releaseRef` warns rather than throws when the DELETE
+ * The lock is a GitHub ref, and `releaseRecord` warns rather than throws when the delete
  * fails: a leaked lease "expires on its own" after `DEFAULT_LEASE_MS` (15 min), which is
  * the right call for a tool that takes the lock once per run. This driver takes it about
  * TWENTY-FIVE times per run (a deploy plus a child per block, plus the restore), so it

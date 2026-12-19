@@ -408,25 +408,15 @@ Not done now: the operator chose the local route first (2026-12-02), so a few re
 
 Closes when the workflow exists and one dispatched run has opened a screenshots PR.
 
-#### A device run started right after another one ends can be refused by the lock that run just released `[fid: device-lock-refuses-just-released-lease]` `[captured 2026-12-10]` `[touches: scripts/device-lock.js#acquireDeviceLock]`
-
-On 2026-12-10 an RTA run (`npm run test:rta:fast`) started right after another run ended refused with "in use by" a local `test:rta` process while that process had already exited, and `device:status` said "free" a few seconds later. It cost one retry. Not reproduced: it happened once, and the next run overwrote that run's record.
-
-Root cause not confirmed. Ruled out: `rta-run.js` awaits `lock.release()` before it exits, and the builder saw no "could not release the lock" warning. That leaves two causes: GitHub answering 422 to a create made seconds after the ref was deleted, or the delete not having landed yet. The process number in the holder record cannot decide it: the record carries no hostname, so a process gone here may be a live one on another machine (the header of `scripts/device-lock.js` says why).
-
-Options: `measure-first` (time create, delete, create against a scratch ref, then pick the fix from the result); `retry` (on a 422, retry the create for a short named window before refusing; it hides a release that really fails, if that is the cause); `document` (tell runners to check `device:status` before back-to-back runs; depends on memory). Recommended: `measure-first`, since the cause decides between `retry` and the release path.
-
-Tagged to the RTA standard-way project because phase F runs specs back to back, where this bites. That project's charter puts "the lock" out of scope as part of not rewriting the harness, so taking this on needs that line narrowed.
-
-Not checked: GitHub's create-after-delete behavior. Not measured.
-
-The same measurement should record how old a stale lock read's data can be, not only whether it comes back empty. `device:status` now prints `expired` for a lease whose tag date is past 15 minutes, from one read, so a read returning a ref more than about 10 minutes out of date would show `expired` for a live holder. The next run's confirming read still refuses to take a live lease; only the status line would mislead.
-
 #### A removed worktree takes its device-run ledger with it `[fid: device-runs-ledger-lost-with-worktree]` `[captured 2026-12-14]` `[project: device-tests-reliable:trust-the-verdict]` `[touches: scripts/lib/device-state-path.cjs#deviceStateRoot]`
 
 Each local checkout keeps its device-run state in its own `.device-runs/` folder, so removing a finished worktree deletes its run ledger, and with it the history a per-spec pass rate reads. Measured 2026-12-14: the 168 clean RTA runs with per-spec results were spread over 12 checkouts, and this project's worktree held 38 of them. The per-spec pass rate pools every checkout that still exists (decided 2026-12-14, option `pool`), so history in a removed worktree is gone for good.
 
 CI already keeps one ledger outside the checkout through `RTA_STATE_ROOT` (`deviceStateRoot()` in `scripts/lib/device-state-path.cjs`). Closes by giving local runs one per-user root outside every checkout, the same way, and merging the existing ledgers into it once. Not now: the root also holds the lock residue, registry snapshots and per-run files that every device entry point reads, so it needs its own plan and a device check. Related: `device-runs-dir-no-operator-verb` (no verb to prune or clean the same folder).
+
+#### The device-lock request trace records no fingerprint for a heartbeat or release `[fid: device-lock-trace-graphql-fingerprint]` `[captured 2026-12-19]` `[project: device-tests-reliable:leave-device-clean]` `[touches: scripts/lib/device-lock-trace.js, tests/scripts/unit/device-lock.test.js, docs/dev/rta-tests.md]` `[ride-along]`
+
+The opt-in device-lock request trace (`scripts/lib/device-lock-trace.js`) records an object id fingerprint from a lookup's answer or a request body's `sha` field. Since the lock's writes became conditional `updateRefs` calls (decision note `device-lock-conditional-writes`), the heartbeat and the run's release carry their object ids in `variables.input.refUpdates[0]` (`beforeOid`, `afterOid`), so their trace rows record a null fingerprint and cannot be matched to a lock record. Fingerprint `afterOid` and `beforeOid` for `/graphql` writes, and update the trace test in `tests/scripts/unit/device-lock.test.js`. Only the debug trace is affected, never the lock. Not done in the change that caused it because it was outside that plan's scope.
 
 ### components
 
