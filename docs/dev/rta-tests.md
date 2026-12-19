@@ -564,6 +564,16 @@ A run that finds the device locked fails at once and names the holder. There is 
 
 When GitHub is unreachable, you aren't signed in to `gh`, or the device doesn't answer, a run can't take the lock and refuses before it deploys. The message names the reason. Fix it and run again, or set `RTA_SKIP_LOCK=1` to run without the lock at your own risk: the run records `locked: false` and the reason in `run-meta.json` and its `runs.jsonl` line. CI runs without the lock in those cases, since it is alone on its device; `RTA_REQUIRE_LOCK=1` makes that a failure.
 
+### Hold the device across several commands
+
+Each device command takes the lock and frees it when it ends, so another checkout can deploy between two commands of one comparison. To keep the device for the whole sequence, wrap it:
+
+```bash
+npm run device:hold -- --what pool-width -- bash -c 'npm run measure -- …; npm run measure -- …'
+```
+
+`--what` names the campaign for anyone who is refused. The hold takes the lock once, runs the command after `--`, and frees the lock when the command and any restore helper it left have ended. Each tool inside prints `using the device lock held by pool-width` and records `mode: inherited` with its device in its `runs.jsonl` line. A tool aimed at another Roku takes that Roku's lock itself. Press **Ctrl-C** to stop the command as usual: the hold frees the lock after it.
+
 To investigate a refusal immediately after another run ends, set `JELLYROCK_DEVICE_LOCK_TRACE=1` for both the outgoing run and the next run. The trace records GitHub's lock-ref responses, including requests sent before the run ledger opens. It runs only outside GitHub Actions.
 
 Read the private file with:

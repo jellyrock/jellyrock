@@ -1977,3 +1977,294 @@ describe('device-lock: releasing holds (the postDebugTask)', () => {
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 });
+
+describe('device-lock: a campaign hold (device:hold)', () => {
+  // `device:hold -- <command>` takes the lock once, runs the command, and releases after.
+  // A lock-taking tool inside names the hold's record in JELLYROCK_DEVICE_LOCK_HOLD and
+  // records an inherited lock instead of taking its own.
+  const HOLD_ENV = 'JELLYROCK_DEVICE_LOCK_HOLD';
+  let dir;
+  let savedHold;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'device-lock-campaign-'));
+    savedHold = process.env[HOLD_ENV];
+    delete process.env[HOLD_ENV];
+  });
+  afterEach(() => {
+    if (savedHold === undefined) delete process.env[HOLD_ENV];
+    else process.env[HOLD_ENV] = savedHold;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const writeRecord = (over = {}) => {
+    const file = path.join(dir, 'run-hold-1.json');
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        pid: process.pid,
+        host: DEVICE,
+        what: 'pool-width',
+        startedAt: new Date().toISOString(),
+        deviceKey: DEVICE_KEY,
+        mode: 'publisher',
+        ...over,
+      }),
+    );
+    return file;
+  };
+  const exited = (child) =>
+    child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise((resolve) => child.once('exit', resolve));
+  const fakeChild = (code, signal = null) => {
+    const child = new EventEmitter();
+    child.kill = vi.fn();
+    setImmediate(() => child.emit('exit', code, signal));
+    return child;
+  };
+
+  it("writes a record F5's confirm-hold and release-hold never see", async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+
+    const hold = await mod.holdDeviceLock({
+      deviceHost: DEVICE,
+      what: 'pool-width',
+      dir,
+      recordPrefix: 'run-hold',
+    });
+
+    expect(hold.file).toBe(path.join(dir, `run-hold-${process.pid}.json`));
+    const record = JSON.parse(fs.readFileSync(hold.file, 'utf8'));
+    expect(record).toMatchObject({ deviceKey: DEVICE_KEY, mode: 'publisher' });
+    expect(mod.confirmHold({ deviceHost: DEVICE, dir })).toBeNull();
+    expect(await mod.releaseHolds({ dir })).toEqual([]);
+    expect(fs.existsSync(hold.file)).toBe(true);
+  });
+
+  it('inherits the hold named by the variable without touching GitHub', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const outer = await mod.acquireDeviceLock({ what: 'pool-width', deviceHost: DEVICE });
+    process.env[HOLD_ENV] = writeRecord();
+    gh.calls.length = 0;
+
+    const lock = await mod.acquireDeviceLock({ what: 'measure', deviceHost: DEVICE });
+
+    expect(lock).toMatchObject({ mode: 'inherited', held: false, degraded: false });
+    expect(lock.meta).toMatchObject({ locked: true, deviceKey: DEVICE_KEY });
+    expect(lock.meta.heldBy.what).toBe('pool-width');
+    expect(gh.calls.filter((c) => /^(POST|DELETE|PATCH)/.test(c))).toEqual([]);
+    expect(await lock.release()).toBe(true);
+    expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+    await outer.release();
+  });
+
+  it('takes its own lock when the record is for another device', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    process.env[HOLD_ENV] = writeRecord({ deviceKey: 'someotherdevice0' });
+
+    const lock = await mod.acquireDeviceLock({ what: 'measure', deviceHost: DEVICE });
+
+    expect(lock.mode).toBe('publisher');
+    expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+  });
+
+  it('refuses when the holder is no longer running', async () => {
+    const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+    await exited(child);
+    process.env[HOLD_ENV] = writeRecord({ pid: child.pid });
+
+    await expect(mod.acquireDeviceLock({ what: 'measure', deviceHost: DEVICE })).rejects.toThrow(
+      /no longer running/,
+    );
+  });
+
+  it('refuses when the record is gone', async () => {
+    process.env[HOLD_ENV] = path.join(dir, 'run-hold-missing.json');
+
+    await expect(mod.acquireDeviceLock({ what: 'measure', deviceHost: DEVICE })).rejects.toThrow(
+      /hold record is gone/,
+    );
+  });
+
+  it('lets RTA_SKIP_LOCK=1 win over the variable', async () => {
+    process.env[HOLD_ENV] = writeRecord();
+    process.env.RTA_SKIP_LOCK = '1';
+
+    const lock = await mod.acquireDeviceLock({ what: 'measure', deviceHost: DEVICE });
+
+    expect(lock.mode).toBe('degraded');
+  });
+
+  it('runs the command under the hold, returns its exit code and releases', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    let seenEnv;
+    let seenRecord;
+    const spawnFn = vi.fn((cmd, args, opts) => {
+      seenEnv = opts.env[HOLD_ENV];
+      seenRecord = fs.existsSync(seenEnv);
+      return fakeChild(3);
+    });
+
+    const code = await mod.runUnderHold({
+      deviceHost: DEVICE,
+      what: 'pool-width',
+      command: 'bash',
+      args: ['-c', 'true'],
+      dir,
+      spawnFn,
+    });
+
+    expect(code).toBe(3);
+    expect(seenEnv).toBe(path.join(dir, `run-hold-${process.pid}.json`));
+    expect(seenRecord).toBe(true);
+    expect(gh.refs.size).toBe(0);
+    expect(fs.readdirSync(dir).filter((f) => f.startsWith('run-hold-'))).toEqual([]);
+  });
+
+  it('passes no variable to the child when the lock is degraded', async () => {
+    process.env.RTA_SKIP_LOCK = '1';
+    let env;
+    const spawnFn = vi.fn((cmd, args, opts) => {
+      env = opts.env;
+      return fakeChild(0);
+    });
+
+    const code = await mod.runUnderHold({
+      deviceHost: DEVICE,
+      what: 'pool-width',
+      command: 'true',
+      dir,
+      spawnFn,
+    });
+
+    expect(code).toBe(0);
+    expect(env[HOLD_ENV]).toBeUndefined();
+  });
+
+  it('waits for a live restore helper before it releases', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const roots = fs.mkdtempSync(path.join(os.tmpdir(), 'device-lock-roots-'));
+    const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore',
+    });
+    try {
+      fs.writeFileSync(
+        path.join(roots, `registry-${DEVICE}.json`),
+        JSON.stringify({ host: DEVICE, takenAt: '2026-12-19T10:00:00Z', ownerPid: owner.pid }),
+      );
+      let done = false;
+      const run = mod
+        .runUnderHold({
+          deviceHost: DEVICE,
+          what: 'pool-width',
+          command: 'true',
+          dir,
+          spawnFn: () => fakeChild(0),
+          pollMs: 10,
+          roots: [roots],
+        })
+        .then((code) => {
+          done = true;
+          return code;
+        });
+
+      await new Promise((r) => setTimeout(r, 150));
+      expect(done).toBe(false);
+      expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+
+      owner.kill('SIGKILL');
+      await exited(owner);
+      expect(await run).toBe(0);
+      expect(gh.refs.size).toBe(0);
+    } finally {
+      owner.kill('SIGKILL');
+      fs.rmSync(roots, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps its signal handlers through the restore wait and releases after it', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const roots = fs.mkdtempSync(path.join(os.tmpdir(), 'device-lock-roots-'));
+    const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore',
+    });
+    const before = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((sig) => process.listenerCount(sig));
+    try {
+      fs.writeFileSync(
+        path.join(roots, `registry-${DEVICE}.json`),
+        JSON.stringify({ host: DEVICE, takenAt: '2026-12-19T10:00:00Z', ownerPid: owner.pid }),
+      );
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const run = mod.runUnderHold({
+        deviceHost: DEVICE,
+        what: 'pool-width',
+        command: 'true',
+        dir,
+        spawnFn: () => fakeChild(0),
+        pollMs: 10,
+        roots: [roots],
+      });
+      await vi.waitFor(() => expect(log.mock.calls.flat().join('\n')).toContain('waiting for pid'));
+      log.mockRestore();
+
+      // The child is gone: a Ctrl-C now must not kill the wrapper unreleased.
+      expect(process.listenerCount('SIGINT')).toBeGreaterThan(before[0]);
+      process.emit('SIGINT');
+      process.emit('SIGTERM'); // the first one is only noted
+      expect(gh.refs.has(`device-lock/${DEVICE_KEY}`)).toBe(true);
+
+      owner.kill('SIGKILL');
+      await exited(owner);
+      expect(await run).toBe(0);
+      expect(gh.refs.size).toBe(0);
+      expect(['SIGINT', 'SIGTERM', 'SIGHUP'].map((sig) => process.listenerCount(sig))).toEqual(
+        before,
+      );
+    } finally {
+      owner.kill('SIGKILL');
+      fs.rmSync(roots, { recursive: true, force: true });
+    }
+  });
+
+  it('reads --what=<name> and a missing command as a usage error, exit 2', () => {
+    const result = spawnSync(
+      process.execPath,
+      [path.resolve('scripts/device-lock.js'), 'run', '--what=x'],
+      { encoding: 'utf8' },
+    );
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('usage: npm run device:hold');
+  });
+
+  it('returns 127 and releases when the command cannot start', async () => {
+    const gh = fakeGitHub();
+    mod._internals.setTransport(gh.handler);
+    const spawnFn = () => {
+      const child = new EventEmitter();
+      child.kill = vi.fn();
+      setImmediate(() => child.emit('error', new Error('spawn nope ENOENT')));
+      return child;
+    };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const code = await mod.runUnderHold({
+      deviceHost: DEVICE,
+      what: 'pool-width',
+      command: 'nope',
+      dir,
+      spawnFn,
+    });
+
+    expect(code).toBe(127);
+    expect(err.mock.calls.flat().join('\n')).toContain('could not start nope');
+    expect(gh.refs.size).toBe(0);
+    err.mockRestore();
+  });
+});
