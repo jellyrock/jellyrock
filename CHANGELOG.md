@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Update prettier from v3.10.2 to v3.10.3 ([#1588](https://github.com/jellyrock/jellyrock/pull/1588)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update rimraf from v6.1.4 to v6.1.5 ([#1563](https://github.com/jellyrock/jellyrock/pull/1563)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update js-yaml from v5.5.1 to v5.6.0 ([#1533](https://github.com/jellyrock/jellyrock/pull/1533)) by [@renovate[bot]](https://github.com/apps/renovate)
+- Linting (minor) ([#1515](https://github.com/jellyrock/jellyrock/pull/1515)) by [@renovate[bot]](https://github.com/apps/renovate)
 
 ## [3.6.1](https://github.com/jellyrock/jellyrock/compare/v3.6.0...v3.6.1) - 2026-12-14
 
