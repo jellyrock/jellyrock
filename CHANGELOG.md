@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - (navigation) Route keys lost in a screen swap to the scene ([#1587](https://github.com/jellyrock/jellyrock/pull/1587)) by [@cewert](https://github.com/cewert)
 
+### Fixed
+
+- (settings) Keep Home's section order out of the registry ([#1630](https://github.com/jellyrock/jellyrock/pull/1630)) by [@cewert](https://github.com/cewert)
+
 ### Dependencies
 
 - Update ropm from v0.11.12 to v0.11.13 ([#1610](https://github.com/jellyrock/jellyrock/pull/1610)) by [@renovate[bot]](https://github.com/apps/renovate)
