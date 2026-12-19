@@ -19,6 +19,19 @@ export const GROUP_KILL_WAIT_MS = 3_000;
 const POLL_MS = 100;
 
 /**
+ * The recovery sentence for a failed restore. When the app crashed before the restore reached
+ * the registry, the exact recovery is a fix and a `test:rta` rerun, which restores the
+ * snapshot first. Without a crash, `rta:restore` is the recovery.
+ *
+ * @param {boolean} appCrashed Whether the run recorded an app crash.
+ */
+export const restoreRecovery = (appCrashed) =>
+  appCrashed
+    ? 'The app crashed, so the restore cannot reach the registry through this build. ' +
+      'Fix the crash, then run `npm run test:rta` again: it puts the device back before it starts.'
+    : 'Recover: npm run rta:restore';
+
+/**
  * The argv after `rta-restore.js` for a hand-off, so every caller builds the same flags.
  *
  * @param {object} o
@@ -29,13 +42,23 @@ const POLL_MS = 100;
  * @param {boolean} o.releaseLock Whether the owner holds the device lock.
  * @param {string} [o.lockStartedAt] The lock holder's `startedAt`. With the owner's pid it
  *   names the holder, so the helper frees the lock only while the owner still holds it.
+ * @param {boolean} [o.relaunch] The run recorded an app crash, so the helper relaunches the app
+ *   before it restores.
  */
-export function takeoverArgs({ owner, waitGroup, waitOwner = false, releaseLock, lockStartedAt }) {
+export function takeoverArgs({
+  owner,
+  waitGroup,
+  waitOwner = false,
+  releaseLock,
+  lockStartedAt,
+  relaunch = false,
+}) {
   return [
     '--takeover',
     `--owner=${owner}`,
     ...(waitOwner ? ['--wait-owner'] : [`--wait-group=${waitGroup}`]),
     ...(releaseLock ? ['--release-lock', `--lock-started=${lockStartedAt}`] : []),
+    ...(relaunch ? ['--relaunch'] : []),
   ];
 }
 
@@ -101,6 +124,8 @@ async function waitForOwnerExit(owner, deps) {
  * @param {boolean} o.releaseLock Whether the owner held the device lock.
  * @param {string} [o.lockStartedAt] The lock holder's start time, required with `releaseLock`;
  *   `deps.release()` frees the lock only while that holder has it.
+ * @param {boolean} [o.crashed] The run recorded an app crash: the failure line then names the
+ *   fix-and-rerun recovery.
  * @param {{ file: string, values: object }} o.snapshot
  * @param {object} o.deps `adopt(owner, file)`, `groupGone(pgid)`, `killGroup(pgid)`,
  *   `killOwner(pid)`, `ensureChannel()` (see `launchIfAbsent()`), `restore(values)`,
@@ -113,6 +138,7 @@ export async function runTakeover({
   waitOwner,
   releaseLock,
   lockStartedAt,
+  crashed = false,
   snapshot,
   deps,
 }) {
@@ -160,7 +186,7 @@ export async function runTakeover({
   const runnerGone = !deps.ownerAlive(owner);
   if (runnerGone) {
     if (ok) deps.log('[rta-restore] device registry restored: left as found.');
-    else deps.error('[rta-restore] the restore failed. Recover: npm run rta:restore');
+    else deps.error(`[rta-restore] the restore failed. ${restoreRecovery(crashed)}`);
   }
   if (releaseLock && runnerGone) await releaseQuietly(deps);
   return ok ? 0 : 1;
@@ -183,9 +209,12 @@ async function releaseQuietly(deps) {
  * @param {object} o
  * @param {() => Promise<boolean>} o.resident Whether the component answers (`odcIsResident`).
  * @param {() => Promise<unknown>} o.launch Launches the dev channel.
+ * @param {boolean} [o.crashed] The run recorded an app crash. A crashed app stays resident,
+ *   stopped in the debugger, holding the component's port without answering it, so it
+ *   launches without asking.
  */
-export async function launchIfAbsent({ resident, launch }) {
-  if (!(await resident())) await launch();
+export async function launchIfAbsent({ resident, launch, crashed = false }) {
+  if (crashed || !(await resident())) await launch();
 }
 
 /**
@@ -233,12 +262,13 @@ export async function takeoverWithoutSnapshot({
  * @param {unknown} o.err
  * @param {number} o.owner The runner's pid.
  * @param {boolean} o.releaseLock Whether the runner held the device lock.
+ * @param {boolean} [o.crashed] The run recorded an app crash.
  * @param {object} o.deps `snapshotLeft()`, `ownerAlive(pid)`, `release()`, `log(line)`, `error(line)`.
  */
-export async function onTakeoverCrash({ event, err, owner, releaseLock, deps }) {
+export async function onTakeoverCrash({ event, err, owner, releaseLock, crashed = false, deps }) {
   deps.error(`[rta-restore] ${event}: ${err?.message || err}`);
   if (deps.snapshotLeft()) {
-    deps.error('[rta-restore] the restore failed. Recover: npm run rta:restore');
+    deps.error(`[rta-restore] the restore failed. ${restoreRecovery(crashed)}`);
   } else {
     deps.log('[rta-restore] device registry restored: left as found.');
   }

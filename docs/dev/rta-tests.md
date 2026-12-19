@@ -541,13 +541,14 @@ Every RTA entry point checks the on-device component is there before its first O
 
 Why the run refuses rather than waiting longer: [Why the ODC check is a gate](../architecture/device-runs.md#why-the-odc-check-is-a-gate-not-a-longer-timeout).
 
-A port that is open while the component never answers is a separate case: *"the ODC port is open but the component never answered ... within 60 s"*, an upstream defect, described at `REGISTRY_READ_TIMEOUT_MS` in [`registry.js`](../../tests/rta/lib/registry.js). Kill the run and deploy again.
+A port that is open while the component never answers is a separate case: *"the ODC port is open but the component never answered ... within 60 s"*, either an app crash (the run prints it as `app crash:`) or an upstream defect, described at `REGISTRY_READ_TIMEOUT_MS` in [`registry.js`](../../tests/rta/lib/registry.js). The recovery is the same: run `npm run test:rta` once the build starts.
 
 ## Leaving the device as you found it
 
 An RTA run owns the device's registry for the run and hands it back: [`scripts/rta-run.js`](../../scripts/rta-run.js) snapshots it before any seeding and restores it when the run ends, and every `test:rta` variant goes through it. How the snapshot, the checked restore and the snapshot file work is in [The registry lifecycle](../architecture/device-runs.md#the-registry-lifecycle).
 
 - **Ctrl-C is safe.** In `test:rta` it stops the child, and the parent restores before exiting, which takes a while; press Ctrl-C again to abandon and repair later with `npm run rta:restore`. A plain `kill` of the runner, or an agent stopping its task, is safe too. A `kill -9` is not: nothing restores, and the device stays dirty until the next run or `npm run rta:restore` repairs it.
+- **An app crash.** A run that recorded an app crash relaunches the app before it restores, so a crash mid-suite still leaves the device as found. If the app crashes before the restore reaches the registry, the run says so: fix the crash, then run `npm run test:rta` again, which puts the device back first.
 - **A stop hands `screenshots:capture` and `demo` to a restore helper.** The prompt returns at once, and the helper prints its result in the same terminal when the restore ends, then frees the device. The stop line names the helper's process ID: to abandon the restore, `kill` that process, then run `npm run rta:restore`.
 - **A snapshot left in `.device-runs/registry-<host>.json` means the last run did not put the device back.** It is your real registry, `authToken` included, so treat it as a secret.
   - `npm run rta:restore` applies it.

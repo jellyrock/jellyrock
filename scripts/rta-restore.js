@@ -31,8 +31,8 @@
  * ...restores even though the snapshot's owning process is still alive. See the
  * refusal below for why that is normally the wrong thing to do.
  *
- *   node scripts/rta-restore.js --takeover --owner=<pid> --wait-group=<pgid> [--release-lock --lock-started=<iso>]
- *   node scripts/rta-restore.js --takeover --owner=<pid> --wait-owner [--release-lock --lock-started=<iso>]
+ *   node scripts/rta-restore.js --takeover --owner=<pid> --wait-group=<pgid> [--release-lock --lock-started=<iso>] [--relaunch]
+ *   node scripts/rta-restore.js --takeover --owner=<pid> --wait-owner [--release-lock --lock-started=<iso>] [--relaunch]
  *
  * ...is how an RTA entry point restores on a stop: it starts this as a helper outside its
  * own process tree, so a stop that kills the entry point cannot cut the restore short. The
@@ -42,6 +42,8 @@
  * restore's own bounded wait. `rta-run.js` passes `--wait-group`, Vitest's group;
  * `screenshots:capture` and `demo` drive the device from their own process, hand off and
  * exit, and pass `--wait-owner`. `takeoverArgs()` in `lib/restore-takeover.js` builds both.
+ * `--relaunch` is passed when the run recorded an app crash: the helper then relaunches the app,
+ * which stays stopped in the debugger, before it restores.
  * `--lock-started` is the lock holder's start time: with the owner's pid it names the holder,
  * and the helper frees the lock only while that holder still has it.
  */
@@ -91,6 +93,7 @@ if (takeover) {
   const waitOwner = process.argv.includes('--wait-owner');
   const releaseLock = process.argv.includes('--release-lock');
   const lockStartedAt = arg('lock-started');
+  const relaunch = process.argv.includes('--relaunch');
   const deps = {
     adopt: adoptSnapshotFile,
     groupGone: (pgid) => {
@@ -119,6 +122,7 @@ if (takeover) {
       launchIfAbsent({
         resident: () => odcIsResident(host),
         launch: () => ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }),
+        crashed: relaunch,
       }),
     restore: (values) => restoreRegistry(values),
     relaunch: () => ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }),
@@ -166,7 +170,9 @@ if (takeover) {
     process.on(event, async (err) => {
       if (crashed) return;
       crashed = true;
-      process.exit(await onTakeoverCrash({ event, err, owner, releaseLock, deps }));
+      process.exit(
+        await onTakeoverCrash({ event, err, owner, releaseLock, crashed: relaunch, deps }),
+      );
     });
   }
   const code = await runTakeover({
@@ -175,6 +181,7 @@ if (takeover) {
     waitOwner,
     releaseLock,
     lockStartedAt,
+    crashed: relaunch,
     snapshot,
     deps,
   });

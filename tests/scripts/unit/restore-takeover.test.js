@@ -11,6 +11,7 @@ import {
   takeoverArgs,
   takeoverWithoutSnapshot,
   launchIfAbsent,
+  restoreRecovery,
   GROUP_EXIT_WAIT_MS,
 } from '../../../scripts/lib/restore-takeover.js';
 
@@ -79,9 +80,10 @@ function fakes({
   return { deps, calls, lines, names };
 }
 
-const run = (deps, { releaseLock = true } = {}) =>
+const run = (deps, { releaseLock = true, crashed } = {}) =>
   runTakeover({
     owner: OWNER,
+    crashed,
     waitGroup: GROUP,
     releaseLock,
     lockStartedAt: STARTED,
@@ -184,6 +186,14 @@ describe('runTakeover', () => {
     expect(await run(f.deps)).toBe(1);
     expect(f.lines.error.join('\n')).toMatch(/Recover: npm run rta:restore/);
     expect(f.names()).toContain('release');
+  });
+
+  it('after a recorded crash, tells a lone operator to fix the crash and rerun test:rta', async () => {
+    const f = fakes({ ownerAlive: false, restoreThrows: 'nope' });
+    expect(await run({ ...f.deps }, { crashed: true })).toBe(1);
+    const out = f.lines.error.join('\n');
+    expect(out).toContain('npm run test:rta');
+    expect(out).not.toContain('npm run rta:restore');
   });
 });
 
@@ -379,6 +389,18 @@ describe('starting the channel before the restore', () => {
     expect(launched).toHaveLength(0);
   });
 
+  it('relaunches a resident channel after a recorded crash, without asking', async () => {
+    const launched = [];
+    const asked = [];
+    await launchIfAbsent({
+      resident: async () => asked.push(1) && true,
+      launch: async () => launched.push(1),
+      crashed: true,
+    });
+    expect(launched).toHaveLength(1);
+    expect(asked).toHaveLength(0);
+  });
+
   it('passes a failed launch to its caller', async () => {
     await expect(
       launchIfAbsent({
@@ -408,6 +430,19 @@ describe('takeoverArgs', () => {
     expect(
       takeoverArgs({ owner: OWNER, waitOwner: true, releaseLock: false, lockStartedAt: STARTED }),
     ).toEqual(['--takeover', `--owner=${OWNER}`, '--wait-owner']);
+  });
+
+  it('adds --relaunch when the run recorded an app crash', () => {
+    const args = takeoverArgs({
+      owner: OWNER,
+      waitGroup: GROUP,
+      releaseLock: false,
+      relaunch: true,
+    });
+    expect(args.at(-1)).toBe('--relaunch');
+    expect(takeoverArgs({ owner: OWNER, waitGroup: GROUP, releaseLock: false })).not.toContain(
+      '--relaunch',
+    );
   });
 });
 
@@ -455,12 +490,13 @@ describe('the lock holder argument', () => {
 });
 
 describe('onTakeoverCrash', () => {
-  const crash = (f, { snapshotLeft = true, releaseLock = true, release } = {}) =>
+  const crash = (f, { snapshotLeft = true, releaseLock = true, release, crashed } = {}) =>
     onTakeoverCrash({
       event: 'uncaughtException',
       err: new Error('read ECONNRESET'),
       owner: OWNER,
       releaseLock,
+      crashed,
       deps: { ...f.deps, snapshotLeft: () => snapshotLeft, ...(release && { release }) },
     });
 
@@ -470,6 +506,12 @@ describe('onTakeoverCrash', () => {
     const out = f.lines.error.join('\n');
     expect(out).toMatch(/\[rta-restore\] uncaughtException: read ECONNRESET/);
     expect(out).toMatch(/the restore failed. Recover: npm run rta:restore/);
+  });
+
+  it('after a recorded crash, names the fix-and-rerun recovery', async () => {
+    const f = fakes();
+    expect(await crash(f, { crashed: true })).toBe(1);
+    expect(f.lines.error.join('\n')).toContain('npm run test:rta');
   });
 
   it('reports the registry restored when the snapshot is gone', async () => {
@@ -504,5 +546,17 @@ describe('onTakeoverCrash', () => {
     };
     expect(await crash(f, { release })).toBe(1);
     expect(f.lines.error.join('\n')).toMatch(/could not release the device lock: busy/);
+  });
+});
+
+describe('restoreRecovery', () => {
+  it('sends a crashed build to a fix and a test:rta rerun', () => {
+    const out = restoreRecovery(true);
+    expect(out).toContain('npm run test:rta');
+    expect(out).not.toContain('rta:restore');
+  });
+
+  it('keeps rta:restore when no crash was recorded', () => {
+    expect(restoreRecovery(false)).toBe('Recover: npm run rta:restore');
   });
 });
