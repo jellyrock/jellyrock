@@ -672,6 +672,56 @@ describe('device-lock: acquiring', () => {
   });
 });
 
+describe('device-lock: what device:check reports', () => {
+  it("reports a held lock in the status line's words", async () => {
+    const gh = fakeGitHub();
+    await seedRecord(gh, { pid: process.pid, what: 'test:rta', where: 'local' });
+    mod._internals.setTransport(gh.handler);
+    const report = await mod.lockReport(DEVICE);
+    expect(report.state).toBe('held');
+    expect(report.line.startsWith('held by')).toBe(true);
+  });
+
+  it('reports an expired lease as expired', async () => {
+    const gh = fakeGitHub();
+    const old = new Date(Date.now() - mod._internals.DEFAULT_LEASE_MS - 60 * 60000).toISOString();
+    await seedRecord(gh, { pid: 999999, what: 'abandoned', where: 'local' }, { date: old });
+    mod._internals.setTransport(gh.handler);
+    expect((await mod.lockReport(DEVICE)).state).toBe('expired');
+  });
+
+  it('reports a device with no lock as free', async () => {
+    mod._internals.setTransport(fakeGitHub().handler);
+    expect(await mod.lockReport(DEVICE)).toEqual({ state: 'free', line: 'free' });
+  });
+
+  it('reports unknown with the reason when a local run has no token', async () => {
+    await goTokenless();
+    const report = await mod.lockReport(DEVICE);
+    expect(report.state).toBe('unknown');
+    expect(report.line).toMatch(/no GitHub token/);
+    expect(report.line).toMatch(/a run here refuses/);
+  });
+
+  it('reports unknown when the lock cannot be read, never free', async () => {
+    mod._internals.setTransport(fakeGitHub({ failWith: 'ECONNRESET' }).handler);
+    const report = await mod.lockReport(DEVICE);
+    expect(report.state).toBe('unknown');
+    expect(report.line).toMatch(/could not read the device lock/);
+  });
+
+  it('refuses to call the lock free when it cannot resolve the repo', async () => {
+    delete process.env.GITHUB_REPOSITORY;
+    process.env.PATH = '';
+    vi.resetModules();
+    mod = await import('../../../scripts/device-lock.js');
+    installNetworkGuard();
+    await expect(mod.readDeviceLock({ deviceHost: DEVICE })).rejects.toThrow(
+      /cannot resolve the repo/,
+    );
+  });
+});
+
 describe('device-lock: releasing the ref', () => {
   const WARNING = '[device-lock] could not release the lock; the lease will expire on its own';
   const ref = `device-lock/${DEVICE_KEY}`;

@@ -21,6 +21,7 @@ const up = (over = {}) => ({
   osVersion: '15.3.4',
   tier: '1GB',
   odc: false,
+  lock: { state: 'free', line: 'free' },
   error: null,
   ...over,
 });
@@ -100,7 +101,9 @@ describe('the verdict — the sentence the caller has to write afterwards', () =
     // The whole point. A reachable device must produce an instruction to test, not a
     // neutral status the reader can round down to "probably fine to skip".
     const v = verdict([up(), { host: '192.0.2.11', reachable: false, error: 'timeout' }]);
-    expect(v).toMatch(/1 of 2 device\(s\) answered — hardware IS available, so run the tests/);
+    expect(v).toMatch(
+      /1 of 2 device\(s\) answered and none is in use: hardware IS available, so run the tests/,
+    );
   });
 
   it('distinguishes "the probe failed" from "I lack access" when nothing answered', () => {
@@ -113,6 +116,45 @@ describe('the verdict — the sentence the caller has to write afterwards', () =
 
   it('calls an unconfigured checkout a checked fact, not an assumption', () => {
     expect(verdict([])).toMatch(/checked fact rather than an assumption/);
+  });
+
+  it('says every device is in use, not that there is no device, when none is free', () => {
+    const held = { state: 'held', line: 'held by test:rta' };
+    const v = verdict([up({ lock: held }), up({ host: '192.0.2.11', lock: held })]);
+    expect(v).toMatch(/none is free: hardware IS available but in use/);
+    expect(v).toMatch(/npm run device:status/);
+  });
+
+  describe('with a mix of free and busy devices', () => {
+    const mixed = [
+      up(),
+      up({ host: '192.0.2.11', lock: { state: 'held', line: 'held by test:rta' } }),
+    ];
+
+    it('names the free devices and the command to run on one when some are in use', () => {
+      const v = verdict(mixed, { ROKU_IP: '192.0.2.11' });
+      expect(v).toMatch(/2 of 2 device\(s\) answered, 1 free \(192\.0\.2\.10\)/);
+      expect(v).toMatch(/`ROKU_IP=192\.0\.2\.10 npm run test:rta`/);
+      expect(v).toMatch(/ROKU_IP \(192\.0\.2\.11\) is not free/);
+    });
+
+    it('leaves out the ROKU_IP warning when ROKU_IP names a free device', () => {
+      expect(verdict(mixed, { ROKU_IP: '192.0.2.10' })).not.toMatch(/is not free/);
+    });
+  });
+
+  it('counts an expired lease as free, since the next run takes it', () => {
+    const v = verdict([up({ lock: { state: 'expired', line: 'expired lease' } })]);
+    expect(v).toMatch(/none is in use/);
+  });
+
+  it('counts a device whose lock cannot be read as not free', () => {
+    const unknown = {
+      state: 'unknown',
+      line: 'unknown: no GitHub token (run `gh auth login`), so a run here refuses',
+    };
+    const v = verdict([up(), up({ host: '192.0.2.11', lock: unknown })]);
+    expect(v).toMatch(/1 free/);
   });
 
   it('never lets ECP reachability imply a sideload will succeed', () => {
@@ -145,7 +187,14 @@ describe('the report', () => {
     expect(out).not.toMatch(/deploy an RTA build/);
   });
 
-  it('says an answering ODC means resident AND running', () => {
-    expect(report([up({ odc: true })]).join('\n')).toMatch(/resident AND running/);
+  it('says an open ODC port proves only that the channel runs', () => {
+    const out = report([up({ odc: true })]).join('\n');
+    expect(out).toMatch(/does not prove the component answers requests/);
+    expect(out).not.toMatch(/resident AND running/);
+  });
+
+  it("prints each answering device's lock line", () => {
+    const lock = { state: 'held', line: 'held by test:rta (local, pid 7), started 3min ago' };
+    expect(report([up({ lock })]).join('\n')).toMatch(/lock: held by test:rta/);
   });
 });

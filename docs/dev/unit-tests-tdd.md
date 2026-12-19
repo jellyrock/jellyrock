@@ -187,7 +187,7 @@ If a Visual Studio Code BrightScript debugger is attached to the test Roku, the 
 
 ### When the Roku doesn't answer
 
-**Check before you conclude there is no hardware: run `npm run device:check`.** It probes every configured Roku over ECP and reports which answered. A Roku that answers is one you can test on, so run the tests.
+**Check before you conclude there is no hardware: run `npm run device:check`.** It probes every configured Roku over ECP and reports which answered. Each device's line also shows its lock: a Roku that answers with a free lock is one you can test on, so run the tests. When the lock is held, the verdict names a free device and the `ROKU_IP=<host>` prefix that targets it.
 
 If the probe fails (no device configured, none on the network, a debugger holding the port), say that the probe failed, not that you lack access. Never call a fix tested when only the build (`npm run build:tdd`) was checked.
 
