@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-19: chore(device-lock): Report an expired lease in `device:status`
 - 2026-12-19: chore(device-lock): Degrade on a failed read, hint at a dead holder
 - 2026-12-19: chore(device-lock): Free a run's lock only while that run still holds it
 - 2026-12-19: chore(rta): Hand capture and demo restores to the restore helper
