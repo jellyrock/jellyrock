@@ -130,7 +130,10 @@ jobs:
           #   source/**, components/**, settings/settings.json, bsconfig.json,
           #   bsconfig-base.json (every test config extends it),
           #   bsconfig-tests*.json (bsconfig-tests-base.json among them), package.json, package-lock.json
-          pattern: '^(tests/source/|source/|components/|settings/settings\.json$|bsconfig\.json$|bsconfig-base\.json$|bsconfig-tests[^/]*\.json$|package(-lock)?\.json$)'
+          #   and every file the gated jobs' run steps read (the runner and its imports,
+          #   the transforming BSC plugins, patches/): device-trigger-parity.test.js
+          #   derives them and fails when this pattern misses one
+          pattern: '^(tests/source/|source/|components/|settings/settings\.json$|bsconfig\.json$|bsconfig-base\.json$|bsconfig-tests[^/]*\.json$|package(-lock)?\.json$|patches/|tests/rta/areas\.js$|scripts/(run-roku-tests\.js|device-lock\.js|run-record\.js|device-time-check\.js|flake-baseline\.js|bsc-plugins/strip-vendor-prints\.cjs|lib/(device-lock-trace\.js|device-state-path\.cjs|install-freshness\.cjs|known-failures\.js|process-liveness\.cjs|rooibos-summary\.cjs|rta-execution\.js))$)'
 
       - name: Detect SyncPlay changes
         id: sweep_check

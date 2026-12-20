@@ -92,9 +92,13 @@ jobs:
           #   this workflow file         so edits to the gate exercise the gate
           #   the test-server action     it starts the fixture server this run reads
           #
+          #   every other file the rta job's run steps read (their imports, the
+          #   transforming BSC plugins, patches/): device-trigger-parity.test.js
+          #   derives them and fails when this pattern misses one
+          #
           # Excluded on purpose: docs/**, *.md, CHANGELOG.md,
           # unrelated scripts and workflows.
-          pattern: '^(source/|components/|tests/rta/|locale/|settings/settings\.json$|manifest$|bsconfig[^/]*\.json$|package(-lock)?\.json$|vitest\.rta\.config\.js$|scripts/(rta-[^/]+\.js|run-record\.js|device-lock\.js|lib/(rta-[^/]+\.js|device-state-path\.cjs))$|\.github/workflows/rta-functional-tests\.yml$|\.github/actions/rta-test-server/)'
+          pattern: '^(source/|components/|tests/rta/|locale/|settings/settings\.json$|manifest$|bsconfig[^/]*\.json$|package(-lock)?\.json$|vitest\.rta\.config\.js$|patches/|scripts/(rta-[^/]+\.js|run-record\.js|device-lock\.js|flake-baseline\.js|bsc-plugins/(auto-abandon-promises|auto-destroyed-guard|roku-log|strip-vendor-prints)\.cjs|lib/(rta-[^/]+\.js|device-state-path\.cjs|console-capture\.js|device-lock-trace\.js|fixture-probe\.js|git-safe\.cjs|host-probe\.js|install-freshness\.cjs|known-failures\.js|odc-probe\.js|process-group\.js|process-liveness\.cjs|restore-takeover\.js))$|\.github/workflows/rta-functional-tests\.yml$|\.github/actions/rta-test-server/)'
 
   rta:
     needs: check-skip
