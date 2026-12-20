@@ -20,10 +20,9 @@
  *
  * Requires a reachable device + .env (ROKU_IP / ROKU_PASSWORD), same as screens.spec.
  */
-import { afterAll, beforeAll, it, expect } from 'vitest';
+import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, findEpisodeWithNext } from '../lib/jellyfin.js';
-import { clearUserSettings } from '../lib/seed.js';
 import { arrangeVideoSeek, withSyntheticOverlayDialog } from '../lib/arrange.js';
 import { home, overlayDialog, videoPlayer } from '../lib/screens/index.js';
 import { read, see } from '../lib/verbs.js';
@@ -40,7 +39,6 @@ const SECONDS_BEFORE_END = 25;
 
 let session;
 let episode;
-let seedAttempted = false;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
@@ -52,12 +50,7 @@ beforeAll(async () => {
   }
 });
 
-afterAll(async () => {
-  if (seedAttempted) await clearUserSettings(session.userId, ['playbackNextUpButtonSeconds']);
-});
-
 it('the next-episode button stays down while a dialog is open over the player', async () => {
-  seedAttempted = true;
   await home.arrive({
     session,
     locale: LOCALE,

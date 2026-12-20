@@ -13,7 +13,7 @@
  *
  * Requires a reachable device + .env (ROKU_IP / ROKU_PASSWORD), same as screens.spec.
  */
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
@@ -22,7 +22,6 @@ import {
   setPlaybackPosition,
   tokenHeader,
 } from '../lib/jellyfin.js';
-import { clearUserSettings } from '../lib/seed.js';
 import { arrange, arrangeVideoSeek } from '../lib/arrange.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
 import { fieldIs, read, see } from '../lib/verbs.js';
@@ -41,7 +40,6 @@ const ADVANCE_TIMEOUT_MS = 120000;
 
 let session;
 let episode;
-let seedAttempted = false;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
@@ -50,15 +48,6 @@ beforeAll(async () => {
     throw new Error(
       `playback-advance setup: no series on ${session.serverUrl} has two episodes, so there is nothing to advance to`,
     );
-  }
-});
-
-// The settings these cases pin outlive the file otherwise: the registry is restored only once
-// the whole run ends, so every spec after this one would queue the next episode and play a
-// Cinema Mode intro first. Delete the keys (null) so they start from the defaults.
-afterAll(async () => {
-  if (seedAttempted) {
-    await clearUserSettings(session.userId, ['playbackPlayNextEpisode', 'playbackCinemaMode']);
   }
 });
 
@@ -72,7 +61,6 @@ async function playEpisodeWithNextQueued() {
   // ("webclient") defers to a per-user SERVER setting, which would make the result a
   // fact about the fixture rather than the app, so pin it. rta-run.js restores the
   // whole registry afterwards.
-  seedAttempted = true;
   await home.arrive({
     session,
     locale: LOCALE,
@@ -133,7 +121,6 @@ async function introFor(itemId) {
 // Starts Home with Cinema Mode on and the next episode queued, written live (ADR 0071), and
 // returns on Home.
 async function relaunchWithCinemaMode(label) {
-  seedAttempted = true;
   await home.arrive({
     session,
     locale: LOCALE,

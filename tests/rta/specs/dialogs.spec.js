@@ -19,7 +19,7 @@
  * per-picker option builders, which are unit-tested instead
  * (tests/source/unit/utils/trackPickerOptions.spec.bs).
  */
-import { beforeAll, afterAll, it, expect } from 'vitest';
+import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
@@ -30,7 +30,7 @@ import {
   selectBitrateCapMovie,
 } from '../lib/jellyfin.js';
 import { MIN_BITRATE_CAP_SOURCE_BPS } from '../lib/fixture-contract.js';
-import { liveLanding, clearUserSettings, userSettingValues } from '../lib/seed.js';
+import { liveLanding, userSettingValues } from '../lib/seed.js';
 import { home, videoPlayer, listDialog, overlayDialog, itemDetails } from '../lib/screens/index.js';
 import { Key, press, see, read, fieldIs, focusIn, focusId, focusText } from '../lib/verbs.js';
 import { captureRawUI } from '../capture.js';
@@ -65,33 +65,15 @@ function capMovieId() {
   return capMovie.Id;
 }
 
-// Cleanup does not depend on a later spec in this file happening to call
-// pausedOsd() again. Without this, the 1 Mbps cap seeded by the two transcode
-// specs below only gets cleared as a side effect of the next test's own setup,
-// and if this file's last test is one of the transcode specs, the cap survives
-// into screens.spec.js's store: true capture screens.
-afterAll(async () => {
-  // A failed beforeAll still runs this. `session` is undefined until authenticate()
-  // resolves, and the cleanup reads session.userId, so without this guard a
-  // server that refused the connection reports "Cannot read properties of undefined"
-  // from the hook, burying the real setup error. Nothing was seeded in that case
-  // either, so there is nothing to clean up.
-  if (!session) return;
-  await clearUserSettings(session.userId, PLAYBACK_SETTING_KEYS);
-  await expectNoPlaybackCap();
-});
-
 /**
  * Playback settings a spec in this file seeds to force a particular server
- * decision. Listed here because they have to be CLEARED again: seedHome puts the
- * user back on default settings, but a spec after this one that lands through
- * another seed would get whatever this file wrote last.
+ * decision. `seedHome` puts the user back on default settings before every seed, and
+ * `expectNoPlaybackCap()` checks that reset.
  *
- * That matters more than it looks. `rta-run.js` snapshots and restores the whole
- * registry around the RUN, so nothing leaks between runs, but within one run a
- * leaked 1 Mbps cap reaches `screens.spec.js`, whose `osd` and `trickplay`
- * entries are `store: true` capture screens. A forced transcode underneath the
- * screenshots that ship to the Roku store listing is not a test-only problem.
+ * That matters more than it looks: a leaked 1 Mbps cap would reach `screens.spec.js`,
+ * whose `osd` and `trickplay` entries are `store: true` capture screens. A forced
+ * transcode underneath the screenshots that ship to the Roku store listing is not a
+ * test-only problem.
  */
 const PLAYBACK_SETTING_KEYS = ['playbackBitrateMaxLimited', 'playbackBitrateLimit'];
 

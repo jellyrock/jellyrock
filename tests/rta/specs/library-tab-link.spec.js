@@ -12,10 +12,10 @@
  * Each case reads the screen's own tab and the tab the overhang draws: the two are written
  * by different code, and a link or a reload changes the first from inside the screen.
  */
-import { afterAll, beforeAll, it, expect } from 'vitest';
+import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
-import { liveLanding, heldDefaultTab, clearUserSettings } from '../lib/seed.js';
+import { liveLanding, heldDefaultTab } from '../lib/seed.js';
 import { deepLink } from '../lib/launch.js';
 import { home, libraryGrid, libraryTabs, overhang, settings } from '../lib/screens/index.js';
 import { Key, press, read, see, fieldIs } from '../lib/verbs.js';
@@ -31,11 +31,6 @@ let moviesId;
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   moviesId = libraryIdFor(await getLibraries(session), 'movies');
-});
-
-// A theme picked in Settings is saved, and the registry is restored only when the run ends.
-afterAll(async () => {
-  if (session) await clearUserSettings(session.userId, ['uiTheme']);
 });
 
 /** A start on Home with the movie library set live to open on `KEPT_TAB`. */
