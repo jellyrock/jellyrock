@@ -3483,6 +3483,16 @@ A backdrop component reports its own settle to the image-readiness check. `Backd
 
 Two other shapes were ruled out. A walk rule that waits on any running animation: the audio player restarts its position animation every second while it plays, so that screen would never settle without an exception list. A harness wait on the components' node paths: the shape `capture-readiness-render-tracking` turned down, since every capture path and the nightly gate would need it. A new component that fades an image in from opacity 0 must answer `imageSettled()` and join the walk's subtype check, or the check is blind to it.
 
+## decision-id: held-image-reserved-address
+
+**date**: 2026-12-20
+**status**: accepted
+**related-files**: `tests/rta/lib/arrange.js`, `tests/rta/specs/image-readiness.spec.js`
+
+The image-readiness tests hold an image by pointing it at `http://192.0.2.1/held.png`, an address in RFC 5737's TEST-NET-1 block that no host answers, and let it through by pointing the same node at an image from the Jellyfin server. The test machine serves nothing. The earlier shape served the image from the test machine, so the Roku had to connect back to it, and CI's runner is an isolated container that nothing on the device's network can connect into. On 2026-12-20 a Streaming Stick 4K and a Roku Stick `3600X` (Roku OS 16.0.4) held such a load pending for 31 s before failing it; the tests hold an image for at most 8 s.
+
+Two other shapes were ruled out. Opening a port into the runner would weaken a runner that CI keeps locked down because it runs on the maintainer's own hardware. Skipping the held cases where the device cannot reach the test machine would drop the nightly run's only coverage of the backdrops' `imageSettled()`. If a Roku OS release starts failing such a load within a few seconds, the held cases fail on "listed as pending", and this choice needs revisiting.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
