@@ -1,14 +1,13 @@
 # Single source of truth for spellchecker-cli's dictionaries and plugins.
 #
 # spellchecker-cli auto-discovers this file at the package root, and CLI arguments override
-# whatever it finds. Four surfaces invoke the tool and they must agree: a rule that lives on
+# whatever it finds. Three surfaces invoke the tool and they must agree: a rule that lives on
 # only some of them means a commit passes locally and fails in CI, or (worse) an agent gets an
 # end-of-turn finding nobody else can reproduce:
 #
 #   package.json `lint:spelling`          repo-wide, CI + pre-push
 #   .lintstagedrc.cjs                     pre-commit, staged files only
 #   scripts/lint/check-touched-lint.cjs   end-of-turn hook, changed files only
-#   scripts/journal-sync.js               post-merge, one candidate progress.md bullet
 #
 # They previously each carried their own copy of the flags below, held together by a
 # "keep in sync" comment. That drifted the first time it was tested. `tests/scripts/unit/lint/
@@ -21,10 +20,9 @@
 # ⚠️ Resolved relative to the CWD of whatever spawns the tool, not to this file, and the same
 # is true of THIS FILE's own discovery, which spellchecker-cli does by walking up from the CWD
 # with `pkg-dir`. So bare filenames are correct here, and the requirement that places on callers
-# is that they spawn from the repo root. Three do so naturally; journal-sync.js takes a
-# `--repo-root` that can differ from its CWD, so it passes `cwd: repoRoot` explicitly. Do not
-# "simplify" that away: without it neither the dictionaries NOR this file are found, and the
-# tool silently reverts to its own defaults (no `frontmatter` plugin, no custom words).
+# is that they spawn from the repo root. All three do so, and a new caller whose CWD can differ
+# from the repo root must spawn with `cwd` set to the root, or neither the dictionaries NOR this
+# file are found and the tool falls back to its own defaults.
 #
 # The second dictionary is GENERATED from the first and holds each entry's sentence-final form
 # (`(?:handoff)\.`). retext stops treating a paragraph's final period as sentence-final when the

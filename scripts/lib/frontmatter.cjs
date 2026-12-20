@@ -1,7 +1,7 @@
 // Shared frontmatter / path-matching helpers used by docs tooling.
 //
-// Callers: docs-check.cjs, docs-stale-blocking.cjs, check-touched-related-files.cjs,
-// session-start-nudge.cjs. (docs-stale.cjs predates this lib and continues to use
+// Callers: docs-check.cjs, docs-stale-blocking.cjs, check-touched-related-files.cjs.
+// (docs-stale.cjs predates this lib and continues to use
 // its own inlined parser; if it gets a bug fix here that it needs, migrate it at
 // that point rather than touching it speculatively.)
 //
@@ -29,20 +29,6 @@ function readFrontmatter(content) {
 function getLastReviewed(frontmatter) {
   if (!frontmatter) return null;
   const m = frontmatter.match(/^last-reviewed:\s*(\d{4}-\d{2}-\d{2})/m);
-  return m ? m[1] : null;
-}
-
-/**
- * Reads the `last-updated:` ISO date (YYYY-MM-DD) from a frontmatter
- * string, or null if absent / malformed. Used by the journal files
- * (`docs/progress.md`) where "updated"
- * semantics differ from architecture-doc "reviewed": updated bumps
- * any time content moves; reviewed bumps only on substantive shape/why
- * re-reads.
- */
-function getLastUpdated(frontmatter) {
-  if (!frontmatter) return null;
-  const m = frontmatter.match(/^last-updated:\s*(\d{4}-\d{2}-\d{2})/m);
   return m ? m[1] : null;
 }
 
@@ -103,7 +89,6 @@ function pathMatches(touched, related) {
 module.exports = {
   readFrontmatter,
   getLastReviewed,
-  getLastUpdated,
   parseRelatedFiles,
   pathMatches,
 };

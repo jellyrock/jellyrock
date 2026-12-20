@@ -41,9 +41,8 @@
 #     tests)
 #   - npm run lint:docs: validates related-files: paths and markdown links
 #     across every doc + CLAUDE.md. Cross-doc check; not file-scopable.
-#   - npm run lint:known-failures: always. A closed followup changes
-#     only Markdown, so an entry still pointing at it would
-#     otherwise reach CI.
+#   - npm run lint:known-failures: always. It is fast, and a deleted or
+#     renamed spec leaves an entry's `file` dangling.
 #   - npm run lint:image-locations: always. Fails when a tracked image sits
 #     outside the folders meant for images (screenshots live in
 #     jellyrock/screenshots).
@@ -87,10 +86,6 @@
 #   - node scripts/lint/decision-shape-nudge.cjs: pattern-matches commit
 #     messages for decision-shape language and nudges toward recording a decision
 #     when the range touches neither docs/decisions.md nor docs/adr/.
-#   - node scripts/lint/progress-cursor-nudge.cjs: flags stale progress.md
-#     and Currently-running cursors that look shipped (token overlap with
-#     recent commit subjects). Mid-session safety net for the post-merge
-#     journal-sync workflow.
 #
 # Auto-fix is skipped (with a warning) when the working tree is dirty so WIP
 # can't be swept into the auto-fix commit. Dirty means a changed tracked file
@@ -334,11 +329,3 @@ fi
 # reminds the user to record a decision in the same change set if the
 # commit warrants it.
 node scripts/lint/decision-shape-nudge.cjs || true
-
-# Progress-cursor nudge: advisory only, never blocks the push.
-# Surfaces when docs/progress.md is stale OR the Currently-running cursor
-# overlaps with recent commit subjects (that is, the work it tracks shipped but
-# the cursor was never closed). Mechanical close-loop on PR merge ships
-# via .github/workflows/journal-sync.yml; this nudge catches the gap when
-# the user pushes from a feature branch before the merge fires.
-node scripts/lint/progress-cursor-nudge.cjs --quiet || true

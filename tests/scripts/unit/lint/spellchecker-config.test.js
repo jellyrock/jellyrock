@@ -1,7 +1,6 @@
 // Drift gate for the spellchecker configuration.
 //
-// Four surfaces invoke spellchecker-cli (repo-wide lint, pre-commit, the end-of-turn hook,
-// and journal-sync's bullet check). They each used to carry their own copy of the dictionary
+// Three surfaces invoke spellchecker-cli (repo-wide lint, pre-commit, the end-of-turn hook). They each used to carry their own copy of the dictionary
 // path, plugin list and ignore regex, held together by a "keep in sync" comment, and they
 // drifted: an ignore rule was added to two of them, so the hook went on reporting a word CI
 // had already stopped flagging.
@@ -21,8 +20,7 @@
 // ⚠️ The scan is over the whole CALL EXPRESSION, not the matching line. A line-scoped version
 // shipped first and had the very hole this gate exists to close: flags on a continuation line
 // were invisible, so re-adding `-p` in the multi-line argv shape (the shape the migration
-// deleted) left the suite green, and `journal-sync.js`'s args line matched no token at all so
-// that surface was never scanned. The fixture suite at the bottom is what keeps that fixed:
+// deleted) left the suite green. The fixture suite at the bottom is what keeps that fixed:
 // it drives the extractor with the broken shapes directly, so "confirmed red" is a standing
 // property rather than an experiment someone has to remember to repeat.
 
@@ -51,18 +49,13 @@ const SURFACES = [
   { file: 'package.json', json: true, allowedFlags: ['--files'] },
   { file: '.lintstagedrc.cjs', allowedFlags: ['--files'] },
   { file: 'scripts/lint/check-touched-lint.cjs', allowedFlags: ['--files'] },
-  // No exception for journal-sync. It used to pass an absolute `-d` because its CWD can
-  // differ from its repo root, but that only rescued the dictionary, while the CONFIG was
-  // still being looked for from the wrong CWD and silently not found. Spawning with
-  // `cwd: repoRoot` fixes both, so this surface inherits like every other one.
-  { file: 'scripts/journal-sync.js', allowedFlags: ['--files'] },
 ];
 
 // Flags the shared config owns. Long forms included so `--ignore` can't sneak past `-i`.
 const OWNED_FLAGS = ['-p', '--plugins', '-i', '--ignore', '-d', '--dictionaries'];
 
-// Any mention of the tool. `SPELLCHECKER_BIN` is journal-sync's resolved-path constant, which
-// is what appears at its spawn site; the literal string "spellchecker" does not.
+// Any mention of the tool. `SPELLCHECKER_BIN` is the shape of a resolved-path constant at a spawn
+// site, where the literal string "spellchecker" does not appear (the fixture suite below uses it).
 const TOKEN = /spellchecker|SPELLCHECKER_BIN/gi;
 
 // Bound on how far the paren walk will travel. Large enough for any real invocation, small
@@ -177,13 +170,6 @@ describe('spellchecker config / call sites inherit rather than restate', () => {
     expect(passed, `${file} re-specifies ${passed.join(', ')}; ${CONFIG_PATH} owns them`).toEqual(
       [],
     );
-  });
-
-  it('reaches the argv of a spawn whose args sit on their own line', () => {
-    // journal-sync's spawnSync passes its argv on a line that mentions neither the tool nor
-    // SPELLCHECKER_BIN. The line-scoped predecessor never scanned that surface at all.
-    const regions = invocationRegions(read('scripts/journal-sync.js'));
-    expect(regions.some((r) => r.includes('--files') && r.includes('tmpFile'))).toBe(true);
   });
 });
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Claude Code SessionStart hook: advisory nudge when local journal / handoff
-# state suggests actionable work waits.
+# Claude Code SessionStart hook: advisory nudge when local state
+# suggests actionable work waits.
 #
-# Sibling to check-progress-cursor.sh (Stop hook). Both wrap a .cjs nudge
-# script that exits 0 silently when state is clean, prints one line when not.
+# It wraps a .cjs nudge script that exits 0 silently when state is clean, and
+# prints one line when not.
 #
 # Why this exists: a state briefing (or a triage of the next move) should
 # run at the start of any genuine new session. The

@@ -25,8 +25,7 @@ sub loadChannels()
 
   ' Dedicated endpoint: much faster, no unnecessary metadata (Chapters, Trickplay, Backdrop, etc.)
   ' OSD loads its own metadata via LoadVideoContentTask when a channel is selected.
-  ' It takes no name filter, and /Items NameStartsWith misses channels too
-  ' (see live-tv-channels-letter-never-filters in docs/progress.md).
+  ' It takes no name filter, and /Items NameStartsWith misses channels too.
   params = {
     SortBy: m.top.sortField,
     SortOrder: sortOrder,

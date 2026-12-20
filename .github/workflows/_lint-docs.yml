@@ -91,7 +91,7 @@ jobs:
       - name: House voice in code comments
         if: steps.detect.outputs.relevant == 'true'
         run: node scripts/lint/comment-voice-ratchet.js
-      - name: RTA known failures point at open followups
+      - name: RTA known failures are well formed
         if: steps.detect.outputs.relevant == 'true'
         run: npm run lint:known-failures
       - name: House voice

@@ -137,7 +137,7 @@ A list that shows only some of its rows says so with a position line (`ListPosit
 
 Roku's lists report the focused row and not which rows are on screen, so `listPosition.firstVisibleAfter()` follows the window from the focus moves. Roku moves the window the least it must, whether focus stepped, paged (FF and Rewind) or jumped, so one rule covers all three. It is pure and has a spec.
 
-The list dialog (`JRListDialog`) is the first to use it. The subtitle panel and the search suggestions each draw a count of their own, older than this rule; moving them onto `ListPosition` is followup `position-line-across-lists`. Home's rows show Roku's own row counter (`showRowCounter`), which is a row list's and stays. The tab strip's dimmed cut tab is the same idea for a strip with no room for a line.
+The list dialog (`JRListDialog`) is the first to use it. The subtitle panel and the search suggestions each draw a count of their own, older than this rule; moving them onto `ListPosition` is not done yet. Home's rows show Roku's own row counter (`showRowCounter`), which is a row list's and stays. The tab strip's dimmed cut tab is the same idea for a strip with no room for a line.
 
 ## A glyph beside text, and in a button
 

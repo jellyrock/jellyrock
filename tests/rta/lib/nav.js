@@ -1260,7 +1260,7 @@ async function walkHomeRowsTo(list, { row, col }, collectionType) {
  *    Networks view on a server whose shows have no network);
  *  - genre RowList path: titled rows are drawn but every one is childless (all the
  *    per-genre sample fetches failed), so `emptyText` stays hidden and the screen
- *    reads as broken. Tracked as an open followup in `docs/progress.md`.
+ *    reads as broken. This is not fixed yet.
  * `assertGenreRowsOwnTheirItems` (screens.js) is what catches the second case for
  * `moviesLibraryGenres`; this wait does not, so a genre capture without
  * that assertion will pass through it.

@@ -44,9 +44,9 @@
  * ## Skips
  *
  * Bot PRs (Renovate, the release app) and generated release branches skip both checks:
- * nobody typed their title or description. The description check also reuses
- * `shouldSkip` from `scripts/journal-sync.js` (the same predicate that decides whether
- * a PR reaches `progress.md`), so `dependencies`/`documentation` PRs are exempt from it.
+ * nobody typed their title or description. The description check also skips the PRs `shouldSkip()` names (the
+ * `dependencies`, `documentation`, `docs-only`, `ci`, `automated` and `chore-only`
+ * labels, and dependency-bump, Weblate and `chore(agents):` titles).
  *
  * Usage:
  *   PR_BODY="$BODY" node scripts/lint/pr-body-check.js \
@@ -60,11 +60,73 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { isBotAuthor, shouldSkip } from '../journal-sync.js';
 import { describeTypes, titleProblems } from '../lib/pr-title.js';
 
 /** Head branches whose body is generated rather than authored. */
 const SKIP_HEAD_REF_PATTERNS = [/^release[-/]/i, /^renovate\//i, /^dependabot\//i];
+
+/** Labels of PRs whose description is generated or not worth a written summary. */
+const SKIP_LABELS = new Set([
+  'dependencies',
+  'documentation',
+  'docs-only',
+  'ci',
+  'automated',
+  'chore-only',
+]);
+
+/** Bot authors. */
+const SKIP_AUTHOR_PATTERNS = [
+  /^app\/dependabot/i,
+  /^app\/renovate/i,
+  /^app\/jellyrock/i,
+  /^dependabot(\[bot\])?$/i,
+  /^renovate(\[bot\])?$/i,
+  /^jellyrock(\[bot\])?$/i,
+];
+
+/** Titles of PRs whose description is generated: dependency bumps, Weblate syncs, shared tooling. */
+const SKIP_TITLE_PATTERNS = [
+  /^chore\(deps[):]/i,
+  /^chore:?\s*\(deps\)/i,
+  /^build\(deps[):]/i,
+  /^chore:\s*bump\b/i,
+  /^chore:?\s*sync\b.*weblate/i,
+  /\btranslations? from weblate\b/i,
+  /^renovate\b/i,
+  /^update dependency\b/i,
+  // Shared agent-tooling updates (skills, rules, templates).
+  /^chore\(agents\):/i,
+];
+
+/** Whether `prAuthor` is one of the bots whose PRs we do not author (Renovate, the release app…). */
+export function isBotAuthor(prAuthor = '') {
+  return SKIP_AUTHOR_PATTERNS.some((pat) => pat.test(prAuthor));
+}
+
+/**
+ * Decide whether the description check is skipped. Returns null when it should run,
+ * or a string reason when it should skip.
+ */
+export function shouldSkip({ prTitle, prLabels = [], prAuthor = '' }) {
+  if (!prTitle || !prTitle.trim()) {
+    return 'empty pr-title';
+  }
+  for (const label of prLabels) {
+    if (SKIP_LABELS.has(String(label).toLowerCase())) {
+      return `label "${label}" is in skip set`;
+    }
+  }
+  if (isBotAuthor(prAuthor)) {
+    return `author "${prAuthor}" matches bot pattern`;
+  }
+  for (const pat of SKIP_TITLE_PATTERNS) {
+    if (pat.test(prTitle)) {
+      return `title matches auto-generated pattern ${pat}`;
+    }
+  }
+  return null;
+}
 
 /**
  * The template's sections and what "answered" means for each.

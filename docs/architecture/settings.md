@@ -189,7 +189,7 @@ Each key that names a settings field goes through `user.settings.Save()`, which 
 - `homeSection*`, which is server data (`isServerOwnedSetting()`);
 - the credentials the sign-in flow sets itself.
 
-Tests load settings the same way through `BaseTestSuite.loadSettingsFromRegistry()`, and `tests/source/integration/registry/` tests the save and load round trip. The skip rules have no test yet (followup `login-registry-load-routing-untested`).
+Tests load settings the same way through `BaseTestSuite.loadSettingsFromRegistry()`, and `tests/source/integration/registry/` tests the save and load round trip. The skip rules have no test yet.
 
 ## Known cruft
 

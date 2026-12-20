@@ -23,7 +23,7 @@ import plugin from '../../../../scripts/bsc-plugins/no-namespace-const-call.cjs'
 const CODE = 'no-namespace-const-call';
 const RETIRE =
   'BrighterScript now compiles this shape differently. If it compiles correctly, retire the ' +
-  'plugin (followup bsc-namespace-const-inlining-upstream in docs/progress.md); otherwise ' +
+  'plugin; otherwise ' +
   'update this table and the plugin to match.';
 
 const DECLS = `

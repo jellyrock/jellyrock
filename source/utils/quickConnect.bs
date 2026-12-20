@@ -96,8 +96,7 @@ function quickConnectPollOutcome(res as dynamic) as string
   ' with "try again shortly" instead of waiting for the user. That is bounded and
   ' reported where the old behavior was an unbounded silent spinner, so it is the
   ' safer direction to be wrong in. But it is still wrong, and it is the thing to
-  ' check first if Quick Connect is reported broken on 10.7. Tracked as a followup
-  ' in docs/progress.md.
+  ' check first if Quick Connect is reported broken on 10.7.
   if isValidAndNotEmpty(json.Error) then return QC_POLL_FAILED
 
   return QC_POLL_PENDING

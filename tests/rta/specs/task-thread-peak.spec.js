@@ -11,8 +11,7 @@
  * ⚠️ It fires at RELEASE PREP, not per-PR. `rta-functional-tests.yml` triggers only on
  * `push: release-*.*.*` and `workflow_dispatch`, because there is one physical device
  * shared with Rooibos and manual work. So a fan-out regression is caught already-merged,
- * and possibly stacked with other work. That is a chosen trade, recorded in ADR 0031
- * and open as a followup in docs/progress.md.
+ * and possibly stacked with other work. That is a chosen trade, recorded in ADR 0031.
  *
  * ## What it reads
  *

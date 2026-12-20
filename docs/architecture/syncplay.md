@@ -221,7 +221,7 @@ A stuck seek is one that never lands. Roku's player sits at a full buffer, still
 1. The same seek is written again, once per group command (`group.recoverSeeks`).
 2. If that sticks too, the stream is reloaded once (`group.stuckReloads`).
 
-After both, nothing more is written, and the player's own buffer check ends playback. The headroom of `stuckFullBufferMs` over a healthy seek is thin on one device (followup `syncplay-stuck-seek-wait-thin-headroom`).
+After both, nothing more is written, and the player's own buffer check ends playback. The headroom of `stuckFullBufferMs` over a healthy seek is thin on one device.
 
 Two more recoveries share the `recoverSeeks` count. A node that reads playing but sends no reading for `silentPlayingMs` is sought once. A node that takes no pause after `pauseWriteLimit` writes is sought once when its clock is unknown, and otherwise the member halts.
 
@@ -296,19 +296,19 @@ The specs read the manager through its published `sync` field. It carries counte
 
 - The second member is not a real client. It is REST calls that create the group and ignore the wait. It never plays, never reports `Ready`, and has no screen. Nothing here tests two players against each other.
 - The drift in the app is the Roku's own reading: `SyncPlayManager.publishedDriftMs()` sets the player model's clock against the group's line, under the Roku's own clock estimate. No test measures two screens from outside. An error in the estimate or in the output delay of a TV does not show. `npm run syncplay:probe` ([`scripts/syncplay-probe.js`](../../scripts/syncplay-probe.js)) measures one Roku against the group's line from outside the app, on a server that runs on the machine measuring. Run it by hand to judge a change to tightness. It sees an error in the estimate, and still not a TV's delay.
-- The simulator's fake node behaves as one device's records did, and it has known gaps: it never delivers a late result from an earlier try (`syncplay-sim-no-late-request-result`), and never lets a seek fall back (`syncplay-sim-seek-never-falls-back`).
-- No manager-level unit case reads what the manager passes the comparison (`syncplay-pause-estimate-wiring-untested`).
+- The simulator's fake node behaves as one device's records did, and it has known gaps: it never delivers a late result from an earlier try, and never lets a seek fall back.
+- No manager-level unit case reads what the manager passes the comparison.
 
 ## Known gaps
 
-The user page's [Known limits](../user/features/syncplay.md#known-limits) lists what a viewer can meet, each with its device and date. The open followups in `docs/progress.md` hold the rest. By what they are about:
+The user page's [Known limits](../user/features/syncplay.md#known-limits) lists what a viewer can meet, each with its device and date. The rest, by what they are about:
 
-- A member can play a few tens of milliseconds behind after a group `Seek`, inside the bars, so nothing corrects it (`syncplay-member-behind-after-seek-uncorrected`).
-- The learned lead misses on a file with sparse keyframes (`syncplay-catch-up-lead-from-keyframes`).
-- A load in a group that never reaches a first frame, cause unknown (`syncplay-load-never-reaches-first-frame`).
-- A previous step right after a transcoding item's `Ready` (`syncplay-previous-reload-never-swaps`).
-- A join whose frame never arrived, seen once (`syncplay-join-frame-never-seen`).
-- A group's stream restart after a real playback error has not been captured (`syncplay-error-restart-uncaptured`).
-- No queue edits from the Roku, and voice fast-forward and rewind are unchecked (`syncplay-queue-edits-shuffle-voice-scrub`).
+- A member can play a few tens of milliseconds behind after a group `Seek`, inside the bars, so nothing corrects it.
+- The learned lead misses on a file with sparse keyframes.
+- A load in a group that never reaches a first frame, cause unknown.
+- A previous step right after a transcoding item's `Ready`.
+- A join whose frame never arrived, seen once.
+- A group's stream restart after a real playback error has not been captured.
+- No queue edits from the Roku, and voice fast-forward and rewind are unchecked.
 
 The drift bars and the write limits came from the first engine, and the request limits are provisional. `defaultPolicy()` says so in its own comment. Treat a change to any of them as a change to measure with the soak, before and after.

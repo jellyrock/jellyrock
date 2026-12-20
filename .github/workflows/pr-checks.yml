@@ -1,0 +1,39 @@
+# PR-time checks on the title and the description.
+#
+# The repo squash-merges: the PR title becomes the first line of the commit and its
+# type places the change in CHANGELOG.md, and the PR description becomes the commit
+# body. This workflow holds both to their form while the author can still fix them.
+#
+# The job id `precheck` is a required status check on `main`, so renaming the job
+# needs a branch-protection change in the same step.
+
+name: PR checks
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  precheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "lts/*"
+      # Runs in the same workflow because it wants the same trigger set. `edited` is
+      # the one that matters: a body fixed on GitHub re-runs this without a new push.
+      - name: Check the PR description is filled in
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          node scripts/lint/pr-body-check.js \
+            --pr-title "$PR_TITLE" \
+            --pr-author "$PR_AUTHOR" \
+            --pr-labels "$PR_LABELS" \
+            --pr-head-ref "$PR_HEAD_REF"

@@ -1,17 +1,11 @@
 /**
- * Gate for `tests/rta/known-failures.json`: every entry is well formed, every
- * `fid:` ref is an open followup in `docs/progress.md`, and every `match.file`
- * exists. Closing a followup therefore forces its entry out in the same change.
- * Issue refs (`#N`) are not checked offline: the run summary prints their URL.
+ * Gate for `tests/rta/known-failures.json`: every entry is well formed and every
+ * `match.file` exists. Issue refs (`#N`) are not checked offline: the run summary
+ * prints their URL.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  KNOWN_FAILURES_FILE,
-  REPO_ROOT,
-  entryProblems,
-  openFollowups,
-} from '../lib/known-failures.js';
+import { KNOWN_FAILURES_FILE, REPO_ROOT, entryProblems } from '../lib/known-failures.js';
 
 const problems = [];
 
@@ -29,15 +23,11 @@ if (fs.existsSync(file)) {
   }
 }
 
-const open = openFollowups(fs.readFileSync(path.join(REPO_ROOT, 'docs/progress.md'), 'utf8'));
 entries.forEach((entry, index) => {
   const label = `entry ${index} (${entry?.ref ?? 'no ref'})`;
   const shape = entryProblems(entry);
   for (const problem of shape) problems.push(`${label}: ${problem}`);
   if (shape.length) return;
-  if (entry.ref.startsWith('fid:') && !open.has(entry.ref.slice('fid:'.length))) {
-    problems.push(`${label}: ${entry.ref} is not an open followup in docs/progress.md`);
-  }
   if (
     entry.match.file !== undefined &&
     !fs.statSync(path.join(REPO_ROOT, entry.match.file), { throwIfNoEntry: false })?.isFile()

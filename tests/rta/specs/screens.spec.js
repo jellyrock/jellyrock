@@ -30,8 +30,8 @@ import { imagesNotPaintedError, settleImages } from '../lib/images.js';
 import { recordAssertion, recordImages } from '../../../scripts/run-record.js';
 
 const CAPTURE = process.env.RTA_CAPTURE === '1';
-// 'warn' records and prints a screen whose images did not settle; followup
-// `screens-image-gate-to-failing` in docs/progress.md switches it to 'fail'.
+// 'warn' records and prints a screen whose images did not settle. It does not
+// switch to 'fail' yet.
 const IMAGE_GATE = 'warn';
 const LOCALE = RTA_CONFIG.languages[0]; // en_US
 
