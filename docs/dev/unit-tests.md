@@ -217,16 +217,17 @@ class RoundTripConversionTests extends tests.BaseTestSuite
 end class
 ```
 
-`@tags` puts a suite in a group a build can include or leave out. JellyRock uses four:
+`@tags` puts a suite in a group a build can include or leave out. JellyRock uses five:
 
 | Tag | Marks | Which builds run it |
 | --- | --- | --- |
 | `registry` | A suite that reads and writes real registry sections | `test:complete`, or `test:tdd` with the spec listed |
 | `migration` | A suite that runs a registry migration end to end | The same |
 | `measurement` | A suite that records a platform rate and cannot fail on the number | `test:tdd` with the spec listed. `test:complete` leaves it out |
-| `sweep` | A suite that runs a long seeded sweep of a simulation | `test:unit:sweep`, the nightly device run, a PR whose changes reach SyncPlay, `test:complete`, or `test:tdd` with the spec listed |
+| `sweep` | A suite that runs a long seeded sweep of a simulation | `test:unit:sweep`, the nightly device run, a PR whose changes reach SyncPlay, or `test:tdd` with the spec listed |
+| `simulation` | A suite of seeded runs that coverage slows past the runner's no-output limit | Every build but `test:complete` |
 
-The other builds leave these out, `test:all` and `test:integration` included. Before you tag a suite, check which build will run it ([`tests/CLAUDE.md`](../../tests/CLAUDE.md#running-tests)).
+Apart from `simulation`, the other builds leave these out, `test:all` and `test:integration` included. Before you tag a suite, check which build will run it ([`tests/CLAUDE.md`](../../tests/CLAUDE.md#running-tests)).
 
 ## Test a component
 

@@ -68,7 +68,7 @@ Use test builds and test deployments for this workflow. Never run a production b
 | `npm run test:integration` | The integration tests except the `migration` and `registry` tags |
 | `npm run test:all` | Every suite except the `migration`, `registry`, `measurement` and `sweep` tags, without code coverage; CI's gating run |
 | `npm run test:unit:sweep` | Only the `sweep` suites (the SyncPlay fault sweep). Run it after a change to `source/syncplay/`; CI runs it on such a PR |
-| `npm run test:complete` | Everything except `measurement` (the `migration` and `registry` suites are included), **with code coverage recorded**. Much slower: the only build that instruments the code |
+| `npm run test:complete` | Everything except `measurement`, `simulation` and `sweep` (the `migration` and `registry` suites are included), **with code coverage recorded**. Much slower: the only build that instruments the code |
 | `npm run test:rta` | **RTA functional tests** (Vitest, driving a real device): build, install and check each screen loads. See [`docs/dev/rta-tests.md`](../docs/dev/rta-tests.md). |
 
 **`@tags("measurement")`** marks a suite that records a platform rate rather than gating behavior: it is slow and can't fail on the number it prints (`TaskRelaunchBlockModes.spec.bs`). It runs only when asked for: `test:tdd` with the spec selected. `test:complete` leaves it out: coverage slows every line enough to stall a timing run. Put the property the app depends on in a spec without the tag, so every run still gates it.
