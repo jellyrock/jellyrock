@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-20: test(rta): Check every screen's images in its loads test, warn first
 - 2026-12-20: test(rta): Wait for every on-screen image before a screenshot
 - 2026-12-20: fix(sign-in): Keep the saved sign-in when the server does not answer
 - 2026-12-19: docs: Say plainly that default trickplay tiles need no server changes
