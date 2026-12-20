@@ -2344,7 +2344,13 @@ export async function navTrickplay(ctx) {
     interval: 500,
     label: 'trickplay visible',
   });
-  await sleep(2000); // let the filmstrip thumbnails load while the trickPlayBar is still up
+  // The center thumbnail shows only once its tile is cached and placed; the caller's image
+  // check then waits for it to paint.
+  await waitFor('#trickplayCarousel.#posterCenter.visible', (v) => v === true, {
+    timeout: 10000,
+    interval: 250,
+    label: 'trickplay center thumbnail shown',
+  });
 }
 
 // ---------------------------------------------------------------------------
