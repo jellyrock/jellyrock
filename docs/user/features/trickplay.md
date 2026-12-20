@@ -7,12 +7,12 @@ screenshots: trickplay
 
 # Trickplay (preview thumbnails while seeking)
 
-When you fast-forward, rewind, or skip through a video, JellyRock shows a row of preview pictures above the progress bar: the scene at the point you'd land on in the middle, with the scenes before and after it on each side. So you can stop on the exact scene you want, without guessing. It supports Jellyfin's default 10 by 10 trickplay tiles, so default server settings need no changes.
+When you fast-forward, rewind, or skip through a video, JellyRock shows a row of preview pictures above the progress bar: the scene at the point you'd land on in the middle, with the scenes before and after it on each side. So you can stop on the exact scene you want, without guessing. It supports Jellyfin's default 10 by 10 trickplay tiles: turn on trickplay for a library, and the previews appear once your server makes them.
 
 ## What you need
 
 - **Jellyfin 10.9 or later.**
-- **Trickplay images for the video on your server.** Jellyfin makes them from each video when an admin turns trickplay on for the library. A video the server has made no images for plays as usual, without previews.
+- **Trickplay images for the video on your server.** Jellyfin makes them from each video once an admin turns on **Enable trickplay image extraction** in the library's settings. A video the server has made no images for plays as usual, without previews.
 
 ## Use it
 
@@ -28,4 +28,4 @@ On a Roku with 512 MB of memory, JellyRock loads each tile at half size. These R
 
 ## Troubleshooting
 
-- **No preview pictures.** Your server has no trickplay images for that video, or runs a Jellyfin release older than 10.9. Ask your server's admin whether trickplay is turned on for that library and the images are done.
+- **No preview pictures.** Your server has no trickplay images for that video, or runs a Jellyfin release older than 10.9. Ask your server's admin whether **Enable trickplay image extraction** is on for that library and the images are done.
