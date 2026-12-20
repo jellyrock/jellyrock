@@ -145,6 +145,24 @@ describe('check-touched-related-files', () => {
     expect(stdout).toMatch(/docs\/dev\/foo\.md {2}\(dev guide — informational\)/);
   });
 
+  it('reminds on an admin doc and marks it informational', () => {
+    dir = setupRepo();
+    mkdirSync(join(dir, 'source'), { recursive: true });
+    mkdirSync(join(dir, 'docs/admin'), { recursive: true });
+    writeFileSync(join(dir, 'source/foo.bs'), 'sub init()\nend sub\n');
+    writeFileSync(join(dir, 'docs/admin/foo.md'), fmDoc(recent, ['source/foo.bs']));
+    git(dir, 'add', '.');
+    git(dir, 'commit', '--quiet', '-m', 'add');
+    git(dir, 'branch', '-f', 'base', 'HEAD');
+    writeFileSync(join(dir, 'source/foo.bs'), 'change\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '--quiet', '-m', 'change');
+
+    const { exitCode, stdout } = spawnScript(SCRIPT, ['--base', 'base'], { cwd: dir });
+    expect(exitCode).toBe(0);
+    expect(stdout).toMatch(/docs\/admin\/foo\.md {2}\(admin doc — informational\)/);
+  });
+
   it('does not mark architecture docs as informational', () => {
     dir = setupRepo();
     mkdirSync(join(dir, 'source'), { recursive: true });

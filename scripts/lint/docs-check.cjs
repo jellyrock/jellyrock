@@ -14,10 +14,11 @@
 // would have caught both.
 //
 // What it checks:
-//   - Every `related-files:` path in docs/architecture/*.md frontmatter
-//     resolves to an existing file (or directory) in the repo.
+//   - Every `related-files:` path in the frontmatter of the docs in each
+//     folder below (checkDirOfMds() validates it per file) resolves to an
+//     existing file (or directory) in the repo.
 //   - Every relative markdown link in the .md files under docs/architecture/,
-//     docs/dev/, docs/user/ and docs/adr/ (subfolders included), and in
+//     docs/dev/, docs/admin/, docs/user/ and docs/adr/ (subfolders included), and in
 //     docs/decisions.md, resolves
 //     (skipping http(s): and mailto:). A link with a `#fragment`, to another
 //     .md file or to the same file (`#x`), must also name a heading or an
@@ -107,6 +108,7 @@ const ARCH_DIR = path.join(ROOT_DIR, 'docs/architecture');
 const DEV_DIR = path.join(ROOT_DIR, 'docs/dev');
 const USER_DIR = path.join(ROOT_DIR, 'docs/user');
 const ADR_DIR = path.join(ROOT_DIR, 'docs/adr');
+const ADMIN_DIR = path.join(ROOT_DIR, 'docs/admin');
 const DECISIONS_PATH = path.join(ROOT_DIR, 'docs/decisions.md');
 const STORE_LISTING_PATH = path.join(ROOT_DIR, 'docs/admin/store-listing.md');
 const FEATURES_DIR = path.join(USER_DIR, 'features');
@@ -672,6 +674,9 @@ checkDirOfMds(ARCH_DIR);
 
 // Dev how-to guides
 checkDirOfMds(DEV_DIR);
+
+// Maintainer runbooks
+checkDirOfMds(ADMIN_DIR);
 
 // User guides (published at docs.jellyrock.app; their links are rewritten for
 // the site, so a link that's broken here is broken there too)

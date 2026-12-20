@@ -296,6 +296,18 @@ describe('docs-check — GitHub heading anchors', () => {
     );
   });
 
+  it('checks docs/admin links and related-files', () => {
+    const { exitCode, stdout } = run({
+      'docs/admin/runbook.md': fmDoc(['no/such/file.sh'], '[x](no-such-page.md)\n'),
+      'docs/architecture/tech-debt.md': TD,
+    });
+    expect(exitCode).toBe(1);
+    expect(cats(stdout).sort()).toEqual(['broken-link', 'broken-related-file']);
+    expect(JSON.parse(stdout).errors.every((e) => e.file.endsWith('docs/admin/runbook.md'))).toBe(
+      true,
+    );
+  });
+
   it('passes valid cross-site links between docs/user and docs/dev', () => {
     const { exitCode } = run({
       'docs/user/guide.md': '# Guide\n\n## Settings\n\n[x](../dev/flags.md#real-heading)\n',

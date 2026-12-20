@@ -5,7 +5,7 @@
 //
 // What it does: compares the current branch's diff against its base,
 // cross-references each touched file against the `related-files:`
-// frontmatter of every architecture doc and dev guide, and emits a
+// frontmatter of every architecture doc, dev guide and admin doc, and emits a
 // reminder for each match where the doc itself wasn't also touched.
 //
 // Why end-of-session, not on each tool call: the reminder needs to land
@@ -27,6 +27,10 @@
 // how-to that documents a moved path breaks the reader immediately, but
 // it does so without changing any subsystem's shape, so it must never
 // block a PR. Soft prompt here, hard gate for architecture only.
+//
+// The same holds for admin docs (`docs/admin/`): an admin doc that names a
+// moved script misleads the maintainer who follows it, yet the change alters
+// no subsystem's shape, so it gets the soft reminder and never blocks.
 //
 // A related-file shared by an architecture doc and a dev guide prints
 // twice. That is intended: the two docs need different edits (shape vs.
@@ -64,6 +68,7 @@ const QUIET = args.includes('--quiet');
 const ROOT_DIR = '.';
 const ARCH_DIR = path.join(ROOT_DIR, 'docs/architecture');
 const DEV_DIR = path.join(ROOT_DIR, 'docs/dev');
+const ADMIN_DIR = path.join(ROOT_DIR, 'docs/admin');
 
 function collectDocsIn(dir) {
   if (!fs.existsSync(dir)) return [];
@@ -76,7 +81,7 @@ function collectDocsIn(dir) {
 
 // Architecture first so the PR-gated docs lead the reminder list.
 function collectDocs() {
-  return [...collectDocsIn(ARCH_DIR), ...collectDocsIn(DEV_DIR)];
+  return [...collectDocsIn(ARCH_DIR), ...collectDocsIn(DEV_DIR), ...collectDocsIn(ADMIN_DIR)];
 }
 
 const touched = changedFiles(BASE_REF);
@@ -125,10 +130,12 @@ console.log('');
 
 for (const r of reminders) {
   // Architecture docs are additionally PR-gated at 120 days
-  // (docs-stale-blocking.cjs); dev guides are informational only. Labelling
-  // says which reminders can later turn into a blocked PR.
-  const gated = r.doc.startsWith('docs/architecture/');
-  console.log(`  ${r.doc}${gated ? '' : '  (dev guide — informational)'}`);
+  // (docs-stale-blocking.cjs); dev guides and admin docs are informational
+  // only. Labelling says which reminders can later turn into a blocked PR.
+  let label = '';
+  if (r.doc.startsWith('docs/dev/')) label = '  (dev guide — informational)';
+  else if (r.doc.startsWith('docs/admin/')) label = '  (admin doc — informational)';
+  console.log(`  ${r.doc}${label}`);
   for (const h of r.hits) {
     console.log(`    ← touched: ${h.touched}`);
   }
