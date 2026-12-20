@@ -14,7 +14,13 @@
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getHero, getLibraries, libraryIdFor, firstItemId } from '../lib/jellyfin.js';
+import {
+  authenticate,
+  requireHeroId,
+  getLibraries,
+  libraryIdFor,
+  firstItemId,
+} from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { deepLink } from '../lib/launch.js';
@@ -54,11 +60,12 @@ const onHero = () => fieldIs('itemId', (id) => id === heroId);
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
-  heroId = (await getHero(session)).id;
+  heroId = await requireHeroId(session, 'deep-link spec');
   moviesLibraryId = libraryIdFor(await getLibraries(session), 'movies');
   audioId = await firstItemId(session, 'Audio');
-  for (const [k, v] of Object.entries({ heroId, moviesLibraryId, audioId })) {
-    if (!v) throw new Error(`deep-link spec setup: could not resolve ${k} on the demo server`);
+  for (const [k, v] of Object.entries({ moviesLibraryId, audioId })) {
+    if (!v)
+      throw new Error(`deep-link spec setup: could not resolve ${k} on the configured server`);
   }
 });
 

@@ -23,10 +23,10 @@ import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
-  getHero,
   getLibraries,
   getMovieItems,
   libraryIdFor,
+  requireHeroId,
   selectBitrateCapMovie,
 } from '../lib/jellyfin.js';
 import { MIN_BITRATE_CAP_SOURCE_BPS } from '../lib/fixture-contract.js';
@@ -46,8 +46,7 @@ let capMovie;
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   libraries = await getLibraries(session);
-  heroId = (await getHero(session)).id;
-  if (!heroId) throw new Error('dialogs spec setup: could not resolve the hero movie on the demo');
+  heroId = await requireHeroId(session, 'dialogs');
   // Not thrown here: only the capped cases need it, and capMovieId() reports it.
   const moviesId = libraryIdFor(libraries, 'movies');
   capMovie = moviesId ? selectBitrateCapMovie(await getMovieItems(session, moviesId)) : null;
@@ -432,12 +431,15 @@ it('osd video-source button opens the list dialog; back cancels it', async (test
   // not an app defect, and a red suite that means "the demo library changed" is the
   // run-to-run inconsistency this suite exists to remove.
   //
-  // Verified 2026-09-08: the demo server's hero (`Dracula`) reports 1 MediaSource, and
-  // 0 of its 11 movies carry more than one, so this is not retunable to another item.
-  // `focusOsdButton` still THROWS for the four #showVideoInfoPopup callers below, which
-  // have no content precondition and where a missing button is a real defect.
+  // The test server's hero has two versions, and `npm run rta:preflight` checks it
+  // (`hero-video-sources`), so on that server a missing button fails preflight before the run.
+  // The skip is for other servers: the public demo had no movie with two versions (checked
+  // 2026-09-08). `focusOsdButton` still throws for the four #showVideoInfoPopup callers below,
+  // which have no content precondition and where a missing button is a real defect.
   if (!(await videoPlayer.hasOsdButton('showVideoSourceMenu'))) {
-    testCtx.skip('demo item has a single video source — the OSD correctly drops the button');
+    testCtx.skip(
+      'the hero has one video source on this server, so the OSD correctly drops the button',
+    );
   }
   await videoPlayer.focusOsdButton('showVideoSourceMenu');
   // Focus opens ON the list: the picker's job is picking, and there is no
