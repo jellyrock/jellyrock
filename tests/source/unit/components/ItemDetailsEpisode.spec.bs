@@ -24,6 +24,9 @@ namespace tests
       return item
     end function
 
+    private savedShowRatings as boolean
+    private savedDisableCommunity as boolean
+
     protected override sub setup()
       super.setup()
 
@@ -31,15 +34,21 @@ namespace tests
         m.global.addField("sceneManager", "node", false)
         m.global.sceneManager = CreateObject("roSGNode", "ContentNode")
       end if
-
-      m.itemDetails = CreateObject("roSGNode", "ItemDetails")
-      m.global.user.settings.uiMoviesShowRatings = true
-      m.global.user.settings.uiTvShowsDisableCommunityRating = false
     end sub
 
-    protected override sub teardown()
-      super.teardown()
+    protected override sub beforeEach()
+      super.beforeEach()
+      settings = m.global.user.settings
+      m.savedShowRatings = settings.uiMoviesShowRatings
+      m.savedDisableCommunity = settings.uiTvShowsDisableCommunityRating
+      settings.setFields({ uiMoviesShowRatings: true, uiTvShowsDisableCommunityRating: false })
+      m.itemDetails = CreateObject("roSGNode", "ItemDetails")
+    end sub
+
+    protected override sub afterEach()
       m.itemDetails = invalid
+      m.global.user.settings.setFields({ uiMoviesShowRatings: m.savedShowRatings, uiTvShowsDisableCommunityRating: m.savedDisableCommunity })
+      super.afterEach()
     end sub
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -89,15 +98,9 @@ namespace tests
 
     @it("omits community and critic rating nodes when Disable Community Rating for Episodes is on")
     function _()
-      ' Both set here: setup() runs once per suite, and a case above turns ratings off
-      settings = m.global.user.settings
-      wereShown = settings.uiMoviesShowRatings
-      settings.uiMoviesShowRatings = true
-      settings.uiTvShowsDisableCommunityRating = true
+      m.global.user.settings.uiTvShowsDisableCommunityRating = true
       item = m.makeEpisode()
       m.itemDetails.itemContent = item
-      settings.uiTvShowsDisableCommunityRating = false
-      settings.uiMoviesShowRatings = wereShown
 
       m.assertInvalid(m.itemDetails.findNode("communityRating"))
       m.assertInvalid(m.itemDetails.findNode("criticRating"))
