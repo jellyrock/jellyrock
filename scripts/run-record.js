@@ -600,7 +600,7 @@ export function foldResolutions(records) {
  * must not be able to red a healthy nightly, and a gap in the check itself (an image the
  * walk cannot see, a slow fixture image) would do exactly that. Record first, read what
  * every screen reports, promote to a throw once the false-alarm rate is known to be zero.
- * Followup `screens-image-gate-to-failing` in `docs/progress.md` makes that switch.
+ * The switch to a throw is not made yet.
  */
 export const imagesPath = () => path.join(recordDir(), 'images.jsonl');
 

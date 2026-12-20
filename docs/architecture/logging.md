@@ -118,7 +118,7 @@ Console logs get shared: pasted into issues, and copied into `.device-runs/` by 
 
 **The request trace is ours.** `roku-requests` printed seven `[http]` lines for each request that succeeded, more on a retry or a timeout, the URL and headers with the token among them, with no switch to turn that off. The build removes them (`strip-vendor-prints.cjs`, [build-and-tooling.md](build-and-tooling.md#transform-plugins)), and `requestWithJsonOnSuccess()` in [`baseRequest.bs`](../../source/api/baseRequest.bs) writes one line per request through the caller's `m.log`: the method, the URL with the query's keys but not their values (`requestLogUrl()`), the status and the attempts. It is `debug` for an answer, a `4xx` included, and `warn` when no answer came back or the server failed (`requestTraceLevel()`). A caller with no `m.log` gets no line.
 
-**Not covered:** `print` statements, which bypass the logger (followup `log-print-through-redactor` in [`docs/progress.md`](../progress.md)), and Roku OS's own console lines.
+**Not covered:** `print` statements, which bypass the logger, and Roku OS's own console lines.
 
 ## Where `print` is allowed
 

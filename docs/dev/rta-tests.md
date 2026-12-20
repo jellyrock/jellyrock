@@ -213,7 +213,7 @@ Every `screen "<name>" loads` test in `screens.spec.js` asks the app whether the
 - **Did not settle:** read that screen's line in `images.jsonl`. Its `pending` list names each image still loading (`id`, `subtype`, `status`, `uriPath`), so you can tell a slow server image from one that never loads.
 - **Counted no image:** right for a screen with no images. For a screen that shows some, the check cannot see them: fix the walk in [`imageReadiness.bs`](../../source/utils/imageReadiness.bs), or skip that node there with a reason.
 
-The nightly seals `images.jsonl` with the rest of the record, since it holds image paths; read it with `npm run rta:unseal`. Followup `screens-image-gate-to-failing` in [`progress.md`](../progress.md) makes a miss fail the test.
+The nightly seals `images.jsonl` with the rest of the record, since it holds image paths; read it with `npm run rta:unseal`. A miss does not fail the test yet.
 
 ## Find a run's record
 

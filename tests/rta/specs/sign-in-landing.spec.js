@@ -140,8 +140,7 @@ it('a launch with a contentId into the open sign-in screen opens the item after 
     },
   );
   // Roku may hand the link to the running app, which keeps the sign-in screen, or restart the
-  // app, which starts again on the user picker (followup ecp-launch-restarts-running-app in
-  // docs/progress.md). The item must open after sign-in either way.
+  // app, which starts again on the user picker. The item must open after sign-in either way.
   const screen = await see(signIn.openOrUserPicker, {
     label: 'the sign-in screen or, after a restart, the user picker',
     timeout: 30000,

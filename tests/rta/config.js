@@ -330,7 +330,7 @@ export const RTA_CONFIG = {
   // Full capture matrix: folder name == the exact translationLocale value.
   // Functional tests exercise the first entry (en_US); the store orchestrator
   // captures every entry. (Planned to grow to ALL locale files to map the
-  // default-font blast radius; see the docs/progress.md followup.)
+  // default-font blast radius.)
   languages: ['en_US', 'fr', 'de', 'pt', 'es'],
   // The curated subset that actually ships in the Roku store listing, and the one
   // hand-maintained "what's in the store" list (a subset of `languages`). Adding

@@ -301,7 +301,7 @@ The specs read the manager through its published `sync` field. It carries counte
 
 ## Known gaps
 
-The user page's [Known limits](../user/features/syncplay.md#known-limits) lists what a viewer can meet, each with its device and date. The open followups in `docs/progress.md` hold the rest. By what they are about:
+The user page's [Known limits](../user/features/syncplay.md#known-limits) lists what a viewer can meet, each with its device and date. The rest, by what they are about:
 
 - A member can play a few tens of milliseconds behind after a group `Seek`, inside the bars, so nothing corrects it (`syncplay-member-behind-after-seek-uncorrected`).
 - The learned lead misses on a file with sparse keyframes (`syncplay-catch-up-lead-from-keyframes`).

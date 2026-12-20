@@ -165,7 +165,7 @@ A comment holds what the code can't say: the reason, the platform quirk, the tra
 Three things fail that test and belong elsewhere:
 
 - **History**, such as "this used to be set here" or "this previously read 400". `git blame` and the commit message hold it.
-- **The proof**: the reproduction, the device, the measurement behind a fix. Put it in the commit message or a journal entry (`docs/progress.md`, [`tech-debt.md`](../architecture/tech-debt.md), a decision record). Keep the rule the measurement produced.
+- **The proof**: the reproduction, the device, the measurement behind a fix. Put it in the commit message or a journal entry ([`tech-debt.md`](../architecture/tech-debt.md), a decision record). Keep the rule the measurement produced.
 - **A restatement** of the line below.
 
 A copy of the evidence in a comment is a second copy, and it is the one nobody updates.
