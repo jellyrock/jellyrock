@@ -2,7 +2,6 @@
 topic: system-shape
 related-files:
   - CLAUDE.md
-  - docs/progress.md
   - docs/adr/README.md
   - docs/decisions.md
   - docs/architecture/tech-debt.md
@@ -30,7 +29,7 @@ The rules themselves live in [`CLAUDE.md`](../../CLAUDE.md), the journals under 
 The system is an engineering journal for one developer working with AI agents. It has four pillars:
 
 1. An information architecture for static knowledge, loosely after Diátaxis.
-2. Four journal surfaces, one per kind of project state, grouped by how fast that state goes out of date.
+2. Three journal surfaces, one per kind of project state, grouped by how fast that state goes out of date.
 3. Tooling for the daily work of capturing, closing and catching up.
 4. Hooks, pre-push checks and CI that close drift loops so nobody has to remember to.
 
@@ -49,14 +48,15 @@ Static knowledge lives in four folders under [`docs/`](../), borrowed loosely fr
 
 It is not strict Diátaxis. There is no tutorial folder, because `DEVGUIDE.md` already plays that role. Splitting `docs/dev/` by type would make a reader pick a folder before they can find anything, which costs more than purity is worth at this size.
 
-### 2. Four surfaces for project state
+### 2. Three surfaces for project state
 
 | File | Job | Goes stale in | Written by |
 |---|---|---|---|
-| [`docs/progress.md`](../progress.md) | The live cursor: currently running, recently shipped, open followups | Hours to days | The maintainer's journal tooling |
 | [`docs/adr/`](../adr/README.md) | Numbered architecture decision records for choices that are architectural, hard to reverse or cross-component | Never. A record is superseded, not edited: the supersede updates the older record's `**Status:**` line. | The maintainer's journal tooling (ADR grade) |
 | [`docs/decisions.md`](../decisions.md) | Append-only notes for narrow, single-component decisions below the ADR bar | Never while the note is true. A supersede is the one field edit to an older note; a revise corrects a note whose text is wrong about what shipped. | The maintainer's journal tooling (below the bar) |
 | [`docs/architecture/tech-debt.md`](tech-debt.md) | Internal refactor candidates, each with a slug and a severity | Slowly | The maintainer's tech-debt scan, which adds and removes entries |
+
+What is in flight and the open followups are the maintainer's working notes, kept outside the repo.
 
 Each file has one job. A file with several jobs makes every update raise "what else needs changing?", and that friction kills the habit of updating it.
 
@@ -99,8 +99,6 @@ The description check skips the PRs `shouldSkip()` in `pr-body-check.js` names: 
 - The check that the generated `docs/dev/` table in the [topic map](README.md) matches the folder.
 - [`docs-stale-blocking.cjs`](../../scripts/lint/docs-stale-blocking.cjs), which fails a PR that touches a stale architecture doc's territory without updating the doc.
 - Two workflow-consistency checks: the dependency workflow sync and the check that CI runs every `npm run lint` member.
-
-**`progress.md` staleness is not a PR gate.** How old its date is says something about `main`, not about the PR under review, so a gate on it failed unrelated dependency and docs PRs. `docs-check.cjs` checks only that `last-updated:` is present and well formed.
 
 **Doc freshness is contextual.** The `Stop` hook and the 120-day PR gate fire when you touch a doc's territory, which is when re-reading it is cheap. There is no calendar backlog of old docs, since that asks for a cold re-read with no work behind it. `npm run docs:stale` lists the review cadence on demand. [ADR 0033](../adr/0033-contextual-doc-freshness.md) records the decision.
 

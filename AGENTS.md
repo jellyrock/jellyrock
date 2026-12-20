@@ -38,7 +38,7 @@ The facts the shared skills read, one slot each (they link `AGENTS.md#<slot>`).
 
 ### Capture types
 
-decision, followup, running (replaces the one-paragraph Currently running note in `docs/progress.md`)
+decision, followup, running (the one-paragraph note of what is in flight, in the maintainer's notes)
 
 ### Public posture
 
@@ -75,7 +75,7 @@ prs: always
 
 ## Capture & state discipline
 
-**The journals are the maintainer's.** Contributors don't edit [`docs/decisions.md`](docs/decisions.md), [`docs/progress.md`](docs/progress.md) or [`docs/architecture/tech-debt.md`](docs/architecture/tech-debt.md): the maintainer's own tooling writes them. The hooks, nudges and gates that keep them current print their own advice; [`system-shape.md`](docs/architecture/system-shape.md#4-enforcement-so-rules-dont-depend-on-memory) lists each one.
+**The journals are the maintainer's.** Contributors don't edit [`docs/decisions.md`](docs/decisions.md) or [`docs/architecture/tech-debt.md`](docs/architecture/tech-debt.md): the maintainer's own tooling writes them. The hooks, nudges and gates that keep them current print their own advice; [`system-shape.md`](docs/architecture/system-shape.md#4-enforcement-so-rules-dont-depend-on-memory) lists each one.
 
 ## Doc maintenance discipline
 
