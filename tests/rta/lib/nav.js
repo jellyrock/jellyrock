@@ -273,21 +273,6 @@ export async function focusHomeRow(row, label) {
 }
 
 /**
- * Does this caller need the screen's pixels, not only its content? A capture, a benchmark or
- * a standalone caller does, and `waitSettled()` covers only the images a screen declares as
- * fills (item details' logo), not the backdrop or a poster. So the fixed paint sleeps stay for
- * these callers until one image check covers every screen
- * (`capture-one-image-readiness-check` in `docs/progress.md`).
- */
-export function waitsForImages() {
-  return (
-    process.env.RTA_RUNNER !== '1' ||
-    Boolean(process.env.RTA_CAPTURE) ||
-    process.env.RTA_BENCH === '1'
-  );
-}
-
-/**
  * The overhang's settings icon, then through to the Settings screen (version label is the
  * gate), past the screen's page menu when it has one (Home, a library).
  */
@@ -295,7 +280,6 @@ export async function navSettings() {
   await focusOverhangIcon('settingsIcon');
   await openSettingsFromGear();
   await waitSettled({ component: 'settings', label: 'the Settings screen settled' });
-  if (waitsForImages()) await sleep(1000); // let the menu's images paint before capture
 }
 
 /** The Settings screen is up: its version label is the gate. */
@@ -530,7 +514,6 @@ export async function navSearch({ query = RTA_CONFIG.searchQuery } = {}) {
     variant: 'query',
     label: `search results for "${query}" settled`,
   });
-  if (waitsForImages()) await sleep(1500); // result posters
 }
 
 /**
@@ -568,7 +551,6 @@ export async function navSearchTyping() {
     variant: 'query',
     label: `search results for "${RTA_CONFIG.searchQuery}" settled`,
   });
-  if (waitsForImages()) await sleep(1500); // result posters
 }
 
 /**
@@ -890,8 +872,6 @@ export async function navLibraryByType(collectionType, libraryId = null) {
     // either way. The warning above is what will settle it.
     await backToHome(`${collectionType} retry`);
   }
-  // Capture and benchmark callers also need the posters to paint.
-  if (waitsForImages()) await sleep(1200);
 }
 
 /**
@@ -1479,7 +1459,6 @@ async function openFirstGridTileDetail(label, { withImage = false } = {}) {
   });
 
   await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
-  if (waitsForImages()) await sleep(1500); // the backdrop (the logo is a declared fill)
 }
 
 /** Shows library -> first tile -> Series detail. */
@@ -1649,7 +1628,6 @@ export async function openChildDetailByRowType(tileType) {
     after: parent,
     label: `${tileType} detail settled`,
   });
-  if (waitsForImages()) await sleep(1500); // the child detail's backdrop
 }
 
 /** Movie detail -> Cast & Crew extras row -> first person -> Person detail. */
@@ -2041,7 +2019,6 @@ export function navLibraryChipMenu(collectionType, chip) {
 export async function navHomeFavorites() {
   await selectHomeTab('favorites');
   await waitHome();
-  await sleep(1200); // let posters paint before capture
 }
 
 /** The nav to a library's Favorites tab (Movies, Shows and generic libraries have one). */
@@ -2050,7 +2027,6 @@ export function navLibraryFavorites(collectionType) {
     await openLibraryFocused(ctx, collectionType);
     await selectLibraryTab('favorites');
     await waitGridLoaded(`the ${collectionType} Favorites tab`);
-    await sleep(1200); // let posters paint before capture
   };
 }
 
@@ -2106,7 +2082,6 @@ export async function navMovieDetails(ctx) {
     timeout: 20000,
   });
   await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
-  if (waitsForImages()) await sleep(1500); // the backdrop (the logo is a declared fill)
 }
 
 /**

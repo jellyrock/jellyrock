@@ -68,24 +68,19 @@ export const BUDGETS = new Map([
   // is no signal to gate on until the app exists.
   ['tests/rta/lib/driver.js', 4],
 
-  // Paint/texture settle after a `waitFor` gate has already passed, on navs SHARED with
-  // the store-screenshot path. The app's only load-completion signal is the `cellLoad*`
-  // counter family, which is `#if perfTiming`, and `scripts/harden-prod-manifest.js`
-  // forces that const off in `build:prod`, which is what `screenshots:capture` runs. So
-  // on the path these serve there is provably no field to read.
-  //
-  // 12 before Phase 6b. The two it lost were the pre-action settles: the wait before
-  // `sendText` now gates on the search keyboard holding focus, and the one before the
-  // first OSD press went away with `waitOsdUp`, whose own state gate already established
-  // the app's precondition for accepting that key.
-  // Plus 2 measurement windows (see that category below): `navGridScroll`'s rest before its
-  // timed scroll and its drain after, which fix the workload the `item-grid-paging` line is
-  // read against. Gating either on a signal would change what is measured.
-  // Plus 2 paint settles for the searchTyping and searchRecent screenshots: their gates
-  // (the hints, the seeded recent list) pass before the posters and the sliding overlay paint.
-  // Plus 2 for the Favorites screenshots (Home's tab and a library's): their gates (rows
-  // still, the grid loaded) pass before the posters paint, as `navLibraryByType`'s do.
-  ['tests/rta/lib/nav.js', 14],
+  // The 5 bare sleeps in the navs (a sleep inside a loop is a poll tick and is not counted,
+  // which is why the panel slide wait in `openChildDetailByRowType`, inside its row walk,
+  // is not one of them):
+  //  - `navSearchRecent`: the overlay finishes sliding in before the shot (animation settle;
+  //    the image check sees images, not motion).
+  //  - `navTrickplay`, the seek settle: no app field reports that the seek has landed.
+  //  - `navTrickplay`, the thumbnail wait: a paint wait the image check does not replace
+  //    here, because the trickplay bar hides on its own timer and the wait has to end
+  //    before it does. It needs its own check.
+  //  - `navGridScroll`, the rest before the timed scroll and the drain after it: measurement
+  //    windows (see that category below) that fix the workload the `item-grid-paging` line
+  //    is read against. Gating either on a signal would change what is measured.
+  ['tests/rta/lib/nav.js', 5],
   ['scripts/capture-screenshots.js', 1],
 
   // Asynchronous teardown that no app field reports: see `retainedAfter`'s docblock.

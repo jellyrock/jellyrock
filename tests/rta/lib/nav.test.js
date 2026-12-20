@@ -117,7 +117,6 @@ vi.mock('./diagnostics.js', async () => {
 
 const {
   navLibraryByType,
-  waitsForImages,
   reportSweep,
   backToHome,
   firstTileWithImage,
@@ -185,32 +184,6 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('navLibraryByType poster paint wait', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    { mode: 'ordinary worker', runner: '1', capture: undefined, bench: undefined, waits: false },
-    { mode: 'capture worker', runner: '1', capture: '1', bench: undefined, waits: true },
-    { mode: 'benchmark worker', runner: '1', capture: undefined, bench: '1', waits: true },
-    {
-      mode: 'standalone caller',
-      runner: undefined,
-      capture: undefined,
-      bench: undefined,
-      waits: true,
-    },
-  ])('$mode: poster wait is $waits', async ({ runner, capture, bench, waits }) => {
-    vi.stubEnv('RTA_RUNNER', runner);
-    vi.stubEnv('RTA_CAPTURE', capture);
-    vi.stubEnv('RTA_BENCH', bench);
-    opensInOrder(SHOWS);
-
-    await navLibraryByType('tvshows', SHOWS);
-
-    expect(sleep.mock.calls.filter(([ms]) => ms === 1200)).toHaveLength(waits ? 1 : 0);
-  });
-});
-
 describe('the Home tile scan — one consistent reading per poll', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -252,28 +225,6 @@ describe('the Home tile scan — one consistent reading per poll', () => {
     const err = await navLibraryByType('movies').catch((e) => e);
     expect(err.message).toContain('AMBIGUOUS');
     expect(err.message).toContain('2 libraries match');
-  });
-});
-
-describe('waitsForImages — who needs pixels, not only content', () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  it.each([
-    { mode: 'ordinary worker', runner: '1', capture: undefined, bench: undefined, waits: false },
-    { mode: 'capture worker', runner: '1', capture: '1', bench: undefined, waits: true },
-    { mode: 'benchmark worker', runner: '1', capture: undefined, bench: '1', waits: true },
-    {
-      mode: 'standalone caller',
-      runner: undefined,
-      capture: undefined,
-      bench: undefined,
-      waits: true,
-    },
-  ])('$mode: $waits', ({ runner, capture, bench, waits }) => {
-    vi.stubEnv('RTA_RUNNER', runner);
-    vi.stubEnv('RTA_CAPTURE', capture);
-    vi.stubEnv('RTA_BENCH', bench);
-    expect(waitsForImages()).toBe(waits);
   });
 });
 
