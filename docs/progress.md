@@ -316,10 +316,6 @@ In `scripts/bsc-plugins/roku-log.cjs`, the visitor that finds `m.log = new log.L
 
 `executePlan` runs `gh issue edit <digest> --body … --add-label server-upgrade:triaging` with no check of the digest's state or labels, so a rerun against a closed digest (such as #897) erases its filed sub-issue lines. The skill's Step 0.3 warns; the script has no guard. Read in the code 2026-10-13. A `/snag` candidate.
 
-#### `journal-sync.yml` never installs dependencies, so its spell-check always skips `[fid: journal-sync-spellcheck-always-skips]` `[captured 2026-10-13]` `[prompt: /snag journal-sync.yml has no npm ci, so the ship spell-check in scripts/journal-sync.js always skips in production]` `[touches: .github/workflows/journal-sync.yml]`
-
-`.github/workflows/journal-sync.yml` checks out and sets up Node but never runs `npm ci`. `defaultSpellRunner` in `scripts/journal-sync.js` returns "skipped: spellchecker binary not found" when `node_modules/.bin/spellchecker` is missing. Only `journal-sync-precheck.yml` (which does run `npm ci`) guards `progress.md` titles. Read in the workflow and script 2026-10-13, not seen in a run log. A `/snag` candidate.
-
 #### `server-upgrade.js` links a reused or reopened issue without `replace_parent` `[fid: subissue-attach-without-replace-parent]` `[captured 2026-10-13]` `[touches: scripts/server-upgrade.js#attachSubIssue]`
 
 `attachSubIssue` POSTs only `sub_issue_id`, and `executePlan` calls it for `comment` and `reopen` as well as `file`. An issue that already has a parent may then fail to link; the error is stored as `subIssueError`, not fatal. Unverified: whether GitHub refuses without `replace_parent` needs a throwaway issue pair. Read in the code 2026-10-13.
