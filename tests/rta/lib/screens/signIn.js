@@ -10,6 +10,7 @@
  */
 import { odc } from 'roku-test-automation';
 import { arrange } from '../arrange.js';
+import { GLOBAL } from '../seed.js';
 import {
   getActiveVal,
   getGlobalVal,
@@ -111,6 +112,8 @@ export const signIn = Object.freeze({
   // Reads
   /** How many password sign-ins the app has sent (`rtaSignInCount`). */
   signInCount: () => getGlobalVal('rtaSignInCount'),
+  /** The active user the registry holds, `undefined` when there is none. */
+  activeUserValue: async () => (await readRegistrySection(GLOBAL)).active_user,
   /** The token the registry holds for user `userId`, `undefined` when there is none. */
   savedTokenValue: async (userId) => (await readRegistrySection(userId)).authToken,
 });

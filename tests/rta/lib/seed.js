@@ -227,18 +227,9 @@ export async function seedHomeWithSavedServers(primary, sessions, locale) {
   return primary.serverUrl;
 }
 
-/**
- * Seed registry to land on the SERVER-select screen with exactly one saved server:
- * the session's server, saved under its bare scheme-less URL (the demo's is
- * "demo.jellyfin.org/stable") so the picker entry demonstrates the URL parser / http->https redirect we follow
- * on submit. The login router shows server-select interactively whenever `server` is
- * unset (`loginRouter.bs`), so we delete `server` (and `active_user`) and populate
- * `saved_servers`. The remote demo server isn't SSDP-discoverable, so it surfaces
- * via SetServerScreen's "Pass 2" saved-server injection. `id` matches the session's
- * serverId so that pass dedups correctly and marks the entry deletable.
- */
-export async function seedServerSelect(session, locale) {
-  const savedServers = {
+/** The `saved_servers` value holding the session's server, in the shape `SaveServerList()` persists. */
+export function savedServersJson(session) {
+  return JSON.stringify({
     serverList: [
       {
         name: session.serverName,
@@ -252,7 +243,47 @@ export async function seedServerSelect(session, locale) {
         iconHeight: 120,
       },
     ],
-  };
+  });
+}
+
+/**
+ * Seed a saved sign-in whose server nothing answers: `server` is `deadServer` and the saved
+ * servers list holds the session's real one, so Connect on the server picker reaches it.
+ * `activeUser: null` deletes the active user, and `userServerId` sets the server id the user
+ * was saved for. Returns the seeded server for `assertSeedTookEffect`.
+ */
+export async function seedSavedSignInOnDeadServer(
+  session,
+  locale,
+  deadServer,
+  { activeUser = session.userId, userServerId = session.serverId } = {},
+) {
+  await seedHome(session, locale);
+  await odc.writeRegistry({
+    values: {
+      // After seedHome, which writes the session's own serverId.
+      [session.userId]: { serverId: userServerId },
+      [GLOBAL]: {
+        server: deadServer,
+        active_user: activeUser,
+        saved_servers: savedServersJson(session),
+      },
+    },
+  });
+  return deadServer;
+}
+
+/**
+ * Seed registry to land on the SERVER-select screen with exactly one saved server:
+ * the session's server, saved under its bare scheme-less URL (the demo's is
+ * "demo.jellyfin.org/stable") so the picker entry demonstrates the URL parser / http->https redirect we follow
+ * on submit. The login router shows server-select interactively whenever `server` is
+ * unset (`loginRouter.bs`), so we delete `server` (and `active_user`) and populate
+ * `saved_servers`. The remote demo server isn't SSDP-discoverable, so it surfaces
+ * via SetServerScreen's "Pass 2" saved-server injection. `id` matches the session's
+ * serverId so that pass dedups correctly and marks the entry deletable.
+ */
+export async function seedServerSelect(session, locale) {
   await odc.writeRegistry({
     values: {
       [GLOBAL]: {
@@ -260,7 +291,7 @@ export async function seedServerSelect(session, locale) {
         active_user: null,
         globalRememberMe: 'false',
         globalTranslationLocale: locale,
-        saved_servers: JSON.stringify(savedServers),
+        saved_servers: savedServersJson(session),
       },
     },
   });

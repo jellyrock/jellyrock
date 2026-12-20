@@ -31,8 +31,10 @@ export const RTA_HOOK_FIELDS = [
   'rtaFailRequests',
   'rtaForceStillWatching',
   'rtaGridPageSize',
+  'rtaPublicUsersEmpty',
   'rtaSignInHoldAt',
   'rtaSignInHoldMs',
+  'rtaSignInUnreachable',
   'rtaSkeletonHoldMs',
   'rtaSyncPlaySeekBudgetMs',
 ];
