@@ -1,3 +1,13 @@
+---
+topic: rta-ci
+related-files:
+  - scripts/ci/rta-nightly-dispatch.sh
+  - scripts/ci/systemd/rta-nightly.service
+  - scripts/ci/systemd/rta-nightly.timer
+  - scripts/lib/rta-nightly-watch.js
+last-reviewed: 2026-12-20
+---
+
 # RTA in CI
 
 How the RTA suite runs in CI, for the maintainer who operates it: the nightly schedule and its guards, the test server it needs, verifying a release candidate, recovering the CI device and installing the nightly trigger. How to run, read and write the suite is in [`rta-tests.md`](../dev/rta-tests.md).

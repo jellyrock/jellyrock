@@ -155,6 +155,8 @@ The other plugins stay out of the test configs, each for a reason:
 - The Task rules and `print-locations` police app code: specs reproduce a fan-out on purpose, and measurement specs print their results.
 - The component rules (`jrscreen-on-destroy`, the observer rules, `button-row-bracket`) are about app components, and `tests/components/` holds one harness.
 
+Keep that shared list short. The editor loads `bsconfig-tests.json` as a second project beside `bsconfig.json` (`brightscript.projects` in `.vscode/settings.json`). Every plugin added to `bsconfig-tests-base.json` therefore runs again in the editor, over the whole app as well as the specs. Measured 2026-12-20 with `npx bsc --project bsconfig-tests.json --noEmit`, its custom plugins added about 0.5 s to a 13 s check, and the app-only rules above would add about 2 s more.
+
 ### How the configs compose
 
 Each config names its parent with `extends`. `bsconfig-analysis.json` extends the prod config, `bsconfig-tdd-sample.json` extends `bsconfig-tests.json`, `bsconfig-validate-rta.json` extends `bsconfig.json`, the four test configs extend `bsconfig-tests-base.json`, and the rest extend the base. A test config never sets its own `plugins`, since that would replace the shared list.
@@ -610,7 +612,7 @@ Surfaces 1 to 6 form a cost ladder: the same kind of check, pushed as early as i
 
 - **Editor:** the fastest loop for people, if the extension is set up. It does nothing for agents.
 - **`PostToolUse`:** an agent's format-on-save, so its next read shows formatted code. Only `bsfmt`, because anything project-wide is too slow per edit. Silent on success.
-- **End-of-turn:** covers work not yet committed. The lint step checks only working-tree files, since committed files are pre-commit's job. The doc step names architecture docs and dev guides whose `related-files` the session touched. None blocks the turn.
+- **End-of-turn:** covers work not yet committed. The lint step checks only working-tree files, since committed files are pre-commit's job. The doc step names architecture docs, dev guides and admin docs whose `related-files` the session touched. None blocks the turn.
 - **Pre-commit:** the gate for people and agents alike. `bsfmt`, markdownlint and the spellchecker on staged files, plus the JS and JSON checks above. Fixes are re-staged into the same commit.
 - **Pre-push:** what cannot run per file: the full compile (`validate`), bslint, `lint:docs`, the voice ratchet, the generated-output checks, and the steps that rebuild one output from many inputs. It also prints one nudge that never blocks: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs).
 - **CI:** cannot be bypassed. It runs the same checks as pre-push but is wired separately, so a check must be added to both (below).
@@ -692,7 +694,7 @@ Two layers keep the architecture docs in step with the code. Both fire when you 
 
 ### 1. End-of-turn reminder (soft)
 
-When an agent finishes a turn, [`check-touched-related-files.cjs`](../../scripts/lint/check-touched-related-files.cjs) prints which docs claim the files it touched: `docs/architecture/`, and `docs/dev/` marked as informational. Claude Code runs it from a `Stop` hook ([`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh)), and the GitHub-hosted Copilot Coding Agent from `sessionEnd` in [`.github/hooks/hooks.json`](../../.github/hooks/hooks.json).
+When an agent finishes a turn, [`check-touched-related-files.cjs`](../../scripts/lint/check-touched-related-files.cjs) prints which docs claim the files it touched: `docs/architecture/`, and `docs/dev/` and `docs/admin/` marked as informational. Claude Code runs it from a `Stop` hook ([`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh)), and the GitHub-hosted Copilot Coding Agent from `sessionEnd` in [`.github/hooks/hooks.json`](../../.github/hooks/hooks.json).
 
 It never blocks. A block would tempt an agent to bump `last-reviewed` only to clear it, which would empty the freshness signal. Dev guides get only this reminder: a how-to with a moved path breaks its reader, but changes no subsystem's shape, so it must never block a PR.
 

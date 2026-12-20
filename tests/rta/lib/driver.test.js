@@ -31,7 +31,8 @@ vi.mock('roku-test-automation', () => ({
 }));
 
 // The TCP probe stays REAL unless a test swaps it: the `ensureOdcReachable` cases below test
-// real sockets on purpose, while the restart cases need to say when the port opens.
+// real sockets, except the polling case, which swaps it like the restart cases do, since
+// they need to say when the port opens.
 const probe = { impl: null };
 vi.mock('../../../scripts/lib/odc-probe.js', async (importOriginal) => {
   const real = await importOriginal();
@@ -215,13 +216,6 @@ describe('ensureOdcReachable — refuse the first ODC call rather than hang on i
     return { port: server.address().port, close: () => new Promise((r) => server.close(r)) };
   };
 
-  /** A port nothing is on. Bound then released, so it is free rather than merely unlikely. */
-  const freePort = async () => {
-    const s = await listening(0);
-    await s.close();
-    return s.port;
-  };
-
   it('returns as soon as the component is answering', async () => {
     const server = await listening(0);
     try {
@@ -239,28 +233,26 @@ describe('ensureOdcReachable — refuse the first ODC call rather than hang on i
     // boot would be reported as having no RTA build at all, turning a slow-but-working
     // launch into a spurious failure. RTA itself retries a refused connect for 10 s, so
     // this gate has to be at least as patient or it fails runs that used to pass.
-    const port = await freePort();
-    let server;
-    const appearing = new Promise((resolve) => {
-      setTimeout(async () => {
-        server = await listening(port);
-        resolve();
-      }, 250);
-    });
+    // The probe is swapped here: a real port that opens later is one released and bound
+    // again, and another test in the parallel suite can take it first.
+    probe.impl = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValue(true);
     try {
-      await expect(
-        ensureOdcReachable({ host: '127.0.0.1', port, timeoutMs: 5000, pollMs: 50 }),
-      ).resolves.toBeUndefined();
+      await expect(ensureOdcReachable({ timeoutMs: 5000, pollMs: 5 })).resolves.toBeUndefined();
+      expect(probe.impl).toHaveBeenCalledTimes(3);
     } finally {
-      await appearing;
-      await server?.close();
+      probe.impl = null;
     }
   });
 
   it('gives up with the CAUSES, not an elapsed time', async () => {
     // The message is the deliverable: this failure presents as a network problem and is
     // almost never one. Each branch names a thing the reader can go and check.
-    const port = await freePort();
+    // No socket can listen on port 0, so the connect is refused at once, every time.
+    const port = 0;
     const err = await ensureOdcReachable({
       host: '127.0.0.1',
       port,
