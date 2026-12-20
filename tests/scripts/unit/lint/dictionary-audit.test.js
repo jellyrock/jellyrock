@@ -76,7 +76,7 @@ describe('dictionary-audit classify()', () => {
       ['devDependencies', 'camelCase identifier'],
       // File names
       ['package.json', 'file extension'],
-      ['progress.md', 'file extension'],
+      ['decisions.md', 'file extension'],
       ['catchup-state.js', 'file extension'],
       ['JRRowItem.xml', 'file extension'],
       // Path separators

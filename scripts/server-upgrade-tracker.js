@@ -23,7 +23,7 @@
 //      a mechanical checklist when there are candidates, or the "mechanically
 //      clean" record when 0 candidates touch us. It then EMITS a decision JSON the
 //      workflow uses to open / refresh / open-then-close the ONE digest issue for
-//      THIS version (mirroring docs-stale-tracker.yml's lifecycle, but per-version).
+//      THIS version (one issue per version).
 //
 // LIFECYCLE (Phase 6: what changed from the single rolling tracker):
 //   - There is one digest issue PER server version (label server-upgrade:tracker,

@@ -2,25 +2,20 @@
 topic: system-shape
 related-files:
   - CLAUDE.md
-  - docs/progress.md
   - docs/adr/README.md
   - docs/decisions.md
   - docs/architecture/tech-debt.md
   - .claude/skills/ramp/SKILL.md
   - .husky/pre-push
   - scripts/catchup-state.js
-  - scripts/journal-sync.js
   - scripts/lint/docs-check.cjs
   - scripts/lint/docs-stale-blocking.cjs
   - scripts/lint/decision-shape-nudge.cjs
   - scripts/lint/pr-body-check.js
-  - scripts/lint/progress-cursor-nudge.cjs
   - scripts/lint/session-start-nudge.cjs
-  - .github/workflows/journal-sync.yml
-  - .github/workflows/journal-sync-precheck.yml
+  - .github/workflows/pr-checks.yml
   - .github/workflows/_lint-docs.yml
-  - .github/workflows/docs-stale-tracker.yml
-last-reviewed: 2026-10-20
+last-reviewed: 2026-12-19
 ---
 
 # System shape
@@ -34,7 +29,7 @@ The rules themselves live in [`CLAUDE.md`](../../CLAUDE.md), the journals under 
 The system is an engineering journal for one developer working with AI agents. It has four pillars:
 
 1. An information architecture for static knowledge, loosely after Diátaxis.
-2. Four journal surfaces, one per kind of project state, grouped by how fast that state goes out of date.
+2. Three journal surfaces, one per kind of project state, grouped by how fast that state goes out of date.
 3. Tooling for the daily work of capturing, closing and catching up.
 4. Hooks, pre-push checks and CI that close drift loops so nobody has to remember to.
 
@@ -53,14 +48,15 @@ Static knowledge lives in four folders under [`docs/`](../), borrowed loosely fr
 
 It is not strict Diátaxis. There is no tutorial folder, because `DEVGUIDE.md` already plays that role. Splitting `docs/dev/` by type would make a reader pick a folder before they can find anything, which costs more than purity is worth at this size.
 
-### 2. Four surfaces for project state
+### 2. Three surfaces for project state
 
 | File | Job | Goes stale in | Written by |
 |---|---|---|---|
-| [`docs/progress.md`](../progress.md) | The live cursor: currently running, recently shipped, open followups | Hours to days | The maintainer's journal tooling, and [`journal-sync.yml`](../../.github/workflows/journal-sync.yml), which adds a Recently shipped line after a merge |
 | [`docs/adr/`](../adr/README.md) | Numbered architecture decision records for choices that are architectural, hard to reverse or cross-component | Never. A record is superseded, not edited: the supersede updates the older record's `**Status:**` line. | The maintainer's journal tooling (ADR grade) |
 | [`docs/decisions.md`](../decisions.md) | Append-only notes for narrow, single-component decisions below the ADR bar | Never while the note is true. A supersede is the one field edit to an older note; a revise corrects a note whose text is wrong about what shipped. | The maintainer's journal tooling (below the bar) |
 | [`docs/architecture/tech-debt.md`](tech-debt.md) | Internal refactor candidates, each with a slug and a severity | Slowly | The maintainer's tech-debt scan, which adds and removes entries |
+
+What is in flight and the open followups are the maintainer's working notes, kept outside the repo.
 
 Each file has one job. A file with several jobs makes every update raise "what else needs changing?", and that friction kills the habit of updating it.
 
@@ -82,21 +78,19 @@ The skills this repo tracks are indexed in [`.claude/skills/README.md`](../../.c
 
 ### 4. Enforcement, so rules don't depend on memory
 
-Seven layers, fastest feedback first:
+Five layers, fastest feedback first:
 
 | Layer | What runs | What it does |
 |---|---|---|
-| Session start | [`session-start-nudge.sh`](../../.claude/hooks/session-start-nudge.sh), a `SessionStart` hook calling [`session-start-nudge.cjs`](../../scripts/lint/session-start-nudge.cjs) | Prints one advisory line when local state needs action (pending handoffs, a stale `progress.md`, a broken journal schema). Silent on clean state. It makes no network calls, so it stays cheap and works offline. |
-| End of turn | Three `Stop` hooks: [`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh), [`check-touched-lint.sh`](../../.claude/hooks/check-touched-lint.sh), [`check-progress-cursor.sh`](../../.claude/hooks/check-progress-cursor.sh) | Name the architecture docs and dev guides that claim a touched file, the lint that covers it, and a stale `progress.md` or a Currently running cursor that shipped commits overlap. All advisory. |
-| Pre-push | [`.husky/pre-push`](../../.husky/pre-push) | Runs validation and lint scoped to the push range, plus two nudges: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) (a decision-shaped commit with no `docs/adr/` or `decisions.md` change) and [`progress-cursor-nudge.cjs`](../../scripts/lint/progress-cursor-nudge.cjs) (the same check as the `Stop` hook). Checks abort the push; nudges never do. |
-| PR | [`journal-sync-precheck.yml`](../../.github/workflows/journal-sync-precheck.yml), job `precheck`, a required check on `main` | Spell-checks the Recently shipped line the PR title will become, and runs [`pr-body-check.js`](../../scripts/lint/pr-body-check.js). See below. |
-| Post-merge | [`journal-sync.yml`](../../.github/workflows/journal-sync.yml) running [`journal-sync.js`](../../scripts/journal-sync.js) | The mechanical close: adds a Recently shipped line, clears the Currently running cursor when at least two of its words appear in the PR title, bumps `last-updated:` and prunes Recently shipped lines older than 14 days. |
+| Session start | [`session-start-nudge.sh`](../../.claude/hooks/session-start-nudge.sh), a `SessionStart` hook calling [`session-start-nudge.cjs`](../../scripts/lint/session-start-nudge.cjs) | Prints one advisory line when local state needs action (pending handoffs, or an install that no longer matches the lockfile). Silent on clean state. It makes no network calls, so it stays cheap and works offline. |
+| End of turn | Two `Stop` hooks: [`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh), [`check-touched-lint.sh`](../../.claude/hooks/check-touched-lint.sh) | Name the architecture docs and dev guides that claim a touched file, and the lint that covers it. All advisory. |
+| Pre-push | [`.husky/pre-push`](../../.husky/pre-push) | Runs validation and lint scoped to the push range, plus one nudge: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) (a decision-shaped commit with no `docs/adr/` or `decisions.md` change). Checks abort the push; the nudge never does. |
+| PR | [`pr-checks.yml`](../../.github/workflows/pr-checks.yml), job `precheck`, a required check on `main` | Runs [`pr-body-check.js`](../../scripts/lint/pr-body-check.js). See below. |
 | CI | [`lint-docs.yml`](../../.github/workflows/lint-docs.yml), which calls [`_lint-docs.yml`](../../.github/workflows/_lint-docs.yml) | The journal and doc gates. See below. |
-| Weekly | [`docs-stale-tracker.yml`](../../.github/workflows/docs-stale-tracker.yml), Mondays on `main` | Keeps one `docs:stale` issue open while the `progress.md` cursor is more than 7 days old with non-maintenance commits since, from `progress-cursor-nudge.cjs --json`, the same computation as the local nudges. |
 
 **The PR check exists because the repo merges squash-only.** The PR title becomes the commit's first line and the description becomes its body. The title's type places the change in `CHANGELOG.md`: the types are defined once in [`scripts/lib/pr-title.js`](../../scripts/lib/pr-title.js), which `changelog-syncer.js` reads too. So `pr-body-check.js` fails a title with no known type, a description that is still the unfilled template, and a `repo#N` reference to another repo, which GitHub leaves unlinked. A bare `#N` always links to this repo, so text alone can't judge it; `--list-refs` resolves those for a person to confirm before posting. The workflow runs on `opened`, `edited`, `synchronize` and `reopened`. `edited` matters most: a title or description fixed in the GitHub UI re-runs the check with no new push.
 
-The spell-check and description check skip the PRs `journal-sync` skips (`shouldSkip()` in `journal-sync.js`): bot authors, the `dependencies`, `documentation`, `docs-only`, `ci`, `automated` and `chore-only` labels, and dependency-bump, Weblate translation and `chore(agents):` titles. The title check skips only bot PRs and release branches, because a `documentation` PR's title still reaches the changelog.
+The description check skips the PRs `shouldSkip()` in `pr-body-check.js` names: bot authors, the `dependencies`, `documentation`, `docs-only`, `ci`, `automated` and `chore-only` labels, and dependency-bump, Weblate translation and `chore(agents):` titles. The title check skips only bot PRs and release branches, because a `documentation` PR's title still reaches the changelog.
 
 **The CI layer** runs, in order:
 
@@ -105,8 +99,6 @@ The spell-check and description check skip the PRs `journal-sync` skips (`should
 - The check that the generated `docs/dev/` table in the [topic map](README.md) matches the folder.
 - [`docs-stale-blocking.cjs`](../../scripts/lint/docs-stale-blocking.cjs), which fails a PR that touches a stale architecture doc's territory without updating the doc.
 - Two workflow-consistency checks: the dependency workflow sync and the check that CI runs every `npm run lint` member.
-
-**`progress.md` staleness is not a PR gate.** How old its date is says something about `main`, not about the PR under review, so a gate on it failed unrelated dependency and docs PRs. The weekly tracker carries it instead. `docs-check.cjs` checks only that `last-updated:` is present and well formed.
 
 **Doc freshness is contextual.** The `Stop` hook and the 120-day PR gate fire when you touch a doc's territory, which is when re-reading it is cheap. There is no calendar backlog of old docs, since that asks for a cold re-read with no work behind it. `npm run docs:stale` lists the review cadence on demand. [ADR 0033](../adr/0033-contextual-doc-freshness.md) records the decision.
 
@@ -130,7 +122,6 @@ The spell-check and description check skip the PRs `journal-sync` skips (`should
 - **Friction at the cause, not the symptom:** a pre-push nudge on a decision-shaped commit, not a quarterly cleanup.
 - **Drift shows at retrieval,** as warnings, not as sentences buried in a file.
 - **Confirmation goes where the judgment is.** Recording a decision shows a diff and waits, because whether and where to record a decision is a judgment. Mechanical captures and proven closures apply directly. When they go wrong, the fix is auditing the tool's runs, not a prompt in every session.
-- **One workflow writes a journal outside the maintainer's tooling, mechanically.** `journal-sync.yml` writes the post-merge close to `progress.md` from merged-PR data. It makes no judgment, so it carries no risk of an invented entry.
 
 **Iteration:**
 

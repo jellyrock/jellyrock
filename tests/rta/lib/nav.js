@@ -276,8 +276,7 @@ export async function focusHomeRow(row, label) {
  * Does this caller need the screen's pixels, not only its content? A capture, a benchmark or
  * a standalone caller does, and `waitSettled()` covers only the images a screen declares as
  * fills (item details' logo), not the backdrop or a poster. So the fixed paint sleeps stay for
- * these callers until one image check covers every screen
- * (`capture-one-image-readiness-check` in `docs/progress.md`).
+ * these callers until one image check covers every screen.
  */
 export function waitsForImages() {
   return (
@@ -1280,7 +1279,7 @@ async function walkHomeRowsTo(list, { row, col }, collectionType) {
  *    Networks view on a server whose shows have no network);
  *  - genre RowList path: titled rows are drawn but every one is childless (all the
  *    per-genre sample fetches failed), so `emptyText` stays hidden and the screen
- *    reads as broken. Tracked as an open followup in `docs/progress.md`.
+ *    reads as broken. This is not fixed yet.
  * `assertGenreRowsOwnTheirItems` (screens.js) is what catches the second case for
  * `moviesLibraryGenres`; this wait does not, so a genre capture without
  * that assertion will pass through it.

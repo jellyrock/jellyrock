@@ -606,7 +606,7 @@ namespace tests
 
     @it("does not reload an empty track list outside the MP4 family, where the server would send the same stream")
     function _()
-      ' Audio muxed into one HLS variant (followup muxed-hls-audio-tracks-unselectable): the
+      ' Audio muxed into one HLS variant: the
       ' profile asks the server for nothing different, so a reload only restarts playback.
       streams = [{ index: 1, channels: 2, codec: "aac" }, { index: 2, channels: 2, codec: "aac" }]
       m.assertFalse(audioPickNeedsReload(false, [], "hls", 2, streams), "hls")

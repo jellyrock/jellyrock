@@ -8,8 +8,7 @@ name: server-upgrade tracker
 # which files them as sub-issues of the digest) and never writes the repo or the
 # journals.
 #
-# Behavior (per-version digests, mirroring docs-stale-tracker.yml's
-# single-issue lifecycle but keyed on the version, not one rolling issue):
+# Behavior (per-version digests: one issue per version, not one rolling issue):
 #   - Detects the latest Jellyfin STABLE (RCs excluded) and compares it to the
 #     reviewed anchor: the newest committed stable fingerprint (reviewedAnchor()).
 #   - action 'none'   (caught up): do nothing. Acknowledging != work done, so the

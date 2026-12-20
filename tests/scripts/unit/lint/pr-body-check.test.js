@@ -15,9 +15,11 @@ import { fileURLToPath } from 'node:url';
 import {
   checkIssueRefs,
   checkPrBody,
+  isBotAuthor,
   issueRefs,
   listIssueRefs,
   sectionBody,
+  shouldSkip,
   stripComments,
 } from '../../../../scripts/lint/pr-body-check.js';
 import { spawnScript } from '../_helpers/spawn-script.js';
@@ -370,5 +372,64 @@ describe('pr-body-check CLI', () => {
     const { exitCode, stdout } = listRefs('No references here.');
     expect(exitCode).toBe(0);
     expect(stdout).toContain('(no issue references)');
+  });
+});
+
+describe('shouldSkip', () => {
+  it('skips on dependencies label', () => {
+    expect(shouldSkip({ prTitle: 'feat: add foo', prLabels: ['dependencies'] })).toMatch(
+      /dependencies/,
+    );
+  });
+
+  it('skips on documentation label', () => {
+    expect(shouldSkip({ prTitle: 'feat: add foo', prLabels: ['documentation'] })).toMatch(
+      /documentation/,
+    );
+  });
+
+  it('skips on dependabot author', () => {
+    expect(shouldSkip({ prTitle: 'chore: bump deps', prAuthor: 'app/dependabot' })).toMatch(
+      /bot pattern/,
+    );
+  });
+
+  it('skips on Renovate-shaped title', () => {
+    expect(shouldSkip({ prTitle: 'chore(deps): update foo' })).toMatch(/auto-generated/);
+  });
+
+  it('skips on weblate sync title', () => {
+    expect(shouldSkip({ prTitle: 'chore: sync translations from weblate' })).toMatch(
+      /auto-generated/,
+    );
+  });
+
+  it('skips on shared agent-tooling title', () => {
+    expect(shouldSkip({ prTitle: 'chore(agents): Update shared skills and rules' })).toMatch(
+      /auto-generated/,
+    );
+  });
+
+  it('proceeds for other agent-tooling titles', () => {
+    expect(shouldSkip({ prTitle: 'chore(skills): tighten the PR title rule' })).toBe(null);
+    expect(shouldSkip({ prTitle: 'feat(agents): add a skill' })).toBe(null);
+  });
+
+  it('proceeds (returns null) for a normal feature title', () => {
+    expect(shouldSkip({ prTitle: 'feat(catchup): auto-maintain signals' })).toBe(null);
+  });
+
+  it('rejects empty title', () => {
+    expect(shouldSkip({ prTitle: '' })).toMatch(/empty/);
+  });
+});
+
+describe('isBotAuthor', () => {
+  it('is true for a bot login', () => {
+    expect(isBotAuthor('renovate[bot]')).toBe(true);
+  });
+
+  it('is false for a person', () => {
+    expect(isBotAuthor('cewert')).toBe(false);
   });
 });

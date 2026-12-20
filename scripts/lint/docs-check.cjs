@@ -85,7 +85,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { readFrontmatter, parseRelatedFiles, getLastUpdated } = require('../lib/frontmatter.cjs');
+const { readFrontmatter, parseRelatedFiles } = require('../lib/frontmatter.cjs');
 const {
   FEATURE_FIELDS,
   README_HIGHLIGHTS_MAX,
@@ -108,24 +108,12 @@ const DEV_DIR = path.join(ROOT_DIR, 'docs/dev');
 const USER_DIR = path.join(ROOT_DIR, 'docs/user');
 const ADR_DIR = path.join(ROOT_DIR, 'docs/adr');
 const DECISIONS_PATH = path.join(ROOT_DIR, 'docs/decisions.md');
-const PROGRESS_PATH = path.join(ROOT_DIR, 'docs/progress.md');
 const STORE_LISTING_PATH = path.join(ROOT_DIR, 'docs/admin/store-listing.md');
 const FEATURES_DIR = path.join(USER_DIR, 'features');
 const TECH_DEBT_PATH = path.join(ARCH_DIR, 'tech-debt.md');
 const SCRIPTS_DIR = path.join(ROOT_DIR, 'scripts');
 const JSON_MODE = process.argv.includes('--json');
 const VERBOSE = process.argv.includes('--verbose') && !JSON_MODE;
-
-// NOTE: progress.md `last-updated` *temporal staleness* (too many days old) is
-// not checked here, by design. That's a property of the shared journal on
-// main, not of any one PR, so blocking a PR on it punished the wrong
-// contributor. The staleness signal now lives non-blocking in
-// scripts/lint/progress-cursor-nudge.cjs (Stop hook + pre-push) and
-// .github/workflows/docs-stale-tracker.yml (weekly main-branch tracking issue).
-// What DOES stay here is the *structural* frontmatter check below
-// (checkProgressFrontmatter): a well-formed `last-updated` is a per-PR property.
-// A PR that malforms it is at fault, and the tracker, the state briefing, and
-// journal-sync all read that field.
 
 // docs/decisions.md note statuses, per that file's own Format section.
 const DECISION_VALID_STATUSES = ['accepted', 'superseded', 'withdrawn'];
@@ -364,30 +352,10 @@ function checkLinkFragment(docPath, link, fragment, target) {
 }
 
 // ────────────────────────────────────────────────────────────────────
-// Journal-system checks: operate on specific files (progress.md,
-// decisions.md) rather than directory iteration. These are post-loop
-// because they're whole-file validations, not link / anchor checks.
+// Journal-system checks: operate on a specific file (decisions.md) rather
+// than directory iteration. These are post-loop because they're whole-file
+// validations, not link / anchor checks.
 // ────────────────────────────────────────────────────────────────────
-
-// Structural (not temporal) validation of progress.md frontmatter. A
-// well-formed `last-updated: YYYY-MM-DD` is a per-PR property: it's the field
-// the tracker, the state briefing, and journal-sync all parse, so a malformed one
-// silently breaks them. Temporal staleness (how OLD the date is) is handled
-// non-blocking elsewhere (see the note near the top).
-function checkProgressFrontmatter() {
-  if (!fs.existsSync(PROGRESS_PATH)) return; // silent when absent
-  const content = fs.readFileSync(PROGRESS_PATH, 'utf8');
-  const lastUpdated = getLastUpdated(readFrontmatter(content));
-  if (!lastUpdated) {
-    pushError({
-      category: 'progress-frontmatter',
-      file: PROGRESS_PATH,
-      message:
-        'progress.md is missing or has a malformed `last-updated:` frontmatter field (expected ISO YYYY-MM-DD)',
-      target: 'last-updated',
-    });
-  }
-}
 
 // Supersede-chain integrity for docs/decisions.md.
 //
@@ -722,20 +690,6 @@ if (fs.existsSync(DECISIONS_PATH)) {
   if (VERBOSE) {
     console.log(
       `  ${path.relative(ROOT_DIR, DECISIONS_PATH)} — ${linkCount} links, ${anchorCount} anchors`,
-    );
-  }
-}
-
-// Progress journal: body links + tech-debt anchor refs only. `last-updated`
-// staleness is intentionally not gated here (see the note near the top).
-if (fs.existsSync(PROGRESS_PATH)) {
-  const content = fs.readFileSync(PROGRESS_PATH, 'utf8');
-  const linkCount = checkBodyLinks(PROGRESS_PATH, content);
-  const anchorCount = checkAnchorRefs(PROGRESS_PATH, content);
-  filesChecked++;
-  if (VERBOSE) {
-    console.log(
-      `  ${path.relative(ROOT_DIR, PROGRESS_PATH)} — ${linkCount} links, ${anchorCount} anchors`,
     );
   }
 }
@@ -1093,7 +1047,6 @@ function checkFeaturePages() {
 // Post-loop journal-system checks. These don't iterate files (they target
 // specific paths) so they run after the per-file scan so their errors
 // participate in the same accumulator.
-checkProgressFrontmatter();
 checkDecisionsSupersedeChain();
 checkStoreListing();
 checkReadmeCounts();

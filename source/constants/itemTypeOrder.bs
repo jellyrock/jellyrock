@@ -78,7 +78,7 @@ namespace itemTypeOrder
     "MusicAlbum",
     "Audio",
     ' The server saves its position, but AudioPlayerView doesn't start there, so Resume would
-    ' restart the book. Remove when it does (followup audiobook-resume-in-audio-player).
+    ' restart the book. Remove when it does.
     "AudioBook",
     "Playlist",
     "Photo",

@@ -66,8 +66,7 @@ end function
 ' an HTML body. Only a refusal (401, 403, 404) is REJECTED: the token is dead, so the caller
 ' clears it. Everything else that is not the user, such as no answer, a timeout, a 5xx or a 2xx
 ' with an unusable body, is UNREACHABLE: the caller keeps the saved sign-in.
-' A 404 should later trigger a full cleanup of that user's saved settings
-' ([fid: saved-user-404-full-cleanup]).
+' A 404 should later trigger a full cleanup of that user's saved settings (not built yet).
 '
 ' @param res - the AboutMe() result, any type
 ' @return a SavedTokenCheck value

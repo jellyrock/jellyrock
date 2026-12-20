@@ -1,5 +1,5 @@
-// Tests for scripts/lib/known-failures.js: the matcher, the entry shape rule, the
-// followup parser and the loader behind the run summary's `known:` line.
+// Tests for scripts/lib/known-failures.js: the matcher, the entry shape rule and the
+// loader behind the run summary's `known:` line.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import {
   entryProblems,
   matchFailure,
-  openFollowups,
   loadKnownFailures,
 } from '../../../../scripts/lib/known-failures.js';
 
@@ -33,7 +32,7 @@ describe('matchFailure', () => {
 
 describe('entryProblems', () => {
   it('accepts a well formed entry', () => {
-    expect(entryProblems(entry({ test: 't' }, 'fid:some-slug'))).toEqual([]);
+    expect(entryProblems(entry({ test: 't' }))).toEqual([]);
   });
 
   it('rejects a kind-only entry', () => {
@@ -42,11 +41,19 @@ describe('entryProblems', () => {
 
   it('rejects an unknown match key, a bad ref, an extra key and an empty value', () => {
     expect(entryProblems(entry({ test: 't', nope: 'x' })).join()).toContain('unknown match key');
-    expect(entryProblems(entry({ test: 't' }, 'fid:Bad Slug')).join()).toContain('ref must be');
+    expect(entryProblems(entry({ test: 't' }, '#0')).join()).toContain('ref must be');
     expect(entryProblems({ ...entry({ test: 't' }), extra: 1 }).join()).toContain(
       'unknown entry key',
     );
     expect(entryProblems(entry({ test: '' })).join()).toContain('non-empty string');
+  });
+});
+
+describe('entryProblems ref form', () => {
+  it('rejects a ref that is not an issue number', () => {
+    expect(entryProblems(entry({ test: 't' }, '945')).join()).toContain(
+      'ref must be "#<issue number>"',
+    );
   });
 });
 
@@ -68,13 +75,6 @@ describe('entryProblems match.file form', () => {
   });
 });
 
-describe('openFollowups', () => {
-  it('reads the title and fid from a heading with a backticked phrase in its title', () => {
-    const text = '#### Fix `waitFor` flake `[fid: waitfor-flake]` `[captured 2026-12-01]`\nbody\n';
-    expect(openFollowups(text).get('waitfor-flake')).toBe('Fix `waitFor` flake');
-  });
-});
-
 describe('loadKnownFailures', () => {
   let root;
   const write = (rel, text) => {
@@ -83,7 +83,6 @@ describe('loadKnownFailures', () => {
   };
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'known-failures-'));
-    write('docs/progress.md', '#### Open one `[fid: open-one]` `[captured 2026-12-01]`\n');
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -105,20 +104,12 @@ describe('loadKnownFailures', () => {
   it('loads the good entry and warns once for the bad one', () => {
     write(
       'tests/rta/known-failures.json',
-      JSON.stringify([entry({ test: 't' }, 'fid:open-one'), entry({ kind: 'x' })]),
+      JSON.stringify([entry({ test: 't' }, '#945'), entry({ kind: 'x' })]),
     );
     const { entries, warnings } = loadKnownFailures(root);
     expect(entries).toHaveLength(1);
-    expect(entries[0].title).toBe('Open one');
+    expect(entries[0].title).toBe('https://github.com/jellyrock/jellyrock/issues/945');
     expect(warnings).toHaveLength(1);
-  });
-
-  it('loads an entry with a closed fid and warns', () => {
-    write('tests/rta/known-failures.json', JSON.stringify([entry({ test: 't' }, 'fid:gone')]));
-    const { entries, warnings } = loadKnownFailures(root);
-    expect(entries).toHaveLength(1);
-    expect(entries[0].title).toBeUndefined();
-    expect(warnings.join()).toContain('fid:gone');
   });
 
   it('gives an issue ref its URL as the title', () => {

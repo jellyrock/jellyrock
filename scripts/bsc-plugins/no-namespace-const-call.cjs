@@ -21,8 +21,7 @@
  *
  * The test drives the plugin and BrighterScript's own output from one table of
  * shapes, so it fails when a BrighterScript upgrade changes how any of them
- * compiles. Retire the plugin when the broken shapes compile correctly
- * (followup `bsc-namespace-const-inlining-upstream` in `docs/progress.md`).
+ * compiles. Retire the plugin when the broken shapes compile correctly.
  *
  * Needs the program scope to tell a const from a variable, so it is a program
  * rule from `lib/bsc-rule.cjs`.

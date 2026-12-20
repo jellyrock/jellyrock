@@ -26,8 +26,7 @@
 // they fail when this binding breaks has not been shown. The binding itself, a
 // token minted under a mismatched DeviceId, was verified by hand in PR #747.
 // This static check guards the SOURCE SHAPE those manual runs validated, so a
-// later edit can't quietly revert it. See docs/progress.md for the open followup
-// on closing the e2e gap.
+// later edit can't quietly revert it. The e2e gap is still open.
 //
 // WHAT IT CHECKS
 // --------------
