@@ -26,7 +26,7 @@
  */
 import { beforeAll, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getHero } from '../lib/jellyfin.js';
+import { authenticate, requireHeroId } from '../lib/jellyfin.js';
 import { arrange, requestRoute } from '../lib/arrange.js';
 import { launchLink } from '../lib/launch.js';
 import { home, signIn, userPicker } from '../lib/screens/index.js';
@@ -47,9 +47,7 @@ let heroId;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
-  heroId = (await getHero(session)).id;
-  if (!heroId)
-    throw new Error('sign-in-landing setup: could not resolve a movie on the demo server');
+  heroId = await requireHeroId(session, 'sign-in-landing');
 });
 
 /**

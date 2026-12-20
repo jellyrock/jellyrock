@@ -43,6 +43,7 @@ const hero = (Trickplay) =>
     RunTimeTicks: 1000000000,
     BackdropImageTags: ['synthetic-image-tag'],
     Trickplay,
+    MediaSources: [item('synthetic-first-source'), item('synthetic-second-source')],
   });
 
 async function fixture(run, override = () => false) {
@@ -194,7 +195,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(21);
+      expect(Object.keys(outcomes(result))).toHaveLength(22);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -405,6 +406,34 @@ describe('RTA preflight on a loopback fixture', () => {
     );
   });
 
+  it('does not pass a hero with one video source', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({
+          'hero-video-sources': 'missing',
+          'hero-movie': 'pass',
+          logout: 'pass',
+        });
+      },
+      ({ path, query }, send) => {
+        if (path !== '/Items' || query.sortBy !== 'SortName') return false;
+        send(
+          list([
+            {
+              ...hero({
+                'synthetic-first-source': { 320: tileInfo(180, 10), 640: tileInfo(360, 5) },
+              }),
+              MediaSources: [item('synthetic-first-source')],
+            },
+          ]),
+        );
+        return true;
+      },
+    );
+  });
+
   it.each(['Height', 'ThumbnailCount'])('rejects Trickplay metadata with no %s', async (field) => {
     await fixture(
       async ({ calls, env }) => {
@@ -414,7 +443,7 @@ describe('RTA preflight on a loopback fixture', () => {
         expect(calls.filter((call) => call.path.includes('/Trickplay/'))).toEqual([]);
       },
       ({ query }, send) => {
-        if (query.fields !== 'Trickplay') return false;
+        if (query.fields !== 'Trickplay,MediaSources') return false;
         const info = tileInfo(180, 10);
         delete info[field];
         send(list([hero({ 'synthetic-first-source': { 320: info } })]));

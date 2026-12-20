@@ -40,6 +40,7 @@ import {
   getUserData,
   playOnSession,
   recentSearchTerms,
+  requireHeroId,
   secondsToTicks,
   selectBitrateCapMovie,
   selectSeekTrack,
@@ -201,6 +202,23 @@ describe('a failed request is never an empty result', () => {
       id: '',
       backdropUrl: '',
     });
+  });
+
+  it('requireHeroId throws naming the setting when the server does not list the hero', async () => {
+    routes['/Users/'] = [200, { Items: [] }];
+    routes['/Items'] = [200, { Items: [{ Name: 'Some Other Film', Id: 'x' }] }];
+    const err = await requireHeroId(session(), 'demo-spec').catch((e) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.message).toContain('RTA_HERO_MOVIE');
+    expect(err.message).toContain('npm run rta:preflight');
+    expect(err.message).not.toContain(session().serverUrl);
+    expect(err.message).not.toContain(RTA_CONFIG.heroMovie);
+  });
+
+  it('requireHeroId returns the hero id when the server lists it', async () => {
+    routes['/Users/'] = [200, { Items: [] }];
+    routes['/Items'] = [200, { Items: [{ Name: RTA_CONFIG.heroMovie, Id: 'hero-id' }] }];
+    await expect(requireHeroId(session(), 'demo-spec')).resolves.toBe('hero-id');
   });
 
   it('firstMovie skips the collections a grouping library lists in place of its movies', async () => {
