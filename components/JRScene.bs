@@ -19,6 +19,7 @@ import "pkg:/source/utils/refusedNavigation.bs"
 import "pkg:/source/utils/screenReopen.bs"
 import "pkg:/source/utils/serverCapabilities.bs"
 import "pkg:/source/utils/session.bs"
+import "pkg:/source/utils/stillLabels.bs"
 import "pkg:/source/utils/translate.bs"
 ' JRScene is a Scene (not a sgrouter_View), so it does not inherit the router scripts from
 ' sgrouter_View.xml. Import them here so JRScene.bs can call the sgrouter.* / promises.*
@@ -438,6 +439,17 @@ end function
 function readImageReadiness() as object
   #if ENABLE_RTA
     return imageReadiness.walk(m.top)
+  #else
+    return invalid
+  #end if
+end function
+
+' Holds every scrolling label still for the screenshot capture (stillLabels.holdAll), and
+' returns how many it changed. Compiled only into RTA builds; any other build answers invalid.
+' bsc-disable-next-line dead-code keep: test-infra: the screenshot capture calls it (tests/rta/lib/still-titles.js)
+function stillScrollingLabels() as dynamic
+  #if ENABLE_RTA
+    return stillLabels.holdAll(m.top)
   #else
     return invalid
   #end if

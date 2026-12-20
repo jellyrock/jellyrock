@@ -1,0 +1,57 @@
+import "pkg:/source/utils/stillLabels.bs"
+
+namespace tests
+
+  @suite("stillLabels.bs - hold every scrolling label still")
+  class StillLabelsTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("holdAll")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("holds every scrolling label, nested ones too, and counts them")
+    function _()
+      root = CreateObject("roSGNode", "Group")
+      first = root.createChild("ScrollingLabel")
+      first.repeatCount = -1
+      inner = root.createChild("Group")
+      second = inner.createChild("ScrollingLabelPrimarySmaller")
+      second.repeatCount = -1
+
+      m.assertEqual(stillLabels.holdAll(root), 2)
+      m.assertTrue(first.repeatCount = 0)
+      m.assertTrue(second.repeatCount = 0)
+    end function
+
+    @it("holds a hidden label and leaves it hidden")
+    function _()
+      root = CreateObject("roSGNode", "Group")
+      label = root.createChild("ScrollingLabel")
+      label.visible = false
+      label.repeatCount = -1
+
+      m.assertEqual(stillLabels.holdAll(root), 1)
+      m.assertTrue(label.repeatCount = 0)
+      m.assertFalse(label.visible)
+    end function
+
+    @it("does not count a label already still")
+    function _()
+      root = CreateObject("roSGNode", "Group")
+      label = root.createChild("ScrollingLabel")
+      label.repeatCount = 0
+
+      m.assertEqual(stillLabels.holdAll(root), 0)
+    end function
+
+    @it("leaves a plain Label alone")
+    function _()
+      root = CreateObject("roSGNode", "Group")
+      root.createChild("Label")
+
+      m.assertEqual(stillLabels.holdAll(root), 0)
+    end function
+
+  end class
+
+end namespace
