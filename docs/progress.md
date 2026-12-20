@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-12-19
+last-updated: 2026-12-20
 ---
 
 # Progress
@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-20: fix(sign-in): Keep the saved sign-in when the server does not answer
 - 2026-12-19: docs: Say plainly that default trickplay tiles need no server changes
 - 2026-12-19: docs: Say you can cast to JellyRock while it's closed
 - 2026-12-19: chore(rta): Look up the demo hero on the public demo
@@ -139,13 +140,6 @@ Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets ol
 - 2026-12-06: ci(rta): Start the test server on the host and start git fresh
 - 2026-12-06: test(rta): Warn of the hourly reset only on a server that resets
 - 2026-12-06: fix(livetv): Keep the guide's window after a favorite refresh
-- 2026-12-05: test(rta): Check the subtitle provider in preflight
-- 2026-12-05: test(rta): Play the bitrate cases on a movie picked by bitrate
-- 2026-12-05: chore(rta): Print `rta-run.js` help without taking the device
-- 2026-12-05: test(rta): Pick seek tracks by need and set the Home favorites
-- 2026-12-05: ci(rta): Carry a release's RTA proof or fail as not-run
-- 2026-12-05: test(rta): Skip the device run when no change can reach it
-- 2026-12-05: ci(rta): Prove release coverage and speed up local device tests
 
 ## Open followups
 
