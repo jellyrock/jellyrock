@@ -268,17 +268,16 @@ async function showSyncPlayBadge() {
 }
 
 /**
- * Wait for the backdrop to finish painting before a capture. The user picker returns from its
+ * Wait for the splash uri before a capture. The user picker returns from its
  * readiness gate before the splash arrives: `UserSelect.loadSplashscreen()` fetches the branding
  * config and only then sets the backdrop uri. The app's own `isSplashscreenEnabled` cannot say
  * "not fetched yet" (an unset boolean field reads false), so the script asks the server what the
  * app is about to be told. An enabled splash makes the uri a required wait; a disabled one
  * leaves the uri empty and there is nothing to wait for. The server picker loads no splash.
- * Then, whenever the fader holds an image, wait for the poster to decode and the fade-in to
- * reach full opacity (`BackdropFader.fadeinAnimation` ends at 1.0 and nothing lowers it
- * until the uri changes).
+ * The backdrop's load and fade-in are waited for by the image check in `capture()`, which asks
+ * each `BackdropFader` its `imageSettled()`, and that check cannot see a backdrop with no uri yet.
  */
-async function settleBackdrop(screen, serverUrl) {
+async function waitSplashUri(screen, serverUrl) {
   if (screen.state === 'userSelect') {
     const branding = await getJson(`${serverUrl}/Branding/Configuration`, {});
     if (branding.SplashscreenEnabled === true) {
@@ -289,17 +288,6 @@ async function settleBackdrop(screen, serverUrl) {
       });
     }
   }
-  if ((await getVal('#imageFader.uri')) === '') return;
-  await waitFor('#imageFader.#background.loadStatus', (v) => v === 'ready', {
-    timeout: 15000,
-    interval: 250,
-    label: 'backdrop image decoded',
-  });
-  await waitFor('#imageFader.#background.opacity', (v) => v >= 1, {
-    timeout: 5000,
-    interval: 100,
-    label: 'backdrop fade-in finished',
-  });
 }
 
 /**
@@ -641,7 +629,7 @@ async function main() {
       await sleep(1000);
     }
     await showSyncPlayBadge();
-    await settleBackdrop(screen, session.serverUrl);
+    await waitSplashUri(screen, session.serverUrl);
     await capture(screen.name, folder, { keepFrame: !!screen.capture?.store });
   };
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
