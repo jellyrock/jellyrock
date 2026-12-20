@@ -3455,6 +3455,14 @@ Ruled out: `env` (start `device-lock.js hold` by hand and export the variable), 
 
 A run that recorded an app crash has the restore helper relaunch the app before it restores (`launchIfAbsent()` with `crashed`, passed as `--relaunch`), because a crashed app stays resident, stopped in the debugger, holding the on-device component's port without answering. A restore that still fails after a crash names the one recovery that works, `restoreRecovery()`: fix the crash, then run `npm run test:rta` again, which restores the snapshot first. Ruled out: relaunching on every hand-off, which adds a cold start to the end of every run, and deploying a known-good build to restore, which costs minutes of build and depends on the state of `main`. The limit to recheck: a crash the runner never read (a stop before its crash read) still goes through the absent-only launch, and the kept snapshot is restored by the next run.
 
+## decision-id: active-user-bound-to-server
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: source/loginRouter.bs, tests/rta/specs/sign-in-unreachable.spec.js
+
+A saved token belongs to the server the user signed in on, so `resolveUser()` compares the active user's saved `serverId` with `m.global.server.id` before checking the token. When they differ, it shows the user picker and deletes nothing, so the user still opens on their own server later. Checking the token anyway was ruled out: another server answers 401, and the rejected path deleted the saved sign-in. Removing the user was ruled out for the same reason. A user saved without a `serverId` keeps the old behavior. The RTA case "a user saved for another server opens the user picker and keeps their token" pins it.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
