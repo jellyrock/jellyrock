@@ -86,6 +86,9 @@
     <!-- RTA builds: which images on screen are still loading (imageReadiness.walk). Other
          builds return invalid. -->
     <function name="readImageReadiness" />
+    <!-- RTA builds: hold every scrolling label still before a screenshot
+         (stillLabels.holdAll). Other builds return invalid. -->
+    <function name="stillScrollingLabels" />
     <!-- Test hook, in every build: set from BrightScript console to test toasts. Format: "type|message"
          Example: m.top.getScene().testToast = "error|Something went wrong" -->
     <field id="testToast" type="string" value="" alwaysNotify="true" />
