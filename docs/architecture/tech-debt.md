@@ -523,12 +523,6 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 - **direction**: In each file, import `pkg:/source/logging/Logger.bs`, create `m.log = new log.Logger("…")` in `init()` (or the class constructor), and convert each `print` to the right level. Each file carries a `' bsc-disable-file print-locations` header pointing here; remove it with the last `print`. Remove `ResumeButton.bs`' header now, so a new `print` there is flagged.
 - **enforced**: `scripts/bsc-plugins/print-locations.cjs` flags every new `print` outside `source/main.bs` and the `globals.bs` debug block, skipping free functions in `source/`, which have no `m`.
 
-#### `tokenize-stopwords-duplicated`
-
-- **area**: `scripts/journal-sync.js`, `scripts/lint/progress-cursor-nudge.cjs`
-- **issue**: `tokenize()` and the `STOPWORDS` set are copied between the two files. The sets have already drifted: only the nudge has `branch` and `pattern`.
-- **direction**: Extract to `scripts/lib/tokenize.cjs`. `progress-cursor-nudge.cjs` `require()`s it, and `journal-sync.js` imports it the way it already imports `./lint/dictionary-audit.cjs`. Then delete both copies.
-
 #### `sd-resolution-native-support`
 
 - **area**: `manifest`, `scripts/generate/icons-build.js`, `images/icons/`
