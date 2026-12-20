@@ -3503,6 +3503,16 @@ The Vitest unit suite resets every mock to its default before each test (`mockRe
 
 Two other shapes were ruled out. Resetting in each file needs every new file to remember it. A permanent shuffled order (`sequence.shuffle`) catches coupling the reset cannot, but it turns rare leaks into red runs on whichever PR reorders the tests, not the one that added the coupling. A shuffled run stays a one-off check: Vitest prints its seed, and `--sequence.seed` replays it. If a coupling that is not a mock recurs (a shared file, a module-level variable), revisit the shuffle.
 
+## decision-id: dialogs-aim-focus-not-take
+
+**date**: 2026-12-20
+**status**: accepted
+**related-files**: `source/utils/misc.bs`, `source/utils/dialogs.bs`, `source/utils/dialogClose.bs`, `components/dialogs/JRDialog.bs`, `components/dialogs/QuickConnectDialog.bs`, `components/dialogs/JRListDialog.bs`, `components/OverviewDialog.bs`
+
+An overlay dialog never takes focus by itself. It records where focus enters it in `lastFocus` through `setFocusEntry()`, which moves focus only while the dialog already holds it, and `presentOverlayDialog()` and `closeOverlayDialog()` hand focus over through `restoreFocus()`, the contract screens already follow. Each dialog used to set focus on its own button from its layout, and layout runs again from late observers (a button's `isReady`, a text's `renderTracking`). A pass that landed after another node took focus pulled it back, so the closing dialog saw itself focused and gave focus to its opener. Under code coverage that broke a dialog focus test at random.
+
+Two other shapes were ruled out. A `focusedChild` observer in each dialog that forwards focus to its button would add a second focus mechanism beside the screens' one. Guarding the layout's focus call and reordering `presentOverlayDialog()` would leave two rules to keep in step, and the reorder reaches every overlay dialog anyway. A new dialog or panel gets correct focus by setting its entry through `setFocusEntry()`.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
