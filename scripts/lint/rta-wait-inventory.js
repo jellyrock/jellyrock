@@ -52,6 +52,7 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 import baseConfig from '../../eslint.config.js';
 import { classifyWait, WAIT_CATEGORIES } from './eslint-rules/rta-wait-justified.js';
+import { calleeName } from './eslint-rules/_shared.js';
 
 const DOC_REL = 'docs/architecture/rta-harness.md';
 const START = '<!-- rta-wait-inventory:start -->';
@@ -81,17 +82,6 @@ const FOCUS_ROWS = {
   FOCUS_SUBTYPE: 'waitFocusInHomeContent',
   FOCUS_IDENTITY: 'waitFocused',
 };
-
-/** Plain name a callee has, or null. Mirrors `_shared.js`'s `calleeName` for one local use. */
-function calleeName(node) {
-  const callee = node?.callee;
-  if (!callee) return null;
-  if (callee.type === 'Identifier') return callee.name;
-  if (callee.type === 'MemberExpression' && callee.property.type === 'Identifier') {
-    return callee.property.name;
-  }
-  return null;
-}
 
 /**
  * A counting ESLint rule. It reports every wait it finds as a message, which is how the
