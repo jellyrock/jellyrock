@@ -13,14 +13,18 @@ namespace tests
     function _()
       root = CreateObject("roSGNode", "Group")
       first = root.createChild("ScrollingLabel")
+      first.text = "A long title"
       first.repeatCount = -1
       inner = root.createChild("Group")
       second = inner.createChild("ScrollingLabelPrimarySmaller")
+      second.text = "A long title"
       second.repeatCount = -1
 
       m.assertEqual(stillLabels.holdAll(root), 2)
       m.assertTrue(first.repeatCount = 0)
       m.assertTrue(second.repeatCount = 0)
+      m.assertEqual(first.text, "A long title")
+      m.assertEqual(second.text, "A long title")
     end function
 
     @it("holds a hidden label and leaves it hidden")
