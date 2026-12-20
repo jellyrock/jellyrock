@@ -294,19 +294,9 @@ Not checked: whether `measure:report` really keys its columns by model and tier 
 
 `scripts/lint/rta-wait-inventory.js` defines its own `calleeName()`, marked as mirroring `scripts/lint/eslint-rules/_shared.js`'s exported `calleeName` "for one local use". Two copies of the same AST helper drift; `_shared.js` exists to stop exactly that. Closes when `rta-wait-inventory.js` imports it from `./eslint-rules/_shared.js` and `npm run test:scripts` passes. Found in the phase G comment pass (2026-10-11).
 
-#### `session-start-nudge` can nudge with "0 commit(s) since" when only `progress.md` commits landed `[fid: session-start-nudge-zero-commits-message]` `[captured 2026-10-11]` `[touches: scripts/lint/session-start-nudge.cjs#checkProgressStale]`
-
-`checkProgressStale()` in `scripts/lint/session-start-nudge.cjs` decides to nudge when any commit landed since `progress.md`'s `last-updated`, but reports the count of commits other than `progress.md` ones. When every commit since is a `progress.md` commit, the nudge fires and says "0 commit(s) since". Read from the code during the phase G comment pass (2026-10-11), not seen in practice. Closes when the guard uses the same count it reports, with a test for the all-journal case.
-
-The same function also counts differently from the other staleness checks (found in the phase G batch 4 pass, 2026-10-11, read from the code): it counts every commit since `last-updated` except `progress.md` ones, while `checkStale()` in `scripts/lint/progress-cursor-nudge.cjs` (which the pre-push and Stop-hook nudges and the weekly `docs-stale-tracker.yml` run) counts only non-maintenance commits. So the session-start nudge can call `progress.md` stale when the others call it fresh. Closing both means having `checkProgressStale()` use `checkStale()`'s count.
-
 #### The `roku-deploy` smoke step checks functions the repo never calls, and skips `zipPackage`, `publish` and `getDevId` `[fid: smoke-test-checks-unused-roku-deploy-api]` `[captured 2026-10-12]` `[touches: .github/workflows/_smoke-test-deps.yml]`
 
 The `roku-deploy` step in `.github/workflows/_smoke-test-deps.yml` checks that `deploy`, `createPackage` and `deployAndSignPackage` are exported functions. The repo calls `zipPackage` (`scripts/create-package.cjs`, `scripts/run-roku-tests.js`), `publish` (`scripts/run-roku-tests.js`), `getDevId` and `deployAndSignPackage` (`scripts/create-signed-package.cjs`), and never `deploy` or `createPackage`. So a dependency bump that breaks `zipPackage` passes the smoke step that exists to catch it. Found in the phase G batch 4 comment pass (2026-10-11) by grepping the call sites; not seen fail. Closes when the step checks the functions the repo calls; a test that derives the list from the call sites would keep it from drifting.
-
-#### `docs-stale-tracker.yml`'s close comment promises the issue will reopen; the job opens a new one `[fid: docs-stale-tracker-reopen-promise]` `[captured 2026-10-12]` `[touches: .github/workflows/docs-stale-tracker.yml]`
-
-`.github/workflows/docs-stale-tracker.yml` closes its tracker issue with a comment saying it "will reopen if it goes stale again", but its "Find existing tracker issue" step lists only open issues, so a later stale week opens a new issue instead. The message is a string, which phase G of the docs-voice pass leaves alone (found 2026-10-11, read from the workflow, not seen on a run). Closes when the comment says what happens, or when the job reopens the closed issue.
 
 #### The `roku-log` plugin injects `m.__le = m.log.enabled` even when `guard` is off `[fid: roku-log-guard-line-ignores-config]` `[captured 2026-10-13]` `[prompt: /snag The roku-log plugin injects m.__le = m.log.enabled after every logger creation even when guard is off]` `[touches: scripts/bsc-plugins/roku-log.cjs]` `[ride-along]`
 
