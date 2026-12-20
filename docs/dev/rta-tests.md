@@ -597,7 +597,7 @@ Read the private file with:
 cat "${XDG_STATE_HOME:-$HOME/.local/state}/jellyrock/device-lock-trace/requests.jsonl"
 ```
 
-Each line is one request. Match the lock key and compare the release status with the next create status. A tag fingerprint lets you compare a submitted or renewed tag with one returned by a lookup. A lookup alone cannot show that a device is free. Unset the flag when you have the evidence, and keep or remove the file locally as needed.
+Each line is one request. Match the lock key and compare the release status with the next create status. The tag fingerprint is the record the lock points at after the request. For a heartbeat or a run's own release, the expected fingerprint is the record it had to point at before. Together they follow one record from its create through each heartbeat to its release. A lookup alone cannot show that a device is free. Unset the flag when you have the evidence, and keep or remove the file locally as needed.
 
 ## Notes
 
