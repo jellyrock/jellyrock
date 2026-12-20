@@ -162,12 +162,6 @@ export async function seedHome(session, locale, { userSettings = {} } = {}) {
   return session.serverUrl;
 }
 
-export async function clearUserSettings(userId, keys) {
-  await odc.writeRegistry({
-    values: { [userId]: Object.fromEntries(keys.map((key) => [key, null])) },
-  });
-}
-
 /** The user's stored values for `keys`, read through the bounded registry read (`undefined` when absent). */
 export async function userSettingValues(userId, keys) {
   const section = (await readRegistryValues())[userId] ?? {};

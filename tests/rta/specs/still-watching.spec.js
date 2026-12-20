@@ -13,10 +13,9 @@
  *
  * Requires a reachable device + .env (ROKU_IP / ROKU_PASSWORD), same as screens.spec.
  */
-import { afterAll, beforeAll, it, expect } from 'vitest';
+import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, findEpisodeWithNext } from '../lib/jellyfin.js';
-import { clearUserSettings } from '../lib/seed.js';
 import { arrange, arrangeVideoSeek } from '../lib/arrange.js';
 import { home, overlayDialog, videoPlayer } from '../lib/screens/index.js';
 import { Key, press, read, see } from '../lib/verbs.js';
@@ -33,7 +32,6 @@ const PROMPT_TIMEOUT_MS = 45000;
 
 let session;
 let episode;
-let seedAttempted = false;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
@@ -45,18 +43,10 @@ beforeAll(async () => {
   }
 });
 
-// The setting this file pins outlives it otherwise: the registry is restored only once the
-// whole run ends, so every spec after this one would queue the next episode. Delete the key
-// (null) so they start from the default.
-afterAll(async () => {
-  if (seedAttempted) await clearUserSettings(session.userId, ['playbackPlayNextEpisode']);
-});
-
 /** Play an episode to its end with the hook on, and wait for the prompt over the next one. */
 async function advanceIntoPrompt() {
   // Auto-advance needs the next episode queued; pin the setting that queues it (see
   // playback-advance.spec.js). rta-run.js restores the whole registry afterwards.
-  seedAttempted = true;
   await home.arrive({
     session,
     locale: LOCALE,

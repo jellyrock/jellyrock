@@ -10,17 +10,16 @@
  * so Settings' own exit never runs) restyles the next screen with the picked colors, shows no
  * "replace your custom colors" prompt, and leaves the custom keys as they were.
  *
- * The registry keys are seeded for each case and cleared when the file ends: the runner restores
- * the whole registry only at the end of the run, and a theme left behind would restyle every
- * later spec.
+ * Each case seeds its theme keys through `seedHome`, which resets every theme key in the same
+ * write, so a theme a case leaves behind (one picked in Settings is saved) lasts only until the
+ * next signed-in spec's seed.
  */
-import { afterAll, beforeAll, it, expect } from 'vitest';
+import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
 import {
   seedHome,
   assertSeedTookEffect,
-  clearUserSettings,
   readSettingEntry,
   userSettingValues,
 } from '../lib/seed.js';
@@ -41,7 +40,6 @@ const COLOR_KEYS = Object.freeze({
   uiThemeColorTextSecondary: 'colorTextSecondary',
   uiThemeColorTextDisabled: 'colorTextDisabled',
 });
-const THEME_KEYS = ['uiTheme', ...Object.keys(COLOR_KEYS)];
 
 /** A color no preset in settings.json uses, so a preset and a custom value can never agree by chance. */
 const CUSTOM_PRIMARY = '123ABC';
@@ -54,13 +52,6 @@ let session;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
-});
-
-/** Delete every theme key from the signed-in user's registry section. */
-const clearThemeKeys = () => clearUserSettings(session.userId, THEME_KEYS);
-
-afterAll(async () => {
-  if (session) await clearThemeKeys();
 });
 
 /** Land signed in on a cold start with exactly these theme keys in the user's section. */
