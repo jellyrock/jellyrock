@@ -25,7 +25,7 @@ A login is written as a link (`[@login](https://github.com/login)`), because in 
 
 If GitHub cannot answer a lookup (a PR, a commit's account, an earlier contribution), the sync fails and writes nothing, rather than drop a credit.
 
-A PR cannot merge without a known type. `pr-body-check.js` fails the title in CI (the `precheck` job of `Journal Sync Precheck (PR-time)`) and lists the types. So an untyped line reaches `main` only through a direct push or an admin bypassing the check.
+A PR cannot merge without a known type. `pr-body-check.js` fails the title in CI (the `precheck` job of [`pr-checks.yml`](../../.github/workflows/pr-checks.yml)) and lists the types. So an untyped line reaches `main` only through a direct push or an admin bypassing the check.
 
 ## When it syncs
 

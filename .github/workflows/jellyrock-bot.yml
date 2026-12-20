@@ -36,7 +36,7 @@ jobs:
   # bot-triggered run either finds nothing to do (no push, no loop) or
   # completes sync work a superseded run would otherwise have dropped.
   # An `actor != jellyrock[bot]` skip here silently loses translation/
-  # changelog syncs when a bot commit (for example journal-sync) supersedes the
+  # changelog syncs when a bot commit (for example a changelog sync) supersedes the
   # real-PR run in the shared jellyrock-bot-main concurrency group. Do not
   # re-add it. See commit 06b6e2529 for the full trace.
   update-translation-source:

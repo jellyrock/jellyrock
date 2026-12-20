@@ -143,7 +143,7 @@ describe('ordering-asserts-presence', () => {
           { messageId: 'vacuous', data: { operand: 'b', fix: 'expect(b).toBeGreaterThan(-1)' } },
         ],
       },
-      // The shape found in journal-sync.test.js: ONE operand guarded, the other not. The
+      // A shape found in a real test: ONE operand guarded, the other not. The
       // rule must report only the unguarded half. Over-reporting here is what would push
       // someone to blanket-disable it.
       {

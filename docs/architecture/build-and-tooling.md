@@ -65,7 +65,6 @@ related-files:
   - scripts/lint/rta-capability-coverage.cjs
   - scripts/lint/rta-wait-inventory.js
   - scripts/lint/eslint-rules/rta-wait-justified.js
-  - scripts/journal-sync.js
   - scripts/lint/issue-forms.schema.json
   - scripts/generate/dev-index.cjs
   - scripts/generate/feature-catalog.cjs
@@ -105,7 +104,6 @@ related-files:
   - .github/workflows/_smoke-test-deps.yml
   - .github/workflows/_validate-dependencies.yml
   - .github/workflows/docs-stale-tracker.yml
-  - .github/workflows/journal-sync.yml
   - .github/workflows/device-unit-tests.yml
   - .github/workflows/rta-functional-tests.yml
   - scripts/device-lock.js
@@ -596,9 +594,9 @@ make deploy   # lints, removes the old build, installs and launches the new one
 
 ## Verification surfaces
 
-Nine surfaces check or sync the work, and each check runs at the cheapest surface that can do it correctly.
+Eight surfaces check or sync the work, and each check runs at the cheapest surface that can do it correctly.
 
-Surfaces 1 to 7 form a cost ladder: the same kind of check, pushed as early as it still works. Surfaces 8 and 9 differ in kind. They need a Roku, a physical resource, so they cannot move earlier, and surface 9 cannot run on every PR. CI is not the last line of defense.
+Surfaces 1 to 6 form a cost ladder: the same kind of check, pushed as early as it still works. Surfaces 7 and 8 differ in kind. They need a Roku, a physical resource, so they cannot move earlier, and surface 8 cannot run on every PR. CI is not the last line of defense.
 
 | # | Surface | Trigger | What it owns | Takes |
 |---|---|---|---|---|
@@ -607,10 +605,9 @@ Surfaces 1 to 7 form a cost ladder: the same kind of check, pushed as early as i
 | 3 | End-of-turn hook | Claude Code `Stop`; Copilot Coding Agent `sessionEnd` | Doc reminders and lint on uncommitted files. Claude Code also runs the progress-cursor nudges | Seconds |
 | 4 | Pre-commit ([`.lintstagedrc.cjs`](../../.lintstagedrc.cjs)) | `git commit` | File-scoped lint and formatting on staged files | Seconds |
 | 5 | Pre-push ([`.husky/pre-push`](../../.husky/pre-push)) | `git push` | Project-wide checks scoped to the push range, regenerated outputs, advisory nudges | Tens of seconds |
-| 6 | Post-merge journal sync ([`journal-sync.yml`](../../.github/workflows/journal-sync.yml)) | A PR merged to `main` | The mechanical close-loop on `progress.md` | Seconds |
-| 7 | CI (`.github/workflows/lint-*.yml` and others) | A PR opened or updated | The project-wide checks, with no way to bypass them | Minutes |
-| 8 | Device unit tests ([`device-unit-tests.yml`](../../.github/workflows/device-unit-tests.yml)) | A PR opened or updated; a push to `main` | The Rooibos suites on a Roku, the only surface that runs BrightScript inside the app | Minutes |
-| 9 | RTA functional tests ([`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml)) | Every night at 00:40 Eastern; a push to `release-*.*.*`; manual dispatch | Screen-level navigation and rendered content, driving the app from outside | Minutes |
+| 6 | CI (`.github/workflows/lint-*.yml` and others) | A PR opened or updated | The project-wide checks, with no way to bypass them | Minutes |
+| 7 | Device unit tests ([`device-unit-tests.yml`](../../.github/workflows/device-unit-tests.yml)) | A PR opened or updated; a push to `main` | The Rooibos suites on a Roku, the only surface that runs BrightScript inside the app | Minutes |
+| 8 | RTA functional tests ([`rta-functional-tests.yml`](../../.github/workflows/rta-functional-tests.yml)) | Every night at 00:40 Eastern; a push to `release-*.*.*`; manual dispatch | Screen-level navigation and rendered content, driving the app from outside | Minutes |
 
 ### Why each surface exists
 
@@ -619,10 +616,9 @@ Surfaces 1 to 7 form a cost ladder: the same kind of check, pushed as early as i
 - **End-of-turn:** covers work not yet committed. The lint step checks only working-tree files, since committed files are pre-commit's job. The doc step names architecture docs and dev guides whose `related-files` the session touched. None blocks the turn.
 - **Pre-commit:** the gate for people and agents alike. `bsfmt`, markdownlint and the spellchecker on staged files, plus the JS and JSON checks above. Fixes are re-staged into the same commit.
 - **Pre-push:** what cannot run per file: the full compile (`validate`), bslint, `lint:docs`, the voice ratchet, the generated-output checks, and the steps that rebuild one output from many inputs. It also prints two nudges that never block: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) and [`progress-cursor-nudge.cjs`](../../scripts/lint/progress-cursor-nudge.cjs).
-- **Post-merge journal sync:** runs [`scripts/journal-sync.js`](../../scripts/journal-sync.js) on the merged PR. It adds the PR to `## Recently shipped`, clears `## Currently running` when it matches, and bumps `last-updated:`. It skips the `dependencies`, `documentation`, `ci` and `automated` labels and bot authors. Each PR gets its own concurrency group, and the push retries on a moved base.
 - **CI:** cannot be bypassed. It runs the same checks as pre-push but is wired separately, so a check must be added to both (below).
 - **Device unit tests:** own what no static or Node test reaches: Roku OS behavior, registry I/O, Task threading. `check-skip` short-circuits a PR with nothing test-relevant. The workflow runs on `pull_request_target`, which hands secrets to fork code, so a `fork-gate` job waits for a maintainer behind the `roku-device` environment's required reviewer. GitHub's "require approval for outside collaborators" setting does not cover `pull_request_target`. A `device-time` job then compares the PR's suite times with `main`'s and fails, without blocking the merge, when one is slower ([device-runs.md](device-runs.md#the-pr-time-check)).
-- **RTA:** owns whether a screen renders the right thing, which Rooibos cannot see. It runs nightly and at release rather than per PR because CI has one Roku, shared with surface 8, and a run holds it for a long time. A regression can therefore surface up to a night late; run `npm run test:rta` locally when a change touches navigation or screens ([rta-tests.md](../dev/rta-tests.md#when-ci-runs-it)).
+- **RTA:** owns whether a screen renders the right thing, which Rooibos cannot see. It runs nightly and at release rather than per PR because CI has one Roku, shared with surface 7, and a run holds it for a long time. A regression can therefore surface up to a night late; run `npm run test:rta` locally when a change touches navigation or screens ([rta-tests.md](../dev/rta-tests.md#when-ci-runs-it)).
 
 The CI full run binds its verdict to the exact checkout, Actions run and attempt. The parent checks the full spec inventory and named fixture cases against Vitest's terminal and per-case records. A pass requires a restore receipt from the recovery helper. The lock-release check matters only for a run that took the lock, which CI never does. A separate directory in the private state root keeps each attempt's raw records, and it goes with the runner's container when the job ends. The records leave as the sanitized terminal report and as an artifact sealed to a public key committed in the repo ([`rta-seal.js`](../../scripts/lib/rta-seal.js)), which `npm run rta:unseal` opens. They are encrypted because they hold auth tokens and approved fork PR jobs share the runner. On a red run it also lists the failing spec files and the case names the checkout's source proves public. Every report also lists each finished spec file's time and case counts. A reader accepts a spec time by the shape of its path, not by the spec files it has, so an older report still reads after a spec is renamed or deleted: the release proof and the morning check read reports up to 30 days old. A push whose RTA run was skipped carries a verified earlier proof or fails the verdict check as `not-run`. See [RTA in CI, "Verify a release candidate"](../admin/rta-ci.md#verify-a-release-candidate).
 
@@ -652,10 +648,10 @@ CI and local work never share a Roku: CI uses its own device, named by an org-le
 
 ### Spellchecker config
 
-Four surfaces run `spellchecker-cli`: `lint:spelling` (CI and pre-push), [`.lintstagedrc.cjs`](../../.lintstagedrc.cjs), [`check-touched-lint.cjs`](../../scripts/lint/check-touched-lint.cjs) and [`journal-sync.js`](../../scripts/journal-sync.js). All read their dictionaries and plugins from [`.spellcheckerrc.yaml`](../../.spellcheckerrc.yaml), so they cannot drift apart. Before editing a call site:
+Three surfaces run `spellchecker-cli`: `lint:spelling` (CI and pre-push), [`.lintstagedrc.cjs`](../../.lintstagedrc.cjs), and [`check-touched-lint.cjs`](../../scripts/lint/check-touched-lint.cjs). All read their dictionaries and plugins from [`.spellcheckerrc.yaml`](../../.spellcheckerrc.yaml), so they cannot drift apart. Before editing a call site:
 
 - Don't pass `-d`, `-p` or `-i`. `spellchecker-config.test.js` fails if any call does, scanning the whole call expression.
-- Spawn from the repo root. The tool finds its config from the working directory, not the checked file, and quietly falls back to its defaults without it. `journal-sync.js` passes `cwd: repoRoot` for this reason.
+- Spawn from the repo root. The tool finds its config from the working directory, not the checked file, and quietly falls back to its defaults without it. A caller whose working directory can differ from the root must spawn with `cwd` set to it.
 - File globs stay out of the config, since `lint-excludes.cjs` holds them.
 
 [`dictionary-sentence-final.txt`](../../dictionary-sentence-final.txt) is generated from `dictionary.txt` (`npm run dictionary:sentence-final`). It holds each entry with a trailing period, because the spellchecker attaches a paragraph's final period to the word before a list, blockquote or lowercase heading. Do not replace it with an `ignore:` regex: that hides real typos in the same position, and `spellchecker-config.test.js` fails if an `ignore` key returns. Its drift check runs in `lint`, in `_lint-spelling.yml` before the spell lint, and on every push. The reasoning is decision [`spellchecker-sentence-final-dictionary`](../decisions.md#decision-id-spellchecker-sentence-final-dictionary).

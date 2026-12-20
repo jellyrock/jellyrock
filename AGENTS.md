@@ -75,7 +75,7 @@ prs: always
 
 ## Capture & state discipline
 
-**The journals are the maintainer's.** Contributors don't edit [`docs/decisions.md`](docs/decisions.md), [`docs/progress.md`](docs/progress.md) or [`docs/architecture/tech-debt.md`](docs/architecture/tech-debt.md): the maintainer's own tooling writes them, and the post-merge [`journal-sync.yml`](.github/workflows/journal-sync.yml) workflow does the mechanical close through [`scripts/journal-sync.js`](scripts/journal-sync.js). The hooks, nudges and gates that keep them current print their own advice; [`system-shape.md`](docs/architecture/system-shape.md#4-enforcement-so-rules-dont-depend-on-memory) lists each one.
+**The journals are the maintainer's.** Contributors don't edit [`docs/decisions.md`](docs/decisions.md), [`docs/progress.md`](docs/progress.md) or [`docs/architecture/tech-debt.md`](docs/architecture/tech-debt.md): the maintainer's own tooling writes them. The hooks, nudges and gates that keep them current print their own advice; [`system-shape.md`](docs/architecture/system-shape.md#4-enforcement-so-rules-dont-depend-on-memory) lists each one.
 
 ## Doc maintenance discipline
 

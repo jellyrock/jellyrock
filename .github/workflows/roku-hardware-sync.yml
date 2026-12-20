@@ -127,8 +127,8 @@ jobs:
           set -euo pipefail
           BRANCH="chore/roku-hardware-sync"
 
-          # `automated` is in journal-sync.yml's skip list, so this PR must carry it or
-          # merging it would try to run the journal close-loop on a data refresh.
+          # `automated` is in `shouldSkip()`'s label list in scripts/lint/pr-body-check.js,
+          # so this PR's generated description skips the description check.
           # Created idempotently: the label predates nothing, so the first run makes it.
           gh label create automated --color ededed \
             --description "Opened by a scheduled workflow" --force >/dev/null
