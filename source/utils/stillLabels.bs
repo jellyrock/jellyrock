@@ -1,0 +1,26 @@
+' Holds every scrolling label still, so a screenshot never catches a title mid-scroll. The
+' screenshot capture calls it through `JRScene.stillScrollingLabels()`, compiled only into
+' RTA builds, right before each shot.
+'
+' Roku's ScrollingLabel reference says a label with `repeatCount` 0 never scrolls, but one set
+' to 0 mid-scroll finishes its current cycle first (measured on a Stick 4K), so the hold also
+' sets the text again, which redraws it at rest at once. Every label is held, shown or not:
+' the field changes scrolling only, so a title the viewer turned off stays off. A label whose
+' focus changes after the call scrolls again on its next focus.
+namespace stillLabels
+  ' Sets `repeatCount` to 0 on every ScrollingLabel under `root` that is not already 0, sets its
+  ' text again so it redraws at rest, and returns how many it changed.
+  function holdAll(root as object) as integer
+    held = 0
+    for each node in root.getAll()
+      if node.isSubtype("ScrollingLabel") and node.repeatCount <> 0
+        node.repeatCount = 0
+        text = node.text
+        node.text = ""
+        node.text = text
+        held++
+      end if
+    end for
+    return held
+  end function
+end namespace

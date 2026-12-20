@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { captureRawUI } from './capture.js';
 
-const { callFunc, getScreenshot, toFile, stillFocusedTitles, frame } = vi.hoisted(() => ({
+const { callFunc, getScreenshot, toFile, stillTitles, frame } = vi.hoisted(() => ({
   callFunc: vi.fn(),
   getScreenshot: vi.fn(),
   toFile: vi.fn(),
-  stillFocusedTitles: vi.fn(),
+  stillTitles: vi.fn(),
   frame: { max: 255 },
 }));
 
@@ -15,7 +15,7 @@ vi.mock('roku-test-automation', () => ({
   device: { getScreenshot },
   ecp: {},
 }));
-vi.mock('./lib/still-titles.js', () => ({ stillFocusedTitles }));
+vi.mock('./lib/still-titles.js', () => ({ stillTitles }));
 vi.mock('./lib/diagnostics.js', () => ({
   FAILURE_KINDS: { WAIT_FOR_TIMEOUT: 'wait-for-timeout' },
   diagnosedError: async (message) => new Error(message),
@@ -71,7 +71,7 @@ it('captures once two reads in a row find every image loaded', async () => {
     keyPath: '',
     funcName: 'readImageReadiness',
   });
-  expect(stillFocusedTitles).toHaveBeenCalledOnce();
+  expect(stillTitles).toHaveBeenCalledOnce();
   expect(getScreenshot).toHaveBeenCalledOnce();
   expect(fs.mkdirSync).toHaveBeenCalledWith(outDir, { recursive: true });
 });

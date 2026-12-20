@@ -1,39 +1,45 @@
 /**
- * Hardware-free gate on `stillTitleKeyPaths`: which label keyPaths a shot must hold still.
- * Whether the device accepts the write, and that the label then draws at rest, is
- * hardware-verified by the capture run.
+ * Hardware-free gate on `stillTitles`: it asks the scene to hold its labels and never throws.
+ * That the labels then draw at rest is hardware-verified by the capture run.
  */
-import { describe, it, expect } from 'vitest';
-import { stillTitleKeyPaths } from './still-titles.js';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
-const GRID = '#routerOutlet.#viewTarget.#abc.#itemGrid';
+const { callFunc } = vi.hoisted(() => ({ callFunc: vi.fn() }));
+vi.mock('roku-test-automation', () => ({ odc: { callFunc } }));
 
-describe('stillTitleKeyPaths', () => {
-  it('addresses the focused cell of a grid by its content index', () => {
-    const focused = { keyPath: GRID, node: { subtype: 'JRMarkupGrid', itemFocused: 7 } };
-    expect(stillTitleKeyPaths(focused)).toEqual([`${GRID}.7.#itemText.repeatCount`]);
+import { stillTitles } from './still-titles.js';
+
+describe('stillTitles', () => {
+  let log;
+  beforeEach(() => {
+    callFunc.mockReset();
+    log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    log.mockRestore();
   });
 
-  it('accepts a plain MarkupGrid', () => {
-    const focused = { keyPath: GRID, node: { subtype: 'MarkupGrid', itemFocused: 0 } };
-    expect(stillTitleKeyPaths(focused)).toEqual([`${GRID}.0.#itemText.repeatCount`]);
+  it('asks the scene to hold its labels and returns how many', async () => {
+    callFunc.mockResolvedValue({ value: 12 });
+    await expect(stillTitles()).resolves.toBe(12);
+    expect(callFunc).toHaveBeenCalledOnce();
+    expect(callFunc).toHaveBeenCalledWith({
+      base: 'scene',
+      keyPath: '',
+      funcName: 'stillScrollingLabels',
+    });
   });
 
-  it('is empty for a RowList, whose cells RTA cannot address', () => {
-    const focused = {
-      keyPath: '#homeRows',
-      node: { subtype: 'HomeRows', rowItemFocused: [1, 2], itemFocused: 1 },
-    };
-    expect(stillTitleKeyPaths(focused)).toEqual([]);
+  it('returns undefined when the app gives no answer', async () => {
+    callFunc.mockResolvedValue({ value: null });
+    await expect(stillTitles()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalledOnce();
+    expect(log.mock.calls[0][0]).toContain('[still] skipped');
   });
 
-  it('is empty for a grid with no focused index', () => {
-    expect(stillTitleKeyPaths({ keyPath: GRID, node: { subtype: 'JRMarkupGrid' } })).toEqual([]);
-  });
-
-  it('is empty for focus on a dialog, and for no focus at all', () => {
-    expect(stillTitleKeyPaths({ keyPath: '#jrDialog', node: { subtype: 'JRDialog' } })).toEqual([]);
-    expect(stillTitleKeyPaths(null)).toEqual([]);
-    expect(stillTitleKeyPaths({})).toEqual([]);
+  it('never throws when the call fails', async () => {
+    callFunc.mockRejectedValue(new Error('ODC down'));
+    await expect(stillTitles()).resolves.toBeUndefined();
+    expect(log.mock.calls[0][0]).toContain('ODC down');
   });
 });
