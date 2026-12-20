@@ -30,6 +30,21 @@ namespace imageReadiness
     return "pending"
   end function
 
+  ' Whether a backdrop component has drawn what it will draw, from its live state. A
+  ' backdrop loads each new image at opacity 0 and fades it in, so the walk's opacity rule
+  ' cannot see it: the component answers this through its `imageSettled()` instead.
+  '
+  ' Settled when no fade runs and no change waits its turn, and then either the image is
+  ' cleared, or it failed (nothing more will draw), or it loaded and reached full opacity.
+  '
+  ' @param {object} facts - { realUri, loadStatus, opacity, fading, queued }
+  function backdropSettled(facts as object) as boolean
+    if facts.fading or facts.queued then return false
+    if not facts.realUri then return true
+    if facts.loadStatus = "failed" then return true
+    return facts.loadStatus = "ready" and facts.opacity >= 1
+  end function
+
   ' Every image under `scene`, classified. Returns
   ' { counted, countedInCells, pending: [{ id, subtype, status, uriPath }], trackingEnabled }.
   '
@@ -41,6 +56,10 @@ namespace imageReadiness
   ' A row or grid cell can be on screen with its image not yet requested, because the
   ' texture manager deferred or unloaded it. Such a cell answers `imageDeferred()` true and
   ' counts as pending.
+  '
+  ' A backdrop component (`BackdropFader`, `PresentationBackdrop`) loads at opacity 0 and
+  ' fades in, so the walk asks it `imageSettled()` and lists it as `settling` until it
+  ' answers true.
   function walk(scene as object) as object
     all = scene.getAll()
 
@@ -116,6 +135,24 @@ namespace imageReadiness
         onScreen = node.renderTracking <> "none" and listState <> "hidden" and listState <> "destroyed"
         if onScreen and node.callFunc("imageDeferred") = true
           pending.push(entryFor(node, "deferred", ""))
+        end if
+      end if
+    end for
+
+    for each node in all
+      if node.isSubtype("BackdropFader") or node.isSubtype("PresentationBackdrop")
+        shown = false
+        at = node
+        while isValid(at)
+          if at.hasField("visible") and (not at.visible or at.opacity <= 0) then exit while
+          if at.isSameNode(scene)
+            shown = true
+            exit while
+          end if
+          at = at.getParent()
+        end while
+        if shown and node.callFunc("imageSettled") = false
+          pending.push(entryFor(node, "settling", node.uri))
         end if
       end if
     end for

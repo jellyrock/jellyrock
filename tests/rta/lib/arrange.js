@@ -127,12 +127,16 @@ function addressFacing(deviceIp, interfaces = os.networkInterfaces()) {
 }
 
 /**
- * Run `body({ id, release })` with a plain Poster on the scene whose image the dev machine
+ * Run `body({ id, url, release })` with a plain Poster on the scene whose image the dev machine
  * holds back until `release()`: the one image whose loading a test can control, since list
  * cells load theirs straight from the server. The poster is removed afterwards, and the next
  * `startFrom()` restarts, since the scene had a node the app never made.
+ *
+ * With `{ poster: false }` no poster is added and the test loads `url` into a node of its own
+ * (a backdrop); the next `startFrom()` still restarts, because the scene holds an image the
+ * app never chose.
  */
-export async function withHeldImage(body) {
+export async function withHeldImage(body, { poster = true } = {}) {
   const deviceIp = process.env.ROKU_IP;
   const host = deviceIp ? addressFacing(deviceIp) : undefined;
   if (!host) {
@@ -162,29 +166,36 @@ export async function withHeldImage(body) {
   });
   const { port } = server.address();
   const id = `rta-held-${randomUUID()}`;
+  const url = `http://${host}:${port}/held.png`;
   const release = () => {
     released = true;
     for (const res of waiting.splice(0)) answer(res);
   };
   try {
-    await odc.createChild({
-      base: 'scene',
-      keyPath: '',
-      subtype: 'Poster',
-      fields: {
-        id,
-        width: 120,
-        height: 120,
-        translation: [96, 900],
-        uri: `http://${host}:${port}/held.png`,
-      },
-    });
-    return await body({ id, release });
+    if (poster) {
+      await odc.createChild({
+        base: 'scene',
+        keyPath: '',
+        subtype: 'Poster',
+        fields: {
+          id,
+          width: 120,
+          height: 120,
+          translation: [96, 900],
+          uri: url,
+        },
+      });
+    }
+    return await body({ id, url, release });
   } finally {
-    await odc.removeNode({ base: 'scene', keyPath: `#${id}` }).catch(() => {});
+    if (poster) await odc.removeNode({ base: 'scene', keyPath: `#${id}` }).catch(() => {});
     server.closeAllConnections();
     await new Promise((resolve) => server.close(() => resolve()));
     const { invalidateLaunch } = await import('./launch.js');
-    invalidateLaunch('a held-image poster was added to the scene');
+    invalidateLaunch(
+      poster
+        ? 'a held-image poster was added to the scene'
+        : 'a held image was loaded into the scene',
+    );
   }
 }

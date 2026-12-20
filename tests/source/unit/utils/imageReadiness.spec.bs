@@ -103,6 +103,78 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("backdropSettled - a backdrop has loaded and finished fading")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("settles a loaded image at full opacity")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      m.assertTrue(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("is not settled while the image is loading")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.loadStatus = "loading"
+      m.assertFalse(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("is not settled before the load starts")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.loadStatus = "none"
+      m.assertFalse(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("is not settled when loaded but not yet at full opacity")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.opacity = 0.5
+      m.assertFalse(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("is not settled while a fade runs")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.fading = true
+      m.assertFalse(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("is not settled while a change is queued")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.queued = true
+      m.assertFalse(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("settles a failed image")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.loadStatus = "failed"
+      facts.opacity = 0
+      m.assertTrue(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("settles a cleared backdrop")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.realUri = false
+      facts.loadStatus = "none"
+      facts.opacity = 0
+      m.assertTrue(imageReadiness.backdropSettled(facts))
+    end function
+
+    @it("is not settled while a cleared backdrop's old image fades out")
+    function _()
+      facts = { realUri: true, loadStatus: "ready", opacity: 1, fading: false, queued: false }
+      facts.realUri = false
+      facts.loadStatus = "none"
+      facts.opacity = 0
+      facts.fading = true
+      m.assertFalse(imageReadiness.backdropSettled(facts))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("uriPath - no host or query reaches a log")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
