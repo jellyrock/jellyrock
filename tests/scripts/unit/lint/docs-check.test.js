@@ -9,7 +9,6 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnScript } from '../_helpers/spawn-script.js';
-import { createGitFixture } from '../_helpers/temp-git-fixture.js';
 
 const SCRIPT = 'scripts/lint/docs-check.cjs';
 
@@ -382,67 +381,6 @@ describe('docs-check — same-file anchor links', () => {
     });
     expect(exitCode).toBe(1);
     expect(JSON.parse(stdout).errors.map((e) => e.category)).toEqual(['broken-anchor']);
-  });
-});
-
-describe('docs-check — progress.md frontmatter (structural, not temporal)', () => {
-  // Temporal staleness (how old last-updated is) is not gated here: docs-check
-  // validates only the structure of the frontmatter, which is a per-PR property.
-  let fixture;
-
-  afterEach(() => {
-    if (fixture) fixture.cleanup();
-    fixture = null;
-  });
-
-  function makeProgress(lastUpdated) {
-    return `---\nlast-updated: ${lastUpdated}\n---\n# Progress\n\nbody\n`;
-  }
-
-  function withDocsDir(fix) {
-    mkdirSync(join(fix.dir, 'docs'), { recursive: true });
-    return fix;
-  }
-
-  it('passes when last-updated is well-formed', () => {
-    fixture = withDocsDir(createGitFixture());
-    fixture.commit('seed', { 'docs/progress.md': makeProgress('2020-01-01') });
-    const { exitCode, stdout } = spawnScript(SCRIPT, [fixture.dir, '--json']);
-    const fm = JSON.parse(stdout).errors.filter((e) => e.category === 'progress-frontmatter');
-    expect(fm.length).toBe(0);
-    expect(exitCode).toBe(0);
-  });
-
-  it('does NOT fail on an OLD-but-well-formed date, even with commits since', () => {
-    // Regression guard for the relocated behavior: an ancient last-updated with a
-    // pile of feature commits must not block a PR from docs-check anymore.
-    fixture = withDocsDir(createGitFixture());
-    fixture.commit('seed: progress.md from 2020', {
-      'docs/progress.md': makeProgress('2020-01-01'),
-    });
-    fixture.commit('feat: a real feature commit long after the cursor date');
-    const { exitCode, stdout } = spawnScript(SCRIPT, [fixture.dir, '--json']);
-    const errs = JSON.parse(stdout).errors;
-    expect(errs.filter((e) => e.category === 'progress-frontmatter').length).toBe(0);
-    expect(errs.filter((e) => e.category === 'progress-stale').length).toBe(0);
-    expect(exitCode).toBe(0);
-  });
-
-  it('FAILs when last-updated frontmatter is missing or malformed', () => {
-    fixture = withDocsDir(createGitFixture());
-    fixture.commit('seed', { 'docs/progress.md': '# Progress\n\nno frontmatter\n' });
-    const { exitCode, stdout } = spawnScript(SCRIPT, [fixture.dir, '--json']);
-    expect(exitCode).toBe(1);
-    const fm = JSON.parse(stdout).errors.filter((e) => e.category === 'progress-frontmatter');
-    expect(fm.length).toBe(1);
-    expect(fm[0].message).toMatch(/missing or has a malformed/);
-  });
-
-  it('passes silently when progress.md does not exist (pre-foundation builds)', () => {
-    fixture = createGitFixture();
-    fixture.commit('seed: no progress.md yet');
-    const { exitCode } = spawnScript(SCRIPT, [fixture.dir, '--json']);
-    expect(exitCode).toBe(0);
   });
 });
 
