@@ -67,5 +67,7 @@
       always show the episode's own screenshot.
     -->
     <field id="usesHomeEpisodeArt" type="boolean" value="true" />
+    <!-- The image-readiness check asks it: is this cell's image waiting on the texture manager? -->
+    <function name="imageDeferred" />
   </interface>
 </component>

@@ -11,6 +11,7 @@ import "pkg:/source/utils/appWaits.bs"
 import "pkg:/source/utils/backdrop.bs"
 import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/dialogs.bs"
+import "pkg:/source/utils/imageReadiness.bs"
 import "pkg:/source/utils/loadingStages.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/pageSettings.bs"
@@ -429,6 +430,17 @@ function dropKey() as boolean
     m.global.rtaDroppedKeys = m.global.rtaDroppedKeys + 1
   #end if
   return true
+end function
+
+' Which images on screen are still loading, for the RTA capture and menu waits
+' (imageReadiness.walk). Compiled only into RTA builds; any other build answers invalid.
+' bsc-disable-next-line dead-code keep: test-infra: the RTA capture and menu waits call it (tests/rta/lib/images.js)
+function readImageReadiness() as object
+  #if ENABLE_RTA
+    return imageReadiness.walk(m.top)
+  #else
+    return invalid
+  #end if
 end function
 
 ' ===========================================================================

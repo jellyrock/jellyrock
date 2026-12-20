@@ -28,5 +28,7 @@
     -->
     <field id="width" type="float" value="0" onChange="onSizeChanged" />
     <field id="height" type="float" value="0" onChange="onSizeChanged" />
+    <!-- The image-readiness check asks it: is this cell's image waiting on the texture manager? -->
+    <function name="imageDeferred" />
   </interface>
 </component>

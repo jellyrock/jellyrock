@@ -11,6 +11,9 @@
  * A `startFrom()` start restarts after an `m.global` write it does not compare.
  */
 import { randomUUID } from 'node:crypto';
+import http from 'node:http';
+import os from 'node:os';
+import sharp from 'sharp';
 import { odc } from 'roku-test-automation';
 
 const BASES = {
@@ -98,4 +101,90 @@ export async function withSyntheticOverlayDialog({ title, message }, body) {
     throw first;
   }
   return result;
+}
+
+/** The dotted IPv4 address `ip` as a 32-bit unsigned number. */
+function ipv4Number(ip) {
+  return ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
+}
+
+/**
+ * This machine's IPv4 address on the subnet holding `deviceIp`, which the Roku can reach;
+ * `undefined` when no interface is on that subnet.
+ */
+function addressFacing(deviceIp, interfaces = os.networkInterfaces()) {
+  const device = ipv4Number(deviceIp);
+  for (const addresses of Object.values(interfaces)) {
+    for (const a of addresses ?? []) {
+      if (a.family !== 'IPv4' && a.family !== 4) continue;
+      if (a.internal) continue;
+      const mask = ipv4Number(a.netmask);
+      // `>>> 0` keeps the 32-bit result unsigned.
+      if ((ipv4Number(a.address) & mask) >>> 0 === (device & mask) >>> 0) return a.address;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Run `body({ id, release })` with a plain Poster on the scene whose image the dev machine
+ * holds back until `release()`: the one image whose loading a test can control, since list
+ * cells load theirs straight from the server. The poster is removed afterwards, and the next
+ * `startFrom()` restarts, since the scene had a node the app never made.
+ */
+export async function withHeldImage(body) {
+  const deviceIp = process.env.ROKU_IP;
+  const host = deviceIp ? addressFacing(deviceIp) : undefined;
+  if (!host) {
+    throw new Error(
+      `withHeldImage(): no IPv4 address on this machine shares a subnet with ROKU_IP, so the device cannot fetch the held image`,
+    );
+  }
+  const png = await sharp({
+    create: { width: 120, height: 120, channels: 3, background: { r: 200, g: 60, b: 60 } },
+  })
+    .png()
+    .toBuffer();
+  let released = false;
+  const waiting = [];
+  const answer = (res) => res.writeHead(200, { 'Content-Type': 'image/png' }).end(png);
+  const server = http.createServer((req, res) => {
+    if (req.url !== '/held.png') {
+      res.writeHead(404).end();
+      return;
+    }
+    if (released) answer(res);
+    else waiting.push(res);
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '0.0.0.0', resolve);
+  });
+  const { port } = server.address();
+  const id = `rta-held-${randomUUID()}`;
+  const release = () => {
+    released = true;
+    for (const res of waiting.splice(0)) answer(res);
+  };
+  try {
+    await odc.createChild({
+      base: 'scene',
+      keyPath: '',
+      subtype: 'Poster',
+      fields: {
+        id,
+        width: 120,
+        height: 120,
+        translation: [96, 900],
+        uri: `http://${host}:${port}/held.png`,
+      },
+    });
+    return await body({ id, release });
+  } finally {
+    await odc.removeNode({ base: 'scene', keyPath: `#${id}` }).catch(() => {});
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(() => resolve()));
+    const { invalidateLaunch } = await import('./launch.js');
+    invalidateLaunch('a held-image poster was added to the scene');
+  }
 }

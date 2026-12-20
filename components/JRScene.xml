@@ -83,6 +83,9 @@
     <!-- JRScreen.handleFocus: focus left the active screen for no node; give it back after the
          focus change that dropped it has finished -->
     <function name="recoverFocusSoon" />
+    <!-- RTA builds: which images on screen are still loading (imageReadiness.walk). Other
+         builds return invalid. -->
+    <function name="readImageReadiness" />
     <!-- Test hook, in every build: set from BrightScript console to test toasts. Format: "type|message"
          Example: m.top.getScene().testToast = "error|Something went wrong" -->
     <field id="testToast" type="string" value="" alwaysNotify="true" />

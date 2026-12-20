@@ -1,0 +1,126 @@
+import "pkg:/source/utils/imageReadiness.bs"
+
+namespace tests
+
+  @suite("imageReadiness.bs - which images on screen are still loading")
+  class ImageReadinessTests extends tests.BaseTestSuite
+
+    ' An on-screen image in a row cell with a uri that has loaded; each test changes one fact.
+    private facts as object
+
+    protected override sub beforeEach()
+      super.beforeEach()
+      m.facts = {
+        visible: true,
+        inCell: true,
+        cellTracking: "full",
+        listState: "active",
+        uri: "https://server/Items/1/Images/Primary",
+        loadStatus: "ready"
+      }
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("classify - what is not on screen is not counted")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("does not count an image that is hidden, or under a hidden ancestor")
+    function _()
+      m.facts.visible = false
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "uncounted")
+    end function
+
+    @it("does not count a cell image while its list is hidden")
+    function _()
+      m.facts.listState = "hidden"
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "uncounted")
+    end function
+
+    @it("does not count a cell image once its list is destroyed")
+    function _()
+      m.facts.listState = "destroyed"
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "uncounted")
+    end function
+
+    @it("does not count an image in a cell scrolled off screen")
+    function _()
+      m.facts.cellTracking = "none"
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "uncounted")
+    end function
+
+    @it("does not count an image with no uri")
+    function _()
+      m.facts.uri = ""
+      m.facts.loadStatus = "none"
+      m.assertEqual(imageReadiness.classify(m.facts), "uncounted")
+    end function
+
+    @it("ignores renderTracking and list state for an image outside any list")
+    function _()
+      m.facts.inCell = false
+      m.facts.cellTracking = ""
+      m.facts.listState = ""
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "pending")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("classify - a counted image is settled or pending")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("settles a ready image")
+    function _()
+      m.assertEqual(imageReadiness.classify(m.facts), "settled")
+    end function
+
+    @it("settles a failed image, which shows its fallback icon")
+    function _()
+      m.facts.loadStatus = "failed"
+      m.assertEqual(imageReadiness.classify(m.facts), "settled")
+    end function
+
+    @it("counts a partly drawn cell image as pending")
+    function _()
+      m.facts.cellTracking = "partial"
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "pending")
+    end function
+
+    @it("counts an image still loading as pending")
+    function _()
+      m.facts.loadStatus = "loading"
+      m.assertEqual(imageReadiness.classify(m.facts), "pending")
+    end function
+
+    @it("counts an image with a uri and no load started as pending")
+    function _()
+      m.facts.loadStatus = "none"
+      m.assertEqual(imageReadiness.classify(m.facts), "pending")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("uriPath - no host or query reaches a log")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("keeps only the path of a server image")
+    function _()
+      m.assertEqual(imageReadiness.uriPath("https://server:8096/Items/1/Images/Primary?maxHeight=300&api_key=secret"), "/Items/1/Images/Primary")
+    end function
+
+    @it("keeps a package image as it is")
+    function _()
+      m.assertEqual(imageReadiness.uriPath("pkg:/images/icons/movie.png"), "pkg:/images/icons/movie.png")
+    end function
+
+    @it("answers a bare host with its root")
+    function _()
+      m.assertEqual(imageReadiness.uriPath("http://server"), "/")
+    end function
+
+  end class
+
+end namespace
