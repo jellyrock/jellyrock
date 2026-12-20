@@ -26,6 +26,7 @@ Drift is gated by `npm run lint:docs` — **FAILs** when `last-updated` is >7 da
 
 Newest first. Prepended by the post-merge journal-sync (and `/done`). Bullets older than 14 days are pruned automatically by that same sync; `/catchup` is only a backstop.
 
+- 2026-12-20: docs: Name the Jellyfin setting that turns trickplay on
 - 2026-12-20: test(rta): Hold every scrolling title still before a screenshot
 - 2026-12-20: test(rta): Check every screen's images in its loads test, warn first
 - 2026-12-20: test(rta): Wait for every on-screen image before a screenshot
