@@ -3,7 +3,7 @@
  * `JRScene.readImageReadiness()`):
  *
  *  - on Home it settles, and it counted images inside row cells, so the cell path is live;
- *  - it reports an image the dev machine holds back as pending, refuses to settle while it is
+ *  - it reports an image the dev machine holds back as pending on every read while it is
  *    held, and settles once it is let through.
  *
  * Only a plain Poster can be held: list cells load their images straight from the server, so
@@ -54,9 +54,19 @@ it('reports a held image as pending until it is let through', async () => {
       uriPath: '/held.png',
     });
 
-    await expect(waitImagesPainted('Home with the image held', { timeout: 3000 })).rejects.toThrow(
-      /images painted/,
-    );
+    // Held for 3 s, every read still lists it: the check never settles past an image in flight.
+    const holdUntil = Date.now() + 3000;
+    let heldReads = 0;
+    while (Date.now() < holdUntil) {
+      await new Promise((r) => setTimeout(r, 250));
+      const read = await readImageReadiness();
+      expect(
+        read?.pending?.some((p) => p.id === id),
+        `the held poster still pending after ${heldReads} read(s)`,
+      ).toBe(true);
+      heldReads++;
+    }
+    expect(heldReads, 'reads taken while the image was held').toBeGreaterThan(0);
 
     release();
     await waitImagesPainted('Home with the image let through');

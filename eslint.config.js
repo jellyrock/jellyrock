@@ -166,6 +166,7 @@ export default [
   // only because its OUTPUT is the store image set rather than a test result.
   {
     files: [
+      'tests/rta/lib/images.js',
       'tests/rta/lib/nav.js',
       'tests/rta/lib/steps.js',
       'tests/rta/lib/verbs.js',
@@ -200,6 +201,7 @@ export default [
     files: ['tests/rta/**/*.{js,mjs}'],
     ignores: [
       'tests/rta/**/*.test.js',
+      'tests/rta/lib/images.js',
       'tests/rta/lib/nav.js',
       'tests/rta/lib/steps.js',
       'tests/rta/lib/verbs.js',
