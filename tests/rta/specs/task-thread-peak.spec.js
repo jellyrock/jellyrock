@@ -239,8 +239,9 @@ it("keeps peak live Task threads far below Roku's cap across a real journey", as
   const peak = Math.max(...samples.map((s) => s.live));
   expect(
     peak,
-    `peak live Task threads hit ${peak}. Baseline is 7-11. Roku caps an app at 100 ` +
-      'and launchTask() refuses at 50, so this is a fan-out regression, not a tuning ' +
-      `knob — see peakByPhase in .device-runs for the phase that did it.`,
+    `peak live Task threads hit ${peak} with ${ctx?.libraries?.length ?? 'an unknown number of'} ` +
+      'libraries; read it against "The real peak" in docs/architecture/global-state.md. ' +
+      'Roku caps an app at 100 and launchTask() refuses at 50, so this is a fan-out ' +
+      'regression, not a tuning knob: see peakByPhase in .device-runs for the phase that did it.',
   ).toBeLessThan(30);
 });
