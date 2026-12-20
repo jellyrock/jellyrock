@@ -113,6 +113,7 @@ export const RTA_AREAS = [
       'dialogs',
       'focus',
       'header-strip',
+      'image-readiness',
       'in-screen-action-waits',
       'leaks',
       'library-tab-link',

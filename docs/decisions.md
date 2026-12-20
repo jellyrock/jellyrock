@@ -3463,6 +3463,16 @@ A run that recorded an app crash has the restore helper relaunch the app before 
 
 A saved token belongs to the server the user signed in on, so `resolveUser()` compares the active user's saved `serverId` with `m.global.server.id` before checking the token. When they differ, it shows the user picker and deletes nothing, so the user still opens on their own server later. Checking the token anyway was ruled out: another server answers 401, and the rejected path deleted the saved sign-in. Removing the user was ruled out for the same reason. A user saved without a `serverId` keeps the old behavior. The RTA case "a user saved for another server opens the user picker and keeps their token" pins it.
 
+## decision-id: capture-readiness-render-tracking
+
+**date**: 2026-12-19
+**status**: accepted
+**related-files**: `components/JRScene.bs`, `components/ui/rowitem/JRRowItem.bs`, `components/ItemGrid/GridItem.bs`, `tests/rta/capture.js`
+
+The screenshot capture's image-readiness check decides that an image is on screen from Roku's `renderTracking` on the list cell that holds it, and from the visible and opacity chain up to the scene for an image outside any list. A cell whose list's texture manager is `hidden` or `destroyed` does not count. The check runs in the app, compiled only under `ENABLE_RTA`, and switches `enableRenderTracking` on for any list cell found with it off, so a new cell type needs no edit and the shipping app does no extra tracking work.
+
+Two other sources were ruled out. Node positions: on Home on a Streaming Stick 4K (2026-12-19), RTA's tree left all 7 cells of the focused row unplaced, and `sceneBoundingRect()` put every row at the same height. The texture manager's window (`loadedRowRange`, `focusedColumns`): it says which images should be loaded, the visible rows plus two buffer rows each side, not which are on screen, and its column model is the unverified premise `appearance-signal-gates-departure-only` already refused to score against. Measured the same day, 10 of Home's 28 cells reported `renderTracking` other than `none`, and they were exactly the 10 tiles in the screenshot. Worth re-checking if a Roku OS release changes when `renderTracking` settles.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

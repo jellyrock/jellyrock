@@ -997,3 +997,9 @@ end sub
 sub hideFailedText()
   if isValid(m.failedText) then m.failedText.visible = false
 end sub
+
+' The image-readiness check asks it (`imageReadiness.walk()`): true while the texture manager
+' holds this cell's image back, so the cell is on screen with no image requested.
+function imageDeferred() as boolean
+  return shouldReloadTexture(m.isTextureUnloaded, m.cachedPosterUri)
+end function

@@ -1,0 +1,158 @@
+' Which images are on screen, and has each one finished loading? The screenshot capture and
+' the RTA menu waits ask this through `JRScene.readImageReadiness()`, so a shot is never taken
+' over a blank tile or icon.
+'
+' What counts as on screen is decision `capture-readiness-render-tracking` in
+' docs/decisions.md: an image in a list cell counts when the cell's `renderTracking` is not
+' "none" and its list's texture manager is not "hidden" or "destroyed"; an image outside any
+' list counts when it and every ancestor up to the scene are visible with opacity above 0.
+'
+' `classify()` holds the rule as a pure function, so unit tests reach every branch.
+' `walk()` gathers the facts from the live scene and runs on the render thread, so only
+' RTA builds call it (`JRScene.readImageReadiness()` is compiled under `ENABLE_RTA`).
+import "pkg:/source/utils/misc.bs"
+
+namespace imageReadiness
+  ' What one image means for the check: "uncounted" (not on screen, or nothing to load),
+  ' "settled" (it has drawn what it will draw) or "pending" (it is still loading).
+  '
+  ' A failed image is settled: the cell shows its fallback icon, itself a counted image.
+  '
+  ' @param {object} facts - { visible, inCell, cellTracking, listState, uri, loadStatus }
+  function classify(facts as object) as string
+    if not facts.visible then return "uncounted"
+    if facts.inCell
+      if facts.listState = "hidden" or facts.listState = "destroyed" then return "uncounted"
+      if facts.cellTracking = "none" then return "uncounted"
+    end if
+    if facts.uri = "" then return "uncounted"
+    if facts.loadStatus = "ready" or facts.loadStatus = "failed" then return "settled"
+    return "pending"
+  end function
+
+  ' Every image under `scene`, classified. Returns
+  ' { counted, countedInCells, pending: [{ id, subtype, status, uriPath }], trackingEnabled }.
+  '
+  ' A list cell with `enableRenderTracking` off reports "none" whether it is on screen or
+  ' not, so the walk switches tracking on for it and counts it in `trackingEnabled`. The
+  ' caller reads that as not ready yet and asks again, by which time the cell reports.
+  ' The shipping app never runs this, so it pays nothing for the tracking.
+  '
+  ' A row or grid cell can be on screen with its image not yet requested, because the
+  ' texture manager deferred or unloaded it. Such a cell answers `imageDeferred()` true and
+  ' counts as pending.
+  function walk(scene as object) as object
+    all = scene.getAll()
+
+    cellTypes = {}
+    for each node in all
+      if node.isSubtype("ArrayGrid")
+        name = node.itemComponentName
+        if isValid(name) and name <> "" then cellTypes[name] = true
+      end if
+    end for
+
+    trackingEnabled = 0
+    for each node in all
+      if cellTypes.doesExist(node.subtype()) and node.hasField("enableRenderTracking")
+        if not node.enableRenderTracking
+          node.enableRenderTracking = true
+          trackingEnabled++
+        end if
+      end if
+    end for
+
+    counted = 0
+    countedInCells = 0
+    pending = []
+    for each node in all
+      if node.isSubtype("Poster")
+        visible = true
+        cell = invalid
+        onScene = false
+        at = node
+        while isValid(at)
+          if at.hasField("visible") and (not at.visible or at.opacity <= 0) then visible = false
+          if cellTypes.doesExist(at.subtype())
+            cell = at
+            exit while
+          end if
+          if at.isSameNode(scene)
+            onScene = true
+            exit while
+          end if
+          at = at.getParent()
+        end while
+
+        if isValid(cell) or onScene
+          facts = {
+            visible: visible,
+            inCell: isValid(cell),
+            cellTracking: "",
+            listState: "",
+            uri: node.uri,
+            loadStatus: node.loadStatus
+          }
+          if isValid(cell)
+            facts.cellTracking = cell.renderTracking
+            facts.listState = listStateOf(cell)
+          end if
+
+          verdict = classify(facts)
+          if verdict <> "uncounted"
+            counted++
+            if isValid(cell) then countedInCells++
+            if verdict = "pending" then pending.push(entryFor(node, node.loadStatus, node.uri))
+          end if
+        end if
+      end if
+    end for
+
+    ' A deferred cell's poster has an empty uri, so the loop above leaves it uncounted:
+    ' ask each on-screen cell the texture manager drives instead.
+    for each node in all
+      if cellTypes.doesExist(node.subtype()) and (node.isSubtype("JRRowItem") or node.isSubtype("GridItem"))
+        listState = listStateOf(node)
+        onScreen = node.renderTracking <> "none" and listState <> "hidden" and listState <> "destroyed"
+        if onScreen and node.callFunc("imageDeferred") = true
+          pending.push(entryFor(node, "deferred", ""))
+        end if
+      end if
+    end for
+
+    return { counted: counted, countedInCells: countedInCells, pending: pending, trackingEnabled: trackingEnabled }
+  end function
+
+  ' The texture manager's state for the list holding `cell`, read off its content root;
+  ' "" when the list has no texture manager or the cell has no content.
+  function listStateOf(cell as object) as string
+    if not cell.hasField("itemContent") then return ""
+    root = cell.itemContent
+    if not isValid(root) then return ""
+    parent = root.getParent()
+    while isValid(parent)
+      root = parent
+      parent = root.getParent()
+    end while
+    if not root.hasField("textureManagerState") then return ""
+    return root.textureManagerState
+  end function
+
+  function entryFor(node as object, status as string, uri as string) as object
+    return { id: node.id, subtype: node.subtype(), status: status, uriPath: uriPath(uri) }
+  end function
+
+  ' The path of `uri` alone: no scheme, host or query, so no access token reaches a log.
+  function uriPath(uri as string) as string
+    path = uri
+    query = Instr(1, path, "?")
+    if query > 0 then path = Left(path, query - 1)
+    scheme = Instr(1, path, "://")
+    if scheme > 0
+      slash = Instr(scheme + 3, path, "/")
+      if slash = 0 then return "/"
+      path = Mid(path, slash)
+    end if
+    return path
+  end function
+end namespace
