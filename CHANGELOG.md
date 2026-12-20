@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (sign-in) Keep the saved sign-in when the server does not answer ([#1649](https://github.com/jellyrock/jellyrock/pull/1649)) by [@cewert](https://github.com/cewert)
 - (settings) Keep Home's section order out of the registry ([#1630](https://github.com/jellyrock/jellyrock/pull/1630)) by [@cewert](https://github.com/cewert)
 
 ### Dependencies
