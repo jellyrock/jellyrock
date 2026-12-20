@@ -42,14 +42,14 @@ name: roku-hardware sync
 
 on:
   schedule:
-    # 07:00 UTC Monday, offset on purpose from docs-stale-tracker.yml's 13:00 slot
-    # so two scheduled jobs don't land in the same minute. Weekly is generous for an
+    # 07:00 UTC Monday.
+    # Weekly is generous for an
     # upstream that moves a few times a year; it costs two API calls.
     - cron: '0 7 * * MON'
   workflow_dispatch:
 
 # Unused when authenticating as the JellyRock GitHub App (the App's installation
-# permissions apply instead); kept for clarity, matching docs-stale-tracker.yml.
+# permissions apply instead); kept for clarity.
 # The App token is also what makes the opened PR run CI: a PR created with the stock
 # GITHUB_TOKEN does not trigger workflows, and an unverified data PR is worth little.
 permissions:

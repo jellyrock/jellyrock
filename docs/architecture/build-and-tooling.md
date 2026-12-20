@@ -58,7 +58,6 @@ related-files:
   - .github/workflows/_lint-spelling.yml
   - scripts/lint/check-touched-lint.cjs
   - scripts/lint/decision-shape-nudge.cjs
-  - scripts/lint/progress-cursor-nudge.cjs
   - scripts/lint/issue-templates-check.cjs
   - scripts/lint/validate-deps-workflow-sync.cjs
   - scripts/lint/ci-parity-check.js
@@ -89,7 +88,6 @@ related-files:
   - .claude/settings.json
   - .claude/hooks/check-touched-related-files.sh
   - .claude/hooks/check-touched-lint.sh
-  - .claude/hooks/check-progress-cursor.sh
   - .claude/hooks/bsfmt-on-write.sh
   - .github/hooks/hooks.json
   - .github/actions/changed-paths/action.yml
@@ -103,7 +101,6 @@ related-files:
   - .github/workflows/lint-issue-templates.yml
   - .github/workflows/_smoke-test-deps.yml
   - .github/workflows/_validate-dependencies.yml
-  - .github/workflows/docs-stale-tracker.yml
   - .github/workflows/device-unit-tests.yml
   - .github/workflows/rta-functional-tests.yml
   - scripts/device-lock.js
@@ -602,7 +599,7 @@ Surfaces 1 to 6 form a cost ladder: the same kind of check, pushed as early as i
 |---|---|---|---|---|
 | 1 | Editor (BrighterScript extension) | Each edit | `.bs` validation and bslint diagnostics | Instant |
 | 2 | `PostToolUse` hook ([`bsfmt-on-write.sh`](../../.claude/hooks/bsfmt-on-write.sh)) | An agent's file edit | `bsfmt --write` on that file | Under a second |
-| 3 | End-of-turn hook | Claude Code `Stop`; Copilot Coding Agent `sessionEnd` | Doc reminders and lint on uncommitted files. Claude Code also runs the progress-cursor nudges | Seconds |
+| 3 | End-of-turn hook | Claude Code `Stop`; Copilot Coding Agent `sessionEnd` | Doc reminders and lint on uncommitted files | Seconds |
 | 4 | Pre-commit ([`.lintstagedrc.cjs`](../../.lintstagedrc.cjs)) | `git commit` | File-scoped lint and formatting on staged files | Seconds |
 | 5 | Pre-push ([`.husky/pre-push`](../../.husky/pre-push)) | `git push` | Project-wide checks scoped to the push range, regenerated outputs, advisory nudges | Tens of seconds |
 | 6 | CI (`.github/workflows/lint-*.yml` and others) | A PR opened or updated | The project-wide checks, with no way to bypass them | Minutes |
@@ -615,7 +612,7 @@ Surfaces 1 to 6 form a cost ladder: the same kind of check, pushed as early as i
 - **`PostToolUse`:** an agent's format-on-save, so its next read shows formatted code. Only `bsfmt`, because anything project-wide is too slow per edit. Silent on success.
 - **End-of-turn:** covers work not yet committed. The lint step checks only working-tree files, since committed files are pre-commit's job. The doc step names architecture docs and dev guides whose `related-files` the session touched. None blocks the turn.
 - **Pre-commit:** the gate for people and agents alike. `bsfmt`, markdownlint and the spellchecker on staged files, plus the JS and JSON checks above. Fixes are re-staged into the same commit.
-- **Pre-push:** what cannot run per file: the full compile (`validate`), bslint, `lint:docs`, the voice ratchet, the generated-output checks, and the steps that rebuild one output from many inputs. It also prints two nudges that never block: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) and [`progress-cursor-nudge.cjs`](../../scripts/lint/progress-cursor-nudge.cjs).
+- **Pre-push:** what cannot run per file: the full compile (`validate`), bslint, `lint:docs`, the voice ratchet, the generated-output checks, and the steps that rebuild one output from many inputs. It also prints one nudge that never blocks: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs).
 - **CI:** cannot be bypassed. It runs the same checks as pre-push but is wired separately, so a check must be added to both (below).
 - **Device unit tests:** own what no static or Node test reaches: Roku OS behavior, registry I/O, Task threading. `check-skip` short-circuits a PR with nothing test-relevant. The workflow runs on `pull_request_target`, which hands secrets to fork code, so a `fork-gate` job waits for a maintainer behind the `roku-device` environment's required reviewer. GitHub's "require approval for outside collaborators" setting does not cover `pull_request_target`. A `device-time` job then compares the PR's suite times with `main`'s and fails, without blocking the merge, when one is slower ([device-runs.md](device-runs.md#the-pr-time-check)).
 - **RTA:** owns whether a screen renders the right thing, which Rooibos cannot see. It runs nightly and at release rather than per PR because CI has one Roku, shared with surface 7, and a run holds it for a long time. A regression can therefore surface up to a night late; run `npm run test:rta` locally when a change touches navigation or screens ([rta-tests.md](../dev/rta-tests.md#when-ci-runs-it)).
@@ -705,7 +702,7 @@ It never blocks. A block would tempt an agent to bump `last-reviewed` only to cl
 
 ### No calendar backlog
 
-`last-reviewed` records the last review done in context, not a countdown. A weekly list of docs past 90 days was retired: it asked for cold re-reads that never happened, and it could never be cleared. `npm run docs:stale` reports the cadence on demand, and [`docs-stale-tracker.yml`](../../.github/workflows/docs-stale-tracker.yml) now tracks only the `docs/progress.md` cursor.
+`last-reviewed` records the last review done in context, not a countdown. A weekly list of docs past 90 days was retired: it asked for cold re-reads that never happened, and it could never be cleared. `npm run docs:stale` reports the cadence on demand.
 
 Keep content data out of `related-files`. A file that changes in routine work without changing a shape, such as `locale/custom/en_US.json`, makes a doc look drifted and eventually blocks an unrelated PR. The machinery files carry that signal instead.
 

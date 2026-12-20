@@ -116,16 +116,10 @@ const SCRIPTS_DIR = path.join(ROOT_DIR, 'scripts');
 const JSON_MODE = process.argv.includes('--json');
 const VERBOSE = process.argv.includes('--verbose') && !JSON_MODE;
 
-// NOTE: progress.md `last-updated` *temporal staleness* (too many days old) is
-// not checked here, by design. That's a property of the shared journal on
-// main, not of any one PR, so blocking a PR on it punished the wrong
-// contributor. The staleness signal now lives non-blocking in
-// scripts/lint/progress-cursor-nudge.cjs (Stop hook + pre-push) and
-// .github/workflows/docs-stale-tracker.yml (weekly main-branch tracking issue).
-// What DOES stay here is the *structural* frontmatter check below
-// (checkProgressFrontmatter): a well-formed `last-updated` is a per-PR property.
-// A PR that malforms it is at fault, and the tracker, the state briefing, and
-// journal-sync all read that field.
+// NOTE: progress.md's temporal staleness is not checked here, because it is a
+// property of the shared journal on main, not of one PR. Only the structural
+// check below (checkProgressFrontmatter) stays: the state briefing and the
+// journal tooling read `last-updated`, so a PR that malforms it is at fault.
 
 // docs/decisions.md note statuses, per that file's own Format section.
 const DECISION_VALID_STATUSES = ['accepted', 'superseded', 'withdrawn'];
@@ -371,9 +365,9 @@ function checkLinkFragment(docPath, link, fragment, target) {
 
 // Structural (not temporal) validation of progress.md frontmatter. A
 // well-formed `last-updated: YYYY-MM-DD` is a per-PR property: it's the field
-// the tracker, the state briefing, and journal-sync all parse, so a malformed one
-// silently breaks them. Temporal staleness (how OLD the date is) is handled
-// non-blocking elsewhere (see the note near the top).
+// the state briefing and the journal tooling parse, so a malformed one
+// silently breaks them. Temporal staleness (how OLD the date is) is not checked
+// (see the note near the top).
 function checkProgressFrontmatter() {
   if (!fs.existsSync(PROGRESS_PATH)) return; // silent when absent
   const content = fs.readFileSync(PROGRESS_PATH, 'utf8');

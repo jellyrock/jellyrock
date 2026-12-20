@@ -13,11 +13,9 @@ related-files:
   - scripts/lint/docs-stale-blocking.cjs
   - scripts/lint/decision-shape-nudge.cjs
   - scripts/lint/pr-body-check.js
-  - scripts/lint/progress-cursor-nudge.cjs
   - scripts/lint/session-start-nudge.cjs
   - .github/workflows/pr-checks.yml
   - .github/workflows/_lint-docs.yml
-  - .github/workflows/docs-stale-tracker.yml
 last-reviewed: 2026-12-19
 ---
 
@@ -80,16 +78,15 @@ The skills this repo tracks are indexed in [`.claude/skills/README.md`](../../.c
 
 ### 4. Enforcement, so rules don't depend on memory
 
-Six layers, fastest feedback first:
+Five layers, fastest feedback first:
 
 | Layer | What runs | What it does |
 |---|---|---|
-| Session start | [`session-start-nudge.sh`](../../.claude/hooks/session-start-nudge.sh), a `SessionStart` hook calling [`session-start-nudge.cjs`](../../scripts/lint/session-start-nudge.cjs) | Prints one advisory line when local state needs action (pending handoffs, a stale `progress.md`, a broken journal schema). Silent on clean state. It makes no network calls, so it stays cheap and works offline. |
-| End of turn | Three `Stop` hooks: [`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh), [`check-touched-lint.sh`](../../.claude/hooks/check-touched-lint.sh), [`check-progress-cursor.sh`](../../.claude/hooks/check-progress-cursor.sh) | Name the architecture docs and dev guides that claim a touched file, the lint that covers it, and a stale `progress.md` or a Currently running cursor that shipped commits overlap. All advisory. |
-| Pre-push | [`.husky/pre-push`](../../.husky/pre-push) | Runs validation and lint scoped to the push range, plus two nudges: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) (a decision-shaped commit with no `docs/adr/` or `decisions.md` change) and [`progress-cursor-nudge.cjs`](../../scripts/lint/progress-cursor-nudge.cjs) (the same check as the `Stop` hook). Checks abort the push; nudges never do. |
+| Session start | [`session-start-nudge.sh`](../../.claude/hooks/session-start-nudge.sh), a `SessionStart` hook calling [`session-start-nudge.cjs`](../../scripts/lint/session-start-nudge.cjs) | Prints one advisory line when local state needs action (pending handoffs, or an install that no longer matches the lockfile). Silent on clean state. It makes no network calls, so it stays cheap and works offline. |
+| End of turn | Two `Stop` hooks: [`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh), [`check-touched-lint.sh`](../../.claude/hooks/check-touched-lint.sh) | Name the architecture docs and dev guides that claim a touched file, and the lint that covers it. All advisory. |
+| Pre-push | [`.husky/pre-push`](../../.husky/pre-push) | Runs validation and lint scoped to the push range, plus one nudge: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) (a decision-shaped commit with no `docs/adr/` or `decisions.md` change). Checks abort the push; the nudge never does. |
 | PR | [`pr-checks.yml`](../../.github/workflows/pr-checks.yml), job `precheck`, a required check on `main` | Runs [`pr-body-check.js`](../../scripts/lint/pr-body-check.js). See below. |
 | CI | [`lint-docs.yml`](../../.github/workflows/lint-docs.yml), which calls [`_lint-docs.yml`](../../.github/workflows/_lint-docs.yml) | The journal and doc gates. See below. |
-| Weekly | [`docs-stale-tracker.yml`](../../.github/workflows/docs-stale-tracker.yml), Mondays on `main` | Keeps one `docs:stale` issue open while the `progress.md` cursor is more than 7 days old with non-maintenance commits since, from `progress-cursor-nudge.cjs --json`, the same computation as the local nudges. |
 
 **The PR check exists because the repo merges squash-only.** The PR title becomes the commit's first line and the description becomes its body. The title's type places the change in `CHANGELOG.md`: the types are defined once in [`scripts/lib/pr-title.js`](../../scripts/lib/pr-title.js), which `changelog-syncer.js` reads too. So `pr-body-check.js` fails a title with no known type, a description that is still the unfilled template, and a `repo#N` reference to another repo, which GitHub leaves unlinked. A bare `#N` always links to this repo, so text alone can't judge it; `--list-refs` resolves those for a person to confirm before posting. The workflow runs on `opened`, `edited`, `synchronize` and `reopened`. `edited` matters most: a title or description fixed in the GitHub UI re-runs the check with no new push.
 
@@ -103,7 +100,7 @@ The description check skips the PRs `shouldSkip()` in `pr-body-check.js` names: 
 - [`docs-stale-blocking.cjs`](../../scripts/lint/docs-stale-blocking.cjs), which fails a PR that touches a stale architecture doc's territory without updating the doc.
 - Two workflow-consistency checks: the dependency workflow sync and the check that CI runs every `npm run lint` member.
 
-**`progress.md` staleness is not a PR gate.** How old its date is says something about `main`, not about the PR under review, so a gate on it failed unrelated dependency and docs PRs. The weekly tracker carries it instead. `docs-check.cjs` checks only that `last-updated:` is present and well formed.
+**`progress.md` staleness is not a PR gate.** How old its date is says something about `main`, not about the PR under review, so a gate on it failed unrelated dependency and docs PRs. `docs-check.cjs` checks only that `last-updated:` is present and well formed.
 
 **Doc freshness is contextual.** The `Stop` hook and the 120-day PR gate fire when you touch a doc's territory, which is when re-reading it is cheap. There is no calendar backlog of old docs, since that asks for a cold re-read with no work behind it. `npm run docs:stale` lists the review cadence on demand. [ADR 0033](../adr/0033-contextual-doc-freshness.md) records the decision.
 

@@ -386,11 +386,8 @@ describe('docs-check — same-file anchor links', () => {
 });
 
 describe('docs-check — progress.md frontmatter (structural, not temporal)', () => {
-  // Temporal staleness (how OLD last-updated is) is intentionally not gated
-  // here: it moved to the non-blocking progress-cursor-nudge.cjs + the weekly
-  // docs-stale-tracker.yml. docs-check only validates the *structure* of the
-  // frontmatter, which is a per-PR property. See progress-cursor-nudge.test.js
-  // for the temporal-staleness + maintenance-filter coverage.
+  // Temporal staleness (how old last-updated is) is not gated here: docs-check
+  // validates only the structure of the frontmatter, which is a per-PR property.
   let fixture;
 
   afterEach(() => {

@@ -1,7 +1,7 @@
 // Shared frontmatter / path-matching helpers used by docs tooling.
 //
-// Callers: docs-check.cjs, docs-stale-blocking.cjs, check-touched-related-files.cjs,
-// session-start-nudge.cjs. (docs-stale.cjs predates this lib and continues to use
+// Callers: docs-check.cjs, docs-stale-blocking.cjs, check-touched-related-files.cjs.
+// (docs-stale.cjs predates this lib and continues to use
 // its own inlined parser; if it gets a bug fix here that it needs, migrate it at
 // that point rather than touching it speculatively.)
 //
