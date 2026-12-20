@@ -80,7 +80,7 @@ The skills this repo tracks are indexed in [`.claude/skills/README.md`](../../.c
 
 ### 4. Enforcement, so rules don't depend on memory
 
-Seven layers, fastest feedback first:
+Six layers, fastest feedback first:
 
 | Layer | What runs | What it does |
 |---|---|---|
