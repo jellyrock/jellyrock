@@ -27,5 +27,8 @@ export default defineConfig({
     reporters: ['default'],
     // Per-test timeout. BSC plugin tests spin up a Program; allow headroom.
     testTimeout: 10_000,
+    // Reset every mock to its default before each test, so no test runs on a setup
+    // another test left behind and a test passes in any order.
+    mockReset: true,
   },
 });

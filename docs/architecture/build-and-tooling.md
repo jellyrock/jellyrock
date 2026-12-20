@@ -108,7 +108,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-20
 ---
 
 # Build and tooling
@@ -552,7 +552,7 @@ Both shapes ride `lint:js`, which already has a CI home, so they need no new scr
 
 - [`.prettierrc.json`](../../.prettierrc.json) matches the `bsfmt` style: 2-space indent, single quotes, semicolons, trailing commas, 100 columns. `.vscode/*.json` uses the JSONC parser.
 - [`.prettierignore`](../../.prettierignore) leaves out `package-lock.json`, `locale/`, the vendored OpenAPI specs, `CHANGELOG.md` and the formats other tools own (`.bs`, `.brs`, `.xml`, `.md`). Every Prettier run trusts it.
-- [`vitest.config.js`](../../vitest.config.js) picks up `tests/scripts/**/*.test.js` and `tests/rta/**/*.test.js`, the RTA harness's hardware-free parts. The suffix matters: `tests/rta/specs/**/*.spec.js` drives a real device and belongs to `vitest.rta.config.js`.
+- [`vitest.config.js`](../../vitest.config.js) picks up `tests/scripts/**/*.test.js` and `tests/rta/**/*.test.js`, the RTA harness's hardware-free parts. The suffix matters: `tests/rta/specs/**/*.spec.js` drives a real device and belongs to `vitest.rta.config.js`. It resets every mock to its default before each test (`mockReset`), so a test never inherits another test's mock setup and passes in any order.
 - The local affected runner shares its spec discovery pattern with `vitest.rta.config.js`. It narrows recognized changes before the build and uses the full suite when selection is uncertain. CI checks the map on app changes without reserving a Roku.
 - The RTA parent checks a terminal record from the run-record reporter before accepting a zero exit from a one-shot run. The record carries the invocation ID and case results, so an all-skipped run cannot pass. The same parent still hands off registry restore to the existing helper.
 - Its `globalSetup`, [`no-durable-writes.js`](../../tests/scripts/setup/no-durable-writes.js), fails the run if a test wrote into `.device-runs/`, the ledger of real device runs, or into `out/`, where a device run's package lives ([scripts-development.md](../dev/scripts-development.md#a-test-must-not-write-into-device-runs)).

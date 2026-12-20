@@ -97,7 +97,6 @@ async function walkTo(row) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.useFakeTimers();
 });
 

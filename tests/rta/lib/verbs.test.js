@@ -717,10 +717,13 @@ describe('press re-sends keys the app counted as dropped', () => {
   it('waits for an in-flight re-send before returning', async () => {
     const count = 5;
     let reads = 0;
+    let rereadStarted;
+    const reread = new Promise((resolve) => (rereadStarted = resolve));
     getValue.mockImplementation(async (args) => {
       if (args.keyPath !== 'rtaDroppedKeys') return { found: false };
       reads += 1;
       if (reads === 1) return { found: true, value: count };
+      rereadStarted();
       await new Promise((resolve) => setTimeout(resolve, 100));
       return { found: true, value: count + 1 };
     });
@@ -728,12 +731,12 @@ describe('press re-sends keys the app counted as dropped', () => {
     sendKeypress.mockImplementation(async () => {
       sent += 1;
     });
+    // The condition is met once a tick's read of the counter is in flight, so press()
+    // returns only if it waits for that read and its re-send.
     const own = Object.freeze({
-      label: 'met soon after the send',
+      label: 'met while a re-send read is in flight',
       met: async () => sent >= 1,
-      wait: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 30));
-      },
+      wait: () => reread,
     });
     await press(Key.Ok, { causes: own, interval: 20, timeout: 600 });
     expect(sendKeypress).toHaveBeenCalledTimes(2);
