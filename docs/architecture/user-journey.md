@@ -10,7 +10,7 @@ related-files:
   - components/home/Home.bs
   - components/ItemGrid/BaseGridView.bs
   - source/utils/playKind.bs
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-19
 ---
 
 # The user journey
@@ -74,7 +74,7 @@ The start request is `GET /QuickConnect/Initiate` on Jellyfin 10.7 and 10.8 and 
 
 ### What a sign-in writes
 
-There are four ways in: a saved token (checked with `AboutMe`), an empty password for a public user, a typed password, and Quick Connect. Each ends in `user.Login` (`source/utils/session.bs`), which writes:
+There are four ways in: a saved token (checked with `AboutMe`), an empty password for a public user, a typed password, and Quick Connect. Only a rejected saved token (401, 403 or 404) clears it. A server that does not answer keeps it and shows the server screen with "Couldn't reach the server". A user saved for another server goes to the user picker with the token kept. Each ends in `user.Login` (`source/utils/session.bs`), which writes:
 
 - **On `m.global.user`:** `id`, `name` and `authToken`. The auth guard reads `authToken` before every route after sign-in ([`navigation.md`](navigation.md#the-auth-guard)).
 - **In the user's registry section:** `serverId` always; `authToken`, `username` and `primaryImageTag` only when the user chose to save credentials.

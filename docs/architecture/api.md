@@ -82,7 +82,7 @@ end function
 
 #### The synchronous methods left
 
-Four `ApiClient` methods still make their HTTP call synchronously on the calling thread: `AuthenticateByName`, `GetUser`, `GetPublicUsers` and `GetDisplayPreferences`. All four are on the sign-in path, called from `loginRouter.bs` and `session.bs`. Don't add new ones. (`GetImageURL` and `GetUserImageURL` build URLs and make no request.)
+Four `ApiClient` methods still make their HTTP call synchronously on the calling thread: `AuthenticateByName`, `GetUser`, `GetPublicUsers` and `GetDisplayPreferences`. All four are on the sign-in path, called from `loginRouter.bs` and `session.bs`. Don't add new ones. They share the pool's request function, so a sign-in call sees the HTTP status. (`GetImageURL` and `GetUserImageURL` build URLs and make no request.)
 
 They are not synchronous because the pool is not running yet. `setGlobalNodes()` starts the pool in `Main()` before sign-in, and `UserSelect` already makes pre-login `fetchAsync` calls. The constraint is where they are called from. `fetchAsync` registers a named observer, which Roku runs only inside a SceneGraph component, and `main.bs` and `loginRouter.bs` run on the main thread, where a named observer never fires.
 
@@ -373,7 +373,7 @@ Which endpoints are list requests is the set of builders that call `listReq` (`g
 
 Two paths read a list without the pool's help:
 
-- **The synchronous sign-in path** (`sdk.*` through `getJson`) never reaches `ApiTask`. Its one bare-array call, `ApiClient.GetPublicUsers()`, reads its body through `apiResponse.listFrom()` before returning it.
+- **The synchronous sign-in path** (`sdk.*` through `executeHttpRequest()`) never reaches `ApiTask`. Its one bare-array call, `ApiClient.GetPublicUsers()`, reads its body through `apiResponse.listFrom()` before returning it.
 - **A caller that wants the list out of a response of either shape** reads it through `apiResponse.listFrom(res.json)`, which returns the array, a wrapper's `Items`, or `invalid`. `extrasRows.itemsFromResponse()` does this, because its rows mix both kinds of endpoint.
 
 ## Authentication and request building

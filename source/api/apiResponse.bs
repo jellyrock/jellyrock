@@ -35,6 +35,17 @@ namespace apiResponse
     return invalid
   end function
 
+  ' Returns the parsed body of a synchronous response (`res.json`), or invalid when there is
+  ' none. responseWithJson() sets `json` to invalid on a failed response, so a caller that only
+  ' wants the body gets the same "json or invalid" answer whatever went wrong.
+  '
+  ' @param res - a roku-requests result AA, or invalid
+  ' @return the parsed body, or invalid
+  function bodyJson(res as dynamic) as dynamic
+    if type(res) = "roAssociativeArray" then return res.json
+    return invalid
+  end function
+
   ' Whether a request declared that its endpoint answers with a bare array (ApiClient.listReq).
   '
   ' @param req - a request AA, or invalid

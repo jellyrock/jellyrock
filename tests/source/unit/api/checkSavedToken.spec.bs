@@ -1,0 +1,59 @@
+namespace tests
+
+  ' checkSavedToken() reads the AboutMe() result: only a refusal (401, 403, 404) clears a saved
+  ' sign-in, so a network blip or a server error must read as unreachable, never as rejected.
+  @suite("userAuth - checkSavedToken and apiResponse.bodyJson")
+  class SavedTokenCheckTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("checkSavedToken")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is valid for a 200 with a user object")
+    function _()
+      m.assertEqual(checkSavedToken({ ok: true, statusCode: 200, json: { Id: "u1" } }), SavedTokenCheck.VALID)
+    end function
+
+    @it("is rejected for 401, 403 and 404")
+    function _()
+      for each status in [401, 403, 404]
+        m.assertEqual(checkSavedToken({ ok: false, statusCode: status }), SavedTokenCheck.REJECTED)
+      end for
+    end function
+
+    @it("is unreachable when there is no answer")
+    function _()
+      m.assertEqual(checkSavedToken(invalid), SavedTokenCheck.UNREACHABLE)
+      m.assertEqual(checkSavedToken({ ok: false }), SavedTokenCheck.UNREACHABLE)
+      m.assertEqual(checkSavedToken({ ok: false, statusCode: -28 }), SavedTokenCheck.UNREACHABLE)
+    end function
+
+    @it("is unreachable for a server error")
+    function _()
+      m.assertEqual(checkSavedToken({ ok: false, statusCode: 503 }), SavedTokenCheck.UNREACHABLE)
+      m.assertEqual(checkSavedToken({ ok: false, statusCode: 500 }), SavedTokenCheck.UNREACHABLE)
+    end function
+
+    @it("is unreachable for a 2xx that holds no user")
+    function _()
+      m.assertEqual(checkSavedToken({ ok: true, statusCode: 200, json: invalid }), SavedTokenCheck.UNREACHABLE)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("apiResponse.bodyJson")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("returns the json of an AA")
+    function _()
+      body = apiResponse.bodyJson({ ok: true, json: { Id: "u1" } })
+      m.assertEqual(body.Id, "u1")
+    end function
+
+    @it("returns invalid for invalid and for a string")
+    function _()
+      m.assertInvalid(apiResponse.bodyJson(invalid))
+      m.assertInvalid(apiResponse.bodyJson("text"))
+    end function
+
+  end class
+end namespace

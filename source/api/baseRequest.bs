@@ -80,49 +80,6 @@ function APIRequest(url as string, params = {} as object) as dynamic
   return req
 end function
 
-function getJson(req)
-  ' Handle case where server URL is not set or invalid
-  if not isValid(req) then return invalid
-
-  req.setMessagePort(CreateObject("roMessagePort"))
-  req.AsyncGetToString()
-  resp = wait(timeouts.HTTP_MS, req.GetMessagePort())
-  if type(resp) <> "roUrlEvent"
-    req.AsyncCancel()
-    return invalid
-  end if
-
-  data = resp.GetString()
-  if data = ""
-    return invalid
-  end if
-
-  json = ParseJson(data)
-  return json
-end function
-
-function postJson(req, data = "" as string)
-  ' Handle case where server URL is not set or invalid
-  if not isValid(req) then return invalid
-
-  req.setMessagePort(CreateObject("roMessagePort"))
-  req.AddHeader("Content-Type", "application/json")
-  req.AsyncPostFromString(data)
-  resp = wait(timeouts.HTTP_MS, req.GetMessagePort())
-  if type(resp) <> "roUrlEvent"
-    req.AsyncCancel()
-    return invalid
-  end if
-
-  if resp.getString() = ""
-    return invalid
-  end if
-
-  json = ParseJson(resp.GetString())
-
-  return json
-end function
-
 function getUrl()
   serverURL = m.global.server.serverUrl
 

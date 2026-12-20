@@ -84,6 +84,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // sgRouter's `sgrouter_dispatchRouterState()` holds NavigationEnd until the next navigation.
   '__router.routerState.type',
   '#buttons.buttonFocused',
+  // `SetServerScreen.errorMessage`: `showConnectFailure()` and `onScreenShown()` write it, and it
+  // holds until the user edits the address (`clearErrorMessage`). Terminal, not a pulse. Read
+  // against the app source 2026-12-19.
+  'errorMessage',
   // `ApiQueueTask.answerSnapshot` writes the answer to an ask once and nothing else writes it
   // until the next ask, which the pipeline makes once per run and the harness only on a failure.
   // Terminal, not a pulse. Read against the app source 2026-12-19.

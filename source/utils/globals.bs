@@ -106,7 +106,9 @@ sub setGlobalNodes()
   ' rtaSignInCount: how many sign-ins were sent, so a spec can tell one sign-in from two.
   ' Specs write the first two and read the count. rtaEmptyUserList: the user picker's list
   ' comes back empty, as on a server that lists no users with none saved on this device
-  ' (buildPublicUserList), which the demo server never is. rtaSyncPlaySeekBudgetMs:
+  ' (buildPublicUserList), which the demo server never is. rtaSignInUnreachable makes the
+  ' saved-token check read as no answer (validateSavedToken). rtaPublicUsersEmpty skips the
+  ' server's public list so the picker shows only the users saved for this server. rtaSyncPlaySeekBudgetMs:
   ' SyncPlayManager gives the member's next seek of its own this landing budget in
   ' milliseconds, once, then sets the field back to 0, so a spec can make that seek slow.
   ' rtaReadyLoad: the count of screen-readiness ledgers opened (`screenLoad.begin()`), stamped
@@ -114,7 +116,7 @@ sub setGlobalNodes()
   ' from its child's. rtaDroppedKeys: the count of keys JRScene dropped on purpose (dropKey()),
   ' so press re-sends exactly those.
   #if ENABLE_RTA
-    m.global.addFields({ rtaSkeletonHoldMs: 0, rtaFailRequests: [], rtaGridPageSize: 0, rtaHeldRequests: 0, rtaForceStillWatching: false, rtaSignInHoldMs: 0, rtaSignInHoldAt: "", rtaSignInCount: 0, rtaEmptyUserList: false, rtaSyncPlaySeekBudgetMs: 0, rtaReadyLoad: 0, rtaDroppedKeys: 0 })
+    m.global.addFields({ rtaSkeletonHoldMs: 0, rtaFailRequests: [], rtaGridPageSize: 0, rtaHeldRequests: 0, rtaForceStillWatching: false, rtaSignInHoldMs: 0, rtaSignInHoldAt: "", rtaSignInCount: 0, rtaEmptyUserList: false, rtaPublicUsersEmpty: false, rtaSignInUnreachable: false, rtaSyncPlaySeekBudgetMs: 0, rtaReadyLoad: 0, rtaDroppedKeys: 0 })
   #end if
 
   ' First, so it exists before any launch below could need it.

@@ -96,7 +96,13 @@ export const RTA_AREAS = [
   {
     name: 'Sign-in',
     roots: ['components/auth/', 'components/login/'],
-    specs: ['quick-connect', 'sign-in-landing', 'sign-in-waits', 'user-select-empty'],
+    specs: [
+      'quick-connect',
+      'sign-in-landing',
+      'sign-in-unreachable',
+      'sign-in-waits',
+      'user-select-empty',
+    ],
   },
   {
     name: 'Shared UI and routing',

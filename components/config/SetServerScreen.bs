@@ -15,6 +15,7 @@ sub init()
   ' ledger opened after it would report a screen that is faster than it is.
   screenLoad.begin("setServer")
   m.log = new log.Logger("SetServerScreen")
+  m.isUnreachableTextApplied = false
   ' The router hands this view focus via the JRScreen lifecycle bridge (handleFocus).
   ' onScanForServersComplete sets the precise focus target (picker vs. textbox) once the SSDP
   ' scan returns.
@@ -255,6 +256,16 @@ end sub
 sub onScreenShown()
   ' Clear backdrop on config screens
   m.global.sceneManager.callFunc("setBackgroundImage", "")
+
+  ' A cold start whose saved server did not answer the token check lands here with the text.
+  ' This hook runs again on resume and after the screensaver, and editing the address clears
+  ' the text, so it is applied once: it must not come back.
+  if m.isUnreachableTextApplied then return
+  route = m.top.route
+  if isValid(route) and isValid(route.context) and route.context.serverUnreachable = true
+    m.top.errorMessage = translate(translationKeys.ErrorQuickConnectUnreachable)
+    m.isUnreachableTextApplied = true
+  end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

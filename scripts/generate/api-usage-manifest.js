@@ -94,8 +94,6 @@ const REQUEST_FIELD_EXCLUDE = new Set(['source/api/baseRequest.bs', 'source/api/
 
 const ENDPOINT_SINK_NAMES = new Set(['buildurl', 'apirequest']);
 const PATH_TEMPLATE_NAMES = new Set(['substitute']);
-const METHOD_CALL_GET = new Set(['getjson']);
-const METHOD_CALL_POST = new Set(['postjson']);
 // ApiClient request builders whose FIRST argument is the HTTP method literal. listReq is
 // validatedReq for a bare-array endpoint (it marks the request so the pool checks the body's
 // shape), so it carries the method the same way.
@@ -341,9 +339,6 @@ function extractEndpoints(ast) {
 
       if (!bs.isCallExpression(node)) return;
       const name = (calleeName(node) ?? '').toLowerCase();
-
-      if (METHOD_CALL_GET.has(name)) bucket(node).methods.add('GET');
-      if (METHOD_CALL_POST.has(name)) bucket(node).methods.add('POST');
 
       if (METHOD_ARG_BUILDERS.has(name)) {
         const m = literalStringValue(node.args?.[0]);

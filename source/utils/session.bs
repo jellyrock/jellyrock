@@ -126,7 +126,7 @@ namespace server
   ' Discovers server information and handles redirects.
   '
   ' Convention: all API calls should go through the ApiClient class via GetApi() (for example GetApi().GetUser()).
-  ' Those functions bundle APIRequest() with a synchronous execution strategy (getJson, postVoid, etc.).
+  ' Those functions build the URL and run it through the shared request function (executeHttpRequest).
   '
   ' Discover() is an intentional exception: it must intercept the roUrlEvent to read GetResponseHeaders()
   ' so it can detect and persist server-side redirects. The api.* wrappers use GetToString() which follows
