@@ -463,7 +463,7 @@ end sub
 ' `state`: the task ledger reads it instead, by design (source/utils/tasks.bs). The scoped
 ' pair, observeFieldScopedEx / unobserveFieldScoped, should drop only this one, but on device
 ' unobserveFieldScoped has removed another component's observer (#898, components/CLAUDE.md),
-' so it is not used until this case is measured (followup api-pool-watch-scoped-observer).
+' so it is not used until this case is measured.
 sub forgetCaller(entry as object)
   caller = entry.watchedCaller
   if not isValid(caller) then return

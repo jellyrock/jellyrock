@@ -80,7 +80,7 @@ m.log.info("Playing", item.id)                 ' not item.name
 m.log.debug("session", "hasToken", isValid(token))  ' not token
 ```
 
-The logger converts the values to text, so you don't have to. The exception: a `LongInteger` or `Double` prints as an empty string (followup `roku-log-longinteger-double-empty`), so call `.toStr()` on one until that is fixed.
+The logger converts the values to text, so you don't have to. The exception: a `LongInteger` or `Double` prints as an empty string, so call `.toStr()` on one until that is fixed.
 
 ## Rules
 

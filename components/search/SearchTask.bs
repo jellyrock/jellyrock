@@ -143,6 +143,6 @@ end function
 
 ' The most items one search read asks for, so the most one row can show. The cost is per
 ' item, not per read: each one is parsed, handed to this thread and built into a
-' JellyfinBaseItem, and that is most of a broad search's time (followups lean-tile-node-cost
-' and search-row-paging). Measure on a device before changing it (npm run measure).
+' JellyfinBaseItem, and that is most of a broad search's time.
+' Measure on a device before changing it (npm run measure).
 const SEARCH_READ_LIMIT = 50
