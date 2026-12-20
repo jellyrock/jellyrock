@@ -197,6 +197,7 @@ The peak depends on the pool width and on the server's library count, so read it
 
 - **9 to 11 at the old fixed width of 3**, the band [ADR 0031](../adr/0031-task-thread-ceiling.md) set the watermark against. Recorded 2026-09-09: one device peaked at 10 with 4 libraries and another at 9 with 3. Device and library count both differed, so neither explains the gap.
 - **Per-device widths**, measured 2026-09-16 on the 4-library demo server: a Streaming Stick `3600X` at width 4 peaked at 8, an Ultra `4850X` at width 6 at 10, and a Streaming Stick 4K at width 6 at 11 the day before. The extra slots raise the idle floor (6 and 8 at Home) but kept the peak in the old band ([ADR 0036](../adr/0036-api-pool-width-by-device-class.md)).
+- **6 libraries**, measured 2026-12-12 on a Streaming Stick 4K against the local test server: 14 in all six runs, three at `fec129e39` and three at `83af8689a`, median 9. Two commits gave the same peak, so it comes from the fixture, not a change.
 
 The same build on the same server varies by about two from run to run. A peak well under the band most likely means the walk did not run, not that the app improved.
 
