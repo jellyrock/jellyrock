@@ -237,6 +237,15 @@ sub restoreFocus(view as object)
   end if
 end sub
 
+' Aim view's focus at node: record it as where focus enters view (restoreFocus reads it), and move
+' focus there now only while view holds focus. A container never takes focus from another node by
+' itself: focus enters it when its owner hands focus over with restoreFocus.
+sub setFocusEntry(view as object, node as object)
+  if not isValid(view) or not isValid(node) then return
+  view.lastFocus = node
+  if view.isInFocusChain() then node.setFocus(true)
+end sub
+
 ' The node that has the focus, found by following focusedChild down from `root`, or invalid when
 ' nothing under `root` has it. The one walk down the focus chain: it stops on hasFocus(), so it
 ' never relies on what focusedChild reads on the focused node itself, which Roku leaves undocumented.

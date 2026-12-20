@@ -444,7 +444,7 @@ function presentOverlayDialog(dialog as object, onResult as string, returnFocusT
   hideDialogUntilLaidOut(dialog)
   scene.appendChild(dialog)
   settleAndRevealDialog(dialog)
-  dialog.setFocus(true)
+  restoreFocus(dialog)
   ' Screen-reader narration is not done here: it has to happen after focus
   ' settles or the platform's own announcement flushes it, so each dialog
   ' component owns its own announcement. See source/utils/dialogNarration.bs.

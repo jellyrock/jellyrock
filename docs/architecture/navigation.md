@@ -56,7 +56,7 @@ Scene
 
 | Field | Type | Purpose |
 |---|---|---|
-| `lastFocus` | node | The element that had focus when the view was last suspended |
+| `lastFocus` | node | Where focus enters the view: saved when a screen is suspended, aimed by a dialog through `setFocusEntry` |
 | `overhangTitle` | string | Title in the top bar |
 | `overhangStatus` | string | Dim text after the title: the screen's state (the search screen's submitted query while its keyboard is closed) |
 | `isOverhangTitleUnderlined` | bool, default true | Draw the line under the title. The audio player turns it off: its title is the artist and song, not where the viewer is |
