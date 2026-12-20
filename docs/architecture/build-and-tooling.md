@@ -155,6 +155,8 @@ The other plugins stay out of the test configs, each for a reason:
 - The Task rules and `print-locations` police app code: specs reproduce a fan-out on purpose, and measurement specs print their results.
 - The component rules (`jrscreen-on-destroy`, the observer rules, `button-row-bracket`) are about app components, and `tests/components/` holds one harness.
 
+Keep that shared list short. The editor loads `bsconfig-tests.json` as a second project beside `bsconfig.json` (`brightscript.projects` in `.vscode/settings.json`). Every plugin added to `bsconfig-tests-base.json` therefore runs again in the editor, over the whole app as well as the specs. Measured 2026-12-20 with `npx bsc --project bsconfig-tests.json --noEmit`, its custom plugins added about 0.5 s to a 13 s check, and the app-only rules above would add about 2 s more.
+
 ### How the configs compose
 
 Each config names its parent with `extends`. `bsconfig-analysis.json` extends the prod config, `bsconfig-tdd-sample.json` extends `bsconfig-tests.json`, `bsconfig-validate-rta.json` extends `bsconfig.json`, the four test configs extend `bsconfig-tests-base.json`, and the rest extend the base. A test config never sets its own `plugins`, since that would replace the shared list.
