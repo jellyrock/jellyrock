@@ -13,6 +13,8 @@ namespace tests
   ' or take seconds. After every event the member settles; each run then ends with a quiet
   ' stretch, a clean pause and play, and a check that the member is in step.
   ' The fault sweep (seeds 101 to 180) is in syncPlayConvergeSweep.spec.bs, tagged `sweep`.
+  ' Tagged simulation: the coverage build (test:complete) leaves it out, since coverage slows its runs past the runner's no-output limit.
+  @tags("simulation")
   @suite("syncPlayConverge: seeded runs against a simulated node and server")
   class SyncPlayConvergeSimTests extends tests.BaseTestSuite
 

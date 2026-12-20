@@ -112,13 +112,14 @@ describe('bsconfig inheritance', () => {
   );
 
   // The coverage build puts a coverage call on every line, so a `measurement`
-  // suite (a timing run) goes silent past the runner's no-output limit there and
-  // stalls the whole run. It still runs `migration` and `registry` suites.
+  // suite (a timing run) and the `simulation` and `sweep` suites (seeded runs of
+  // a simulated node) go silent past the runner's no-output limit there and
+  // stall the whole run. It still runs `migration` and `registry` suites.
   describe('bsconfig-tests-complete.json rooibos tags', () => {
     const tags = load('bsconfig-tests-complete.json').rooibos?.tags ?? [];
 
-    it('excludes the measurement tag', () => {
-      expect(tags).toContain('!measurement');
+    it.each(['measurement', 'simulation', 'sweep'])('excludes the %s tag', (tag) => {
+      expect(tags).toContain(`!${tag}`);
     });
 
     it.each(['migration', 'registry'])('does not exclude the %s tag', (tag) => {
