@@ -44,7 +44,7 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0030](0030-non-odc-arm-identity-by-enclosure.md) | A measurement arm with no ODC asserts its identity by enclosure, and records that it did | Accepted (unimplemented) | 2026-08-16 |
 | [0031](0031-task-thread-ceiling.md) | A production Task-thread ceiling that refuses, backed by a pre-ship peak gate | Accepted | 2026-08-23 |
 | [0032](0032-teardown-key-guard-injected.md) | Key events after teardown are guarded by transpile-time injection, not per-screen discipline | Accepted | 2026-09-02 |
-| [0033](0033-contextual-doc-freshness.md) | Doc-freshness pressure is contextual; there is no calendar backlog of stale docs | Accepted | 2026-09-04 |
+| [0033](0033-contextual-doc-freshness.md) | Doc-freshness pressure is contextual; there is no calendar backlog of stale docs (partially superseded by 0072) | Accepted | 2026-09-04 |
 | [0034](0034-component-observers-init-to-ondestroy.md) | A component's own observers live from `init()` to `onDestroy()`; handlers gate, observers never toggle | Accepted | 2026-09-13 |
 | [0035](0035-server-plugin-capabilities.md) | Features that need a server plugin are gated by a per-sign-in capability check; each capability chooses its own failure policy | Accepted | 2026-09-14 |
 | [0036](0036-api-pool-width-by-device-class.md) | The API pool width is chosen per device class — 4 on low-memory devices, 6 elsewhere | Accepted | 2026-09-16 |
@@ -83,3 +83,4 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0069](0069-rta-verbs-and-screen-objects.md) | RTA specs drive the device through verbs and screen objects | Accepted | 2026-12-10 |
 | [0070](0070-keys-during-a-screen-swap-end-at-the-scene.md) | Keys sent during a screen swap end at the scene, which drops and counts them | Accepted | 2026-12-13 |
 | [0071](0071-rta-settings-applied-live.md) | RTA tests put settings the app reads on use in place live, and cold-start only for state it reads once | Accepted | 2026-12-15 |
+| [0072](0072-journal-outside-the-repo.md) | The maintainer's journal lives outside the repo | Accepted | 2026-12-19 |

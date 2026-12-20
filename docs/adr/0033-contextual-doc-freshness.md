@@ -1,6 +1,6 @@
 # ADR 0033: Doc-freshness pressure is contextual; there is no calendar backlog of stale docs
 
-**Status:** Accepted
+**Status:** Accepted. Partially superseded by [ADR 0072](0072-journal-outside-the-repo.md) (the weekly workflow's journal cursor).
 **Date:** 2026-09-04
 
 **related-files**: `scripts/lint/check-touched-related-files.cjs`, `scripts/lint/docs-stale-blocking.cjs`, `scripts/lint/docs-stale.cjs`, `.github/workflows/docs-stale-tracker.yml`, `tests/scripts/unit/lint/check-touched-related-files.test.js`, `AGENTS.md`, `docs/architecture/build-and-tooling.md`, `docs/architecture/system-shape.md`
