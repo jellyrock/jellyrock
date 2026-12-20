@@ -460,6 +460,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // holds until the next key: terminal, not a pulse. Read against the app source 2026-10-14.
   '#kbd.keyGrid.keyFocused',
   '#trickplayCarousel.isVisible',
+  // `TrickplayCarousel`'s `updateSinglePoster()` sets it true once the thumbnail's tile is cached
+  // and placed, and false only when the thumbnail is out of range or its tile is not cached; an
+  // unchanged thumbnail returns early, so it holds until the next scrub: terminal, not a pulse.
+  // Read against the app source 2026-12-20.
+  '#trickplayCarousel.#posterCenter.visible',
   '#userRow',
   // `Settings.LoadMenu` writes the path label from the menu levels each time a menu loads (a
   // group opened, or Back to the parent) and nothing else writes it, so it holds until the next
