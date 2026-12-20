@@ -11,10 +11,8 @@
  * A `startFrom()` start restarts after an `m.global` write it does not compare.
  */
 import { randomUUID } from 'node:crypto';
-import http from 'node:http';
-import os from 'node:os';
-import sharp from 'sharp';
 import { odc } from 'roku-test-automation';
+import { firstMovie } from './jellyfin.js';
 
 const BASES = {
   global: (keyPath) => ({ base: 'global', keyPath }),
@@ -103,76 +101,46 @@ export async function withSyntheticOverlayDialog({ title, message }, body) {
   return result;
 }
 
-/** The dotted IPv4 address `ip` as a 32-bit unsigned number. */
-function ipv4Number(ip) {
-  return ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
-}
-
 /**
- * This machine's IPv4 address on the subnet holding `deviceIp`, which the Roku can reach;
- * `undefined` when no interface is on that subnet.
+ * The address a held image is requested from. It is in RFC 5737's TEST-NET-1 block, reserved for
+ * documentation and assigned to no host, so the Roku's request is never answered and the image
+ * stays loading until the Roku gives up (about half a minute). No machine serves anything, so
+ * the check runs the same on a dev machine and in CI's isolated runner.
  */
-function addressFacing(deviceIp, interfaces = os.networkInterfaces()) {
-  const device = ipv4Number(deviceIp);
-  for (const addresses of Object.values(interfaces)) {
-    for (const a of addresses ?? []) {
-      if (a.family !== 'IPv4' && a.family !== 4) continue;
-      if (a.internal) continue;
-      const mask = ipv4Number(a.netmask);
-      // `>>> 0` keeps the 32-bit result unsigned.
-      if ((ipv4Number(a.address) & mask) >>> 0 === (device & mask) >>> 0) return a.address;
-    }
-  }
-  return undefined;
-}
+const HELD_IMAGE_URL = 'http://192.0.2.1/held.png';
 
 /**
- * Run `body({ id, url, release })` with a plain Poster on the scene whose image the dev machine
- * holds back until `release()`: the one image whose loading a test can control, since list
- * cells load theirs straight from the server. The poster is removed afterwards, and the next
- * `startFrom()` restarts, since the scene had a node the app never made.
+ * Run `body({ id, url, release })` with an image the Roku cannot fetch, until `release()`: the
+ * one image whose loading a test can control, since list cells load theirs straight from the
+ * server. `release()` points the node at a movie image from the server, so the check sees a
+ * pending image settle once a real one loads, not the held request finish. Pass the signed-in
+ * `session` for that image.
  *
- * With `{ poster: false }` no poster is added and the test loads `url` into a node of its own
- * (a backdrop); the next `startFrom()` still restarts, because the scene holds an image the
- * app never chose.
+ * Without `load`, a plain Poster holds the image: it is added to the scene and removed
+ * afterwards. With `load(url)` no poster is added, and the helper calls `load` with the held
+ * URL and again, on `release()`, with the let-through URL (a backdrop's `uri`, for example).
+ * `id` is the poster's id, `undefined` with `load`. The next `startFrom()` restarts either way,
+ * since the scene held a node or an image the app never chose.
  */
-export async function withHeldImage(body, { poster = true } = {}) {
-  const deviceIp = process.env.ROKU_IP;
-  const host = deviceIp ? addressFacing(deviceIp) : undefined;
-  if (!host) {
+export async function withHeldImage(body, { session, load } = {}) {
+  if (!session) {
     throw new Error(
-      `withHeldImage(): no IPv4 address on this machine shares a subnet with ROKU_IP, so the device cannot fetch the held image`,
+      'withHeldImage(): pass the signed-in session, to load the let-through image from the server',
     );
   }
-  const png = await sharp({
-    create: { width: 120, height: 120, channels: 3, background: { r: 200, g: 60, b: 60 } },
-  })
-    .png()
-    .toBuffer();
-  let released = false;
-  const waiting = [];
-  const answer = (res) => res.writeHead(200, { 'Content-Type': 'image/png' }).end(png);
-  const server = http.createServer((req, res) => {
-    if (req.url !== '/held.png') {
-      res.writeHead(404).end();
-      return;
-    }
-    if (released) answer(res);
-    else waiting.push(res);
-  });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '0.0.0.0', resolve);
-  });
-  const { port } = server.address();
-  const id = `rta-held-${randomUUID()}`;
-  const url = `http://${host}:${port}/held.png`;
-  const release = () => {
-    released = true;
-    for (const res of waiting.splice(0)) answer(res);
-  };
+  const movie = await firstMovie(session);
+  if (movie.id === '') {
+    throw new Error('withHeldImage(): the server has no movie whose image can be let through');
+  }
+  // The unique query keeps the Roku from answering from its texture cache.
+  const letThroughUrl = `${session.serverUrl}/Items/${movie.id}/Images/Primary?maxWidth=120&rtaHeld=${randomUUID()}`;
+  const id = load ? undefined : `rta-held-${randomUUID()}`;
+  const point = load ?? ((url) => arrange(`#${id}.uri`, url, { from: 'scene' }));
+  const release = async () => point(letThroughUrl);
   try {
-    if (poster) {
+    if (load) {
+      await load(HELD_IMAGE_URL);
+    } else {
       await odc.createChild({
         base: 'scene',
         keyPath: '',
@@ -182,20 +150,16 @@ export async function withHeldImage(body, { poster = true } = {}) {
           width: 120,
           height: 120,
           translation: [96, 900],
-          uri: url,
+          uri: HELD_IMAGE_URL,
         },
       });
     }
-    return await body({ id, url, release });
+    return await body({ id, url: HELD_IMAGE_URL, release });
   } finally {
-    if (poster) await odc.removeNode({ base: 'scene', keyPath: `#${id}` }).catch(() => {});
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(() => resolve()));
+    if (id) await odc.removeNode({ base: 'scene', keyPath: `#${id}` }).catch(() => {});
     const { invalidateLaunch } = await import('./launch.js');
     invalidateLaunch(
-      poster
-        ? 'a held-image poster was added to the scene'
-        : 'a held image was loaded into the scene',
+      id ? 'a held-image poster was added to the scene' : 'a held image was loaded into the scene',
     );
   }
 }
