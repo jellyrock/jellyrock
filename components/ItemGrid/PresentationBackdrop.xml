@@ -10,6 +10,7 @@
   <interface>
     <field id="uri" type="string" />
     <field id="isAnimated" type="boolean" value="true" />
+    <function name="imageSettled" />
   </interface>
 
   <children>

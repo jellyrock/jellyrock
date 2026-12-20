@@ -1,3 +1,5 @@
+import "pkg:/source/utils/imageReadiness.bs"
+
 ' PresentationBackdrop: Handles backdrop image display and crossfade animations
 ' for presentation views. Follows BackdropFader pattern with reduced shade.
 ' Drawn in the screen's top right corner at 1152x648.
@@ -138,3 +140,15 @@ sub onAnimationComplete()
     changeImage(queuedUri, m.top.isAnimated)
   end if
 end sub
+
+' Whether the backdrop has finished loading and fading (imageReadiness.backdropSettled), for
+' the RTA image check, which cannot see an image at opacity 0. Only RTA builds call it.
+function imageSettled() as boolean
+  return imageReadiness.backdropSettled({
+    realUri: m.currentUri <> "pkg:/images/transparent-16x9.png",
+    loadStatus: m.background.loadStatus,
+    opacity: m.background.opacity,
+    fading: m.fadeinAnimation.state = "running" or m.oldBackgroundFadeout.state = "running" or m.shadeFadeoutAnimation.state = "running",
+    queued: m.queuedUri <> ""
+  })
+end function

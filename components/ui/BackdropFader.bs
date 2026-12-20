@@ -1,3 +1,5 @@
+import "pkg:/source/utils/imageReadiness.bs"
+
 sub init()
   m.background = m.top.findNode("background")
   m.oldBackground = m.top.findNode("oldBackground")
@@ -106,3 +108,15 @@ sub changeImage(uri as string, isAnimated as boolean)
     end if
   end if
 end sub
+
+' Whether the backdrop has finished loading and fading (imageReadiness.backdropSettled), for
+' the RTA image check, which cannot see an image at opacity 0. Only RTA builds call it.
+function imageSettled() as boolean
+  return imageReadiness.backdropSettled({
+    realUri: m.currentUri <> "pkg:/images/transparent-16x9.png",
+    loadStatus: m.background.loadStatus,
+    opacity: m.background.opacity,
+    fading: m.fadeinAnimation.state = "running" or m.oldBackgroundFadeout.state = "running" or m.shadeFadeoutAnimation.state = "running",
+    queued: false
+  })
+end function

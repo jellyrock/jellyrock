@@ -112,7 +112,7 @@ The schedule, the guards, the test server CI needs, verifying a release candidat
 
 ## Wait for a screen to settle
 
-A spec waits for a screen with the `settled(screen)` verb, which reads the screen's own readiness signal: its content, not its images. A capture still waits for paint after that (`waitsForImages()` in [`lib/nav.js`](../../tests/rta/lib/nav.js)). How a screen publishes the signal, and why a read times out with `screen-settle-timeout`, is in [How a screen reports it settled](../architecture/rta-harness.md#how-a-screen-reports-it-settled).
+A spec waits for a screen with the `settled(screen)` verb, which reads the screen's own readiness signal: its content, not its images. A capture still waits for paint after that, through the image check (`waitImagesPainted()` in [`lib/images.js`](../../tests/rta/lib/images.js)). How a screen publishes the signal, and why a read times out with `screen-settle-timeout`, is in [How a screen reports it settled](../architecture/rta-harness.md#how-a-screen-reports-it-settled).
 
 ## When a wait times out, it reports what it saw
 

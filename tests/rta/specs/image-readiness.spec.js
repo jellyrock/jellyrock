@@ -6,22 +6,30 @@
  *  - it reports an image the dev machine holds back as pending on every read while it is
  *    held, and settles once it is let through.
  *
+ *  - a backdrop component (`imageFader`, `presentationBackdrop`) is listed as `settling` while
+ *    its image is held and until its fade ends, though the walk cannot see its image (it loads
+ *    at opacity 0).
+ *
  * Only a plain Poster can be held: list cells load their images straight from the server, so
  * the cell rules are unit-tested in `imageReadiness.spec.bs` instead.
  */
 import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate } from '../lib/jellyfin.js';
-import { withHeldImage } from '../lib/arrange.js';
+import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import { arrange, withHeldImage } from '../lib/arrange.js';
 import { readImageReadiness, waitImagesPainted } from '../lib/images.js';
-import { home } from '../lib/screens/index.js';
+import { liveLanding } from '../lib/seed.js';
+import { home, itemDetails, libraryGrid } from '../lib/screens/index.js';
+import { read } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 
 let session;
+let libraries;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
+  libraries = await getLibraries(session);
 });
 
 it('settles on Home, counting the images inside its row cells', async () => {
@@ -71,4 +79,86 @@ it('reports a held image as pending until it is let through', async () => {
     release();
     await waitImagesPainted('Home with the image let through');
   });
+});
+
+/**
+ * Hold an image back from the backdrop `nodeId`, which `load(url)` points at it: the check
+ * lists the backdrop as `settling` on every read while it is held, and once the image is let
+ * through it settles only after the fade, so the backdrop reads fully opaque and loaded.
+ */
+async function expectSettlingWhileHeld(nodeId, load, label) {
+  await withHeldImage(
+    async ({ url, release }) => {
+      await load(url);
+      let held;
+      const until = Date.now() + 5000;
+      while (Date.now() < until) {
+        const first = await readImageReadiness();
+        held = first?.pending?.find((p) => p.id === nodeId);
+        if (held) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      expect(held, `the held ${nodeId} listed as pending`).toMatchObject({
+        id: nodeId,
+        status: 'settling',
+        uriPath: '/held.png',
+      });
+
+      const holdUntil = Date.now() + 3000;
+      let heldReads = 0;
+      while (Date.now() < holdUntil) {
+        await new Promise((r) => setTimeout(r, 250));
+        const again = await readImageReadiness();
+        expect(
+          again?.pending?.some((p) => p.id === nodeId),
+          `the held ${nodeId} still pending after ${heldReads} read(s)`,
+        ).toBe(true);
+        heldReads++;
+      }
+      expect(heldReads, 'reads taken while the image was held').toBeGreaterThan(0);
+
+      release();
+      await waitImagesPainted(label);
+      const { opacity, loadStatus } = await read(
+        {
+          opacity: `#${nodeId}.#background.opacity`,
+          loadStatus: `#${nodeId}.#background.loadStatus`,
+        },
+        { from: 'scene' },
+      );
+      expect(opacity, `${nodeId} opacity once the check settled`).toBe(1);
+      expect(loadStatus, `${nodeId} load status once the check settled`).toBe('ready');
+    },
+    { poster: false },
+  );
+}
+
+it('reports the scene backdrop as settling while its image is held and fading in', async () => {
+  await home.arrive({ session, locale: LOCALE, label: 'image-readiness backdrop' });
+  await itemDetails.arrive({ kind: 'movie', ctx: { libraries } });
+  await waitImagesPainted('item details before the held backdrop');
+  await expectSettlingWhileHeld(
+    'imageFader',
+    (url) => arrange('#imageFader.uri', url, { from: 'scene' }),
+    'item details with the backdrop let through',
+  );
+});
+
+it('reports the presentation pane as settling while its image is held and fading in', async (testCtx) => {
+  const moviesId = libraryIdFor(libraries, 'movies');
+  if (!moviesId) testCtx.skip('server has no "movies" library');
+  await home.arrive({
+    session,
+    locale: LOCALE,
+    label: 'image-readiness presentation backdrop',
+    userSettings: { uiShowBackdrop: 'enabled' },
+    live: liveLanding(moviesId, 'movies', { layout: 'presentation' }),
+  });
+  await libraryGrid.arrive({ collectionType: 'movies', libraryId: moviesId });
+  await waitImagesPainted('the Movies presentation grid before the held backdrop');
+  await expectSettlingWhileHeld(
+    'presentationBackdrop',
+    (url) => arrange('#presentationBackdrop.uri', url, { from: 'scene' }),
+    'the Movies presentation grid with the backdrop let through',
+  );
 });
