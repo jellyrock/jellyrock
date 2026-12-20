@@ -1,9 +1,8 @@
 /**
  * The known-failures file: failures an RTA run can hit that are tracked already.
  *
- * `tests/rta/known-failures.json` holds entries of `{ ref, match }`. `ref` points at
- * where the failure is tracked (`fid:<slug>` for a followup in `docs/progress.md`, or
- * `#<n>` for a GitHub issue), and `match` says which failure it is. A match only
+ * `tests/rta/known-failures.json` holds entries of `{ ref, match }`. `ref` is the
+ * GitHub issue that tracks the failure (`#<n>`), and `match` says which failure it is. A match only
  * prints in the run summary: it never changes an outcome, skips a retry or turns a
  * failure green.
  */
@@ -17,8 +16,7 @@ export const KNOWN_FAILURES_FILE = 'tests/rta/known-failures.json';
 const ISSUE_URL = 'https://github.com/jellyrock/jellyrock/issues/';
 const MATCH_FIELDS = ['file', 'test', 'kind', 'label'];
 const NARROWING_FIELDS = ['file', 'test', 'label'];
-const REF = /^(fid:[a-z0-9][a-z0-9-]*|#[1-9][0-9]*)$/;
-const FOLLOWUP_HEADING = /^#### (.+?) `\[fid: ([a-z0-9][a-z0-9-]*)\]`/;
+const REF = /^#[1-9][0-9]*$/;
 
 const isPlainObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -31,7 +29,7 @@ export function entryProblems(entry) {
     if (key !== 'ref' && key !== 'match') problems.push(`unknown entry key "${key}"`);
   }
   if (typeof entry.ref !== 'string' || !REF.test(entry.ref)) {
-    problems.push('ref must be "fid:<slug>" or "#<issue number>"');
+    problems.push('ref must be "#<issue number>"');
   }
   if (!isPlainObject(entry.match)) {
     problems.push('match must be an object');
@@ -67,18 +65,8 @@ export function matchFailure(entries, failure) {
   );
 }
 
-// A map of fid to title for each open followup heading in the journal text.
-export function openFollowups(progressText) {
-  const open = new Map();
-  for (const line of progressText.split('\n')) {
-    const found = FOLLOWUP_HEADING.exec(line);
-    if (found) open.set(found[2], found[1]);
-  }
-  return open;
-}
-
-// { entries, warnings }: the file's well-formed entries, each with `title`
-// (the followup's title, or the issue's URL) resolved. Never throws.
+// { entries, warnings }: the file's well-formed entries, each with `title` (the issue's URL)
+// resolved. Never throws.
 export function loadKnownFailures(root = REPO_ROOT) {
   const entries = [];
   const warnings = [];
@@ -97,27 +85,13 @@ export function loadKnownFailures(root = REPO_ROOT) {
   if (!Array.isArray(parsed)) {
     return { entries, warnings: ['known-failures.json: the top level must be an array'] };
   }
-  let open = new Map();
-  try {
-    open = openFollowups(fs.readFileSync(path.join(root, 'docs/progress.md'), 'utf8'));
-  } catch {
-    // No journal here: fid titles stay unresolved and each warns below.
-  }
   parsed.forEach((entry, index) => {
     const problems = entryProblems(entry);
     if (problems.length) {
       warnings.push(`known-failures.json: entry ${index} skipped: ${problems.join('; ')}`);
       return;
     }
-    if (entry.ref.startsWith('#')) {
-      entries.push({ ...entry, title: ISSUE_URL + entry.ref.slice(1) });
-      return;
-    }
-    const title = open.get(entry.ref.slice('fid:'.length));
-    if (title === undefined) {
-      warnings.push(`known-failures.json: ${entry.ref} is not an open followup`);
-    }
-    entries.push({ ...entry, title });
+    entries.push({ ...entry, title: ISSUE_URL + entry.ref.slice(1) });
   });
   return { entries, warnings };
 }

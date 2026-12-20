@@ -308,20 +308,20 @@ Six to eight runs on your device and about three dispatches answer whether the d
 
 ## Known failures
 
-`tests/rta/known-failures.json` lists failures that are tracked already. When a failure in a run matches an entry, the run summary prints `known:` and the followup or issue under it, so you read that before you debug it. A match only prints. It never changes the outcome, skips a retry or turns a failure green.
+`tests/rta/known-failures.json` lists failures that are tracked already. When a failure in a run matches an entry, the run summary prints `known:` and the issue under it, so you read that before you debug it. A match only prints. It never changes the outcome, skips a retry or turns a failure green.
 
 An entry names where the failure is tracked and which failure it is:
 
 ```json
-{ "ref": "fid:<slug>", "match": { "file": "tests/rta/specs/<spec>.spec.js", "test": "<test name>" } }
+{ "ref": "#<number>", "match": { "file": "tests/rta/specs/<spec>.spec.js", "test": "<test name>" } }
 ```
 
-- **`ref`** is `fid:<slug>` for an open followup in `docs/progress.md`, or `#<number>` for a GitHub issue. The reason and history live there, never in the file.
+- **`ref`** is `#<number>`, the GitHub issue that tracks the failure. The reason and history live there, never in the file.
 - **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record in the failures file the run summary names after the arrow (every run's records also stay in `.device-runs/rta/runs.jsonl`), not from the spec source: the summary line never shows `file`, and Vitest records a test inside a `describe` block as `<group> > <test>`.
 - **At least one of `file`, `test` or `label`** is required. `kind` alone would mark every timeout of that kind as known.
 - **An entry matches any recorded failure:** a wait timeout (with device state), a failed server request, a plain `expect` failure (`test-failed`), a failed suite hook or a spec file that failed to load (`suite-failed`). Every failed test leaves one record.
 
-Whoever investigates a recurring failure and files or finds its followup or issue adds the entry. The change that closes the followup removes it: `npm run lint:known-failures` fails when a `fid:` is not an open followup or a `file` is not a spec path that exists. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
+Whoever investigates a recurring failure and files or finds its issue adds the entry, and removes it when the issue closes. `npm run lint:known-failures` fails an entry that is malformed or whose `file` is not a spec path that exists. Issue refs are not checked offline, so a stale one shows only through the URL the summary prints.
 
 ## The device console of a run
 
