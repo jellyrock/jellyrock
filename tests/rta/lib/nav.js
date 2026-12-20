@@ -2261,6 +2261,24 @@ export async function startPlayback(ctx) {
 }
 
 /**
+ * How far before its target a seek may land: a device may land a direct-play seek on an
+ * earlier frame, where another lands on the target.
+ */
+export const SEEK_EARLY_LIMIT_S = 10;
+
+/**
+ * Whether a seek to `target` seconds landed where the OSD walk can go on from: up to
+ * `SEEK_EARLY_LIMIT_S` before it, or up to 5 s after it, the playback a read may catch.
+ */
+export function seekLanded(position, target) {
+  return (
+    typeof position === 'number' &&
+    position >= target - SEEK_EARLY_LIMIT_S &&
+    position <= target + 5
+  );
+}
+
+/**
  * Playback -> paused OSD overlay at the target position. OSD only appears
  * once the player reaches a playable state (`stateAllowsOSD`), so we wait for it,
  * hide it, then press Play to pause and re-show it. A seek written while paused
@@ -2295,14 +2313,11 @@ export async function navOsd(ctx) {
       read: readPlayer(ctx.heroId),
     });
     const position = await readPlayer(ctx.heroId)('position');
-    if (
-      typeof position !== 'number' ||
-      position < ctx.seekSeconds - 1 ||
-      position > ctx.seekSeconds + 5
-    ) {
+    if (!seekLanded(position, ctx.seekSeconds)) {
       // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause, not a timeout
       throw new Error(
-        `navOsd: player position ${position} after the seek is not near the target ${ctx.seekSeconds}`,
+        `navOsd: player position ${position} after the seek is not within ` +
+          `${SEEK_EARLY_LIMIT_S} s before or 5 s after the target ${ctx.seekSeconds}`,
       );
     }
     await press(ecp.Key.Play); // pause again, OSD up

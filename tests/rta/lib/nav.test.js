@@ -124,6 +124,8 @@ const {
   focusOverhangIcon,
   walkToOsdButton,
   selectHomeTab,
+  seekLanded,
+  SEEK_EARLY_LIMIT_S,
 } = await import('./nav.js');
 const { FAILURE_KINDS } = await import('../../../scripts/run-record.js');
 
@@ -941,5 +943,25 @@ describe('selectHomeTab — a tab Home does not have', () => {
     );
     expect(waitHome).not.toHaveBeenCalled();
     expect(press).not.toHaveBeenCalled();
+  });
+});
+
+describe('seekLanded — where the OSD walk accepts a seek', () => {
+  it('accepts a landing on the target', () => {
+    expect(seekLanded(1838, 1838)).toBe(true);
+  });
+  it('accepts the earlier frame a device lands a direct-play seek on', () => {
+    expect(seekLanded(1834.6, 1838)).toBe(true);
+  });
+  it('accepts a landing at the early limit and refuses one past it', () => {
+    expect(seekLanded(1838 - SEEK_EARLY_LIMIT_S, 1838)).toBe(true);
+    expect(seekLanded(1838 - SEEK_EARLY_LIMIT_S - 0.1, 1838)).toBe(false);
+  });
+  it('refuses a landing past 5 s after the target', () => {
+    expect(seekLanded(1843, 1838)).toBe(true);
+    expect(seekLanded(1843.1, 1838)).toBe(false);
+  });
+  it('refuses a position it could not read', () => {
+    expect(seekLanded(undefined, 1838)).toBe(false);
   });
 });
