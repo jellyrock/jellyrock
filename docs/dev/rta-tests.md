@@ -201,6 +201,20 @@ Set `RTA_AUDIT_RESOLUTION=1` and every scene-rooted read is checked against a ce
 
 `waitFocusInside` is outside it: it matches the focused node's own path.
 
+## A screen whose images did not load
+
+Every `screen "<name>" loads` test in `screens.spec.js` asks the app whether the screen's images finished loading (`settleImages()` in [`lib/images.js`](../../tests/rta/lib/images.js)) and writes one line per screen to the run's `images.jsonl`. For now it only warns: the test passes either way, and the end of the run prints a line for each kind of miss, on a passing run too:
+
+```text
+[rta] 1 of 24 screen(s) did not settle their images in time: movies. The run's images.jsonl names what stayed pending.
+[rta] 1 of 24 screen(s) counted no image: settings. One that shows images is a blind spot of the image check.
+```
+
+- **Did not settle:** read that screen's line in `images.jsonl`. Its `pending` list names each image still loading (`id`, `subtype`, `status`, `uriPath`), so you can tell a slow server image from one that never loads.
+- **Counted no image:** right for a screen with no images. For a screen that shows some, the check cannot see them: fix the walk in [`imageReadiness.bs`](../../source/utils/imageReadiness.bs), or skip that node there with a reason.
+
+The nightly seals `images.jsonl` with the rest of the record, since it holds image paths; read it with `npm run rta:unseal`. Followup `screens-image-gate-to-failing` in [`progress.md`](../progress.md) makes a miss fail the test.
+
 ## Find a run's record
 
 Each kind of run writes its own record directory, and its summary lines carry the tag of that directory ([why](../architecture/device-runs.md#one-record-directory-per-run-kind)):

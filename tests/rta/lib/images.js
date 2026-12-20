@@ -7,7 +7,9 @@
 import { odc } from 'roku-test-automation';
 // ODC lowercases the keys of a record returned whole; benchField reads them whatever the case.
 import { benchField as field } from './bench.js';
-import { waitFor } from './steps.js';
+import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
+import { timed } from './step-timing.js';
+import { sleep } from './steps.js';
 
 /**
  * One read of the scene's images: `{ counted, countedInCells, pending, trackingEnabled }`, each
@@ -57,24 +59,51 @@ export function imagesSettled(prev, cur) {
 }
 
 /**
- * Wait until every image on screen has loaded (or failed to its fallback icon). A timeout
- * throws, naming each image still pending (`id`, `subtype`, `status`, `uriPath`). Returns the
- * last read.
+ * Poll until the images settle or `timeout` runs out, and say which: `{ settled, ms, last }`,
+ * `ms` from the first read to the settling read (or to the limit) and `last` the last read.
+ * It never throws on a miss and writes no failure record, so a test can report a screen whose
+ * images did not settle without failing on it. Timed under `wait`.
  */
-export async function waitImagesPainted(label, { timeout = 8000 } = {}) {
-  let prev;
-  return waitFor(
-    'readImageReadiness()',
-    (cur) => {
-      const settled = imagesSettled(prev, cur);
-      prev = cur;
-      return settled;
-    },
+export function settleImages(label, { timeout = 8000 } = {}) {
+  return timed('wait', async () => {
+    const start = Date.now();
+    let prev;
+    let last;
+    while (true) {
+      last = await readImageReadiness();
+      if (imagesSettled(prev, last)) return { settled: true, ms: Date.now() - start, last };
+      prev = last;
+      const tick = Math.max(0, Math.min(250, start + timeout - Date.now()));
+      if (!tick) return { settled: false, ms: Date.now() - start, last };
+      await sleep(tick);
+    }
+  });
+}
+
+/**
+ * The failure for images that did not settle, through `diagnosedError`, its message naming
+ * each image still pending (`id`, `subtype`, `status`, `uriPath`). `result` is what
+ * `settleImages()` returned. Shared by `waitImagesPainted()` and a screen test's image gate,
+ * so both fail the same way.
+ */
+export async function imagesNotPaintedError(label, { ms, last }) {
+  return diagnosedError(
+    `nav timed out waiting for ${label}: images painted (last=${JSON.stringify(last)})`,
     {
-      read: readImageReadiness,
-      timeout,
-      interval: 250,
+      kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT,
       label: `${label}: images painted`,
+      waitedMs: ms,
+      observed: { keyPath: 'readImageReadiness()', last },
     },
   );
+}
+
+/**
+ * Wait until every image on screen has loaded (or failed to its fallback icon). A timeout
+ * throws through `imagesNotPaintedError()`. Returns the last read.
+ */
+export async function waitImagesPainted(label, { timeout = 8000 } = {}) {
+  const result = await settleImages(label, { timeout });
+  if (result.settled) return result.last;
+  throw await imagesNotPaintedError(label, result);
 }

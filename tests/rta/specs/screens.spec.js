@@ -26,9 +26,13 @@ import { invalidateLaunch, startFrom } from '../lib/launch.js';
 import { assertOneScreenShowing } from '../lib/census.js';
 import { firstUnmetRequirement, SCREENS, withScreenState } from '../screens.js';
 import { captureRawUI } from '../capture.js';
-import { recordAssertion } from '../../../scripts/run-record.js';
+import { imagesNotPaintedError, settleImages } from '../lib/images.js';
+import { recordAssertion, recordImages } from '../../../scripts/run-record.js';
 
 const CAPTURE = process.env.RTA_CAPTURE === '1';
+// 'warn' records and prints a screen whose images did not settle; followup
+// `screens-image-gate-to-failing` in docs/progress.md switches it to 'fail'.
+const IMAGE_GATE = 'warn';
 const LOCALE = RTA_CONFIG.languages[0]; // en_US
 
 let session;
@@ -109,6 +113,20 @@ for (const screen of SCREENS) {
           const verified = await screen.assert(ctx);
           if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
         }
+        // Whether the screen's images loaded. `pending` holds image paths: the record is
+        // sealed in the nightly, and the run summary prints names and counts only.
+        const images = await settleImages(screen.name);
+        const { settled, ms, last } = images;
+        recordImages({
+          name: screen.name,
+          settled,
+          ms,
+          counted: last?.counted,
+          countedInCells: last?.countedInCells,
+          pending: last?.pending,
+        });
+        if (IMAGE_GATE === 'fail' && !settled)
+          throw await imagesNotPaintedError(screen.name, images);
         if (CAPTURE && screen.capture?.eligible) await captureRawUI(screen.name);
       } finally {
         if (changesFixture) invalidateLaunch('the screen changes the server fixture');

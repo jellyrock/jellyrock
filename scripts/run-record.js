@@ -584,6 +584,65 @@ export function foldResolutions(records) {
   };
 }
 
+/**
+ * This run's IMAGE records: whether each screen's images settled when its test opened it.
+ *
+ * A sixth stream, on the split the streams above argue for: a screen test writes one
+ * whether its images settled or not, so a file named for failures would hide the clean
+ * ones that make the count readable. Entry shape: `{ name, settled, ms, counted,
+ * countedInCells, pending }`, from `settleImages()` in `tests/rta/lib/images.js`.
+ * `pending` holds image paths, so this file stays in the sealed record and the summary
+ * prints names and counts only.
+ *
+ * ## Why RECORDED rather than asserted, for now
+ *
+ * On `resolutionsPath`'s reasoning: a gate whose false-alarm rate has never been measured
+ * must not be able to red a healthy nightly, and a gap in the check itself (an image the
+ * walk cannot see, a slow fixture image) would do exactly that. Record first, read what
+ * every screen reports, promote to a throw once the false-alarm rate is known to be zero.
+ * Followup `screens-image-gate-to-failing` in `docs/progress.md` makes that switch.
+ */
+export const imagesPath = () => path.join(recordDir(), 'images.jsonl');
+
+/** Append one image record. Same never-throws contract as `recordFailure`. */
+export function recordImages(entry, file = imagesPath()) {
+  appendJsonLine(file, entry);
+}
+
+/** Drop the previous run's image records. */
+export function resetImages(file = imagesPath()) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch {
+    // Nothing to clear, or the directory does not exist yet.
+  }
+}
+
+/** Read back this run's image records. */
+export function readImages(file = imagesPath()) {
+  return readJsonLines(file);
+}
+
+/**
+ * Collapse image records into a summary the ledger can carry.
+ *
+ * `screens` is the COVERAGE number and is the first thing to read, as `foldResolutions`
+ * explains: no unsettled screen means nothing if only two screens were checked. The two
+ * lists name the screens, because "which screen" is the question a count leaves open.
+ */
+export function foldImages(records) {
+  const unsettled = new Set();
+  const noImages = new Set();
+  let screens = 0;
+  for (const r of records || []) {
+    if (!r || typeof r.name !== 'string') continue;
+    screens++;
+    if (r.settled !== true) unsettled.add(r.name);
+    if (r.counted === 0) noImages.add(r.name);
+  }
+  return { screens, unsettled: [...unsettled], noImages: [...noImages] };
+}
+
 /** Read back this run's assertion records. */
 export function readAssertions(file = assertionsPath()) {
   return readJsonLines(file);
@@ -1037,6 +1096,7 @@ export function summarizeRun({
   recoveries = [],
   timings = [],
   resolutions = { audited: 0, ambiguous: [], notPresented: [] },
+  images = { screens: 0, unsettled: [], noImages: [] },
   fixture = [],
   host = [],
   run,
@@ -1167,6 +1227,9 @@ export function summarizeRun({
     // entries stay comparable. `audited` is present whenever it DID run, including at
     // zero anomalies, because a clean result is only readable next to its coverage.
     resolutions: resolutions?.audited ? resolutions : undefined,
+    // Whether each screen's images settled. See `imagesPath`. Omitted when no screen
+    // test wrote a record, on the same grounds as `resolutions`.
+    images: images?.screens ? images : undefined,
     failures: failures.map((f) => withKnown(f, knownFailures)),
   };
 }
@@ -1191,6 +1254,9 @@ export function formatRunSummary(summary, file = failuresPath()) {
   const resolutions = summary.resolutions;
   const resolutionAnomalies =
     (resolutions?.ambiguous?.length ?? 0) + (resolutions?.notPresented?.length ?? 0);
+  const images = summary.images;
+  const unsettledImages = images?.unsettled ?? [];
+  const noImages = images?.noImages ?? [];
   // Suppressed for a cumulative window. See `summarizeRun`.
   const flagHour = crossedHourBoundary && !cumulative && resets;
   // A run that died before it could run anything has no failures to report, which
@@ -1206,7 +1272,9 @@ export function formatRunSummary(summary, file = failuresPath()) {
     !flagOutcome &&
     !flagDirty &&
     !recoveries.length &&
-    !resolutionAnomalies
+    !resolutionAnomalies &&
+    !unsettledImages.length &&
+    !noImages.length
   )
     return [];
   const tag = `[${path.basename(runDir(summary.run))}]`;
@@ -1324,6 +1392,22 @@ export function formatRunSummary(summary, file = failuresPath()) {
     for (const n of resolutions.notPresented ?? []) {
       lines.push(`${tag}   OFF-SCREEN ${n.at} — hidden at ${n.hiddenAt}`);
     }
+  }
+  // Printed on a PASSING run, as a recovery is: the image gate is report-only for now (see
+  // `imagesPath`), so this line is the only notice. Names and counts only, since the
+  // records hold image paths and this output reaches a public CI log.
+  if (unsettledImages.length) {
+    lines.push(
+      `${tag} ${unsettledImages.length} of ${images.screens} screen(s) did not settle their ` +
+        `images in time: ${unsettledImages.join(', ')}. The run's images.jsonl names what ` +
+        'stayed pending.',
+    );
+  }
+  if (noImages.length) {
+    lines.push(
+      `${tag} ${noImages.length} of ${images.screens} screen(s) counted no image: ` +
+        `${noImages.join(', ')}. One that shows images is a blind spot of the image check.`,
+    );
   }
   if (failures.length) {
     const scope = cumulative ? `this watch session (${window})` : 'this run';
@@ -1566,6 +1650,7 @@ export function beginRun({
   resetRecoveries();
   resetTimings();
   resetResolutions();
+  resetImages();
   resetFixtureReadings();
   resetHostReadings();
   // Closed over rather than re-read at close time, so a handle always folds the run
@@ -1709,6 +1794,7 @@ export function endRun({
     recoveries: readRecoveries(),
     timings,
     resolutions: foldResolutions(readResolutions()),
+    images: foldImages(readImages()),
     fixture: fixtureReadings,
     host: hostReadings,
     cumulative,
