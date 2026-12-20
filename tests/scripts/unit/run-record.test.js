@@ -41,6 +41,10 @@ import {
   recordAssertion,
   readAssertions,
   foldResolutions,
+  foldImages,
+  recordImages,
+  readImages,
+  resetImages,
   recordTiming,
   readTimings,
   resetTimings,
@@ -1835,6 +1839,61 @@ describe('foldResolutions — coverage first, then the two defects', () => {
       resolutions: { audited: 87, ambiguous: [], notPresented: [] },
     });
     expect(s.resolutions).toEqual({ audited: 87, ambiguous: [], notPresented: [] });
+  });
+});
+
+describe('the image record', () => {
+  const at = { startedAt: '2026-12-19T01:07:47Z', endedAt: '2026-12-19T01:07:48Z' };
+  const clean = (name) => ({ name, settled: true, ms: 500, counted: 4, countedInCells: 3 });
+
+  it('round-trips through record, read and reset', () => {
+    recordImages(clean('home'), file);
+    expect(readImages(file).map((r) => r.name)).toEqual(['home']);
+    resetImages(file);
+    expect(readImages(file)).toEqual([]);
+  });
+
+  it('folds the screen count first, then the unsettled and the imageless screens', () => {
+    expect(
+      foldImages([
+        clean('home'),
+        { name: 'movies', settled: false, ms: 8000, counted: 6, pending: [{ id: 'p' }] },
+        { name: 'settings', settled: true, ms: 250, counted: 0, countedInCells: 0 },
+        null,
+        {},
+      ]),
+    ).toEqual({ screens: 3, unsettled: ['movies'], noImages: ['settings'] });
+    expect(foldImages(undefined)).toEqual({ screens: 0, unsettled: [], noImages: [] });
+  });
+
+  it('leaves no `images` key in the ledger line when no screen test wrote a record', () => {
+    const s = summarizeRun({ ...at, run: 'test:rta', outcome: RUN_OUTCOMES.PASSED });
+    expect(JSON.parse(JSON.stringify(s))).not.toHaveProperty('images');
+    const clean3 = foldImages([clean('a'), clean('b'), clean('c')]);
+    expect(summarizeRun({ ...at, run: 'test:rta', images: clean3 }).images).toEqual(clean3);
+  });
+
+  it('prints both image lines on a passing run, naming screens and counts only', () => {
+    const images = foldImages([
+      clean('home'),
+      { name: 'movies', settled: false, ms: 8000, counted: 6, pending: [{ uriPath: '/x.png' }] },
+      { name: 'settings', settled: true, ms: 250, counted: 0 },
+    ]);
+    const text = formatRunSummary(
+      summarizeRun({ ...at, run: 'test:rta', outcome: RUN_OUTCOMES.PASSED, images }),
+    ).join('\n');
+    expect(text).toContain('1 of 3 screen(s) did not settle their images in time: movies.');
+    expect(text).toContain('1 of 3 screen(s) counted no image: settings.');
+    expect(text).not.toContain('/x.png');
+  });
+
+  it('prints nothing for a clean image record', () => {
+    const images = foldImages([clean('home'), clean('movies')]);
+    expect(
+      formatRunSummary(
+        summarizeRun({ ...at, run: 'test:rta', outcome: RUN_OUTCOMES.PASSED, images }),
+      ),
+    ).toEqual([]);
   });
 });
 

@@ -2125,6 +2125,12 @@ When it recurs: read the failure's `apiQueue` and the console's `api-queue snaps
 
 Why not now: each sleep is a `sleep-budgeted` budget entry, and removing one needs a device run of the screens that use it to show the check covers what the sleep waited for (a backdrop is a plain image, a menu icon a list cell). Raised by the builder of that change on 2026-12-19. Closes when each sleep is replaced by `waitImagesPainted()` or kept with a recorded reason, and its budget entry updated.
 
+#### Switch the screens' image-readiness gate from warning to failing after 3 clean nightly runs `[fid: screens-image-gate-to-failing]` `[captured 2026-12-19]` `[project: device-tests-reliable:leave-device-clean]` `[touches: tests/rta/specs/screens.spec.js]`
+
+Every screen's "loads" test in `tests/rta/specs/screens.spec.js` now waits on the image-readiness check in warning mode: a screen whose images do not settle in time, or that counts no image, is recorded in the run's `images.jsonl` and printed at the end of the run, but the test still passes. The operator chose warning first (2026-12-19) so a gap in the check itself (an image the walk cannot see, a slow fixture image) cannot turn a nightly run red for a harness reason before anyone has read what the check reports across every screen.
+
+Switch it to failing once 3 nightly runs in a row show every screen's images settled and no screen that draws images counting none (read with `npm run rta:unseal -- <run-id>`, then the run's `images.jsonl`). The switch is the one constant in `screens.spec.js` that the gate change names. A screen that keeps counting none while it shows images is a blind spot to fix in `source/utils/imageReadiness.bs` first, or to skip there with a recorded reason.
+
 ### docs
 
 #### Add the observed-field clause to `async.md`'s rendezvous cost model — but measure the grid path first. `[fid: async-md-observed-field-clause]` `[captured 2026-08-10]` `[touches: docs/architecture/async.md]`

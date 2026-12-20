@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { imagesSettled, readImageReadiness, waitImagesPainted } from './images.js';
+import { imagesSettled, readImageReadiness, settleImages, waitImagesPainted } from './images.js';
 
 const { callFunc } = vi.hoisted(() => ({ callFunc: vi.fn() }));
 
@@ -74,6 +74,43 @@ describe('readImageReadiness', () => {
   it('answers undefined for a build that returns invalid', async () => {
     callFunc.mockResolvedValue({ value: null });
     await expect(readImageReadiness()).resolves.toBeUndefined();
+  });
+});
+
+describe('settleImages', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    callFunc.mockReset();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('settles on the second quiet read', async () => {
+    callFunc.mockResolvedValue({ value: quiet() });
+    const settle = settleImages('home');
+    await vi.advanceTimersByTimeAsync(250);
+    await expect(settle).resolves.toEqual({
+      settled: true,
+      ms: 250,
+      last: { ...quiet(), countedInCells: undefined },
+    });
+    expect(callFunc).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns unsettled at the limit, with the pending image, without throwing', async () => {
+    callFunc.mockResolvedValue({ value: { ...quiet(), pending: [held] } });
+    const settle = settleImages('home', { timeout: 1000 });
+    await vi.advanceTimersByTimeAsync(1000);
+    const result = await settle;
+    expect(result.settled).toBe(false);
+    expect(result.ms).toBe(1000);
+    expect(result.last.pending).toEqual([held]);
+  });
+
+  it('never settles on reads the app did not answer', async () => {
+    callFunc.mockResolvedValue({ value: null });
+    const settle = settleImages('home', { timeout: 1000 });
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(settle).resolves.toEqual({ settled: false, ms: 1000, last: undefined });
   });
 });
 
