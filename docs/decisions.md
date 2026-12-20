@@ -40,7 +40,7 @@ of) the one it supersedes."
 3. the old note gains `**superseded-by**: <new-slug>`.
 
 Miss any part and the chain lies — a note still reading `accepted` while a
-successor exists is worse than no record at all, since `/catchup` and every
+successor exists is worse than no record at all, since the maintainer's state briefing and every
 future reader treat these journals as authoritative. The same holds in reverse:
 a note reading `superseded` that names no successor leaves a reader no way to
 find what replaced it.
@@ -70,7 +70,7 @@ Every pointer resolves **within this file**. A note superseded by an *ADR* has
 no field for it — cross-tier relationships are written as prose markdown links
 (`Refines [ADR 0023](adr/0023-cold-launch-cast-producer.md)`), which the link
 checker already validates. If a note has grown ADR-grade, that promotion is a
-judgment call for `/log decision`, not a
+judgment call made when the decision is recorded, not a
 field.
 
 `npm run lint:docs` validates all of the above — unique slugs, one value per
@@ -78,7 +78,7 @@ field, the status enum, both pairs resolving and symmetric, `superseded` naming
 its successor, `withdrawn` staying terminal, and nothing pointing at itself — so
 a half-applied ritual fails at push time rather than silently. ADR supersede
 chains are prose and are **not** machine-checked. Use
-`/log decision`, which applies all three
+the maintainer's capture tool, which applies all three
 parts; raw markdown edits to this file are not the sanctioned path.
 
 ## decision-id: signals-backlog-scope
@@ -91,7 +91,7 @@ Withdrawn 2026-10-20: the journal this note scoped was retired by [ADR 0051](adr
 
 `docs/signals-backlog.md` tracks external platform and upstream version signals (Jellyfin server, Roku OS) but explicitly excludes npm package dependencies. The exclusion holds because Renovate already tracks and proposes bumps for npm packages (`brighterscript`, `rooibos`, `roku-log` and the rest) — two systems tracking the same thing produces noise, not signal. The signal rows that were deleted (`brighterscript`, `rooibos`, `roku-log`) were manual-update-only and always stale; Renovate PRs surface the same information more reliably and sooner.
 
-The auto-maintained design (aggregator fetches `latest_upstream` each `/catchup` run) required a second user-controlled field, `latest_acknowledged`, to separate "what's out there" from "what a human reviewed". A row is stale (banner-worthy) only when `latest_upstream != latest_acknowledged` and `status == watching` — this lets the aggregator update freely without triggering false-positive banners on rows the user already reviewed. The `--no-network` flag makes the aggregator testable offline. Considered: manual-only `last_checked` staleness (the prior approach — worked for Renovate-covered deps but failed for platform signals because no Renovate bot tracks Roku OS or Jellyfin server major bumps).
+The auto-maintained design (aggregator fetches `latest_upstream` on each run of the maintainer's state briefing) required a second user-controlled field, `latest_acknowledged`, to separate "what's out there" from "what a human reviewed". A row is stale (banner-worthy) only when `latest_upstream != latest_acknowledged` and `status == watching`, which lets the aggregator update freely without triggering false-positive banners on rows the user already reviewed. The `--no-network` flag makes the aggregator testable offline. Considered: manual-only `last_checked` staleness (the prior approach, which worked for Renovate-covered deps but failed for platform signals because no Renovate bot tracks Roku OS or Jellyfin server major bumps).
 
 ## decision-id: placeholder-logo-tint
 
@@ -191,11 +191,11 @@ Ruled out: **making CI run `npm run lint` in one job**, which is the obvious fix
 
 **date**: 2026-07-31
 **status**: accepted
-**related-files**: `docs/decisions.md`, `scripts/lint/docs-check.cjs`, `.claude/skills/log/SKILL.md`, `.claude/skills/docs-lint/SKILL.md`, `docs/architecture/build-and-tooling.md`
+**related-files**: `docs/decisions.md`, `scripts/lint/docs-check.cjs`, `.claude/skills/docs-lint/SKILL.md`, `docs/architecture/build-and-tooling.md`
 
 `docs/decisions.md` recognizes **two** validated supersede shapes rather than one. The **full** ritual is the three-part edit it always was — the successor declares `**supersedes**`, and the predecessor flips to `**status**: superseded` and gains `**superseded-by**`. The **partial** shape is new: when only part of a note is replaced, both records stay `accepted` because both are still live, and the relationship is carried by `**partially-supersedes**` / `**partially-superseded-by**`, each requiring a `(scope)` annotation naming what moved. That mirrors the ADR tier, where [ADR 0003](adr/0003-icons-material-rounded-house-style.md)/[0004](adr/0004-icons-outlined-by-default.md) and [ADR 0008](adr/0008-server-upgrade-issue-filing.md)/[0011](adr/0011-server-upgrade-phase6.md) both keep `**Status:** Accepted` on the partially-superseded record. `withdrawn` is terminal — abandoned, not replaced — so a withdrawn note can neither be superseded nor supersede anything; collapsing the two would lose the distinction between "we changed our minds" and "we replaced this." Every pointer resolves to a slug **within this file**; note↔ADR relationships stay prose markdown links, which the link checker already validates. [`docs-check.cjs`](../scripts/lint/docs-check.cjs) enforces all of it under category `decisions-supersede-chain`.
 
-Ruled out: **forbidding partial supersede in notes and routing it to an ADR.** Cheaper — a message string instead of two fields — and defensible on evidence, since no note has ever needed one. Rejected on the shape of the bad path: an author who genuinely has a partly-replaced note hits a hard push failure whose only sanctioned remedies are promoting a two-paragraph note to a numbered ADR (wrong-sized) or marking it fully `superseded` — and the second passes the gate silently while destroying the "still partly live" truth. A gate that makes the journal-corrupting move the path of least resistance re-introduces exactly the harm it was built to prevent. The ADR tier's base rate pointed the same way: of its three supersede events, two are partial. Also ruled out: **letting `**superseded-by**` accept an ADR target.** It would invent a second cross-tier mechanism beside the prose-link convention already in constant use in both directions, for a lifecycle with zero instances — no note has ever been promoted out of this file, and `/log`'s one-tap "promote to an ADR" is capture-time routing of a *new* record, not a lifecycle on an existing one. Accepted trade-off: the partial fields may go unused; that cost is two fields in a validator, against a failure mode that corrupts the journal.
+Ruled out: **forbidding partial supersede in notes and routing it to an ADR.** Cheaper (a message string instead of two fields) and defensible on evidence, since no note has ever needed one. Rejected on the shape of the bad path: an author who has a partly-replaced note hits a hard push failure whose only sanctioned remedies are promoting a two-paragraph note to a numbered ADR (wrong-sized) or marking it fully `superseded`, and the second passes the gate silently while destroying the "still partly live" truth. A gate that makes the journal-corrupting move the path of least resistance re-introduces exactly the harm it was built to prevent. The ADR tier's base rate pointed the same way: of its three supersede events, two are partial. Also ruled out: **letting `**superseded-by**` accept an ADR target.** It would invent a second cross-tier mechanism beside the prose-link convention already in constant use in both directions, for a lifecycle with zero instances: no note has ever been promoted out of this file, and the capture tool's one-tap "promote to an ADR" is capture-time routing of a *new* record, not a lifecycle on an existing one. Accepted trade-off: the partial fields may go unused; that cost is two fields in a validator, against a failure mode that corrupts the journal.
 
 ## decision-id: ws-socket-thread-release
 
@@ -812,7 +812,7 @@ names is the state tier 1 checks.
 
 Rejected: keeping the name and fixing the prose around it. The prose had already been written
 four times and was wrong four times, which is the evidence that the name — not the writing —
-was doing it. Related to `intent-based-naming`,
+was doing it. Related to the house rule on naming by intent,
 which covers naming by goal over mechanism; this is the narrower case where two nearby STATES
 share one colloquial word, so the fix is precision about which state, not intent-vs-mechanism.
 
@@ -1039,7 +1039,7 @@ Accepted trade-off: an empty library's skeleton persists to the end of the run i
 **status**: accepted
 **related-files**: `.spellcheckerrc.yaml`, `dictionary.txt`, `dictionary-sentence-final.txt`, `scripts/generate/sentence-final-dictionary.js`
 
-`retext` looks a paragraph's final word up WITH its period attached when the next block is a lowercase heading, a list, or a blockquote. Base-dictionary words survive that; `dictionary.txt` entries are matched as anchored regular expressions and do not — so a paragraph ending on one of our own words fails the lint. The `## decision-id: <slug>` schema of this very file is that shape, which put the trap inside the sanctioned `/log decision` path. The fix is a GENERATED companion dictionary holding each entry's sentence-final form, not a rule that ignores the reported token.
+`retext` looks a paragraph's final word up with its period attached when the next block is a lowercase heading, a list, or a blockquote. Base-dictionary words survive that; `dictionary.txt` entries are matched as anchored regular expressions and do not, so a paragraph ending on one of our own words fails the lint. The `## decision-id: <slug>` schema of this very file is that shape, which put the trap inside the sanctioned path for recording a decision. The fix is a generated companion dictionary holding each entry's sentence-final form, not a rule that ignores the reported token.
 
 **The `ignore:` regex shape is ruled out, and it was tried first here.** An `ignore` entry broad enough to cover a glued sentence-final period also stops reporting genuine typos in the same position — measured at 47 paragraph-above-a-list sites across 24 of 88 linted files, growing with the docs, and its own comment understated the loss as "directly above a lowercase heading" when a list or a blockquote does it too. Adding the period-forms to `dictionary.txt` by hand is ruled out for a second reason: that had already happened ad-hoc (`codebase.`, `globals.`, `lifecycle.`, `lookups.`) and each one also accepted `codebaseX`, because the period was left as a wildcard rather than escaped.
 
@@ -1530,7 +1530,7 @@ Ruled out: **sending it everywhere because newer servers ignore it**. An ignored
 
 **date**: 2026-09-17
 **status**: accepted
-**related-files**: `.claude/rules/derive-dont-duplicate.md`, `.claude/skills/log/voice-check.sh`, `.voice-baseline.tsv`
+**related-files**: `.claude/rules/derive-dont-duplicate.md`, `scripts/voice-check/voice-check.sh`, `.voice-baseline.tsv`
 
 Tracked prose cites a **symbol**, never a line number, and does not store a quantity the repo can derive; a number that genuinely is the point is framed as a dated measurement instead. A line number rots on any edit above it rather than only on edits to the thing described, so it decays faster than review or the contextual freshness gates ([ADR 0033](adr/0033-contextual-doc-freshness.md)) can catch — a reader re-reading the prose cannot see that a number drifted underneath it. Of a 14-reference sample taken 2026-09-17, three were already wrong: two past end-of-file, and one citing the `quickPlayNode` self-observer at a line that reads `m.trailerCheckSeq = 0`, in a doc reviewed that same day. Citing the symbol is strictly better rather than merely more durable, because a human or an agent can search the codebase for a symbol and cannot search it for a line number.
 
@@ -1963,7 +1963,7 @@ Ruled out: asking `bsc` which blocks it excluded, which is exact but depends on 
 
 **date**: 2026-10-09
 **status**: accepted
-**related-files**: `scripts/lint/comment-voice-ratchet.js`, `.claude/skills/log/voice-check.sh`, `.voice-baseline.tsv`, `.doc-voice-baseline.json`, `docs/dev/writing-style.md`, `.github/workflows/_lint-docs.yml`
+**related-files**: `scripts/lint/comment-voice-ratchet.js`, `scripts/voice-check/voice-check.sh`, `.voice-baseline.tsv`, `.doc-voice-baseline.json`, `docs/dev/writing-style.md`, `.github/workflows/_lint-docs.yml`
 
 Code comments follow the house voice, and the voice ratchet enforces the five mechanical categories in them per file, beside the docs in `.doc-voice-baseline.json`. Comments are read by a parser per language so a quote or `//` inside a string never counts; shell has no parser here, so only whole-line `#` comments are read. Ruled out: a guide change with no gate, because a marker with an em dash landed the day the gap was noticed; and counting developer-facing strings too, because a script cannot tell a string that must keep its dash (test data, a parser's accepted separator) from prose. Strings can follow once the comment gate has run for a while.
 
@@ -3230,7 +3230,7 @@ Ruled out: patterns, since a loose one hides a real regression (a label carrying
 
 The TV guide's grid starts on a half hour (`guidePrograms.gridStartTime()`: the open time floored to the half hour, less 30 minutes), and the first open sets its own edge to the current half hour in `onChannelsLoaded()`. Roku's `TimeGrid` cannot scroll before `contentStartTime`. With the old start (the open time less 30 minutes), the firmware could put a first open's edge on that start, and a refresh's floored edge then fell before it and stayed there. Considered and ruled out: clamping inside `refocusEdge()`, which leaves an edge off the half hour that overlaps the time header's labels, and hiding the grid until the edge is set, which is not needed since the edge write runs in the same callback as the first content. Filter and search reloads set no edge, since the firmware's choice there is not measured.
 
-The fix stays minimal because the guide is to be replaced by a component of its own (`[fid: custom-tv-guide-component]`): the `TimeGrid` screen gets fixes, not refinement.
+The fix stays minimal because the guide is to be replaced by a component of its own: the `TimeGrid` screen gets fixes, not refinement.
 
 ## decision-id: paused-seek-resumes-playback
 
@@ -3348,7 +3348,7 @@ Ruled out: waiting for held answers to drain, which can take up to a test's hold
 
 `home.arrive()` starts through `startFrom()`, so a spec that arrives on Home reuses the running app like the other shared starts. The state a reuse cannot read is handled by tracking, not by declarations: `arrange()` records each `m.global` key path it writes, and the next `startFrom()` restarts unless that path is a test hook (compared by value) or a setting in `LIVE_SETTINGS` (written back). This replaced the two `invalidateLaunch()` calls that came right before such a write. The `deeplink` spec passes `fresh`, because its dedup reads the router's per-navigation `route.id`, which no read can compare. `playbackCinemaMode`, `playbackNextUpButtonSeconds` and `playbackPlayNextEpisode` joined `LIVE_SETTINGS`, each with its reader named. `backToHome()` now refuses an open dialog or an empty Favorites tab before any wait, since `waitHome()` would wait out its row timeout on either. Measured 2026-12-15 on the Stick 4K over the ten `home.arrive()` specs: 43 of 43 passed on `main` and in two passes of the branch, cold starts in tests went from 42 to 27, and the files took 630.0 s and 628.0 s against 654.7 s, before the `backToHome()` fix took home-page-settings from 67.6 s back to 47.2 s. This extends `rta-launch-reuse` and `rta-reuse-reads-session-filters`.
 
-Ruled out: a `fresh` flag on each caller with unseen state, and an `invalidateLaunch()` in each test that leaves it, since a forgotten declaration shares state silently while a tracked write fails safe into a restart. Also ruled out: leaving `home.arrive()` cold, which gives up the reuse, and teaching `selectHomeTab()` to leave an empty Favorites tab, an unmeasured focus path that would save one cold start. Its blind spot is state set outside `arrange()` and scene-rooted writes to nodes that outlive a view (`#overhang.tabs`, `favoritesVersion`), neither used by a spec that shares starts today. The source fix for Home's two readiness rules is `[fid: home-readiness-one-rule-favorites]`.
+Ruled out: a `fresh` flag on each caller with unseen state, and an `invalidateLaunch()` in each test that leaves it, since a forgotten declaration shares state silently while a tracked write fails safe into a restart. Also ruled out: leaving `home.arrive()` cold, which gives up the reuse, and teaching `selectHomeTab()` to leave an empty Favorites tab, an unmeasured focus path that would save one cold start. Its blind spot is state set outside `arrange()` and scene-rooted writes to nodes that outlive a view (`#overhang.tabs`, `favoritesVersion`), neither used by a spec that shares starts today. The source fix for Home's two readiness rules is not built yet.
 
 ## decision-id: rta-library-landing-reuse
 
@@ -3427,7 +3427,7 @@ Ruled out: logging each request on the busy path, which costs every request the 
 
 The device lock writes only conditionally. The holder record is a commit on the empty tree (the message holds the holder JSON, the committer date is the lease clock) instead of a tag object, and release, steal and heartbeat change the ref through `GraphQL updateRefs` with the expected old object id, so no read decides a write. Measured 2026-12-19 against this repo on scratch refs: a conditional move or delete succeeds on a commit ref and leaves the ref untouched when the expected object id is wrong or the ref is gone (5 of 5 each way), but the refusal is an untyped "Something went wrong" error, so any non-success means not done; a ref pointing at a tag object is refused with "Invalid object type tag, expected commit". The same day, a read right after a create came back 404 in 1 of 80 tries (2 of 24 on an older ref on 2026-08-10), and since #1634 such a read made `release()` skip its DELETE and leave the lock for its 15-minute lease. The heartbeat's `PATCH force: true` also overwrote another run's lock after `device:release --force` and a retake, and the steal's two-read gap only narrowed a race a conditional delete removes.
 
-Ruled out: `reread` (keep tags, read again when release reads free), which shrinks the release leak but leaves the steal race and the heartbeat overwrite; and `delete-on-null` (delete when release reads free), which reopens what #1634 closed. For the changeover, `commit-only` over `compat`: new code reads only commit records and reports a tag record as held by a run from an older checkout, freed with `device:release` and never stolen, since that failure is safe and a second steal path would serve only stale checkouts. The 2026-12-10 refusal of `device-lock-refuses-just-released-lease` did not reproduce (create right after delete: 201 in 40 of 40; read right after delete: 404 in 40 of 40) and is closed; a recurrence is a new `/snag` with this note as its history.
+Ruled out: `reread` (keep tags, read again when release reads free), which shrinks the release leak but leaves the steal race and the heartbeat overwrite; and `delete-on-null` (delete when release reads free), which reopens what #1634 closed. For the changeover, `commit-only` over `compat`: new code reads only commit records and reports a tag record as held by a run from an older checkout, freed with `device:release` and never stolen, since that failure is safe and a second steal path would serve only stale checkouts. The 2026-12-10 refusal of `device-lock-refuses-just-released-lease` did not reproduce (create right after delete: 201 in 40 of 40; read right after delete: 404 in 40 of 40) and is closed; a recurrence is investigated as a new flaw, with this note as its history.
 
 ## decision-id: device-lock-campaign-hold
 

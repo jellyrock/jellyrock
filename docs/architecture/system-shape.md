@@ -56,8 +56,6 @@ It is not strict Diátaxis. There is no tutorial folder, because `DEVGUIDE.md` a
 | [`docs/decisions.md`](../decisions.md) | Append-only notes for narrow, single-component decisions below the ADR bar | Never while the note is true. A supersede is the one field edit to an older note; a revise corrects a note whose text is wrong about what shipped. | The maintainer's journal tooling (below the bar) |
 | [`docs/architecture/tech-debt.md`](tech-debt.md) | Internal refactor candidates, each with a slug and a severity | Slowly | The maintainer's tech-debt scan, which adds and removes entries |
 
-What is in flight and the open followups are the maintainer's working notes, kept outside the repo.
-
 Each file has one job. A file with several jobs makes every update raise "what else needs changing?", and that friction kills the habit of updating it.
 
 Upstream watching has no file. A scheduled CI job opens one issue when an upstream moves: a Jellyfin release digest or release candidate ([`server-upgrade-tracker.yml`](../../.github/workflows/server-upgrade-tracker.yml)) or a Roku OS release ([`roku-hardware-sync.yml`](../../.github/workflows/roku-hardware-sync.yml)), and closing the issue is the acknowledgment. Anything else upstream is a followup. A file of watch rows went stale because only a hand-run state briefing refreshed it, and its server-upgrade anchor is the newest committed stable fingerprint now ([ADR 0051](../adr/0051-retire-signals-backlog.md)).

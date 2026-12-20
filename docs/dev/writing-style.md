@@ -31,7 +31,7 @@ Each doc has one reader. Write for that person.
 
 ### 1. No em dashes
 
-Use a period, a comma, a colon or parentheses. An em dash joins two thoughts that usually read better as two sentences.
+Use a period, a comma, a colon, or parentheses. An em dash joins two thoughts that usually read better as two sentences.
 
 ```text
 Before: Nothing else observes a Task's `state` — the task ledger reads it instead,
@@ -80,6 +80,18 @@ A doc says what is true and why it matters. Measurements, reproductions and the 
 ### 11. American spelling, symbols not line numbers
 
 Write "behavior", "color", "license". Cite a function by name (`ApiQueueTask.forgetCaller()`), never by line number. See [`writing-style.md`](../../.claude/rules/writing-style.md) and [`derive-dont-duplicate.md`](../../.claude/rules/derive-dont-duplicate.md).
+
+### 12. Oxford comma
+
+In a list of three or more, put a comma before the final "and" or "or". Without it, the last two items can read as one pair.
+
+```text
+Before: Use a period, a comma, a colon or parentheses.
+
+After:  Use a period, a comma, a colon, or parentheses.
+```
+
+No check counts this rule: a script can't tell a list missing its comma from a clause comma. Fix the commas in the lines you edit.
 
 ## In code comments
 
