@@ -257,6 +257,14 @@ describe('device-lock: private request trace', () => {
     expect(records[0].tagFingerprint).toEqual(expect.any(String));
     expect(records[2].tagFingerprint).toEqual(expect.any(String));
     expect(records[0].tagFingerprint).not.toBe(records[2].tagFingerprint);
+    expect(records[1].expectedFingerprint).toEqual(expect.any(String));
+    expect(records[1].expectedFingerprint).toBe(records[0].tagFingerprint);
+    expect(records[1].tagFingerprint).toBe(records[2].tagFingerprint);
+    expect(records[3].expectedFingerprint).toBe(records[2].tagFingerprint);
+    expect(records[3].tagFingerprint).toBeNull();
+    expect(records[6].expectedFingerprint).toBe(records[5].tagFingerprint);
+    expect(records[6].tagFingerprint).toBeNull();
+    for (const i of [0, 2, 4, 5]) expect(records[i].expectedFingerprint).toBeNull();
     expect(gh.calls).toEqual([
       'POST /git/commits',
       `POST ${create}`,
@@ -348,6 +356,7 @@ describe('device-lock: private request trace', () => {
         status: 503,
         requestId,
         tagFingerprint: createHash('sha256').update(sha.toLowerCase()).digest('hex'),
+        expectedFingerprint: null,
         classification: null,
       },
       {
@@ -358,6 +367,7 @@ describe('device-lock: private request trace', () => {
         status: 422,
         requestId: null,
         tagFingerprint: null,
+        expectedFingerprint: null,
         classification: 'already_exists',
       },
       {
@@ -368,6 +378,7 @@ describe('device-lock: private request trace', () => {
         status: 200,
         requestId: null,
         tagFingerprint: null,
+        expectedFingerprint: null,
         classification: null,
       },
     ]);
@@ -386,6 +397,7 @@ describe('device-lock: private request trace', () => {
       status: null,
       requestId: null,
       tagFingerprint: null,
+      expectedFingerprint: null,
       classification: 'transport_error',
     });
     const contents = fs.readFileSync(trace, 'utf8');
