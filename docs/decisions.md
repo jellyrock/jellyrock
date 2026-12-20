@@ -3473,6 +3473,16 @@ The screenshot capture's image-readiness check decides that an image is on scree
 
 Two other sources were ruled out. Node positions: on Home on a Streaming Stick 4K (2026-12-19), RTA's tree left all 7 cells of the focused row unplaced, and `sceneBoundingRect()` put every row at the same height. The texture manager's window (`loadedRowRange`, `focusedColumns`): it says which images should be loaded, the visible rows plus two buffer rows each side, not which are on screen, and its column model is the unverified premise `appearance-signal-gates-departure-only` already refused to score against. Measured the same day, 10 of Home's 28 cells reported `renderTracking` other than `none`, and they were exactly the 10 tiles in the screenshot. Worth re-checking if a Roku OS release changes when `renderTracking` settles.
 
+## decision-id: backdrop-reports-own-settle
+
+**date**: 2026-12-20
+**status**: accepted
+**related-files**: `source/utils/imageReadiness.bs`, `components/ui/BackdropFader.bs`, `components/ItemGrid/PresentationBackdrop.bs`, `tests/rta/specs/image-readiness.spec.js`
+
+A backdrop component reports its own settle to the image-readiness check. `BackdropFader` and `PresentationBackdrop` load each new image at opacity 0 and fade it in, so the walk, which skips any image at opacity 0, could not see a backdrop while it loaded and never waited for its fade. Each answers `imageSettled()`, computed live by `imageReadiness.backdropSettled()`: no fade running, no change queued, and the image cleared, failed, or loaded at full opacity. The walk asks every visible backdrop component on the scene and lists an unsettled one as `settling`. It follows the walk's `imageDeferred()` call on cells rather than a stored field, so there is nothing to keep in step and no race between the load and the fade's start.
+
+Two other shapes were ruled out. A walk rule that waits on any running animation: the audio player restarts its position animation every second while it plays, so that screen would never settle without an exception list. A harness wait on the components' node paths: the shape `capture-readiness-render-tracking` turned down, since every capture path and the nightly gate would need it. A new component that fades an image in from opacity 0 must answer `imageSettled()` and join the walk's subtype check, or the check is blind to it.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
