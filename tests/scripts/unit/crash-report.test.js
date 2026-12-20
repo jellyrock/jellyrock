@@ -7,7 +7,7 @@
 // the script, and the TTL-0 worktree-cache test runs real `git worktree` calls
 // that fail on its fake tag.
 
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import {
   existsSync,
   mkdirSync,
@@ -1067,7 +1067,7 @@ describe('getOrBuildAnalysis (worktree cache)', () => {
   let buildDirPath;
   const tag = 'v9.99.99';
 
-  beforeAll(() => {
+  beforeEach(() => {
     // Pre-seed a "cached" worktree at the path the cache would use.
     cacheDir = join(tmpdir(), `${ANALYSIS_CACHE_PREFIX}${tag}`);
     buildDirPath = join(cacheDir, 'build-analysis');
@@ -1076,7 +1076,7 @@ describe('getOrBuildAnalysis (worktree cache)', () => {
     writeFileSync(join(buildDirPath, 'placeholder.brs.map'), '{}');
   });
 
-  afterAll(() => {
+  afterEach(() => {
     if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
   });
 
@@ -1109,8 +1109,6 @@ describe('getOrBuildAnalysis (worktree cache)', () => {
   it('treats a TTL of 0 as stale even when the directory mtime is ahead of the clock', () => {
     // Date.now() has whole-millisecond precision and mtimeMs does not, so a directory written
     // in the current millisecond can read as newer than "now". Force that deterministically.
-    // The previous test's rebuild path removed the fixture, so recreate it first.
-    mkdirSync(buildDirPath, { recursive: true });
     const future = new Date(Date.now() + 5);
     utimesSync(buildDirPath, future, future);
     const gitExec = () => `${tag}\n`;

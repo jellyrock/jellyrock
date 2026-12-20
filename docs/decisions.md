@@ -3493,6 +3493,16 @@ The image-readiness tests hold an image by pointing it at `http://192.0.2.1/held
 
 Two other shapes were ruled out. Opening a port into the runner would weaken a runner that CI keeps locked down because it runs on the maintainer's own hardware. Skipping the held cases where the device cannot reach the test machine would drop the nightly run's only coverage of the backdrops' `imageSettled()`. If a Roku OS release starts failing such a load within a few seconds, the held cases fail on "listed as pending", and this choice needs revisiting.
 
+## decision-id: vitest-mocks-reset-config
+
+**date**: 2026-12-20
+**status**: accepted
+**related-files**: `vitest.config.js`
+
+The Vitest unit suite resets every mock to its default before each test (`mockReset: true` in `vitest.config.js`), so no test runs on a setup another test left behind, and test files do not reset mocks themselves. `vi.clearAllMocks()` clears call history but keeps each mock's implementation: that is how a `nav.test.js` block that set an empty Favorites tab broke `backToHome` and `navLibraryByType` whenever it ran first, which the fixed run order hid.
+
+Two other shapes were ruled out. Resetting in each file needs every new file to remember it. A permanent shuffled order (`sequence.shuffle`) catches coupling the reset cannot, but it turns rare leaks into red runs on whichever PR reorders the tests, not the one that added the coupling. A shuffled run stays a one-off check: Vitest prints its seed, and `--sequence.seed` replays it. If a coupling that is not a mock recurs (a shared file, a module-level variable), revisit the shuffle.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

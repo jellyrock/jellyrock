@@ -177,7 +177,6 @@ function opensInOrder(...ids) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   homeWithShowsAt(0, 1);
 });
