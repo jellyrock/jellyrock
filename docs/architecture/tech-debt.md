@@ -536,7 +536,7 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 #### `exit-net-summary-lost-on-macos-pipe`
 
 - **area**: [`scripts/run-record.js`](../../scripts/run-record.js) (`armCloseOnExit`): the `process.on('exit')` net that folds a device run its entry point never closed
-- **issue**: The net prints the run summary with `console.log` inside an `exit` handler, which is safe only while stdout writes are synchronous. They are for terminals, files and pipes on Linux, but stdout writes to a pipe are asynchronous on macOS. So a macOS contributor who pipes an interrupted run (`npm run test:rta | tee log`) can lose the summary on Ctrl-C. Nothing durable is lost: the fold uses `fs.writeFileSync` and `fs.appendFileSync`, so `run-meta.json` and the `.device-runs/<kind>/runs.jsonl` ledger land regardless.
+- **issue**: The net prints the run summary with `console.log` inside an `exit` handler, which is safe only while stdout writes are synchronous. They are for terminals, files and pipes on Linux, but stdout writes to a pipe are asynchronous on macOS. So a macOS contributor who pipes an interrupted run (`npm run test:rta | tee log`) can lose the summary on Ctrl-C. Nothing durable is lost: the fold uses `fs.writeFileSync` and `fs.appendFileSync`, so `run-meta.json` and the run ledger under the device state root (`deviceStateRoot()`) land regardless.
 - **direction**: Only if a macOS contributor reports it. Then have the exit handler write the summary lines into the run record and print them on the next run, or have `npm run device:status` render the last run's summary. Either avoids an asynchronous write on the exit path.
 
 #### `remotecontrol-socket-abrupt-teardown`
