@@ -557,7 +557,7 @@ it('a long user name ends at the line on Settings, Search and Home', async () =>
 it('the audio player shows no cluster: leaving a player through it would strand the music', async () => {
   const audio = await getAudioItems(session);
   const song = selectSeekTrack(audio, 'flac', RTA_CONFIG.audioFlacTrack) ?? audio[0];
-  expect(song?.Id, 'the demo server has a song to play').toBeTruthy();
+  expect(song?.Id, 'the configured server has a song to play').toBeTruthy();
 
   await freshApp('overhang-cluster audio player');
   await deepLink(`id=${song.Id}|action=play`, {

@@ -634,6 +634,22 @@ export const getHero = (session, parentId) =>
   findMovie(session, RTA_CONFIG.heroMovie, { parentId });
 
 /**
+ * The hero movie's id, for a spec that cannot run without it. Throws when the configured
+ * server does not list the hero, since `findMovie` answers a miss with an empty id. The
+ * message names the setting, never its value or the server, because CI prints it.
+ */
+export async function requireHeroId(session, spec) {
+  const { id } = await getHero(session);
+  if (!id) {
+    throw new Error(
+      `${spec} setup: the hero movie (RTA_HERO_MOVIE) is not on the configured server. ` +
+        'Run npm run rta:preflight to see what the server lacks.',
+    );
+  }
+  return id;
+}
+
+/**
  * First movie (by SortName) on a server, with its title and where it sits in the list:
  * `{ id, name, index }` (or `{ '', '', 0 }`). Resolved at runtime so a take never assumes a
  * specific title exists on a given demo server (for example the cast-to-another-server take

@@ -23,7 +23,7 @@
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import { authenticate, requireHeroId, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import { deepLink } from '../lib/launch.js';
 import { failRequests, heldRequests } from '../lib/failRequests.js';
 import { fieldIs, focusIn, Key, press, read, see } from '../lib/verbs.js';
@@ -44,12 +44,10 @@ let moviesLibraryId; // a CollectionFolder: a library deep link
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
-  heroId = (await getHero(session)).id;
+  heroId = await requireHeroId(session, 'slow-search');
   moviesLibraryId = libraryIdFor(await getLibraries(session), 'movies');
-  if (!heroId || !moviesLibraryId) {
-    throw new Error(
-      'slow-search setup: could not resolve a movie and a movies library on the demo server',
-    );
+  if (!moviesLibraryId) {
+    throw new Error('slow-search setup: the configured server has no movies library');
   }
 });
 

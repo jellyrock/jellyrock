@@ -340,7 +340,7 @@ async function inspectFixture(timeoutMs) {
       const data = await movies({
         sortBy: 'SortName',
         sortOrder: 'Ascending',
-        fields: 'Trickplay',
+        fields: 'Trickplay,MediaSources',
       });
       requireValid(data.Items.every((item) => text(item.Name)));
       hero = data.Items.find((item) => item.Name === config.heroMovie) ?? null;
@@ -386,6 +386,12 @@ async function inspectFixture(timeoutMs) {
         else requireValid(isJpeg(bytes));
       }
       return complete;
+    });
+    await check('hero-video-sources', () => {
+      requireValid(hero !== undefined);
+      if (!hero || hero.MediaSources == null) return false;
+      requireValid(Array.isArray(hero.MediaSources));
+      return hero.MediaSources.length >= 2;
     });
     await check('bitrate-cap-movie', async () => {
       requireValid(views);

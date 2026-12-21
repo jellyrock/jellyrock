@@ -15,7 +15,7 @@
  * (ENABLE_RTA) is independent. Prereq: an RTA-enabled build is already sideloaded (run
  * `npm run test:rta` once, or any deploy with injectTestingFiles). The runner only drives.
  */
-import { PUBLIC_DEMO_SERVER, RTA_CONFIG } from '../config.js';
+import { PUBLIC_DEMO_SERVER, RTA_CONFIG, serverResetsHourly } from '../config.js';
 import { authenticate, firstMovie } from '../lib/jellyfin.js';
 import { demoHero } from './content.js';
 import { seedHome, seedHomeWithSavedServers } from '../lib/seed.js';
@@ -210,7 +210,11 @@ async function main() {
   // Records to `.device-runs/demo/runs/<device>/`. Takes drive the same navs as the suite, so a nav that
   // times out mid-recording now leaves the device state behind instead of only a
   // ruined take.
-  const run = beginRun({ lock: activeLock, run: 'demo' });
+  const run = beginRun({
+    lock: activeLock,
+    run: 'demo',
+    serverResetsHourly: serverResetsHourly(PUBLIC_DEMO_SERVER),
+  });
   setFailureContext({ take: take.name });
   // A stop before the snapshot below only frees the lock. Once it is taken, the restore is
   // handed to a helper outside this process's tree and this process exits: a task stop
