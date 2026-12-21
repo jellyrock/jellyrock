@@ -4,13 +4,13 @@
     "source": "rokudev/dev-doc",
     "path": "docs/SPECIFICATIONS/hardware.md",
     "ref": "v2.0",
-    "blobSha": "f4049cedd48e3297dc0a530aba46e896842b6546",
-    "upstreamCommit": "274971e0ee9f4637e291a6b18563262cec136482",
-    "upstreamCommittedAt": "2026-10-24T03:13:13Z",
-    "fetchedAt": "2026-10-26",
+    "blobSha": "1cc7b6aa6f636c7edfcc4b1acb1448b9508d212d",
+    "upstreamCommit": "52de900bd53ac1826fa1d2148c8d1b6965e5ea8c",
+    "upstreamCommittedAt": "2026-12-08T22:01:00Z",
+    "fetchedAt": "2026-12-21",
     "generator": "scripts/generate/roku-hardware.js"
   },
-  "_checksum": "4968d6ce9c893ba1",
+  "_checksum": "6371cc1d312cfa91",
   "enums": {
     "resolution": [
       "720p",
@@ -2301,6 +2301,40 @@
           "latestRokuOs": null
         }
       ]
+    },
+    "T120000X": {
+      "family": "T120",
+      "ramMb": 1536,
+      "ramTier": "1.5GB",
+      "supportTier": "current",
+      "variants": [
+        {
+          "name": "4K Roku TV",
+          "codeName": "Thompsons",
+          "cpu": "ARM Cortex A55",
+          "cpuArch": "ARM",
+          "graphicsApi": "OpenGL ES 3.2",
+          "maxUi": {
+            "resolution": "1080p",
+            "fps": null,
+            "hdr": false
+          },
+          "maxPlayback": {
+            "resolution": "4K",
+            "fps": null,
+            "hdr": false
+          },
+          "hdrFormats": [
+            "HDR10",
+            "HDR10+",
+            "HLG",
+            "DolbyVision"
+          ],
+          "hdrVariesByModel": true,
+          "yearReleased": 2026,
+          "latestRokuOs": null
+        }
+      ]
     }
   },
   "families": {
@@ -3012,6 +3046,16 @@
       ],
       "ramMb": 512,
       "ramTier": "512MB",
+      "supportTiers": [
+        "current"
+      ]
+    },
+    "T120": {
+      "models": [
+        "T120000X"
+      ],
+      "ramMb": 1536,
+      "ramTier": "1.5GB",
       "supportTiers": [
         "current"
       ]
