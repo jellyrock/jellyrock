@@ -140,7 +140,7 @@ sub applyLayout()
   m.buttonRowY = layout.footer.y
   m.panelX = layout.panel.x
   centerButtonRow()
-  m.cancelButton.setFocus(true)
+  setFocusEntry(m.top, m.cancelButton)
 end sub
 
 ' Rendered height of the button row, or a computed fallback before it lays out

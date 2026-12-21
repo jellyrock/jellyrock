@@ -151,7 +151,7 @@ sub onItemsChanged()
   if m.top.defaultIndex > 0 and m.top.defaultIndex < items.count()
     m.optionList.jumpToItem = m.top.defaultIndex
   end if
-  m.optionList.setFocus(true)
+  setFocusEntry(m.top, m.optionList)
   updatePosition()
 end sub
 

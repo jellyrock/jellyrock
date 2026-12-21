@@ -1,0 +1,66 @@
+namespace tests
+
+  ' setFocusEntry is how a dialog aims its focus: it records where focus enters the view and
+  ' moves focus there only while the view already holds it. restoreFocus is what hands focus over.
+  @suite("misc.bs - setFocusEntry")
+  class SetFocusEntryTests extends tests.BaseTestSuite
+
+    private view as object
+    private entry as object
+    private other as object
+
+    ' beforeEach, not setup: every test moves focus (tests/CLAUDE.md).
+    protected override sub beforeEach()
+      super.beforeEach()
+      m.view = CreateObject("roSGNode", "JRGroup")
+      m.entry = m.view.createChild("Group")
+      m.entry.focusable = true
+      m.other = CreateObject("roSGNode", "Group")
+      m.other.focusable = true
+      m.top.getScene().appendChildren([m.view, m.other])
+    end sub
+
+    protected override sub afterEach()
+      m.top.getScene().removeChildren([m.view, m.other])
+      m.view = invalid
+      m.entry = invalid
+      m.other = invalid
+      super.afterEach()
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("setFocusEntry")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("records the node as where focus enters the view")
+    function _()
+      setFocusEntry(m.view, m.entry)
+      m.assertTrue(m.view.lastFocus.isSameNode(m.entry))
+    end function
+
+    @it("moves focus to the node while the view holds focus")
+    function _()
+      m.view.setFocus(true)
+      setFocusEntry(m.view, m.entry)
+      m.assertTrue(m.entry.hasFocus())
+    end function
+
+    @it("leaves focus alone while another node holds it")
+    function _()
+      m.other.setFocus(true)
+      setFocusEntry(m.view, m.entry)
+      m.assertTrue(m.other.hasFocus())
+      m.assertFalse(m.entry.isInFocusChain())
+    end function
+
+    @it("restoreFocus enters the view at the recorded node")
+    function _()
+      m.other.setFocus(true)
+      setFocusEntry(m.view, m.entry)
+      restoreFocus(m.view)
+      m.assertTrue(m.entry.hasFocus())
+    end function
+
+  end class
+
+end namespace

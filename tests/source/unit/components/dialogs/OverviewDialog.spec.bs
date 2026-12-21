@@ -221,5 +221,26 @@ namespace tests
       m.assertFalse(openerFocused)
     end function
 
+    ' Layout runs again from late observers (a button's isReady, a text's renderTracking). A
+    ' re-layout that lands after another node took focus must leave focus where it is.
+    @it("a late re-layout leaves focus with the node that took it")
+    function _()
+      scene = m.top.getScene()
+      m.dialog.overview = "A body of text for the overview."
+      scene.appendChild(m.dialog)
+      m.dialog.setFocus(true)
+      successor = CreateObject("roSGNode", "Group")
+      successor.focusable = true
+      scene.appendChild(successor)
+      successor.setFocus(true)
+
+      m.dialog.callFunc("settleLayout")
+      successorFocused = successor.hasFocus()
+      scene.removeChild(successor)
+      scene.removeChild(m.dialog)
+
+      m.assertTrue(successorFocused, "a late layout pass took focus from the node that held it")
+    end function
+
   end class
 end namespace

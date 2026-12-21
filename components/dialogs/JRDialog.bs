@@ -386,7 +386,7 @@ sub focusButton(index as integer)
   if index < 0 then index = 0
   if index >= m.buttonNodes.count() then index = m.buttonNodes.count() - 1
   m.focusIndex = index
-  m.buttonNodes[index].setFocus(true)
+  setFocusEntry(m.top, m.buttonNodes[index])
 end sub
 
 ' Step button focus, WRAPPING at the ends to match JRButtonGroup: the app's other

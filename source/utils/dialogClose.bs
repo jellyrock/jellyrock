@@ -11,7 +11,8 @@ import "pkg:/source/utils/overlayDialog.bs"
 '
 ' THE RULE. Restore focus to returnFocusTo only when this dialog still held it
 ' when the close began. If it did not, something else took focus on purpose, and
-' a closing dialog leaves that alone.
+' a closing dialog leaves that alone. A dialog never takes focus by itself either: it aims it with
+' setFocusEntry, and focus moves only when it is handed over (restoreFocus).
 '
 ' wasFocused is read BEFORE the detach, because removing a focused node is what
 ' destroys the answer (the same trap applyButtonOverflow documents in
@@ -20,8 +21,8 @@ import "pkg:/source/utils/overlayDialog.bs"
 ' THE REDIRECT. returnFocusTo can sit in a screen the viewer has left: the dialog opened over
 ' screen A, a navigation then made screen B the active routed view. Focus then goes to the active
 ' view's own handleFocus, so B restores its focus instead of A's hidden node. A returnFocusTo
-' outside every screen (the overhang, AppWaitHost) keeps the plain setFocus, and so does an
-' invalid active view.
+' outside every screen (the overhang, AppWaitHost) is handed back through restoreFocus, and so
+' is one when the active view is invalid.
 '
 ' Callers keep their own bookkeeping (the once-only flag, the `closed` signal);
 ' this holds only the focus decision. The detach itself is detachOverlayDialog in
@@ -43,7 +44,7 @@ sub closeOverlayDialog(dialog as object)
   if closeRedirectsToActiveView(returnFocusTo, activeView)
     activeView.callFunc("handleFocus", {})
   else
-    returnFocusTo.setFocus(true)
+    restoreFocus(returnFocusTo)
   end if
 end sub
 
