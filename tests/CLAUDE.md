@@ -64,7 +64,7 @@ Use test builds and test deployments for this workflow. Never run a production b
 | Command | What it runs |
 |---|---|
 | `npm run test:tdd` | Your TDD config, for iterating on one suite (copy `bsconfig-tdd-sample.json` to `bsconfig-tdd.json` and edit `files`) |
-| `npm run test:unit` | Every unit test except the `measurement` and `sweep` tags |
+| `npm run test:unit` | Every unit test except the `measurement` and `sweep` tags, as two installs, `test:unit:utils` then `test:unit:rest`; run one part alone to rerun it |
 | `npm run test:integration` | The integration tests except the `migration` and `registry` tags |
 | `npm run test:all` | Every suite except the `migration`, `registry`, `measurement` and `sweep` tags, without code coverage; CI's gating run |
 | `npm run test:unit:sweep` | Only the `sweep` suites (the SyncPlay fault sweep). Run it after a change to `source/syncplay/`; CI runs it on such a PR |

@@ -5,6 +5,8 @@ related-files:
   - tests/source/shared/MockDataLoader.bs
   - bsconfig-tests.json
   - bsconfig-tests-unit.json
+  - bsconfig-tests-unit-utils.json
+  - bsconfig-tests-unit-rest.json
   - bsconfig-tests-integration.json
   - bsconfig-tests-complete.json
   - scripts/run-roku-tests.js

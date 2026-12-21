@@ -1608,8 +1608,10 @@ export function beginRun({
   // Written BEFORE the work so it survives a run that never reaches `endRun`.
   const startedAt = new Date().toISOString();
   // Which npm script this was. Every device entry point is invoked by `node`
-  // DIRECTLY from its npm script (none delegates through another `npm run`), so
-  // this arrives as the name the operator actually typed: `test:rta:fast` rather
+  // DIRECTLY from its npm script. `test:unit` runs its two parts through `npm run`,
+  // and each part calls `node` directly, so the variant recorded is the part
+  // (`test:unit:utils`, `test:unit:rest`). Otherwise this arrives as the name the
+  // operator actually typed: `test:rta:fast` rather
   // than `test:rta`, `test:integration` rather than the run
   // kind they share. That distinction is invisible in the run kind and matters to a
   // baseline: `:fast` skips the deploy, `:capture` adds per-screen PNG work, and

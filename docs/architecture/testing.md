@@ -7,8 +7,10 @@ related-files:
   - scripts/run-record.js
   - bsconfig-tests.json
   - bsconfig-tests-unit.json
+  - bsconfig-tests-unit-utils.json
+  - bsconfig-tests-unit-rest.json
   - bsconfig-tests-integration.json
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-21
 ---
 
 # Testing
@@ -58,7 +60,7 @@ Each `test:` script builds one test app with `bsc`, then runs it through `script
 | Command | bsconfig | What it runs |
 |---|---|---|
 | `npm run test:tdd` | `bsconfig-tdd.json` | The specs you pick, for test-first work. Copy `bsconfig-tdd-sample.json` (the copy is gitignored) and edit its `files`. |
-| `npm run test:unit` | `bsconfig-tests-unit.json` | Unit tests, except `measurement` |
+| `npm run test:unit` | `bsconfig-tests-unit-utils.json`, then `bsconfig-tests-unit-rest.json` | Unit tests, except `measurement`, as two installs because one install of the whole suite blocks on a 512 MB Roku; a part over `PART_CASE_LIMITS` in `scripts/lib/rooibos-summary.cjs` fails |
 | `npm run test:integration` | `bsconfig-tests-integration.json` | Integration tests, except `migration` and `registry` |
 | `npm run test:all` | `bsconfig-tests.json` | Everything except `migration`, `registry` and `measurement`. CI's gating run uses this. |
 | `npm run test:complete` | `bsconfig-tests-complete.json` | Everything except `measurement`, `simulation` and `sweep`, with code coverage recorded |
