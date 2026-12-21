@@ -16,8 +16,8 @@ export default defineConfig({
     include: ['tests/scripts/**/*.test.js', 'tests/rta/**/*.test.js'],
     // Points XDG_STATE_HOME at a fresh temporary folder and clears DEVICE_STATE_IN_CHECKOUT and
     // RTA_STATE_ROOT, so no test reaches the real device history, then fails the run if the suite
-    // wrote into the per-user device state folder, `.device-runs/` or `out/`, which belong to real
-    // device runs. See that file for the leak it was written against.
+    // wrote into `.device-runs/` or `out/`, which belong to real device runs. See that file for the
+    // leak it was written against.
     globalSetup: ['tests/scripts/setup/no-durable-writes.js'],
     // Keep the developer's ~/.config/jellyrock/env out of these tests, so a result does not
     // depend on whose machine ran it (scripts/lib/env-config.cjs). The device suites use

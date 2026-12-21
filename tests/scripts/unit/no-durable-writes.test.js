@@ -3,7 +3,7 @@
  *
  * [`tests/scripts/setup/no-durable-writes.js`](../setup/no-durable-writes.js) is
  * the globalSetup that points the suite at a temporary state home and fails it if it
- * wrote into the per-user device state folder, `.device-runs/` or `out/`. It has
+ * wrote into `.device-runs/` or `out/`. It has
  * one non-obvious line: `process.exitCode = 1`, set before the throw. Vitest
  * 4.1.11 reported a globalSetup teardown throw as `error during close` and still
  * exited 0 (measured 2026-08-24; Vitest 5.0.3 exits 1, measured 2026-10-12), so
@@ -195,7 +195,7 @@ describe('the no-durable-writes guard', () => {
         DEVICE_STATE_IN_CHECKOUT: process.env.DEVICE_STATE_IN_CHECKOUT,
         RTA_STATE_ROOT: process.env.RTA_STATE_ROOT,
       };
-      // The folder the guard treats as the real one for these cases.
+      // The folder that stands in for the real per-user state home in these cases.
       process.env.XDG_STATE_HOME = path.join(tmpDir, 'real-state');
     });
     afterEach(() => {
@@ -222,15 +222,13 @@ describe('the no-durable-writes guard', () => {
       expect(fs.existsSync(during)).toBe(false);
     });
 
-    it('fails, and names the file, when the real state folder changes', async () => {
+    it('does not watch the real state folder, which a device run in another checkout writes', async () => {
       const real = path.join(tmpDir, 'real-state', 'jellyrock', 'device-runs');
       const { setup, teardown } = await fresh();
       setup();
       fs.mkdirSync(path.join(real, 'rta'), { recursive: true });
-      fs.writeFileSync(path.join(real, 'rta', 'runs.jsonl'), '{"run":"leak"}\n');
-      process.exitCode = 0;
-      expect(() => teardown()).toThrow(/device-runs[\\/]?\n.*\+ rta[\\/]runs\.jsonl/s);
-      expect(process.exitCode).toBe(1);
+      fs.writeFileSync(path.join(real, 'rta', 'runs.jsonl'), '{"run":"another checkout"}\n');
+      expect(() => teardown()).not.toThrow();
     });
   });
 

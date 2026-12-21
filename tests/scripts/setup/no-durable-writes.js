@@ -1,14 +1,13 @@
 /**
  * Vitest globalSetup: the hardware-free suite must leave the durable device
- * state alone: the per-user device state folder, the ledger in `.device-runs/` and
- * the run output in `out/`.
+ * state alone: the ledger in `.device-runs/` and the run output in `out/`.
  *
  * Local device runs keep their history in one per-user folder
  * (`localStateRoot()`), so `setup` points `XDG_STATE_HOME` at a fresh temporary
  * folder for the whole run and clears `DEVICE_STATE_IN_CHECKOUT` and
- * `RTA_STATE_ROOT`, before any test module loads. A test that opens a run then
- * writes into that throwaway folder, and the guard still watches the real one in
- * case anything computed its path before the override.
+ * `RTA_STATE_ROOT`, before any test module loads. That redirect keeps tests out of
+ * the per-user folder, and the isolation cases prove it; the guard does not watch
+ * that folder, because a device run in another checkout writes there legitimately.
  *
  * `out/` holds the build output a device run installs: `run-roku-tests.js` zips
  * and sideloads `out/jellyrock.zip`. Two writers once hit it from
@@ -68,10 +67,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { localStateRoot } from '../../../scripts/lib/device-state-path.cjs';
 
 // Relative on purpose: they resolve against the cwd, which is the checkout.
-const CHECKOUT_ROOTS = ['.device-runs', 'out'];
+const WATCHED_ROOTS = ['.device-runs', 'out'];
 const MAX_LISTED = 10;
 /** The variables `setup` replaces for the run, restored by `teardown`. */
 const STATE_VARIABLES = ['XDG_STATE_HOME', 'DEVICE_STATE_IN_CHECKOUT', 'RTA_STATE_ROOT'];
@@ -155,13 +153,10 @@ function describeChanges(before, after) {
 
 /** `root -> snapshot`, or `undefined` before `setup()` has run. */
 let before;
-/** The real per-user state folder, computed from the environment before the override. */
-let watchedRoots = CHECKOUT_ROOTS;
 /** The environment `setup` replaced, and the temporary state home it made. */
 let savedState;
 
 export function setup() {
-  watchedRoots = [localStateRoot(process.env), ...CHECKOUT_ROOTS];
   const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'jellyrock-test-state-'));
   savedState = {
     stateHome,
@@ -170,7 +165,7 @@ export function setup() {
   process.env.XDG_STATE_HOME = stateHome;
   delete process.env.DEVICE_STATE_IN_CHECKOUT;
   delete process.env.RTA_STATE_ROOT;
-  before = new Map(watchedRoots.map((root) => [root, snapshot(root)]));
+  before = new Map(WATCHED_ROOTS.map((root) => [root, snapshot(root)]));
 }
 
 /** Put back the environment `setup` replaced and remove its temporary state home. */
@@ -196,14 +191,14 @@ export function teardown() {
   if (before === undefined) {
     process.exitCode = 1;
     throw new Error(
-      `${watchedRoots.join(', ')} were never snapshotted, so this run cannot say whether it wrote there.\n` +
+      `${WATCHED_ROOTS.join(', ')} were never snapshotted, so this run cannot say whether it wrote there.\n` +
         'setup() did not run, or it threw — Vitest calls teardown either way. Fix that failure.\n' +
         'This is NOT a leak report: do not go looking for the files it would have listed.',
     );
   }
 
   const report = [];
-  for (const root of watchedRoots) {
+  for (const root of WATCHED_ROOTS) {
     let after;
     try {
       after = snapshot(root);
@@ -228,8 +223,6 @@ export function teardown() {
   process.exitCode = 1;
   throw new Error(
     `The hardware-free suite wrote to a directory that belongs to real device runs:\n${report.join('\n')}\n\n` +
-      'Usual cause for the state folder: a module computed its path before this setup replaced\n' +
-      '`XDG_STATE_HOME`, or a test set `XDG_STATE_HOME` back to a real folder.\n' +
       'Usual cause for `.device-runs/`: a test set `DEVICE_STATE_IN_CHECKOUT=1` and called\n' +
       "`beginRun`/`endRun` (or anything reaching `runsLedgerPath`) without chdir'ing into a tmpdir\n" +
       'first, so the relative ledger path resolved against the checkout. Fix it with the\n' +
@@ -237,9 +230,10 @@ export function teardown() {
       '`RTA_RECORD_DIR` at a tmpdir, which makes the derivation tests vacuous.\n' +
       'Usual cause for `out/`: a test ran BrighterScript or `create-package.cjs` without an outDir of\n' +
       'its own. `transpileWithPlugin` takes a temp one, and `create-package.cjs` takes `--out-dir`.\n' +
-      'Restore the entries above by hand; this guard does not clean up.\n\n' +
-      'If a real device run was in flight, in this checkout or (for the state folder) any other,\n' +
-      'that is the cause instead. The two suites must not overlap: that run installs the package\n' +
-      'it built in `out/`.',
+      'Restore the entries above by hand; this guard does not clean up.\n' +
+      'The per-user device state folder is not watched: the XDG_STATE_HOME redirect keeps tests out\n' +
+      'of it, and the isolation cases prove the redirect.\n\n' +
+      'If a real device run was in flight in this checkout, that is the cause instead. The two\n' +
+      'suites must not overlap: that run installs the package it built in `out/`.',
   );
 }
