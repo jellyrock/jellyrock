@@ -699,8 +699,8 @@ export function runStartedAt() {
 
 /**
  * False when the run's server was stamped as one that does not reset hourly (a private
- * server). A missing stamp reads as true, the old behavior: the Rooibos runner and every
- * older record carry none.
+ * server). A missing stamp reads as true: only a record written before every runner
+ * stamped it carries none, since `beginRun()` now refuses a run that does not say.
  */
 export function runServerResetsHourly() {
   return runMeta().serverResetsHourly !== false;
@@ -1554,6 +1554,9 @@ function testedTree(git) {
  * provenance this call already resolved, so no caller has to restate them and none
  * can restate them wrongly.
  *
+ * `serverResetsHourly` is required (true or false): a runner that omitted it would
+ * inherit a guess, so each one states whether the server it drives resets hourly.
+ *
  * `runnerArgs` is a PARAMETER rather than something this module derives, for the
  * same reason `cumulative` is: only the caller knows. Every entry point that opens a
  * run here gives `process.argv` a different meaning: `run-roku-tests.js`
@@ -1573,6 +1576,12 @@ export function beginRun({
   attemptDir,
   knownFailures = [],
 }) {
+  if (typeof serverResetsHourly !== 'boolean') {
+    throw new TypeError(
+      'beginRun() needs serverResetsHourly: true or false, for whether the server this run drives ' +
+        'resets hourly (false when it drives none)',
+    );
+  }
   activeRunDir = runDir(run);
   activeAttemptDir = attemptDir;
   // Resolved here rather than read from the environment inside `recordDir`, for the

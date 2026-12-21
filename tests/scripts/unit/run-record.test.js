@@ -28,6 +28,7 @@ import {
   runDir,
   summarizeRun,
   formatRunSummary,
+  HOURLY_RESET_NOTE,
   RUN_OUTCOMES,
   SAMPLE_OUTCOMES,
   FAILURE_KINDS,
@@ -241,10 +242,18 @@ describe('the run ledger lives outside the build output directory', () => {
     const prevRecord = process.env.RTA_RECORD_DIR;
     delete process.env.RTA_RECORD_DIR;
     try {
-      const a = mod.beginRun({ lock: { meta: { deviceKey: 'device-a' } }, run: 'test:rta' });
+      const a = mod.beginRun({
+        serverResetsHourly: false,
+        lock: { meta: { deviceKey: 'device-a' } },
+        run: 'test:rta',
+      });
       const aDir = a.recordDir;
       a.close();
-      const b = mod.beginRun({ lock: { meta: { deviceKey: 'device-b' } }, run: 'test:rta' });
+      const b = mod.beginRun({
+        serverResetsHourly: false,
+        lock: { meta: { deviceKey: 'device-b' } },
+        run: 'test:rta',
+      });
       expect(b.recordDir).not.toBe(aDir);
       expect(aDir).toContain('device-a');
       b.close();
@@ -357,10 +366,41 @@ describe('the run lifecycle — where a run s records actually land', () => {
     it('lets beginRun override both, and hands the child the same directory', async () => {
       process.env.RTA_RUN_DIR = path.join('out', 'stale-from-an-outer-run');
       const { beginRun, getRunDir, runDir: dirFor } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'capture-screenshots' });
+      const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'capture-screenshots' });
       expect(getRunDir()).toBe(dirFor('capture-screenshots'));
       // What the parent passes into `spawn` must be what the parent later reads.
       expect(run.env.RTA_RUN_DIR).toBe(getRunDir());
+      run.close();
+    });
+  });
+
+  describe('beginRun: a runner states whether its server resets hourly', () => {
+    it('refuses a run that does not say', async () => {
+      const { beginRun } = await fresh();
+      expect(() => beginRun({ lock: LOCK, run: 'test:rta' })).toThrow(TypeError);
+      expect(() => beginRun({ lock: LOCK, run: 'test:rta' })).toThrow(/serverResetsHourly/);
+    });
+
+    it('refuses a value that is not a boolean', async () => {
+      const { beginRun } = await fresh();
+      expect(() => beginRun({ lock: LOCK, run: 'test:rta', serverResetsHourly: 'yes' })).toThrow(
+        /serverResetsHourly/,
+      );
+    });
+
+    it('a run that drives no server never warns of the reset', async () => {
+      const { beginRun, runServerResetsHourly } = await fresh();
+      const run = beginRun({ lock: LOCK, run: 'run-roku-tests', serverResetsHourly: false });
+      const text = formatRunSummary(
+        summarizeRun({
+          run: 'run-roku-tests',
+          startedAt: '2026-08-10T14:52:00Z',
+          endedAt: '2026-08-10T15:04:00Z',
+          failures: [],
+          serverResetsHourly: runServerResetsHourly(),
+        }),
+      ).join('\n');
+      expect(text).not.toContain(HOURLY_RESET_NOTE);
       run.close();
     });
   });
@@ -370,7 +410,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // The child stamps every failure against this, so a record that cannot be
       // read back cannot be placed relative to the hourly reset.
       const { beginRun, runStartedAt } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'test:rta' });
+      const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
       expect(runStartedAt()).toBe(run.startedAt);
       run.close();
     });
@@ -385,7 +425,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // Deleting the whole directory is the honest reproduction: `rimraf out/` does not
       // politely remove one file.
       const { beginRun, runProvenance, getRunDir } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'measure' });
+      const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'measure' });
 
       // NOTHING may read provenance before the delete. An earlier draft of this test
       // took a `before` snapshot to compare against, which warmed the very cache the
@@ -406,14 +446,14 @@ describe('the run lifecycle — where a run s records actually land', () => {
 
     it('clears the previous run s failures, so a fold sees only this run', async () => {
       const { beginRun, failuresPath, recordFailure, readFailures } = await fresh();
-      const first = beginRun({ lock: LOCK, run: 'test:rta' });
+      const first = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
       recordFailure({ kind: WAIT_FOR_TIMEOUT, at: '2026-08-10T14:10:00Z' });
       expect(readFailures(failuresPath())).toHaveLength(1);
       vi.spyOn(console, 'log').mockImplementation(() => {});
       first.close();
       vi.restoreAllMocks();
 
-      const second = beginRun({ lock: LOCK, run: 'test:rta' });
+      const second = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
       expect(readFailures(failuresPath())).toEqual([]);
       second.close();
     });
@@ -430,12 +470,12 @@ describe('the run lifecycle — where a run s records actually land', () => {
       vi.useFakeTimers();
       try {
         vi.setSystemTime(new Date('2026-08-10T14:00:00Z'));
-        const first = beginRun({ lock: LOCK, run: 'test:rta' });
+        const first = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
         expect(runStartedAt()).toBe(first.startedAt);
         first.close();
 
         vi.setSystemTime(new Date('2026-08-10T15:30:00Z'));
-        const second = beginRun({ lock: LOCK, run: 'test:rta' });
+        const second = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
         expect(second.startedAt).not.toBe(first.startedAt);
         expect(runStartedAt()).toBe(second.startedAt);
         second.close();
@@ -451,7 +491,12 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // session rather than an iteration. Without it, every failure past the
       // first hour of a watch session is stamped as post-reset.
       const { beginRun, runIsCumulative } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'test:rta:tdd', cumulative: true });
+      const run = beginRun({
+        serverResetsHourly: false,
+        lock: LOCK,
+        run: 'test:rta:tdd',
+        cumulative: true,
+      });
       expect(runIsCumulative()).toBe(true);
       const meta = JSON.parse(fs.readFileSync(path.join(run.recordDir, 'run-meta.json'), 'utf8'));
       expect(meta.cumulative).toBe(true);
@@ -462,26 +507,26 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // Omitted rather than written false, matching `summarizeRun`. A single run is
       // the common case and its record should not grow a field to say so.
       const { beginRun, runIsCumulative } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'test:rta' });
+      const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
       expect(runIsCumulative()).toBe(false);
       const meta = JSON.parse(fs.readFileSync(path.join(run.recordDir, 'run-meta.json'), 'utf8'));
       expect(meta).not.toHaveProperty('cumulative');
       run.close();
     });
 
-    it('stamps `serverResetsHourly: false` into the open, and a missing key reads as resetting', async () => {
+    it('stamps `serverResetsHourly: false` into the open, and a run that says it resets is stamped true', async () => {
       const { beginRun, runServerResetsHourly } = await fresh();
       const priv = beginRun({ lock: LOCK, run: 'test:rta', serverResetsHourly: false });
       expect(runServerResetsHourly()).toBe(false);
       const meta = JSON.parse(fs.readFileSync(path.join(priv.recordDir, 'run-meta.json'), 'utf8'));
       expect(meta.serverResetsHourly).toBe(false);
       priv.close();
-      const plain = beginRun({ lock: LOCK, run: 'test:rta' });
+      const plain = beginRun({ lock: LOCK, run: 'test:rta', serverResetsHourly: true });
       expect(runServerResetsHourly()).toBe(true);
       const plainMeta = JSON.parse(
         fs.readFileSync(path.join(plain.recordDir, 'run-meta.json'), 'utf8'),
       );
-      expect(plainMeta).not.toHaveProperty('serverResetsHourly');
+      expect(plainMeta.serverResetsHourly).toBe(true);
       plain.close();
     });
 
@@ -490,9 +535,14 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // invalidation bug would strand the FLAG as well as the origin, and a watch
       // session opened after a normal run would silently stamp its failures.
       const { beginRun, runIsCumulative } = await fresh();
-      beginRun({ lock: LOCK, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close();
       expect(runIsCumulative()).toBe(false);
-      const watch = beginRun({ lock: LOCK, run: 'test:rta:tdd', cumulative: true });
+      const watch = beginRun({
+        serverResetsHourly: false,
+        lock: LOCK,
+        run: 'test:rta:tdd',
+        cumulative: true,
+      });
       expect(runIsCumulative()).toBe(true);
       watch.close();
     });
@@ -501,7 +551,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
   describe('endRun', () => {
     it('folds the failures into run-meta and appends one ledger line', async () => {
       const { beginRun, recordFailure, readRuns: ledger, runsLedgerPath } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'run-roku-tests' });
+      const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'run-roku-tests' });
       recordFailure({ kind: WAIT_FOR_TIMEOUT, at: '2026-08-10T14:10:00Z' });
       vi.spyOn(console, 'log').mockImplementation(() => {});
       const summary = run.close();
@@ -519,7 +569,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // explicitly would otherwise append the same run to the ledger twice, and an
       // N-run baseline cannot absorb a miscount it has no way to see.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'test:rta' });
+      const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' });
       const first = run.close();
       const second = run.close();
 
@@ -531,7 +581,12 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // Watch mode declares `cumulative` at the OPEN because the exit net may be
       // what closes it, and the net only knows what `beginRun` was told.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
-      const run = beginRun({ lock: LOCK, run: 'test:rta:tdd', cumulative: true });
+      const run = beginRun({
+        serverResetsHourly: false,
+        lock: LOCK,
+        run: 'test:rta:tdd',
+        cumulative: true,
+      });
       run.close(); // the handle carries it: no caller restates it, none can get it wrong
       expect(ledger(runsLedgerPath())[0].cumulative).toBe(true);
     });
@@ -547,7 +602,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       process.env.npm_lifecycle_event = 'test:rta:fast';
       try {
-        beginRun({ lock: LOCK, run: 'test:rta' }).close();
+        beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close();
         const [line] = ledger(runsLedgerPath());
         expect(line.run).toBe('test:rta'); // the shared record directory
         expect(line.variant).toBe('test:rta:fast'); // ...and what actually ran
@@ -559,7 +614,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
     it('falls back to the run kind when the script was invoked by hand', async () => {
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       delete process.env.npm_lifecycle_event;
-      beginRun({ lock: LOCK, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close();
       expect(ledger(runsLedgerPath())[0].variant).toBe('test:rta');
     });
 
@@ -569,7 +624,12 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // three targeted single-screen runs each wrote a line `flake-baseline` would
       // have counted as a clean sample.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
-      beginRun({ lock: LOCK, run: 'test:rta', runnerArgs: ['-t', 'moviesLibraryGenres'] }).close();
+      beginRun({
+        serverResetsHourly: false,
+        lock: LOCK,
+        run: 'test:rta',
+        runnerArgs: ['-t', 'moviesLibraryGenres'],
+      }).close();
       expect(ledger(runsLedgerPath())[0].runnerArgs).toEqual(['-t', 'moviesLibraryGenres']);
     });
 
@@ -580,7 +640,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // "written before this existed", and a key that vanishes at its default is how
       // a row gets silently mis-selected.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
-      beginRun({ lock: LOCK, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close();
       const [line] = ledger(runsLedgerPath());
       expect(line).toHaveProperty('runnerArgs');
       expect(line.runnerArgs).toEqual([]);
@@ -592,7 +652,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // overwrites it. So if the device is not on the ledger line it is nowhere.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       const lock = { meta: { ...LOCK.meta, deviceKey: 'ac4701ca4a5d8a0b' } };
-      beginRun({ lock, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock, run: 'test:rta' }).close();
       expect(ledger(runsLedgerPath())[0].deviceKey).toBe('ac4701ca4a5d8a0b');
     });
 
@@ -603,7 +663,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // honest thing for a baseline to see, and a reason to exclude it.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       const degraded = { meta: { locked: false, mode: 'degraded', degraded: true } };
-      beginRun({ lock: degraded, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock: degraded, run: 'test:rta' }).close();
       expect(ledger(runsLedgerPath())[0].deviceKey).toBeNull();
     });
 
@@ -612,7 +672,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // ledger line is the only place the lock provenance can survive.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       const lock = { meta: { locked: true, mode: 'publisher', degraded: false } };
-      beginRun({ lock, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock, run: 'test:rta' }).close();
       expect(ledger(runsLedgerPath())[0]).toMatchObject({
         locked: true,
         mode: 'publisher',
@@ -623,7 +683,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
     it('records a degraded lock as unlocked and degraded', async () => {
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       const degraded = { meta: { locked: false, mode: 'degraded', degraded: true } };
-      beginRun({ lock: degraded, run: 'test:rta' }).close();
+      beginRun({ serverResetsHourly: false, lock: degraded, run: 'test:rta' }).close();
       expect(ledger(runsLedgerPath())[0]).toMatchObject({
         locked: false,
         mode: 'degraded',
@@ -635,6 +695,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       const reason = 'RTA_SKIP_LOCK=1 was set explicitly';
       beginRun({
+        serverResetsHourly: false,
         lock: { meta: { locked: false, mode: 'degraded', degraded: true, reason } },
         run: 'test:rta',
       }).close();
@@ -654,7 +715,9 @@ describe('the run lifecycle — where a run s records actually land', () => {
       // the real unavailable path, not a mock. Bookkeeping must never fail a
       // device run, and an export/tarball checkout is a fine place to run one.
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
-      expect(() => beginRun({ lock: LOCK, run: 'test:rta' }).close()).not.toThrow();
+      expect(() =>
+        beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close(),
+      ).not.toThrow();
       const [line] = ledger(runsLedgerPath());
       expect(line.commit).toBeNull();
       expect(line.dirty).toBeNull();
@@ -690,7 +753,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
           readRuns: ledger,
           runsLedgerPath,
         } = await import('../../../scripts/run-record.js');
-        beginRun({ lock: LOCK, run: 'test:rta' }).close();
+        beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close();
         return ledger(runsLedgerPath())[0];
       } finally {
         vi.doUnmock('node:child_process');
@@ -759,7 +822,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
 
       const runOnce = async () => {
         const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
-        beginRun({ lock: LOCK, run: 'test:rta' }).close();
+        beginRun({ serverResetsHourly: false, lock: LOCK, run: 'test:rta' }).close();
         return ledger(runsLedgerPath())[0];
       };
 
@@ -801,7 +864,7 @@ describe('the run lifecycle — where a run s records actually land', () => {
       const { beginRun, readRuns: ledger, runsLedgerPath } = await fresh();
       process.env.npm_lifecycle_event = 'screenshots:capture';
       try {
-        const run = beginRun({ lock: LOCK, run: 'capture-screenshots' });
+        const run = beginRun({ serverResetsHourly: false, lock: LOCK, run: 'capture-screenshots' });
         delete process.env.npm_lifecycle_event; // gone by close time; the open already read it
         run.close();
         expect(ledger(runsLedgerPath())[0].variant).toBe('screenshots:capture');
@@ -840,7 +903,7 @@ describe('the process-exit net — the fold nobody calls', () => {
   /** Run `body` in a fresh node process rooted at the temp dir, and read its ledger back. */
   const inSubprocess = (body, { exitCode = 0, open = {} } = {}) => {
     const probe = path.join(tmpDir, 'probe.mjs');
-    const opts = { lock: LOCK, run: 'test:rta', ...open };
+    const opts = { lock: LOCK, run: 'test:rta', serverResetsHourly: false, ...open };
     fs.writeFileSync(
       probe,
       `import { beginRun } from ${JSON.stringify(runRecord)};\n` +

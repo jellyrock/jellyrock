@@ -263,7 +263,8 @@ async function main() {
   // the two surviving explanations (contention on the shared demo account, plain
   // flake) are both fixture-side. A run that straddled the hourly reset is now
   // visible after the fact instead of needing to be reconstructed.
-  const run = beginRun({ lock, run: 'run-roku-tests' });
+  // A Rooibos run drives no server, so there is no hourly reset to warn of.
+  const run = beginRun({ lock, run: 'run-roku-tests', serverResetsHourly: false });
   // Guarded because `done` is both the normal exit AND the signal handler: a
   // Ctrl-C arriving while the release is in flight would otherwise re-enter and
   // release twice. The fold itself is idempotent, so the guard is about the lock.
