@@ -30,6 +30,8 @@ CI starts a fresh test server on the runner's host for each run and reads the se
 
 Each self-hosted job starts with a fresh `.git` (the RTA job) or an empty workspace (the device job), because the runner's work folder persists between jobs.
 
+Both device workflows set `DEVICE_STATE_IN_CHECKOUT=1`, so a run's records stay in the checkout's `.device-runs/` (or under `RTA_STATE_ROOT`) instead of the runner user's [device state folder](../architecture/device-runs.md#where-run-history-lives). The device job uploads that run's `runs.jsonl` for its time check, and a per-user folder on the self-hosted runner is never cleared, so each upload would carry every past run.
+
 ## Verify a release candidate
 
 The **verdict** check on the release PR does this check for you. On a push whose RTA run was skipped (a bot push, or a push that changes nothing RTA can observe), it looks back through the branch for a passing run that still covers the head. It reports `passed, carried from <sha>` when it finds one, which means every push since that pass was a bot push or changed nothing RTA can observe. It fails as `not-run` when it finds none: dispatch **RTA Functional Tests** at the head SHA. A proof artifact expires after 30 days (`retention-days: 30`), so an older proof no longer carries.

@@ -92,7 +92,7 @@ For a diagnostic that must appear before the manager exists, see the [logging gu
 
 ## Masking what a line could leak
 
-Console logs get shared: pasted into issues, and copied into `.device-runs/` by `scripts/lib/console-capture.js`. A log a user sends from the app must be safe to paste publicly too, so it has to be masked before it is kept anywhere. So `Logger.log()` passes every line through `log.Redactor` (in [`source/logging/Logger.bs`](../../source/logging/Logger.bs)) before it is written, in every build:
+Console logs get shared: pasted into issues, and copied into the [device state folder](device-runs.md#where-run-history-lives) by `scripts/lib/console-capture.js`. A log a user sends from the app must be safe to paste publicly too, so it has to be masked before it is kept anywhere. So `Logger.log()` passes every line through `log.Redactor` (in [`source/logging/Logger.bs`](../../source/logging/Logger.bs)) before it is written, in every build:
 
 | Found | Becomes |
 |---|---|

@@ -182,18 +182,22 @@ describe('the run ledger lives outside the build output directory', () => {
   // immediately before each run that was meant to append to it. The documented N-run
   // baseline would have ended with exactly one line, and nothing would have said so.
 
-  // `LEDGER_ROOT` is the RELATIVE path `.device-runs`, so anything in here that
-  // opens a run resolves it against `process.cwd()` and writes into the real
-  // checkout's ledger. Any block that calls `beginRun` needs its own cwd: the
-  // lifecycle describe below chdir's for the same reason. Not optional even
-  // where a case looks read-only: `close()` is what appends, and it is easy to
+  // `DEVICE_STATE_IN_CHECKOUT=1` makes `LEDGER_ROOT` the RELATIVE path `.device-runs`,
+  // so anything in here that opens a run resolves it against `process.cwd()` and
+  // writes into the real checkout's ledger. Any block that calls `beginRun` needs its
+  // own cwd: the lifecycle describe below chdir's for the same reason. Not optional
+  // even where a case looks read-only: `close()` is what appends, and it is easy to
   // add a case that opens a run to reach the path it wants to assert on.
   let cwd;
   beforeEach(() => {
     cwd = process.cwd();
     process.chdir(tmpDir);
+    process.env.DEVICE_STATE_IN_CHECKOUT = '1';
   });
-  afterEach(() => process.chdir(cwd));
+  afterEach(() => {
+    process.chdir(cwd);
+    delete process.env.DEVICE_STATE_IN_CHECKOUT;
+  });
 
   const buildScriptsWipeOut = () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
@@ -339,14 +343,18 @@ describe('the run lifecycle — where a run s records actually land', () => {
   });
   afterAll(() => process.setMaxListeners(maxListeners));
 
+  // In-checkout state, so each case's records land under its own temp root, never in the
+  // per-user folder the other test files share.
   beforeEach(() => {
     cwd = process.cwd();
     process.chdir(tmpDir);
     delete process.env.RTA_RUN_DIR;
+    process.env.DEVICE_STATE_IN_CHECKOUT = '1';
   });
   afterEach(() => {
     process.chdir(cwd);
     delete process.env.RTA_RUN_DIR;
+    delete process.env.DEVICE_STATE_IN_CHECKOUT;
   });
 
   describe('getRunDir precedence', () => {
@@ -913,8 +921,9 @@ describe('the process-exit net — the fold nobody calls', () => {
     const result = spawnSync(process.execPath, [probe], {
       cwd: tmpDir,
       encoding: 'utf8',
-      // The provenance the fold must carry across, whichever path does the folding.
-      env: { ...process.env, npm_lifecycle_event: 'test:rta:fast' },
+      // The provenance the fold must carry across, whichever path does the folding, and
+      // in-checkout state so the ledger lands under the temp root.
+      env: { ...process.env, npm_lifecycle_event: 'test:rta:fast', DEVICE_STATE_IN_CHECKOUT: '1' },
     });
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(exitCode);

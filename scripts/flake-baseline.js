@@ -33,6 +33,7 @@ import { execFileSync } from 'node:child_process';
 
 import { readRuns, runDir, RUN_OUTCOMES, SAMPLE_OUTCOMES } from './run-record.js';
 import { AFFECTED_VARIANT } from './lib/rta-execution.js';
+import { deviceStateRoot } from './lib/device-state-path.cjs';
 
 /**
  * The variants that measure the same thing for a FLAKE rate.
@@ -47,7 +48,7 @@ export const FLAKE_VARIANTS = ['test:rta', 'test:rta:fast'];
 
 /** The ledger a run kind appends to, derived from `runDir`, never a second mapping. */
 export const ledgerFor = (run) =>
-  path.join('.device-runs', path.basename(runDir(run)), 'runs.jsonl');
+  path.join(deviceStateRoot(), path.basename(runDir(run)), 'runs.jsonl');
 
 /**
  * Partition a ledger into the runs a baseline may count and the runs it may not.
@@ -260,32 +261,6 @@ export function hourCrossings(samples) {
  * decides it measures the same thing.
  */
 export const SPEC_VARIANTS = [...FLAKE_VARIANTS, AFFECTED_VARIANT];
-
-/** Every checkout of this repo (`git worktree list`), the main clone first. */
-export function listCheckouts(git = (args) => execFileSync('git', args, { encoding: 'utf8' })) {
-  return git(['worktree', 'list', '--porcelain'])
-    .split('\n')
-    .filter((line) => line.startsWith('worktree '))
-    .map((line) => line.slice('worktree '.length));
-}
-
-/**
- * One ledger read from every checkout, since each keeps its own. A run seen twice (a
- * copied ledger) counts once: no two runs share a device and a start time.
- */
-export function readPooledRuns(relative, checkouts = listCheckouts()) {
-  const seen = new Set();
-  const runs = [];
-  for (const file of new Set(checkouts.map((checkout) => path.join(checkout, relative)))) {
-    for (const r of readRuns(file)) {
-      const key = `${r.deviceKey}|${r.startedAt}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      runs.push(r);
-    }
-  }
-  return runs;
-}
 
 /**
  * A spec's clean runs on one device, newest first. A run counts when it reached a verdict on
@@ -531,9 +506,9 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
       console.log('--spec needs --device <key>; device keys come from npm run device:status.');
       process.exit(1);
     }
-    const pooled = readPooledRuns(ledgerFor(run));
-    const spec = resolveSpec(pooled, specArg);
-    const samples = spec ? specSamples(pooled, { spec, deviceKey }) : [];
+    const runs = readRuns(ledgerFor(run));
+    const spec = resolveSpec(runs, specArg);
+    const samples = spec ? specSamples(runs, { spec, deviceKey }) : [];
     if (!samples.length) {
       console.log(`no clean run of ${specArg} on ${deviceKey}`);
       process.exit(0);

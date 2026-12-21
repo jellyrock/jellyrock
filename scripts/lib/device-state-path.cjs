@@ -12,6 +12,11 @@ function jellyrockStateHome(env = process.env) {
   return path.join(state, 'jellyrock');
 }
 
+/** Where local device runs keep their history: one folder per user, shared by every checkout. */
+function localStateRoot(env = process.env) {
+  return path.join(jellyrockStateHome(env), 'device-runs');
+}
+
 function defaultCiStateRoot(env = process.env) {
   return path.join(jellyrockStateHome(env), 'rta-ci');
 }
@@ -45,11 +50,26 @@ function privateStateRoot(root, cwd = process.cwd(), { create = false } = {}) {
   return canonical;
 }
 
+/**
+ * Where run ledgers, run records, measurements, registry snapshots and accepted records go.
+ *
+ * Local runs share one private per-user folder, so the history outlives the checkout that
+ * wrote it. A CI device job sets `DEVICE_STATE_IN_CHECKOUT=1` and keeps the checkout's
+ * `.device-runs/`: it uploads the run's `runs.jsonl` and compares it against other runs'
+ * uploads, and on a self-hosted runner a per-user ledger would carry every past run.
+ */
 function deviceStateRoot() {
   const override = process.env.RTA_STATE_ROOT;
-  return override ? privateStateRoot(override) : LOCAL_ROOT;
+  if (override) return privateStateRoot(override);
+  if (process.env.DEVICE_STATE_IN_CHECKOUT === '1') return LOCAL_ROOT;
+  return privateStateRoot(localStateRoot(), process.cwd(), { create: true });
 }
 
+/**
+ * Every folder a registry snapshot may sit in, the state root first. The checkout's
+ * `.device-runs/` and `out/rta/` stay on the list so a snapshot an older run left there is
+ * still found and restorable.
+ */
 function snapshotRoots() {
   const root = deviceStateRoot();
   return root === LOCAL_ROOT ? [root, LEGACY_ROOT] : [root, LOCAL_ROOT, LEGACY_ROOT];
@@ -104,6 +124,7 @@ module.exports = {
   deviceStateRoot,
   findSnapshot,
   jellyrockStateHome,
+  localStateRoot,
   privateStateRoot,
   safeDeviceHost,
   snapshotRoots,

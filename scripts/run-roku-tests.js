@@ -284,7 +284,7 @@ async function main() {
     console.error(e.message);
     process.exit(1);
   }
-  // Records to `.device-runs/device/`, not `.device-runs/rta/`: this is the Rooibos runner, and it
+  // Records to `device/` under the device state root, not `rta/`: this is the Rooibos runner, and it
   // used to overwrite the RTA suite's run record on a path named for the other
   // harness. The window it stamps is not decoration: #800 went red on
   // `SessionManagement.spec.bs` -> "connects to Jellyfin stable demo server", and

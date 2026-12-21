@@ -42,8 +42,8 @@
  * that means "copy a file aside after each run, and lose the run if you forget
  * once": deterministic bookkeeping done by a human N times over.
  *
- * It lives under `.device-runs/`, not `out/`, because every `build*` script a
- * device run uses starts with `rimraf build/ out/`.
+ * It lives under the device state root (`deviceStateRoot()`), not `out/`, because every
+ * `build*` script a device run uses starts with `rimraf build/ out/`.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -207,7 +207,7 @@ const activeLedgerRoot = () => activeAttemptDir ?? deviceStateRoot();
  * The ACCUMULATOR: one line per completed run, never reset.
  *
  * Keyed off the run directory's own name, so it stays per-run-kind without
- * introducing a second mapping to keep in sync: `out/rta` -> `.device-runs/rta`.
+ * introducing a second mapping to keep in sync: `out/rta` -> `<state root>/rta`.
  */
 export const runsLedgerPath = () => ledgerPath('runs.jsonl');
 
@@ -1657,8 +1657,8 @@ export function beginRun({
   // no second definition of the record to drift from `writeRunMeta`'s merge of
   // `lock.meta`. The file stays the source of truth for every OTHER process.
   //
-  // The header's rule already covers this hazard for the LEDGER ("It lives under
-  // `.device-runs/`, not `out/`, because every `build*` script a device run uses starts
+  // The header's rule already covers this hazard for the LEDGER ("It lives under the
+  // device state root, not `out/`, because every `build*` script a device run uses starts
   // with `rimraf build/ out/`"). `run-meta.json` stayed behind under `out/` until the
   // per-run files moved too (see `deviceScope`); caching is what made it safe until then.
   runMeta();

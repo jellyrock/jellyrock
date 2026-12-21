@@ -504,7 +504,7 @@ describe('a snapshot says which process owns it', () => {
     }
   });
 
-  // The real writer, into a temp dir: `.device-runs/` belongs to real device runs
+  // The real writer, into a temp dir: the state root belongs to real device runs
   // and the suite fails if anything here writes there.
   const writeInto = () => writeSnapshotFile({}, path.join(dir, `registry-${HOST}.json`));
 
@@ -566,13 +566,16 @@ describe('snapshotRegistry refuses a device another run still owns', () => {
     process.env.ROKU_IP = HOST;
     process.env.ROKU_PASSWORD = 'not-a-real-password';
     setupRtaEnv();
-    // `SNAPSHOT_DIR` is relative, so the snapshot a run finds is the one under CWD.
-    // That is what lets this exercise the real function without writing into the
-    // repo's `.device-runs/`, which `no-durable-writes.js` fails the suite over.
+    // With `DEVICE_STATE_IN_CHECKOUT=1` the snapshot directory is relative, so the
+    // snapshot a run finds is the one under CWD. That is what lets this exercise the
+    // real function without writing into the repo's `.device-runs/`, which
+    // `no-durable-writes.js` fails the suite over.
+    process.env.DEVICE_STATE_IN_CHECKOUT = '1';
     process.chdir(dir);
   });
   afterEach(() => {
     process.chdir(cwd);
+    delete process.env.DEVICE_STATE_IN_CHECKOUT;
     fs.rmSync(dir, { recursive: true, force: true });
     for (const [key, value] of [
       ['ROKU_IP', realEnv.ip],

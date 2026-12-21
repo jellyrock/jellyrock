@@ -1111,7 +1111,7 @@ const record = {
   samples,
 };
 
-// Under `.device-runs/measure/`, not `run.dir`. `beginRun` hands back a directory
+// Under the device state root's `measure/` (`measurementsLedgerPath()`), not `run.dir`. `beginRun` hands back a directory
 // under `out/`, and every `build*` script but `build:analysis` opens with `rimraf out/`,
 // so a series that took an hour of exclusive device time would be destroyed by the
 // next build, which is exactly the defect that moved the run ledger out of `out/` in

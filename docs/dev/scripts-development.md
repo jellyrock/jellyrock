@@ -141,11 +141,13 @@ Plugin settings go in through the `Program` options. To override a default, pass
 
 The tier 1 harness is synchronous, because `program.validate()` is. The transpile harness is `async`, because `getTranspiledFileContents` is. The virtual-file harness is synchronous, and uses `beforeEach` and `afterEach` to create and remove its temporary folder.
 
-### A test must not write into `.device-runs/`
+### A test must not write into device run history
 
-`.device-runs/` keeps the records of real device runs: the ledger each kind of run reads its baseline from, and one record folder per device. `npm run test:scripts` runs without hardware, so it must never touch that folder.
+Your [device state folder](../architecture/device-runs.md#where-run-history-lives) keeps the records of real device runs: the ledger each kind of run reads its baseline from, and one record folder per device. A CI device job keeps the same records in the checkout's `.device-runs/`. `npm run test:scripts` runs without hardware, so it must never touch either.
 
-The trap: [`scripts/run-record.js`](../../scripts/run-record.js) finds the folder through a relative `LEDGER_ROOT`, which resolves against `process.cwd()`. A test that calls `beginRun` or `endRun` (or anything that reaches `runsLedgerPath`) from the default working folder writes into your checkout's real ledger on every run, without a warning. Any test of that lifecycle needs its own working folder:
+The suite's `globalSetup` points `XDG_STATE_HOME` at a fresh temporary folder and clears `DEVICE_STATE_IN_CHECKOUT` and `RTA_STATE_ROOT`, so a test that opens a run writes into that throwaway folder. Every test file shares it, so a test that reads back what a run wrote gives itself its own folder: a temporary `XDG_STATE_HOME`, or `DEVICE_STATE_IN_CHECKOUT=1` with its own working folder.
+
+The trap with `DEVICE_STATE_IN_CHECKOUT=1`: [`scripts/run-record.js`](../../scripts/run-record.js) then finds the folder through the relative `.device-runs`, which resolves against `process.cwd()`. A test that calls `beginRun` or `endRun` (or anything that reaches `runsLedgerPath`) from the default working folder writes into your checkout's `.device-runs/`, without a warning. Such a test needs its own working folder:
 
 ```js
 let cwd;
@@ -158,7 +160,7 @@ afterEach(() => process.chdir(cwd));
 
 Don't point `RTA_RECORD_DIR` at a temporary folder instead. Several of these tests check how the path is worked out when that variable is unset, so setting it makes them pass while checking nothing.
 
-A `globalSetup` guard, [`tests/scripts/setup/no-durable-writes.js`](../../tests/scripts/setup/no-durable-writes.js), fails the suite if `.device-runs/` or `out/` changed during the run, and prints what changed. `out/` holds the `jellyrock.zip` a device run sideloads, so a test that runs BrighterScript or `create-package.cjs` gives it a temporary folder: `transpileWithPlugin` makes its own, and `create-package.cjs` takes `--out-dir` and `--staging-dir`. It runs once around the whole suite, not per file, so it can say what was written but not which test wrote it. The leaked record usually tells you, since it carries the fixture's own `deviceKey` and `run`.
+A `globalSetup` guard, [`tests/scripts/setup/no-durable-writes.js`](../../tests/scripts/setup/no-durable-writes.js), fails the suite if your real device state folder, `.device-runs/` or `out/` changed during the run, and prints what changed. `out/` holds the `jellyrock.zip` a device run sideloads, so a test that runs BrighterScript or `create-package.cjs` gives it a temporary folder: `transpileWithPlugin` makes its own, and `create-package.cjs` takes `--out-dir` and `--staging-dir`. It runs once around the whole suite, not per file, so it can say what was written but not which test wrote it. The leaked record usually tells you, since it carries the fixture's own `deviceKey` and `run`.
 
 Under `test:scripts:tdd` (watch mode), the guard reports when you quit, not between reruns: Vitest only tears down a `globalSetup` in `Vitest.close()`. It takes its snapshot when the session starts, so nothing escapes; the report arrives late.
 

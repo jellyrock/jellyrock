@@ -8,7 +8,6 @@
  * moved into code, so the cases that used to be prose caveats are asserted here.
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -19,8 +18,6 @@ import {
   ledgerFor,
   hourCrossings,
   headMatcher,
-  listCheckouts,
-  readPooledRuns,
   resolveSpec,
   reportBaseline,
   reportSpecHistory,
@@ -369,9 +366,12 @@ describe('the hourly reset, which invalidates a series without changing any run'
 });
 
 describe('which ledger a run kind reads', () => {
-  it('derives the path from the record module, with no second mapping', () => {
-    expect(ledgerFor('test:rta')).toBe('.device-runs/rta/runs.jsonl');
-    expect(ledgerFor('run-roku-tests')).toBe('.device-runs/device/runs.jsonl');
+  it('derives the path from the record module and the state root, with no second mapping', () => {
+    const root = path.join(process.env.XDG_STATE_HOME, 'jellyrock', 'device-runs');
+    expect(ledgerFor('test:rta')).toBe(path.join(fs.realpathSync(root), 'rta', 'runs.jsonl'));
+    expect(ledgerFor('run-roku-tests')).toBe(
+      path.join(fs.realpathSync(root), 'device', 'runs.jsonl'),
+    );
   });
 });
 
@@ -482,33 +482,6 @@ describe("a spec's clean history", () => {
     expect(isHeadNow('abcdef012')).toBe(true);
     expect(isHeadNow('abcdef999')).toBe(false);
     expect(isHeadNow(undefined)).toBe(false);
-  });
-
-  it("reads every checkout's ledger once and counts a copied run once", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flake-pool-'));
-    try {
-      const relative = path.join('.device-runs', 'rta', 'runs.jsonl');
-      const write = (name, rows) => {
-        const dir = path.join(root, name, '.device-runs', 'rta');
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(
-          path.join(dir, 'runs.jsonl'),
-          rows.map((r) => JSON.stringify(r)).join('\n') + '\n',
-        );
-        return path.join(root, name);
-      };
-      const shared = specRow('passed', { startedAt: 'T1' });
-      const a = write('a', [shared]);
-      const b = write('b', [shared, specRow('failed', { startedAt: 'T2' })]);
-      expect(readPooledRuns(relative, [a, b, a])).toHaveLength(2);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it('lists checkouts from git worktree list', () => {
-    const git = () => 'worktree /one\nHEAD abc\nbranch refs/heads/x\n\nworktree /two\nHEAD def\n';
-    expect(listCheckouts(git)).toEqual(['/one', '/two']);
   });
 
   it('folds specs that passed at this commit and never split into one line, and shows a split one in full', () => {

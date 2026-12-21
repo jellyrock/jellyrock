@@ -147,7 +147,7 @@ export function parseRam(cell) {
 
 /**
  * Megabytes -> the tier LABEL, in the exact spelling already written into
- * `.device-runs/measure/measurements.jsonl`.
+ * `measure/measurements.jsonl` under the device state root (`deviceStateRoot()`).
  *
  * Not cosmetic: real measurement records carry `ramTier: "1GB"`, and tier 3 compares
  * arms on that string. Changing the spelling would silently make every recorded line

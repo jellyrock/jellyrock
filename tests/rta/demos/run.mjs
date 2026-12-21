@@ -207,7 +207,7 @@ async function main() {
   // party driving the device mid-take does not only fail, it silently ruins
   // footage that looks fine until playback.
   activeLock = await acquireDeviceLock({ what: `demo:${take.name}` });
-  // Records to `.device-runs/demo/runs/<device>/`. Takes drive the same navs as the suite, so a nav that
+  // Records to `demo/runs/<device>/` under the device state root. Takes drive the same navs as the suite, so a nav that
   // times out mid-recording now leaves the device state behind instead of only a
   // ruined take.
   const run = beginRun({

@@ -58,6 +58,9 @@ permissions:
 env:
   RTA_NIGHTLY_END: "02:55"
   RTA_NIGHTLY_TZ: America/New_York
+  # A step without RTA_STATE_ROOT keeps device state in the checkout's .device-runs/, never in
+  # the self-hosted runner's per-user state folder, where it would never be cleared.
+  DEVICE_STATE_IN_CHECKOUT: '1'
 
 defaults:
   run:

@@ -80,6 +80,11 @@ concurrency:
 permissions:
   contents: read
 
+# Device state stays in the checkout's .device-runs/: the job uploads this run's runs.jsonl,
+# and on the self-hosted runner the per-user state folder would carry every past run.
+env:
+  DEVICE_STATE_IN_CHECKOUT: '1'
+
 jobs:
   check-skip:
     runs-on: ubuntu-latest

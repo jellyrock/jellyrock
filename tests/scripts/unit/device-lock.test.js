@@ -1802,6 +1802,52 @@ describe('device-lock: accepted-residue report', () => {
   });
 });
 
+// Local history lives in one per-user folder, but a snapshot an older run left in this
+// checkout's `.device-runs/` is still a device that was not put back, so `status`
+// reads every snapshot root.
+describe('device-lock: status reads every snapshot root', () => {
+  let tmp;
+  let cwd;
+  let saved;
+  let home;
+
+  beforeEach(() => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'status-roots-')));
+    fs.mkdirSync(path.join(tmp, 'checkout'));
+    cwd = process.cwd();
+    process.chdir(path.join(tmp, 'checkout'));
+    saved = process.env.XDG_STATE_HOME;
+    process.env.XDG_STATE_HOME = path.join(tmp, 'state');
+    home = path.join(tmp, 'state', 'jellyrock', 'device-runs');
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+    fs.mkdirSync('.device-runs');
+  });
+  afterEach(() => {
+    process.chdir(cwd);
+    if (saved === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = saved;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('reports a snapshot in the per-user folder and one an older run left in the checkout', () => {
+    fs.writeFileSync(path.join(home, 'registry-192.0.2.21.json'), '{');
+    fs.writeFileSync(path.join('.device-runs', 'registry-192.0.2.22.json'), '{');
+    const lines = mod._internals.recoveryStatusLines();
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('ROKU_IP=192.0.2.21 npm run rta:restore');
+    expect(lines[1]).toContain('ROKU_IP=192.0.2.22 npm run rta:restore');
+  });
+
+  it('withholds the recovery command when two roots hold a snapshot for one device', () => {
+    fs.writeFileSync(path.join(home, `registry-${DEVICE}.json`), '{');
+    fs.writeFileSync(path.join('.device-runs', `registry-${DEVICE}.json`), '{');
+    const lines = mod._internals.recoveryStatusLines();
+    expect(lines).toEqual([
+      'Multiple registry snapshots exist for a device. Recovery requires operator review.',
+    ]);
+  });
+});
+
 describe('device-lock: hold (F5 debug sessions)', () => {
   // VS Code's F5 deploys through the BrightScript extension, not an npm script, so the
   // lock is held by a long-lived `hold` process that a background preLaunchTask starts

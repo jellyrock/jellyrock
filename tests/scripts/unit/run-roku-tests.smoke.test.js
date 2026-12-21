@@ -45,7 +45,10 @@ describe('run-roku-tests (smoke)', () => {
   });
 
   it('records a run whose build never started as crashed, not failed', () => {
-    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'run-roku-tests-'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'run-roku-tests-'));
+    const cwd = path.join(tmp, 'checkout');
+    const stateHome = path.join(tmp, 'state');
+    fs.mkdirSync(cwd);
     try {
       const { exitCode, stdout } = spawnScript('scripts/run-roku-tests.js', [], {
         cwd,
@@ -55,18 +58,23 @@ describe('run-roku-tests (smoke)', () => {
           RTA_SKIP_LOCK: '1',
           RTA_REQUIRE_LOCK: '',
           PATH: process.env.PATH,
+          XDG_STATE_HOME: stateHome,
         },
       });
       expect(exitCode).toBe(1);
+      expect(fs.existsSync(path.join(cwd, '.device-runs'))).toBe(false);
       const ledger = fs
-        .readFileSync(path.join(cwd, '.device-runs', 'device', 'runs.jsonl'), 'utf8')
+        .readFileSync(
+          path.join(stateHome, 'jellyrock', 'device-runs', 'device', 'runs.jsonl'),
+          'utf8',
+        )
         .trim()
         .split('\n')
         .map((line) => JSON.parse(line));
       expect(ledger.map((entry) => entry.outcome)).toEqual(['crashed']);
       expect(stdout).toMatch(/Nobody closed it/);
     } finally {
-      fs.rmSync(cwd, { recursive: true, force: true });
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

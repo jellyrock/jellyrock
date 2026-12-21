@@ -127,7 +127,7 @@ latest-rows size recompute by remove 1 insert 0 at remove:activeRecordings
 | `insert` | Recomputes from `populateRowFromData`'s insert branch: a section without a row gained one |
 | `at` | The section IDs behind those counts, in the order they fired; `-` when only the end-of-run flush ran |
 
-**`calls - remove - insert` is the end-of-run flush, so it is 0 or 1.** Any other value means a recompute came by a path neither counter tags. No gate checks it, so check it yourself on every arm, over `.device-runs/measure/measurements.jsonl`:
+**`calls - remove - insert` is the end-of-run flush, so it is 0 or 1.** Any other value means a recompute came by a path neither counter tags. No gate checks it, so check it yourself on every arm, over `measure/measurements.jsonl` in your [device state folder](../architecture/device-runs.md#where-run-history-lives):
 
 ```js
 s.timings.sizeCalls - s.timings.sizeRemove - s.timings.sizeInsert  // must be 0 or 1
