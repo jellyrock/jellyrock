@@ -63,12 +63,29 @@ namespace tests
       super.afterEach()
     end function
 
+    ' Whether this Roku decodes HEVC in the given container, asked the way
+    ' getTranscodingProfiles() asks before it lists hevc for that container. Only 4K Rokus do.
+    private function decodesHevcIn(container as string) as boolean
+      return CreateObject("roDeviceInfo").CanDecodeVideo({ Codec: "hevc", Container: container }).Result = true
+    end function
+
+    private function assertNoHevc(profile as object)
+      codecs = profile.VideoCodec.split(",")
+      m.assertTrue(codecIndex(codecs, "hevc") < 0, "a Roku without HEVC lists no hevc in " + profile.VideoCodec)
+      m.assertTrue(codecIndex(codecs, "h264") >= 0, "h264 is listed in " + profile.VideoCodec)
+    end function
+
     private function assertHevcFirst(postData as object)
       profiles = m.videoTranscodingProfiles(postData)
       m.assertTrue(profiles.count() > 0, "the fixture needs a video transcoding profile")
       for each profile in profiles
-        codecs = profile.VideoCodec.split(",")
-        m.assertTrue(codecIndex(codecs, "hevc") < codecIndex(codecs, "h264"), "hevc comes before h264 in " + profile.VideoCodec)
+        if m.decodesHevcIn(profile.Container)
+          codecs = profile.VideoCodec.split(",")
+          m.assertTrue(codecIndex(codecs, "hevc") >= 0, "hevc is listed in " + profile.VideoCodec)
+          m.assertTrue(codecIndex(codecs, "hevc") < codecIndex(codecs, "h264"), "hevc comes before h264 in " + profile.VideoCodec)
+        else
+          m.assertNoHevc(profile)
+        end if
       end for
     end function
 
@@ -76,8 +93,13 @@ namespace tests
       profiles = m.videoTranscodingProfiles(postData)
       m.assertTrue(profiles.count() > 0, "the fixture needs a video transcoding profile")
       for each profile in profiles
-        codecs = profile.VideoCodec.split(",")
-        m.assertTrue(codecIndex(codecs, "h264") < codecIndex(codecs, "hevc"), "h264 stays first in " + profile.VideoCodec)
+        if m.decodesHevcIn(profile.Container)
+          codecs = profile.VideoCodec.split(",")
+          m.assertTrue(codecIndex(codecs, "hevc") >= 0, "hevc is listed in " + profile.VideoCodec)
+          m.assertTrue(codecIndex(codecs, "h264") < codecIndex(codecs, "hevc"), "h264 stays first in " + profile.VideoCodec)
+        else
+          m.assertNoHevc(profile)
+        end if
       end for
     end function
 
@@ -130,14 +152,7 @@ namespace tests
 
     @it("lists hevc before h264 when the video is not copied, so a server that encodes HEVC keeps 4K")
     function _()
-      profiles = m.videoTranscodingProfiles(m.build(true))
-
-      m.assertTrue(profiles.count() > 0, "the fixture needs a video transcoding profile")
-      for each profile in profiles
-        codecs = profile.VideoCodec.split(",")
-        m.assertTrue(codecIndex(codecs, "hevc") >= 0, "hevc is listed")
-        m.assertTrue(codecIndex(codecs, "hevc") < codecIndex(codecs, "h264"), "hevc comes before h264 in " + profile.VideoCodec)
-      end for
+      m.assertHevcFirst(m.build(true))
     end function
 
     @it("keeps the profile's own order in a normal request")
@@ -145,11 +160,7 @@ namespace tests
       copying = m.videoTranscodingProfiles(m.build(false))
       reencoding = m.videoTranscodingProfiles(m.build(true))
 
-      m.assertTrue(copying.count() > 0, "the fixture needs a video transcoding profile")
-      for each profile in copying
-        codecs = profile.VideoCodec.split(",")
-        m.assertTrue(codecIndex(codecs, "h264") < codecIndex(codecs, "hevc"), "h264 stays first in " + profile.VideoCodec)
-      end for
+      m.assertH264First(m.build(false))
       m.assertEqual(reencoding.count(), copying.count())
     end function
 

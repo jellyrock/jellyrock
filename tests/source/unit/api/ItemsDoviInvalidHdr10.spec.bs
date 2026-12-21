@@ -44,10 +44,20 @@ namespace tests
       return buildPlaybackInfoPostData("dovi", -1, SubtitleSelection.NONE, 0&, versions)
     end function
 
+    ' Whether this Roku decodes HEVC, asked the way getCodecProfiles() asks before it adds the
+    ' HEVC codec profile. Only 4K Rokus do.
+    private function decodesHevc() as boolean
+      return CreateObject("roDeviceInfo").CanDecodeVideo({ Codec: "hevc" }).Result = true
+    end function
+
     ' The request's HEVC range types as a list. The device profile comes from this Roku and its
-    ' TV, so a test reads whether they take HDR10 rather than assuming it.
+    ' TV, so a test reads whether they take HEVC and HDR10 rather than assuming either.
     private function hevcRangeTypes(postData as object) as object
       rangeTypes = hevcRangeTypesOfProfile(postData.DeviceProfile)
+      if not m.decodesHevc()
+        m.assertFalse(isValidAndNotEmpty(rangeTypes), "a Roku without HEVC lists no HEVC range types")
+        return []
+      end if
       m.assertTrue(isValidAndNotEmpty(rangeTypes), "the device profile needs HEVC range types")
       if not isValidAndNotEmpty(rangeTypes) then return []
       return rangeTypes.split("|")
@@ -234,7 +244,8 @@ namespace tests
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("in the PlaybackInfo request")
     ' These use this Roku's own device profile, so they check the call in buildPlaybackInfoPostData
-    ' only on a TV that takes HDR10; on any other they check that nothing is added.
+    ' only on a TV that takes HDR10; on any other Roku or TV, one without HEVC included, they check
+    ' that nothing is added.
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
     @it("lists DOVIInvalid for HEVC exactly when this display takes HDR10")
