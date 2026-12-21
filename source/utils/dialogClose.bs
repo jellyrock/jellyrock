@@ -21,8 +21,8 @@ import "pkg:/source/utils/overlayDialog.bs"
 ' THE REDIRECT. returnFocusTo can sit in a screen the viewer has left: the dialog opened over
 ' screen A, a navigation then made screen B the active routed view. Focus then goes to the active
 ' view's own handleFocus, so B restores its focus instead of A's hidden node. A returnFocusTo
-' outside every screen (the overhang, AppWaitHost) keeps the plain setFocus, and so does an
-' invalid active view.
+' outside every screen (the overhang, AppWaitHost) is handed back through restoreFocus, and so
+' is one when the active view is invalid.
 '
 ' Callers keep their own bookkeeping (the once-only flag, the `closed` signal);
 ' this holds only the focus decision. The detach itself is detachOverlayDialog in

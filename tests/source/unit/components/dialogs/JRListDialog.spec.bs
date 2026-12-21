@@ -531,14 +531,11 @@ namespace tests
     @it("the option list holds focus after the present sequence")
     function _()
       ' Reproduces exactly what source/utils/dialogs.bs presentOverlayDialog does.
-      ' The list takes focus in onItemsChanged, that is, BEFORE the node is in the
-      ' scene, and the helper's restoreFocus(dialog) runs after appendChild.
-      ' The test depends on that ordering: `focusable` is only a HINT (see
-      ' REFERENCES/scenegraph/node.md), so RSG leaves focus on the already-focused
-      ' descendant instead of hoisting it to the group. If a future refactor sets
-      ' `items` after appending, or makes the group itself take focus, the list
-      ' becomes unreachable and OK does nothing, which is exactly what this
-      ' test exists to catch.
+      ' onItemsChanged records the list as the dialog's lastFocus before the node is
+      ' in the scene, and the helper's restoreFocus(dialog) focuses it after
+      ' appendChild. If a refactor stops recording that entry, or hands focus over
+      ' with a plain setFocus on the group, focus lands on the group, the list is
+      ' unreachable and OK does nothing, which is what this test exists to catch.
       scene = m.top.getScene()
       m.assertNotInvalid(scene)
 
