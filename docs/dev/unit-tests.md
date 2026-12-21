@@ -286,6 +286,7 @@ Rooibos also has annotations for this. Don't commit them:
 | `ERROR RETRIEVING TEST SUITE DATA`, then the runner crashes | The file has more than one `@suite`. Split it. |
 | A `MockDataLoader` call returns `invalid` | The name has a typo or a `.json` suffix, or the JSON does not parse. |
 | A registry test sees another suite's data | The suite does not set `m.needsRegistrySetup = true`, or a section name lacks the `test-` prefix. |
+| The run stops with `The app exited before its result (EXIT_…)` | The app ended before its result, and the code says how: `EXIT_SYSTEM_KILL` means the OS ended it. To see this stop on purpose, end the app mid-run with `curl -d '' http://<roku>:8060/exit-app/dev`. A Home press mid-run left the app running on a Streaming Stick 4K (2026-12-20). |
 
 The run itself (deploy, credentials, a debugger holding the device) is covered in [`unit-tests-tdd.md`](unit-tests-tdd.md).
 

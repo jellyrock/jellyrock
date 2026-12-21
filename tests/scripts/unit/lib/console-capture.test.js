@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  appExitLine,
   findAppCrashes,
   keepFailedConsole,
   readAppCrashes,
@@ -85,6 +86,35 @@ describe('pruneConsoles', () => {
       'console-failed-c.log',
       'other.log',
     ]);
+  });
+});
+
+describe('appExitLine', () => {
+  it('reads the title, id and code of an OS kill', () => {
+    expect(
+      appExitLine(
+        "12-21 00:51:43.362 app  [scrpt.ctx.run.exit] UI: Exiting 'JellyRock run-1c0bed61', id 'dev', EXIT_SYSTEM_KILL, thrd 29004",
+      ),
+    ).toEqual({ title: 'JellyRock run-1c0bed61', id: 'dev', code: 'EXIT_SYSTEM_KILL' });
+  });
+
+  it('reads a Home exit', () => {
+    const exit = appExitLine(
+      "[scrpt.ctx.run.exit] UI: Exiting 'JellyRock run-ab12cd34', id 'dev', EXIT_USER_NAV, thrd 1",
+    );
+    expect(exit.code).toBe('EXIT_USER_NAV');
+    expect(exit.title).toBe('JellyRock run-ab12cd34');
+  });
+
+  it('gives null for any other line', () => {
+    for (const line of [
+      "------ Running dev 'JellyRock run-1c0bed61' main ------",
+      '',
+      undefined,
+      42,
+    ]) {
+      expect(appExitLine(line)).toBeNull();
+    }
   });
 });
 

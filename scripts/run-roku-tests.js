@@ -11,10 +11,18 @@ import { randomBytes } from 'node:crypto';
 import './lib/load-env.cjs';
 import * as rokuDeploy from 'roku-deploy';
 import { acquireDeviceLock, refusalLine } from './device-lock.js';
-import { beginRun, recordTiming, RUN_OUTCOMES } from './run-record.js';
+import {
+  beginRun,
+  recordTiming,
+  recordFailure,
+  FAILURE_KINDS,
+  RUN_OUTCOMES,
+} from './run-record.js';
+import { appExitLine } from './lib/console-capture.js';
 import {
   createSummaryCollector,
   createSuiteTimer,
+  isCaseEnd,
   unaccountedTests,
   stampManifestTitle,
   createRunGate,
@@ -94,6 +102,7 @@ function startCapture(runId) {
   const summary = createSummaryCollector();
   const suiteTimer = createSuiteTimer();
   let suitesTimed = 0;
+  let casesEnded = 0;
   let idleTimeoutId;
   let lineBuffer = '';
   let markerSeen = false;
@@ -170,6 +179,25 @@ function startCapture(runId) {
     // Lines before this run's marker are the previous app's replay.
     if (!gate.accepts(cleanLine)) return false;
     markerSeen = true;
+    if (isCaseEnd(cleanLine)) casesEnded++;
+
+    // The app ended before its result. Nothing more will print, so waiting out the
+    // idle timer would only rename the cause.
+    const exit = appExitLine(cleanLine);
+    if (exit && exit.title.endsWith(` run-${runId}`)) {
+      if (results.length > 0) {
+        settleFromResults('');
+        return true;
+      }
+      const suite = suiteTimer.current();
+      const where = suite ? `, in suite "${suite}"` : '';
+      const error = noResultError(
+        `The app exited before its result (${exit.code}) after ${casesEnded} case(s)${where}`,
+      );
+      error.appExit = { code: exit.code, cases: casesEnded, suite };
+      settle(rejectResult, error);
+      return true;
+    }
 
     // Capture test results in-memory to avoid file read race condition
     const resultMatch = cleanLine.match(/^\[Rooibos Result\]: (PASS|FAIL)$/);
@@ -328,6 +356,14 @@ async function main() {
     }
   } catch (error) {
     console.error('❌ Test execution failed:', error.message);
+    if (error.appExit) {
+      recordFailure({
+        kind: FAILURE_KINDS.APP_EXITED,
+        at: new Date().toISOString(),
+        message: error.message,
+        ...error.appExit,
+      });
+    }
     await done(1, { buildStarted: capture?.buildStarted === true });
   }
 }

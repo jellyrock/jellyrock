@@ -8,7 +8,7 @@ related-files:
   - bsconfig-tests.json
   - bsconfig-tests-unit.json
   - bsconfig-tests-integration.json
-last-reviewed: 2026-12-14
+last-reviewed: 2026-12-20
 ---
 
 # Testing
@@ -72,6 +72,8 @@ Each has a `build:` twin that only builds (`build:tdd`, `build:tests-unit`, `bui
 `run-roku-tests.js` claims the device, sideloads the test app, reads the Rooibos output from the debug console and exits with the result.
 
 **A PASS whose summary does not add up fails the run.** Every test Rooibos counts in `Total` must land in exactly one of `Passed`, `Crashed`, `Failed` or `Ignored`. The runner reads the summary ([`scripts/lib/rooibos-summary.cjs`](../../scripts/lib/rooibos-summary.cjs)) and exits 1 when a counted test was never reported. Rooibos before 6.0.0-alpha.57 left a test that is `@ignore`d on its own out of `Ignored` (an ignored group or suite was counted), so such a test showed up nowhere behind a green run. Rooibos now prints the real count and the `IGNORED TESTS:` list ([rokucommunity/rooibos#435](https://github.com/rokucommunity/rooibos/pull/435)). The gate is what notices if a counted test ever goes unreported again.
+
+**An app that exits before its result fails the run at once.** The OS prints a `[scrpt.ctx.run.exit]` line with an exit code whenever an app ends. When this run's app ends before `[Rooibos Result]`, nothing more will print, so the runner stops there instead of waiting out its idle timer. It names the exit code, the cases that ended and the suite running, and records an `app-exited` failure; the run closes `failed`. Before this, an app the OS ended read as "Roku appears hung" once the whole idle timeout had passed. One function, `appExitLine()` in [`console-capture.js`](../../scripts/lib/console-capture.js), reads the exit line for both runners.
 
 **A suite name Rooibos would cut is a failing test.** Rooibos prints each suite's name on a fixed-width `> SUITE:` line and cuts a long one, so a cut name cannot be found by grepping the log or the run record for the full name. A `test:scripts` case in [`rooibos-summary.test.js`](../../tests/scripts/unit/lib/rooibos-summary.test.js) reads the width from the source of Rooibos itself and fails a suite name it would cut.
 

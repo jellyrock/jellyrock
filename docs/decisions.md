@@ -3513,6 +3513,16 @@ An overlay dialog never takes focus by itself. It records where focus enters it 
 
 Two other shapes were ruled out. A `focusedChild` observer in each dialog that forwards focus to its button would add a second focus mechanism beside the screens' one. Guarding the layout's focus call and reordering `presentOverlayDialog()` would leave two rules to keep in step, and the reorder reaches every overlay dialog anyway. A new dialog or panel gets correct focus by setting its entry through `setFocusEntry()`.
 
+## decision-id: app-exit-run-closes-failed
+
+**date**: 2026-12-20
+**status**: accepted
+**related-files**: `scripts/run-roku-tests.js`, `scripts/run-record.js`, `scripts/lib/console-capture.js`
+
+A Rooibos run whose app exits before its result closes `failed`, with an `app-exited` failure record carrying the exit code, the cases that ended and the suite running. `app-exited` is not in `BLOCKING_KINDS`, as `app-crash` is not, so the run counts in flake rates as the build's failure.
+
+Two other outcomes were ruled out. `crashed` means nobody closed the run, but the runner closes it and names the exit. `blocked` would claim a dependency failed it, and what ends the app (an OS kill, for example `EXIT_SYSTEM_KILL`) is not known to be outside the build. Revisit if kills are shown to be the OS's own fault: adding `app-exited` to `BLOCKING_KINDS` then takes those runs out of the rates.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

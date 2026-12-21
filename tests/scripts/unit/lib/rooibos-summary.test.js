@@ -7,6 +7,7 @@ import {
   stampManifestTitle,
   createRunGate,
   createSuiteTimer,
+  isCaseEnd,
   suiteNameLimit,
   suiteNames,
   suiteNamesTooLong,
@@ -170,6 +171,33 @@ describe('createSuiteTimer', () => {
     timer.addLine('[START TEST REPORT]');
     expect(timer.addLine('> SUITE: Late')).toBeNull();
     expect(timer.addLine('more')).toBeNull();
+  });
+
+  it('names the suite running now', () => {
+    const timer = createSuiteTimer(clockAt([0, 10]));
+    expect(timer.current()).toBeNull();
+    timer.addLine(
+      '> SUITE: SyncPlayManager - frames, published state, group plays and the halt>>>>',
+    );
+    expect(timer.current()).toBe(
+      'SyncPlayManager - frames, published state, group plays and the halt',
+    );
+    timer.addLine('[START TEST REPORT]');
+    expect(timer.current()).toBeNull();
+  });
+});
+
+describe('isCaseEnd', () => {
+  it('counts the line that ends a case', () => {
+    expect(
+      isCaseEnd('<<<< END It: castToGroup: with no server nothing is taken, and the queue is...<<'),
+    ).toBe(true);
+  });
+
+  it('ignores the line that starts a case', () => {
+    expect(
+      isCaseEnd('>>>>>> It: castToGroup: with no server nothing is taken, and the queue is l...>>'),
+    ).toBe(false);
   });
 });
 
