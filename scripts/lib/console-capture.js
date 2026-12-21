@@ -95,6 +95,21 @@ export function keepFailedConsole(file, { now = new Date(), keep = KEEP_FAILED_C
 }
 
 const RUNTIME_ERROR = /\(runtime error (&h[0-9a-f]+)\) in (pkg:\/\S+)/i;
+const APP_EXIT = /\[scrpt\.ctx\.run\.exit\] UI: Exiting '(.*)', id '([^']*)', (EXIT_[A-Z_]+)/;
+
+/**
+ * The app exit a console line reports, or null. The OS prints one
+ * `[scrpt.ctx.run.exit]` line when an app ends, naming its title, its id and the exit
+ * code (`EXIT_USER_NAV` for Home or Back, `EXIT_SYSTEM_KILL` when the OS ends it). Never
+ * throws.
+ *
+ * @param {unknown} line
+ * @returns {{title: string, id: string, code: string} | null}
+ */
+export function appExitLine(line) {
+  const m = APP_EXIT.exec(typeof line === 'string' ? line : '');
+  return m ? { title: m[1], id: m[2], code: m[3] } : null;
+}
 
 /**
  * The BrightScript runtime errors in a captured console, one per matching line. The
@@ -128,7 +143,7 @@ export function findAppCrashes(text) {
     if (!m) return;
     let endedBy = null;
     for (let j = i + 1; j < lines.length; j += 1) {
-      if (lines[j].includes('[scrpt.ctx.run.exit]')) {
+      if (appExitLine(lines[j])) {
         endedBy = 'exit';
         break;
       }

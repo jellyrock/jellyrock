@@ -905,6 +905,15 @@ export const FAILURE_KINDS = Object.freeze({
    */
   APP_CRASH: 'app-crash',
   /**
+   * The app ended before the run's result: the console printed its exit line with an exit
+   * code (`EXIT_SYSTEM_KILL` when the OS ended it). Written by the Rooibos runner, with the
+   * `code`, the cases that ended and the suite running.
+   *
+   * Not in `BLOCKING_KINDS`, as `APP_CRASH` is not: until a kill is shown to be the OS's
+   * own fault, the run counts as the build's.
+   */
+  APP_EXITED: 'app-exited',
+  /**
    * A case failed on an error no throw site recorded (a plain `expect`, a `TypeError`, a
    * Vitest timeout). Written by the run-record reporter, so it carries no device state,
    * only the test, the spec file and the error's message.

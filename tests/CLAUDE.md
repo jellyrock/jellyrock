@@ -73,7 +73,7 @@ Use test builds and test deployments for this workflow. Never run a production b
 
 **`@tags("measurement")`** marks a suite that records a platform rate rather than gating behavior: it is slow and can't fail on the number it prints (`TaskRelaunchBlockModes.spec.bs`). It runs only when asked for: `test:tdd` with the spec selected. `test:complete` leaves it out: coverage slows every line enough to stall a timing run. Put the property the app depends on in a spec without the tag, so every run still gates it.
 
-The Rooibos runner (`scripts/run-roku-tests.js`) zips the build, installs it on the Roku at `ROKU_IP` and reads the debug console for `[Rooibos Result]: PASS|FAIL`. It also fails a PASS whose summary doesn't add up (`Total` is not `Passed` + `Crashed` + `Failed` + `Ignored`): a test counted but never reported ran invisibly. The RTA tests run under Vitest instead (`vitest.rta.config.js`) and check in Node.
+The Rooibos runner (`scripts/run-roku-tests.js`) zips the build, installs it on the Roku at `ROKU_IP` and reads the debug console for `[Rooibos Result]: PASS|FAIL`. It also fails a PASS whose summary doesn't add up (`Total` is not `Passed` + `Crashed` + `Failed` + `Ignored`): a test counted but never reported ran invisibly. It stops at once, failed, when the console shows the app exiting before its result, and names the exit code. The RTA tests run under Vitest instead (`vitest.rta.config.js`) and check in Node.
 
 ### Credentials
 

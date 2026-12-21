@@ -97,7 +97,16 @@ function createSuiteTimer(now = Date.now) {
       open = { name: match[1].trim(), at: now() };
       return closed;
     },
+    /** The suite running now, or null before the first and after the report starts. */
+    current() {
+      return open ? open.name : null;
+    },
   };
+}
+
+/** True for the line Rooibos prints when a case ends, whatever its result. */
+function isCaseEnd(line) {
+  return line.startsWith('<<<< END It:');
 }
 
 const SUITE_PREFIX = '> SUITE: ';
@@ -131,6 +140,7 @@ module.exports = {
   suiteNames,
   suiteNamesTooLong,
   createSuiteTimer,
+  isCaseEnd,
   createSummaryCollector,
   unaccountedTests,
   stampManifestTitle,
