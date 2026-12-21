@@ -256,7 +256,7 @@ const [
     rtaRunOutcome,
   },
   { acquireDeviceLock },
-  { ledgerFor, headMatcher, readPooledRuns, reportSpecHistory, specHistory, specSamples },
+  { ledgerFor, headMatcher, reportSpecHistory, specHistory, specSamples },
 ] = await Promise.all([
   import('../tests/rta/lib/driver.js'),
   import('../tests/rta/lib/registry.js'),
@@ -762,7 +762,7 @@ const closed = run.close(
 // Local runs only: CI keeps one private ledger of its own, and its job log carries no RTA output.
 if (!ci && !watch && closed?.timings?.length) {
   try {
-    const runs = process.env.RTA_STATE_ROOT ? readRuns() : readPooledRuns(ledgerFor('test:rta'));
+    const runs = readRuns(ledgerFor('test:rta'));
     const specs = closed.timings
       .map((timing) => timing.name)
       .filter((name) => name.endsWith('.spec.js'));

@@ -35,8 +35,10 @@
  * turns both cases into recoveries: `snapshotRegistry()` finds the leftover
  * file, restores from it FIRST, and only then takes its own snapshot.
  *
- * Local runs use `.device-runs/`; an explicit state root lets CI share recovery
- * across checkouts. The snapshot holds auth tokens and stays out of build output.
+ * Local runs use one private per-user folder that every checkout shares, and a CI device
+ * job keeps the checkout's `.device-runs/` (`deviceStateRoot()` has both). An explicit
+ * `RTA_STATE_ROOT` lets RTA CI share recovery across checkouts. The snapshot holds auth
+ * tokens and stays out of build output.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -439,7 +441,7 @@ function writeAcceptedRecord(diffs, label) {
  * so it sits on disk for the whole of a run, which means "a snapshot exists" and
  * "a run is in progress" look identical from outside. They are opposite
  * instructions: one wants `npm run rta:restore`, the other would be destroyed by
- * it. Nothing else on disk separates them (`.device-runs/` is not per-run, and a
+ * it. Nothing else on disk separates them (the state root is not per-run, and a
  * device lock is absent in degraded mode and can outlive its run as a stale
  * lease), so the writer records itself and readers ask whether it is still alive.
  *
@@ -458,7 +460,7 @@ function writeAcceptedRecord(diffs, label) {
  *
  * `file` is a test seam. The reader in `device-lock.js` lives in another module, so
  * what has to be pinned is that the two agree on the field, and a test can only do
- * that by producing a real snapshot somewhere other than the real `.device-runs/`.
+ * that by producing a real snapshot somewhere other than the real state root.
  */
 export function writeSnapshotFile(values, file = snapshotPath()) {
   const privateState = Boolean(process.env.RTA_STATE_ROOT);

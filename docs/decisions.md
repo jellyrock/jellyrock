@@ -3283,7 +3283,7 @@ A `test:scripts` case fails any Rooibos `@suite` name too long for Rooibos to pr
 **status**: accepted
 **related-files**: scripts/flake-baseline.js, scripts/rta-run.js
 
-A spec's clean-run history calls a spec flaky only when it split at one commit: it passed and failed there on the same device, with the same runner arguments and a clean tree. That matches the usual definition of a flake (same code, different result). There is no pass rate across commits: this repo squash-merges, so branch commits never reach `main`, and a rate over "merged code" would skip most clean runs. A rate across commits would also mix code changes in with flakiness. `specHistory()` in `scripts/flake-baseline.js` reads the run ledger of every checkout without changing it. Per-run ledgers are lost when a worktree is removed; followup `device-runs-ledger-lost-with-worktree` tracks that.
+A spec's clean-run history calls a spec flaky only when it split at one commit: it passed and failed there on the same device, with the same runner arguments and a clean tree. That matches the usual definition of a flake (same code, different result). There is no pass rate across commits: this repo squash-merges, so branch commits never reach `main`, and a rate over "merged code" would skip most clean runs. A rate across commits would also mix code changes in with flakiness. `specHistory()` in `scripts/flake-baseline.js` reads the one run ledger every local checkout shares (decision `device-history-one-root`) without changing it.
 
 ## decision-id: run-records-tested-tree
 
@@ -3522,6 +3522,16 @@ Two other shapes were ruled out. A `focusedChild` observer in each dialog that f
 A Rooibos run whose app exits before its result closes `failed`, with an `app-exited` failure record carrying the exit code, the cases that ended and the suite running. `app-exited` is not in `BLOCKING_KINDS`, as `app-crash` is not, so the run counts in flake rates as the build's failure.
 
 Two other outcomes were ruled out. `crashed` means nobody closed the run, but the runner closes it and names the exit. `blocked` would claim a dependency failed it, and what ends the app (an OS kill, for example `EXIT_SYSTEM_KILL`) is not known to be outside the build. Revisit if kills are shown to be the OS's own fault: adding `app-exited` to `BLOCKING_KINDS` then takes those runs out of the rates.
+
+## decision-id: device-history-one-root
+
+**date**: 2026-12-21
+**status**: accepted
+**related-files**: scripts/lib/device-state-path.cjs, scripts/flake-baseline.js, tests/scripts/setup/no-durable-writes.js, .github/workflows/device-unit-tests.yml
+
+Local device runs keep their history (run ledgers, run records and consoles, measurements, registry snapshots, accepted records) in one private per-user folder, `$XDG_STATE_HOME/jellyrock/device-runs`, which `deviceStateRoot()` picks for every checkout. A folder inside each checkout was deleted with its worktree: the clean RTA history sat in 12 checkouts on 2026-12-14 and in 5 on 2026-12-21, and a snapshot left in one checkout was invisible from the others. One folder replaces reading every live checkout's ledger, which could never recover a removed one. Hold records and one run's output files stay in the checkout, since they belong to its processes.
+
+CI device jobs set `DEVICE_STATE_IN_CHECKOUT=1` and keep `.device-runs/` in the checkout: the job uploads that run's `runs.jsonl` for the PR time check, and on a self-hosted runner a per-user ledger is never cleared, so each upload would carry every past run. `RTA_STATE_ROOT` still wins over both. The script suite points `XDG_STATE_HOME` at a temporary folder, and its isolation cases prove the redirect; its write guard does not watch the shared folder, because a device run in another checkout writes there legitimately and failed the suite in a reproduction. Ruled out: merging each checkout's old history on its first run, since a checkout with no further runs never merges and two that start together race.
 
 ## Migrated to ADRs
 

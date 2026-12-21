@@ -2,7 +2,8 @@
  * Gate on the gate.
  *
  * [`tests/scripts/setup/no-durable-writes.js`](../setup/no-durable-writes.js) is
- * the globalSetup that fails this suite if it wrote into `.device-runs/` or `out/`. It has
+ * the globalSetup that points the suite at a temporary state home and fails it if it
+ * wrote into `.device-runs/` or `out/`. It has
  * one non-obvious line: `process.exitCode = 1`, set before the throw. Vitest
  * 4.1.11 reported a globalSetup teardown throw as `error during close` and still
  * exited 0 (measured 2026-08-24; Vitest 5.0.3 exits 1, measured 2026-10-12), so
@@ -184,6 +185,51 @@ describe('the no-durable-writes guard', () => {
     setup();
     writeLedgerFile('rta/runs.jsonl', 'AAAA', 1_700_000_042); // same bytes, touched
     expect(() => teardown()).toThrow(/~ rta[\\/]runs\.jsonl/);
+  });
+
+  describe('the per-user device state folder', () => {
+    let savedEnv;
+    beforeEach(() => {
+      savedEnv = {
+        XDG_STATE_HOME: process.env.XDG_STATE_HOME,
+        DEVICE_STATE_IN_CHECKOUT: process.env.DEVICE_STATE_IN_CHECKOUT,
+        RTA_STATE_ROOT: process.env.RTA_STATE_ROOT,
+      };
+      // The folder that stands in for the real per-user state home in these cases.
+      process.env.XDG_STATE_HOME = path.join(tmpDir, 'real-state');
+    });
+    afterEach(() => {
+      for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+
+    it('points the run at a fresh state home and puts the environment back after', async () => {
+      process.env.DEVICE_STATE_IN_CHECKOUT = '1';
+      process.env.RTA_STATE_ROOT = '/nowhere';
+      const { setup, teardown } = await fresh();
+      setup();
+      const during = process.env.XDG_STATE_HOME;
+      expect(path.basename(during)).toMatch(/^jellyrock-test-state-/);
+      expect(fs.existsSync(during)).toBe(true);
+      expect(process.env.DEVICE_STATE_IN_CHECKOUT).toBeUndefined();
+      expect(process.env.RTA_STATE_ROOT).toBeUndefined();
+      expect(() => teardown()).not.toThrow();
+      expect(process.env.XDG_STATE_HOME).toBe(path.join(tmpDir, 'real-state'));
+      expect(process.env.DEVICE_STATE_IN_CHECKOUT).toBe('1');
+      expect(process.env.RTA_STATE_ROOT).toBe('/nowhere');
+      expect(fs.existsSync(during)).toBe(false);
+    });
+
+    it('does not watch the real state folder, which a device run in another checkout writes', async () => {
+      const real = path.join(tmpDir, 'real-state', 'jellyrock', 'device-runs');
+      const { setup, teardown } = await fresh();
+      setup();
+      fs.mkdirSync(path.join(real, 'rta'), { recursive: true });
+      fs.writeFileSync(path.join(real, 'rta', 'runs.jsonl'), '{"run":"another checkout"}\n');
+      expect(() => teardown()).not.toThrow();
+    });
   });
 
   describe('the out/ root', () => {

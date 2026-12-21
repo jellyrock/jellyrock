@@ -227,13 +227,13 @@ Each kind of run writes its own record directory, and its summary lines carry th
 | `npm run test:unit`, `test:integration`, `test:all` (Rooibos) | `out/device/` | `[device]` |
 | `npm run measure` | `out/measure/` | `[measure]` |
 
-Three files per kind; pick by the question:
+Three files per kind; pick by the question. Each path is under your device state folder, `$XDG_STATE_HOME/jellyrock/device-runs/` (`~/.local/state/jellyrock/device-runs/` when the variable is unset), which every checkout shares ([why](../architecture/device-runs.md#where-run-history-lives)):
 
 | File | Where | Lifetime | Read it for |
 | --- | --- | --- | --- |
-| `run-meta.json` | `.device-runs/<kind>/runs/<device key>/` | This run, overwritten | One run whole: lock, time window, folded failures |
-| `failures.jsonl` | `.device-runs/<kind>/runs/<device key>/` | This run, emptied at start | Failures as they land, mid-run |
-| `runs.jsonl` | `.device-runs/<kind>/` | Never reset | Comparing across runs: the flake baseline reads this. Each line carries the lock state (`locked`, `mode`, `degraded`, and `lockReason` when it ran without the lock) |
+| `run-meta.json` | `<kind>/runs/<device key>/` | This run, overwritten | One run whole: lock, time window, folded failures |
+| `failures.jsonl` | `<kind>/runs/<device key>/` | This run, emptied at start | Failures as they land, mid-run |
+| `runs.jsonl` | `<kind>/` | Never reset | Comparing across runs: the flake baseline reads this. Each line carries the lock state (`locked`, `mode`, `degraded`, and `lockReason` when it ran without the lock) |
 
 What each ledger line holds is in [What each ledger line records](../architecture/device-runs.md#what-each-ledger-line-records).
 
@@ -243,7 +243,7 @@ Run `npm run flake-baseline`: bare to see what the ledger holds, then with a ser
 
 ```console
 $ npm run flake-baseline
-.device-runs/rta/runs.jsonl — 10 line(s)
+~/.local/state/jellyrock/device-runs/rta/runs.jsonl — 10 line(s)
 
   variant     test:rta ×8   test:rta:fast ×2
   device      (unrecorded) ×4   ac4701ca4a5d8a0b ×4   1f9118827848036c ×2
@@ -282,7 +282,7 @@ A local `test:rta` run ends by printing each spec's clean-run history. A spec sh
 
 The failed tests are named from the failure records. There is no rate across commits: this repo squash-merges, so no set of commits is known to hold the same code, and a rate across commits would count a branch's broken code as flakiness. A spec with no failure folds into one line.
 
-Ask for one spec with `npm run flake-baseline -- --spec <file> --device <key>`; it prints in full even with no failure. The history reads the ledger of every checkout (`git worktree list`), read-only, so a removed worktree's runs are gone from it. It counts runs on the one device, on a clean tree.
+Ask for one spec with `npm run flake-baseline -- --spec <file> --device <key>`; it prints in full even with no failure. The history reads the one ledger every checkout shares, read-only, so a removed worktree's runs stay in it. It counts runs on the one device, on a clean tree.
 
 ### Where a baseline runs
 
@@ -317,7 +317,7 @@ An entry names where the failure is tracked and which failure it is:
 ```
 
 - **`ref`** is `#<number>`, the GitHub issue that tracks the failure. The reason and history live there, never in the file.
-- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record in the failures file the run summary names after the arrow (every run's records also stay in `.device-runs/rta/runs.jsonl`), not from the spec source: the summary line never shows `file`, and Vitest records a test inside a `describe` block as `<group> > <test>`.
+- **`match`** gives any of `file`, `test`, `kind` and `label`. A failure matches when every field the entry gives equals the failure's. There are no patterns: a label with a per-server id needs a stable name instead. Copy each value from the failure's record in the failures file the run summary names after the arrow (every run's records also stay in `rta/runs.jsonl` in your device state folder), not from the spec source: the summary line never shows `file`, and Vitest records a test inside a `describe` block as `<group> > <test>`.
 - **At least one of `file`, `test` or `label`** is required. `kind` alone would mark every timeout of that kind as known.
 - **An entry matches any recorded failure:** a wait timeout (with device state), a failed server request, a plain `expect` failure (`test-failed`), a failed suite hook or a spec file that failed to load (`suite-failed`). Every failed test leaves one record.
 
@@ -325,9 +325,9 @@ Whoever investigates a recurring failure and files or finds its issue adds the e
 
 ## The device console of a run
 
-Every RTA run copies the device's debug console (port 8085) to `console.log` in the run's record folder, `.device-runs/rta/runs/<device key>/`, from before the deploy until the process exits. A failed run prints the path. The next run on the same device overwrites that file, but a failed run also keeps its console as `console-failed-<time>.log` beside it (the time is UTC), and the newest five survive. The failed run prints the path of the kept copy. On connect the console replays the previous app's last output, so the capture waits for that replay to end and writes `[rta] console capture: this run starts` before the run deploys or relaunches. A run that fails reads its console and prints each BrightScript runtime error after the first launch past that line as `[rta] app crash: …`, also kept as an `app-crash` failure record. A crash left by the previous run is not counted, even when its launch line was replayed too. A run that stops before its suite because the app crashed at launch is recorded `failed`, not `crashed`. If the connection drops, the capture marks the gap and tries to reconnect. The playback-start spec checks the `AppWaitHost` diagnostic after Back and reports a capture failure if it cannot verify the line came from that launch.
+Every RTA run copies the device's debug console (port 8085) to `console.log` in the run's record folder, `rta/runs/<device key>/` in your device state folder, from before the deploy until the process exits. A failed run prints the path. The next run on the same device overwrites that file, but a failed run also keeps its console as `console-failed-<time>.log` beside it (the time is UTC), and the newest five survive. The failed run prints the path of the kept copy. On connect the console replays the previous app's last output, so the capture waits for that replay to end and writes `[rta] console capture: this run starts` before the run deploys or relaunches. A run that fails reads its console and prints each BrightScript runtime error after the first launch past that line as `[rta] app crash: …`, also kept as an `app-crash` failure record. A crash left by the previous run is not counted, even when its launch line was replayed too. A run that stops before its suite because the app crashed at launch is recorded `failed`, not `crashed`. If the connection drops, the capture marks the gap and tries to reconnect. The playback-start spec checks the `AppWaitHost` diagnostic after Back and reports a capture failure if it cannot verify the line came from that launch.
 
-The file holds auth tokens the app printed. It lives in the gitignored `.device-runs/`. Never paste it into an issue, a PR or any public place; cut out the lines you need and check them first.
+The file holds auth tokens the app printed. It lives in your private device state folder. Never paste it into an issue, a PR or any public place; cut out the lines you need and check them first.
 
 ## One run across several servers
 
@@ -564,11 +564,11 @@ An RTA run owns the device's registry for the run and hands it back: [`scripts/r
 - **Ctrl-C is safe.** In `test:rta` it stops the child, and the parent restores before exiting, which takes a while; press Ctrl-C again to abandon and repair later with `npm run rta:restore`. A plain `kill` of the runner, or an agent stopping its task, is safe too. A `kill -9` is not: nothing restores, and the device stays dirty until the next run or `npm run rta:restore` repairs it.
 - **An app crash.** A run that recorded an app crash relaunches the app before it restores, so a crash mid-suite still leaves the device as found. If the app crashes before the restore reaches the registry, the run says so: fix the crash, then run `npm run test:rta` again, which puts the device back first.
 - **A stop hands `screenshots:capture` and `demo` to a restore helper.** The prompt returns at once, and the helper prints its result in the same terminal when the restore ends, then frees the device. The stop line names the helper's process ID: to abandon the restore, `kill` that process, then run `npm run rta:restore`.
-- **A snapshot left in `.device-runs/registry-<host>.json` means the last run did not put the device back.** It is your real registry, `authToken` included, so treat it as a secret.
+- **A snapshot left in `registry-<host>.json` in your device state folder means the last run did not put the device back.** One an older run left in a checkout's `.device-runs/` counts too. It is your real registry, `authToken` included, so treat it as a secret.
   - `npm run rta:restore` applies it.
   - The next run applies it automatically before taking its own snapshot, so a stranded state never becomes the new baseline.
   - While the run that wrote it is alive, the next run and `rta:restore` refuse to touch it. If the process is gone and its number reused, `npm run rta:restore -- --force` repairs it.
-  - When a restore won't converge and you are done with the device, `npm run rta:restore -- --accept` prints what it couldn't restore and clears the snapshot; use it rather than `rm`, which deletes the device's only backup. What you accepted is written, redacted, to `.device-runs/accepted-<host>.json`, and `npm run device:status` reports it until you delete that file.
+  - When a restore won't converge and you are done with the device, `npm run rta:restore -- --accept` prints what it couldn't restore and clears the snapshot; use it rather than `rm`, which deletes the device's only backup. What you accepted is written, redacted, to `accepted-<host>.json` in your device state folder, and `npm run device:status` reports it until you delete that file.
     - When the restore says the app signed out its user, run `npm run rta:restore -- --accept`, then sign in again on the device, because another restore writes the same sign-in back.
   - **`npm run device:status` reports every snapshot on disk,** for any host, with when it was taken. It shows a live run as `IN PROGRESS` and withholds the repair command; `rta:restore` refuses then too (`-- --force` overrides). The lock is not the signal for this: a degraded run holds none, and a stale lease outlives a finished run.
 - **Don't run `vitest --config vitest.rta.config.js` directly.** `globalSetup` refuses, because that path takes no snapshot.

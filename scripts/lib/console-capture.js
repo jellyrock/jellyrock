@@ -5,8 +5,9 @@
  * a terminal attached. This is an instrument: it reports and never decides. A refused
  * or dropped connection logs one line and the run goes on, and nothing here throws.
  *
- * The file holds whatever the app printed, which includes auth tokens. It stays under
- * the gitignored `.device-runs/` and is never pasted anywhere public.
+ * The file holds whatever the app printed, which includes auth tokens. It stays in the
+ * private device state root or the gitignored `.device-runs/`, and is never pasted
+ * anywhere public.
  */
 import fs from 'node:fs';
 import net from 'node:net';

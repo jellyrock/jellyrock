@@ -2,6 +2,13 @@
  * Vitest globalSetup: the hardware-free suite must leave the durable device
  * state alone: the ledger in `.device-runs/` and the run output in `out/`.
  *
+ * Local device runs keep their history in one per-user folder
+ * (`localStateRoot()`), so `setup` points `XDG_STATE_HOME` at a fresh temporary
+ * folder for the whole run and clears `DEVICE_STATE_IN_CHECKOUT` and
+ * `RTA_STATE_ROOT`, before any test module loads. That redirect keeps tests out of
+ * the per-user folder, and the isolation cases prove it; the guard does not watch
+ * that folder, because a device run in another checkout writes there legitimately.
+ *
  * `out/` holds the build output a device run installs: `run-roku-tests.js` zips
  * and sideloads `out/jellyrock.zip`. Two writers once hit it from
  * `test:scripts`: the transpile harness (BrighterScript empties its outDir before
@@ -9,11 +16,12 @@
  * package). Both now take a temp directory, and this watches `out/` so a third
  * fails the run instead of being found by hand.
  *
- * `.device-runs/` is where real device runs accumulate: the per-run-kind ledger
- * a baseline reads across, and one record directory per device. `run-record.js`
- * reaches it through the RELATIVE `.device-runs` path, so any test
- * that opens a run without first chdir'ing into a tmpdir resolves that against
- * the checkout and writes into the real thing.
+ * `.device-runs/` is where a CI device run accumulates (`DEVICE_STATE_IN_CHECKOUT=1`),
+ * and where older local runs did: the per-run-kind ledger a baseline reads across,
+ * and one record directory per device. `run-record.js` reaches it through the
+ * RELATIVE `.device-runs` path, so any test that sets that variable and opens a run
+ * without first chdir'ing into a tmpdir resolves that against the checkout and
+ * writes into the real thing.
  *
  * That is not hypothetical and it is not loud. `run-record.test.js`'s
  * device-scoping case did exactly this on every `npm run test:scripts`: two
@@ -57,11 +65,14 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 // Relative on purpose: they resolve against the cwd, which is the checkout.
 const WATCHED_ROOTS = ['.device-runs', 'out'];
 const MAX_LISTED = 10;
+/** The variables `setup` replaces for the run, restored by `teardown`. */
+const STATE_VARIABLES = ['XDG_STATE_HOME', 'DEVICE_STATE_IN_CHECKOUT', 'RTA_STATE_ROOT'];
 
 /**
  * A path that could not be read. A stable value, on purpose: a permanently
@@ -142,12 +153,34 @@ function describeChanges(before, after) {
 
 /** `root -> snapshot`, or `undefined` before `setup()` has run. */
 let before;
+/** The environment `setup` replaced, and the temporary state home it made. */
+let savedState;
 
 export function setup() {
+  const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'jellyrock-test-state-'));
+  savedState = {
+    stateHome,
+    values: Object.fromEntries(STATE_VARIABLES.map((key) => [key, process.env[key]])),
+  };
+  process.env.XDG_STATE_HOME = stateHome;
+  delete process.env.DEVICE_STATE_IN_CHECKOUT;
+  delete process.env.RTA_STATE_ROOT;
   before = new Map(WATCHED_ROOTS.map((root) => [root, snapshot(root)]));
 }
 
+/** Put back the environment `setup` replaced and remove its temporary state home. */
+function restoreState() {
+  if (!savedState) return;
+  for (const [key, value] of Object.entries(savedState.values)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  fs.rmSync(savedState.stateHome, { recursive: true, force: true });
+  savedState = undefined;
+}
+
 export function teardown() {
+  restoreState();
   // FAIL CLOSED. Every exit from here that is not "verified clean" sets a
   // non-zero code BEFORE throwing, so the gate never depends on how Vitest
   // treats a teardown throw. Vitest 4.1.11 reported one as `error during close`
@@ -190,14 +223,16 @@ export function teardown() {
   process.exitCode = 1;
   throw new Error(
     `The hardware-free suite wrote to a directory that belongs to real device runs:\n${report.join('\n')}\n\n` +
-      'Usual cause for `.device-runs/`: a test called `beginRun`/`endRun` (or anything reaching\n' +
-      "`runsLedgerPath`) without chdir'ing into a tmpdir first, so the relative ledger path resolved\n" +
-      'against the checkout. Fix it with the `process.chdir(tmpDir)` / `process.chdir(cwd)` pair the\n' +
-      'run-record tests use, not by pointing `RTA_RECORD_DIR` at a tmpdir, which makes the derivation\n' +
-      'tests vacuous.\n' +
+      'Usual cause for `.device-runs/`: a test set `DEVICE_STATE_IN_CHECKOUT=1` and called\n' +
+      "`beginRun`/`endRun` (or anything reaching `runsLedgerPath`) without chdir'ing into a tmpdir\n" +
+      'first, so the relative ledger path resolved against the checkout. Fix it with the\n' +
+      '`process.chdir(tmpDir)` / `process.chdir(cwd)` pair the run-record tests use, not by pointing\n' +
+      '`RTA_RECORD_DIR` at a tmpdir, which makes the derivation tests vacuous.\n' +
       'Usual cause for `out/`: a test ran BrighterScript or `create-package.cjs` without an outDir of\n' +
       'its own. `transpileWithPlugin` takes a temp one, and `create-package.cjs` takes `--out-dir`.\n' +
-      'Restore the entries above by hand; this guard does not clean up.\n\n' +
+      'Restore the entries above by hand; this guard does not clean up.\n' +
+      'The per-user device state folder is not watched: the XDG_STATE_HOME redirect keeps tests out\n' +
+      'of it, and the isolation cases prove the redirect.\n\n' +
       'If a real device run was in flight in this checkout, that is the cause instead. The two\n' +
       'suites must not overlap: that run installs the package it built in `out/`.',
   );

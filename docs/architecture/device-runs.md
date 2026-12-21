@@ -14,7 +14,7 @@ related-files:
   - tests/scripts/unit/run-record.test.js
   - scripts/device-time-check.js
   - scripts/ci/device-time-baseline.sh
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-21
 ---
 
 # Device runs
@@ -23,13 +23,24 @@ Why a run on a Roku is shaped the way it is, for someone changing the device loc
 
 ## Run records
 
+### Where run history lives
+
+A local device run keeps its history in one private folder per user, `$XDG_STATE_HOME/jellyrock/device-runs` (`~/.local/state/jellyrock/device-runs` when the variable is unset), which every checkout shares. It holds the run ledgers, each run's record folder and console, `measure/measurements.jsonl`, a registry snapshot and an accepted record. `deviceStateRoot()` in [`device-state-path.cjs`](../../scripts/lib/device-state-path.cjs) picks it.
+
+- **One folder, so history outlives a worktree.** A folder inside each checkout was deleted with its worktree, and a snapshot or accepted record left there was invisible from every other checkout.
+- **CI keeps it in the checkout.** A device job sets `DEVICE_STATE_IN_CHECKOUT=1` and writes `.device-runs/`. The job uploads that run's `runs.jsonl` for [the PR time check](#the-pr-time-check), and a per-user folder on the self-hosted runner is never cleared, so each upload would carry every past run. `RTA_STATE_ROOT`, RTA CI's private root, wins over both.
+- **The folder is private** (mode 700), and a run refuses one that others can read, since snapshots and consoles hold auth tokens.
+- **Older runs' snapshots are still found.** The checkout's `.device-runs/` and `out/rta/` stay on the snapshot search list after the state folder, so a snapshot an older run left there is still restored, and `npm run device:status` reports it and any accepted record.
+
+Holds (`hold-<pid>.json`) and the output files a tool prints the path of for one run stay in the checkout's `.device-runs/`: they belong to one checkout's processes or one run, not to history.
+
 ### One record directory per run kind
 
 `writeRunMeta` overwrites, so each kind of run writes its own directory ([`runDir`](../../scripts/run-record.js)), and one never erases another's record. The tag comes from the directory, so the two can't disagree. Which kind writes where, and which file answers which question, is in [Find a run's record](../dev/rta-tests.md#find-a-runs-record).
 
 **The ledger lives outside `out/`** because every `build*` script starts with `npx rimraf build/ out/`, and `test:rta` builds first: a ledger there would be deleted before each run that appends to it. [`run-record.test.js`](../../tests/scripts/unit/run-record.test.js) checks both halves.
 
-`npm run measure` adds `.device-runs/measure/measurements.jsonl`, one line per series with its samples, workload and provenance ([`measuring-performance.md`](../dev/measuring-performance.md)). It is not joined to `runs.jsonl`:
+`npm run measure` adds `measure/measurements.jsonl` in the [state folder](#where-run-history-lives), one line per series with its samples, workload and provenance ([`measuring-performance.md`](../dev/measuring-performance.md)). It is not joined to `runs.jsonl`:
 
 - It carries its own selection keys (`variant`, `commit`, `dirty`, `deviceKey`, `startedAt`) and its own `outcome`.
 - A run refused before it measured writes a `runs.jsonl` line with `outcome: "blocked"` and no measurement.
@@ -106,7 +117,7 @@ An RTA run drives a device someone uses, so it owns the device's registry for th
 
   The restore still writes the user's own value back; only the comparison is relaxed ([`restore-compares-credentials-by-presence`](../decisions.md)).
 - **A restore that finds the active user signed out after its restart says so,** and gives the recovery: `--accept`, then sign in on the device. Another restore writes the same sign-in back, so it cannot fix this.
-- **The snapshot is saved to `.device-runs/registry-<host>.json` before any seeding,** and deleted only by a checked restore. A file still there means the last run did not put the device back ([what to do](../dev/rta-tests.md#leaving-the-device-as-you-found-it)).
+- **The snapshot is saved to `registry-<host>.json` in the [state folder](#where-run-history-lives) before any seeding,** and deleted only by a checked restore. A file still there means the last run did not put the device back ([what to do](../dev/rta-tests.md#leaving-the-device-as-you-found-it)).
   - **Except while the run that wrote it is alive.** The file records the `pid` that wrote it, and it exists for the whole of a healthy run, so `snapshotRegistry()` refuses rather than revert a running suite's registry. The device lock keeps runs apart, but it is advisory under `RTA_SKIP_LOCK=1` and in CI.
   - **It lives outside `out/`** for the ledger's reason: a build would delete it before the next run could use it to repair the device.
   - **It is shared across entry points,** so a device stranded by `npm run demo` is repaired by the next `test:rta`, and `rta:restore` finds it with no arguments.

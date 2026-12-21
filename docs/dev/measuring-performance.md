@@ -294,7 +294,7 @@ npm run measure:compare -- --a arm=rta-decomp --b arm=no-component-decomp # --ag
 
 ### What one run does
 
-It takes the device lock, keeps one console connection for the whole session, relaunches n times, and appends one line per series to `.device-runs/measure/measurements.jsonl`: the timings, the workload (`rows`), the device model and Roku OS version, the app version, the build flags, and the server's identity and version. `--server` makes the server a hard check: a mismatch refuses before the first sample. Without it the tool still records the server seen at the start, checks it again at the end, and says it did not assert it. Add an instrumented screen to [`scripts/measurements.js`](../../scripts/measurements.js) rather than writing a parser.
+It takes the device lock, keeps one console connection for the whole session, relaunches n times, and appends one line per series to `measure/measurements.jsonl` in your [device state folder](../architecture/device-runs.md#where-run-history-lives): the timings, the workload (`rows`), the device model and Roku OS version, the app version, the build flags, and the server's identity and version. `--server` makes the server a hard check: a mismatch refuses before the first sample. Without it the tool still records the server seen at the start, checks it again at the end, and says it did not assert it. Add an instrumented screen to [`scripts/measurements.js`](../../scripts/measurements.js) rather than writing a parser.
 
 - **The device must hold an RTA build,** since identity is read over ODC. `--deploy` guarantees it; without it the tool measures whatever is installed and refuses up front if ODC doesn't answer.
 - **Without `--deploy`, `appVersion`, `commit` and `dirty` describe your working tree,** which may not be the build that ran. `checkout.deployedFromCheckout` says which, and `checkout.agreesWithDevice` compares the checkout's `bs_const` with the bracket the app stamps on its timing lines; `false` means the device runs something this checkout wouldn't build. `ENABLE_RTA` comes from ODC answering, because RTA's deploy changes it in the staged build and the committed value is always `false`.
@@ -319,7 +319,7 @@ Only for questions about the request pool. Put a latency proxy between the devic
 
 ## Reading the ledger back
 
-Every `measure` run appends to `.device-runs/measure/measurements.jsonl`. It is append-only, gitignored and kept per machine: the only copy of what your setup has measured. A fresh checkout has none, so `measure:report` says it is empty until you take a series. Two readers turn it into figures:
+Every `measure` run appends to `measure/measurements.jsonl` in your device state folder. It is append-only, kept per user on this machine and shared by every checkout: the only copy of what your setup has measured. A fresh machine has none, so `measure:report` says it is empty until you take a series. Two readers turn it into figures:
 
 | Reader | Question |
 | --- | --- |

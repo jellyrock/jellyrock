@@ -105,6 +105,8 @@ import { fileURLToPath } from 'node:url';
 import { fetchDeviceInfo } from './device-lock.js';
 import { describeDevice, cannotRunApps, ramTierFor } from './roku-devices.js';
 import { RTA_CONFIG } from '../tests/rta/config.js';
+import { deviceStateRoot } from './lib/device-state-path.cjs';
+import { measurementsLedgerPath } from './run-record.js';
 import {
   MatrixError,
   formatPlanLines,
@@ -182,7 +184,7 @@ if (signIn) {
       // in the same language, and this line is currently the only place that says so.
       `[matrix]   Every device is seeded in ${RTA_CONFIG.languages[0]}, so the matrix compares\n` +
       '[matrix]   hardware rather than translation length.\n' +
-      '[matrix]   Its whole registry is written to .device-runs/registry-<host>.json before any\n' +
+      `[matrix]   Its whole registry is written to ${path.join(deviceStateRoot(), 'registry-<host>.json')} before any\n` +
       '[matrix]   seeding, so an interrupted run is repaired by: ROKU_IP=<host> npm run rta:restore',
   );
 }
@@ -391,6 +393,6 @@ console.log('\n[matrix] ── summary ──');
 for (const line of summary.lines) console.log(line);
 console.log(
   `[matrix] ${summary.measured}/${results.length} device(s) measured. Each wrote its own series ` +
-    'to .device-runs/measure/measurements.jsonl — read them back with `npm run measure:compare`.',
+    `to ${measurementsLedgerPath()} — read them back with \`npm run measure:compare\`.`,
 );
 process.exit(summary.ok ? 0 : 1);

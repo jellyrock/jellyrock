@@ -1437,7 +1437,7 @@ export const _internals = {
   setTransport: (fn) => {
     transport = fn ?? httpsTransport;
   },
-  /** Test seam: takes the directory so a test never reads the real `.device-runs/`. */
+  /** Test seam: takes the directory so a test never reads the real state root. */
   strandedSnapshotLines,
   recoveryStatusLines,
   liveSnapshotOwner,
@@ -1451,7 +1451,7 @@ export const _internals = {
 /**
  * Report any device left mid-restore, as part of `status`.
  *
- * A registry snapshot under `.device-runs/` means exactly one thing: a run did not
+ * A registry snapshot in a snapshot root means exactly one thing: a run did not
  * put that device back. The file is the recovery path AND the device's whole
  * registry including a live `authToken`, so it is both the most valuable and the
  * most sensitive thing on disk here. Since it moved out of `out/`, nothing
@@ -1541,7 +1541,6 @@ function releaseRefusal(host, { force = false, roots } = {}) {
 }
 
 function recoveryStatusLines() {
-  if (!process.env.RTA_STATE_ROOT) return strandedSnapshotLines();
   const roots = snapshotRoots();
   const entriesByRoot = roots.map((root) => snapshotEntries(root, true));
   const hosts = entriesByRoot.flatMap((entries) => entries.map(({ host }) => host));
@@ -1559,7 +1558,7 @@ function recoveryStatusLines() {
   ];
 }
 
-function strandedSnapshotLines(dir = '.device-runs', entries = snapshotEntries(dir)) {
+function strandedSnapshotLines(dir = deviceStateRoot(), entries = snapshotEntries(dir)) {
   const out = [];
   for (const { file, host: hostFromName } of entries) {
     // The FILENAME is the fallback, not a placeholder. A truncated snapshot (what
@@ -1621,7 +1620,7 @@ function strandedSnapshotLines(dir = '.device-runs', entries = snapshotEntries(d
  * `strandedSnapshotLines`' greedy `registry-(.+)\.json` would otherwise claim as a
  * stranded snapshot for a device named `<host>.accepted`.
  */
-function acceptedResidueLines(dir = '.device-runs') {
+function acceptedResidueLines(dir = deviceStateRoot()) {
   const out = [];
   let entries;
   try {
@@ -1630,7 +1629,7 @@ function acceptedResidueLines(dir = '.device-runs') {
       .map((f) => ({ file: f, host: /^accepted-(.+)\.json$/.exec(f)?.[1] }))
       .filter((e) => e.host);
   } catch {
-    return out; // no `.device-runs/` yet: no device run has ever been taken here
+    return out; // no state root yet: no device run has ever been taken here
   }
   for (const { file, host: hostFromName } of entries) {
     // Same fallback rule as the snapshot report: the filename carries the host, so a
@@ -1708,7 +1707,10 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     for (const line of recoveryStatusLines()) console.log(line);
     // And after THAT: an accepted residue is the one state no run will ever
     // re-report, because accepting is what cleared the file a run would have found.
-    for (const line of acceptedResidueLines(deviceStateRoot())) console.log(line);
+    // Every snapshot root, so a record an older run left in this checkout still shows.
+    for (const dir of snapshotRoots()) {
+      for (const line of acceptedResidueLines(dir)) console.log(line);
+    }
   } else if (cmd === 'release') {
     // `--force` skips only the snapshot-owner refusal; the holder check below is separate.
     const holder = holderFlags(process.argv);
