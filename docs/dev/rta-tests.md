@@ -243,7 +243,7 @@ Run `npm run flake-baseline`: bare to see what the ledger holds, then with a ser
 
 ```console
 $ npm run flake-baseline
-/home/you/.local/state/jellyrock/device-runs/rta/runs.jsonl — 10 line(s)
+~/.local/state/jellyrock/device-runs/rta/runs.jsonl — 10 line(s)
 
   variant     test:rta ×8   test:rta:fast ×2
   device      (unrecorded) ×4   ac4701ca4a5d8a0b ×4   1f9118827848036c ×2
