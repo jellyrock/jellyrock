@@ -48,6 +48,7 @@
   server: '10.9.0'
   page: music
   fixture: [A song with lyrics]
+  dialogs: [full-text]
   screens:
     owed: audioDetails is not set up with a song that has lyrics
   unit: [tests/source/unit/api/items-supportsLyrics.spec.bs]

@@ -62,7 +62,7 @@ namespace tests
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.title = "Delete"
       dialog.buttons = ["Cancel", "Delete"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
 
       wasOpen = isOverlayDialogOpen()
       abandonDialog(presented)
@@ -77,7 +77,7 @@ namespace tests
       dialog = CreateObject("roSGNode", "JRListDialog")
       dialog.title = "Select audio"
       dialog.items = ["English", "Spanish"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
 
       wasOpen = isOverlayDialogOpen()
       abandonDialog(presented)
@@ -90,12 +90,12 @@ namespace tests
     @describe("showListDialog — the optional leading icons")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-    ' `icons` is the SIXTH positional parameter, so a caller that miscounts would
+    ' `icons` is the seventh positional parameter, so a caller that miscounts would
     ' silently hand an array to selectedIndex (or a number to icons) and the rows
     ' would come out wrong rather than failing. These pin the position.
     @it("forwards icons onto the dialog, paired with the items")
     function _()
-      presented = showListDialog("More", ["Delete", "Refresh"], "", 0, -1, ["pkg:/a.png", "pkg:/b.png"])
+      presented = showListDialog(DialogId.PLAYER_AUDIO_PICKER, "More", ["Delete", "Refresh"], "", 0, -1, ["pkg:/a.png", "pkg:/b.png"])
 
       content = presented.findNode("content")
       firstIcon = content.getChild(0).icon
@@ -111,7 +111,7 @@ namespace tests
     ' two arguments cannot drift into each other.
     @it("marks no row as current when an action list passes selectedIndex -1")
     function _()
-      presented = showListDialog("More", ["Delete", "Refresh"], "", 0, -1, ["pkg:/a.png", "pkg:/b.png"])
+      presented = showListDialog(DialogId.PLAYER_AUDIO_PICKER, "More", ["Delete", "Refresh"], "", 0, -1, ["pkg:/a.png", "pkg:/b.png"])
 
       content = presented.findNode("content")
       firstSelected = content.getChild(0).isSelected
@@ -126,7 +126,7 @@ namespace tests
     ' showTrackPicker) and showChoiceDialog's list fallback.
     @it("builds undecorated rows when the argument is omitted")
     function _()
-      presented = showListDialog("Select audio", ["English", "Spanish"], "", 0, 1)
+      presented = showListDialog(DialogId.PLAYER_AUDIO_PICKER, "Select audio", ["English", "Spanish"], "", 0, 1)
 
       content = presented.findNode("content")
       firstIcon = content.getChild(0).icon
@@ -143,7 +143,7 @@ namespace tests
 
     @it("opens a checklist on the overlay channel with the given rows ticked")
     function _()
-      presented = showChecklistDialog("Genres", ["Action", "Comedy", "Drama"], "", [2, 0])
+      presented = showChecklistDialog(DialogId.LIBRARY_FILTER_CHECKLIST, "Genres", ["Action", "Comedy", "Drama"], "", [2, 0])
 
       isOpen = isOverlayDialogOpen()
       isMulti = presented.multiSelect
@@ -161,11 +161,11 @@ namespace tests
     ' A long list lands on what is already set.
     @it("opens focused on the first ticked row, else the first row")
     function _()
-      ticked = showChecklistDialog("Years", ["2021", "2022", "2023", "2024"], "", [3, 2])
+      ticked = showChecklistDialog(DialogId.LIBRARY_FILTER_CHECKLIST, "Years", ["2021", "2022", "2023", "2024"], "", [3, 2])
       tickedDefault = ticked.defaultIndex
       abandonDialog(ticked)
 
-      plain = showChecklistDialog("Years", ["2021", "2022"])
+      plain = showChecklistDialog(DialogId.LIBRARY_FILTER_CHECKLIST, "Years", ["2021", "2022"])
       plainDefault = plain.defaultIndex
       plainChecked = plain.checkedIndexes
       abandonDialog(plain)
@@ -177,7 +177,7 @@ namespace tests
 
     @it("drops a tick that names no row")
     function _()
-      presented = showChecklistDialog("Genres", ["Action", "Comedy"], "", [1, 7])
+      presented = showChecklistDialog(DialogId.LIBRARY_FILTER_CHECKLIST, "Genres", ["Action", "Comedy"], "", [1, 7])
       checked = presented.checkedIndexes
       abandonDialog(presented)
 
@@ -199,7 +199,7 @@ namespace tests
       dialog.title = "Change server"
       dialog.confirmIndex = 1
       dialog.buttons = ["Cancel", "Switch"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
 
       cancelOpenDialog()
 
@@ -214,7 +214,7 @@ namespace tests
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.title = "Change server"
       dialog.buttons = ["Cancel", "Switch"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
 
       abandonDialog(presented)
 
@@ -229,7 +229,7 @@ namespace tests
     function _()
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.buttons = ["OK"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
       m.assertNotInvalid(presented.owner, "precondition: presentOverlayDialog recorded the opener")
 
       abandonDialog(presented)
@@ -241,7 +241,7 @@ namespace tests
     function _()
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.buttons = ["OK"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
       m.assertNotInvalid(presented.owner, "precondition: presentOverlayDialog recorded the opener")
 
       cancelOpenDialog()
@@ -261,7 +261,7 @@ namespace tests
       dialog = CreateObject("roSGNode", "JRListDialog")
       dialog.title = "Select audio"
       dialog.items = ["English", "Spanish"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
 
       cancelOpenDialog()
 
@@ -282,11 +282,11 @@ namespace tests
     function _()
       first = CreateObject("roSGNode", "JRDialog")
       first.buttons = ["Cancel", "Switch"]
-      first = presentOverlayDialog(first, "")
+      first = presentOverlayDialog(DialogId.EXIT_CONFIRM, first, "")
 
       second = CreateObject("roSGNode", "JRDialog")
       second.buttons = ["Cancel", "Delete"]
-      second = presentOverlayDialog(second, "")
+      second = presentOverlayDialog(DialogId.EXIT_CONFIRM, second, "")
 
       m.assertInvalid(first.getParent())
       m.assertNotInvalid(second.getParent())
@@ -310,11 +310,11 @@ namespace tests
       first = CreateObject("roSGNode", "JRDialog")
       first.confirmIndex = 1
       first.buttons = ["Cancel", "Switch"]
-      first = presentOverlayDialog(first, "")
+      first = presentOverlayDialog(DialogId.EXIT_CONFIRM, first, "")
 
       second = CreateObject("roSGNode", "JRDialog")
       second.buttons = ["OK"]
-      second = presentOverlayDialog(second, "")
+      second = presentOverlayDialog(DialogId.EXIT_CONFIRM, second, "")
 
       m.assertNotInvalid(first.result)
       m.assertTrue(first.result.cancelled)
@@ -340,12 +340,12 @@ namespace tests
 
       first = CreateObject("roSGNode", "JRDialog")
       first.buttons = ["Cancel", "Switch"]
-      first = presentOverlayDialog(first, "")
+      first = presentOverlayDialog(DialogId.EXIT_CONFIRM, first, "")
       first.setFocus(true)
 
       second = CreateObject("roSGNode", "JRDialog")
       second.buttons = ["OK"]
-      second = presentOverlayDialog(second, "")
+      second = presentOverlayDialog(DialogId.EXIT_CONFIRM, second, "")
 
       node = second.returnFocusTo
       attached = false
@@ -380,7 +380,7 @@ namespace tests
 
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.buttons = ["OK"]
-      presented = presentOverlayDialog(dialog, "", opener)
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "", opener)
 
       m.assertTrue(presented.returnFocusTo.isSameNode(opener))
 
@@ -393,7 +393,7 @@ namespace tests
     function _()
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.buttons = ["OK"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
 
       m.assertNotInvalid(presented.returnFocusTo)
 
@@ -408,7 +408,7 @@ namespace tests
       opener = CreateObject("roSGNode", "Group")
       scene.appendChild(opener)
 
-      presented = showInfoDialog("Overview", "A description.", "", opener)
+      presented = showInfoDialog(DialogId.FULL_TEXT, "Overview", "A description.", "", opener)
 
       m.assertTrue(presented.returnFocusTo.isSameNode(opener))
       ' and it went through the standard path, so it carries the shared id
@@ -453,7 +453,7 @@ namespace tests
 
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.buttons = ["Cancel"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
       abandonDialog(presented)
 
       ' 1. The focus the dialog held is not handed back.
@@ -464,7 +464,7 @@ namespace tests
       '    the scene root, so dismissing it restores focus to nothing.
       follower = CreateObject("roSGNode", "JRDialog")
       follower.buttons = ["OK"]
-      follower = presentOverlayDialog(follower, "")
+      follower = presentOverlayDialog(DialogId.EXIT_CONFIRM, follower, "")
       m.assertTrue(follower.returnFocusTo.isSameNode(scene), "expected the derived returnFocusTo to be the scene root; got " + follower.returnFocusTo.subtype())
 
       abandonDialog(follower)
@@ -485,7 +485,7 @@ namespace tests
       port = CreateObject("roMessagePort")
       dialog = CreateObject("roSGNode", "JRDialog")
       dialog.buttons = ["OK"]
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
       presented.observeField("result", port)
 
       abandonDialog(presented)
@@ -510,7 +510,7 @@ namespace tests
     ' result mapping is covered in dialogResult.spec.bs.
     @it("is a single OK button when no secondary is asked for")
     function _()
-      presented = showAlertDialog("Playback Error", "Something went wrong.")
+      presented = showAlertDialog(DialogId.PLAYBACK_ERROR, "Playback Error", "Something went wrong.")
 
       m.assertEqual(presented.buttons.count(), 1)
 
@@ -519,7 +519,7 @@ namespace tests
 
     @it("puts the secondary to the RIGHT of OK and leaves OK focused")
     function _()
-      presented = showAlertDialog("Playback Error", "Something went wrong.", "", "", "Details")
+      presented = showAlertDialog(DialogId.PLAYBACK_ERROR, "Playback Error", "Something went wrong.", "", "", "Details")
 
       m.assertEqual(presented.buttons.count(), 2)
       m.assertEqual(presented.buttons[1], "Details")
@@ -536,7 +536,7 @@ namespace tests
     ' button.
     @it("treats an empty secondary label as no secondary at all")
     function _()
-      presented = showAlertDialog("Playback Error", "Something went wrong.", "", "", "")
+      presented = showAlertDialog(DialogId.PLAYBACK_ERROR, "Playback Error", "Something went wrong.", "", "", "")
 
       m.assertEqual(presented.buttons.count(), 1)
 
@@ -547,12 +547,97 @@ namespace tests
     ' the first, the error dialog uses the second, and nothing should couple them.
     @it("still honours subheading alongside a secondary action")
     function _()
-      presented = showAlertDialog("Cast", "Body text.", "", "From the phone", "Details")
+      presented = showAlertDialog(DialogId.PLAYBACK_ERROR, "Cast", "Body text.", "", "From the phone", "Details")
 
       m.assertEqual(presented.subheading, "From the phone")
       m.assertEqual(presented.buttons.count(), 2)
 
       abandonDialog(presented)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("dialogId")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is carried by a confirm, beside the shared overlay id")
+    function _()
+      presented = showConfirmDialog(DialogId.DELETE_ITEM_CONFIRM, "Delete", "Delete this item?")
+      dialogId = presented.dialogId
+      nodeId = presented.id
+      abandonDialog(presented)
+
+      m.assertEqual(dialogId, "delete-item-confirm")
+      m.assertEqual(nodeId, "jrDialog")
+    end function
+
+    @it("is carried by a list, beside the shared overlay id")
+    function _()
+      presented = showListDialog(DialogId.PLAYER_AUDIO_PICKER, "Select audio", ["English", "Spanish"])
+      dialogId = presented.dialogId
+      nodeId = presented.id
+      abandonDialog(presented)
+
+      m.assertEqual(dialogId, "player-audio-picker")
+      m.assertEqual(nodeId, "jrDialog")
+    end function
+
+    @it("is carried by a report, beside the shared overlay id")
+    function _()
+      presented = showReportDialog(DialogId.PLAYBACK_INFO, "Playback info", "", [])
+      dialogId = presented.dialogId
+      nodeId = presented.id
+      abandonDialog(presented)
+
+      m.assertEqual(dialogId, "playback-info")
+      m.assertEqual(nodeId, "jrDialog")
+    end function
+
+    @it("is carried by the Quick Connect view, beside the shared overlay id")
+    function _()
+      presented = showQuickConnectDialog(DialogId.QUICK_CONNECT_CODE, "Quick Connect", "Enter this code", "123456")
+      dialogId = presented.dialogId
+      nodeId = presented.id
+      abandonDialog(presented)
+
+      m.assertEqual(dialogId, "quick-connect-code")
+      m.assertEqual(nodeId, "jrDialog")
+    end function
+
+    @it("is carried by a choice on the button route and on the list route")
+    function _()
+      buttonRoute = showChoiceDialog(DialogId.EXIT_CONFIRM, "Title", "Message", ["Yes", "No"])
+      buttonType = buttonRoute.subtype()
+      buttonId = buttonRoute.dialogId
+      abandonDialog(buttonRoute)
+
+      listRoute = showChoiceDialog(DialogId.PAGE_MENU, "Title", "Message", ["A", "B", "C", "D"])
+      listType = listRoute.subtype()
+      listId = listRoute.dialogId
+      abandonDialog(listRoute)
+
+      m.assertEqual(buttonType, "JRDialog")
+      m.assertEqual(buttonId, "exit-confirm")
+      m.assertEqual(listType, "JRListDialog")
+      m.assertEqual(listId, "page-menu")
+    end function
+
+    @it("is the newcomer's own when a dialog replaces another")
+    function _()
+      showConfirmDialog(DialogId.EXIT_CONFIRM, "Exit", "Exit?")
+      second = showConfirmDialog(DialogId.DELETE_ITEM_CONFIRM, "Delete", "Delete this item?")
+      dialogId = second.dialogId
+      abandonDialog(second)
+
+      m.assertEqual(dialogId, "delete-item-confirm")
+    end function
+
+    @it("is carried by the keyboard dialog")
+    function _()
+      presented = showKeyboardDialog(DialogId.SERVER_ADDRESS, "Server address")
+      dialogId = presented.dialogId
+      presented.close = true
+
+      m.assertEqual(dialogId, "server-address")
     end function
 
   end class

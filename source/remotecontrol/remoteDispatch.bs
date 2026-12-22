@@ -79,7 +79,7 @@ namespace remoteDispatch
       ' title role as the dialog's bold subheading: Jellyfin's contract is Header = title,
       ' Text = body (see remoteCommand.parseGeneralCommand).
       parts = castMessageParts(header, text)
-      showAlertDialog(translate(translationKeys.LabelCastMessage), parts.body, "", parts.subheading)
+      showAlertDialog(DialogId.CAST_MESSAGE, translate(translationKeys.LabelCastMessage), parts.body, "", parts.subheading)
     end if
   end sub
 

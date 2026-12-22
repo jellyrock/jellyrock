@@ -138,7 +138,7 @@ namespace tests
     @it("leaves a dialog the screen did not open")
     function _()
       m.itemDetails.itemContent = m.deletableMovie()
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
 
       m.cover()
 

@@ -10,14 +10,14 @@ end sub
 ' Focus the opener and open a confirm from it, the way a button press does.
 sub openConfirm()
   m.top.opener.setFocus(true)
-  m.top.dialog = showConfirmDialog("Reset", "Reset this setting?", "onConfirmResult")
+  m.top.dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Reset", "Reset this setting?", "onConfirmResult")
 end sub
 
 ' An alert nobody keeps a reference to, as Settings' invalid-value alerts are, so this screen's
 ' onDestroy cannot abandon it.
 sub openUnkeptAlert()
   m.top.opener.setFocus(true)
-  showAlertDialog("Invalid value", "Enter exactly 6 characters.")
+  showAlertDialog(DialogId.PLAYBACK_ERROR, "Invalid value", "Enter exactly 6 characters.")
 end sub
 
 ' Runs inside the dialog's `result` write, before it closes.

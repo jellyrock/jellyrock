@@ -122,6 +122,7 @@
 - id: home-settings-menu
   sees: A menu on Home changes Home's own settings on the spot
   page: home
+  dialogs: [page-menu, page-setting-picker]
   screens: [homeGearMenu]
   unit:
     [tests/source/unit/home/homePageSettings.spec.bs, tests/source/unit/utils/pageSettings.spec.bs]
@@ -184,6 +185,7 @@
   sees: Back on Home asks before closing JellyRock
   page:
     owed: No page covers it
+  dialogs: [exit-confirm]
   screens:
     owed: No registry screen shows the question
   unit:

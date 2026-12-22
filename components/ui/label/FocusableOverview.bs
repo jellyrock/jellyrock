@@ -183,7 +183,7 @@ end sub
 ' the opener is us, we know it, and a derived answer is only incidentally the
 ' same node.
 sub openOverviewDialog()
-  showInfoDialog(m.top.dialogTitle, m.label.text, m.top.tagline, m.top)
+  showInfoDialog(DialogId.FULL_TEXT, m.top.dialogTitle, m.label.text, m.top.tagline, m.top)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean

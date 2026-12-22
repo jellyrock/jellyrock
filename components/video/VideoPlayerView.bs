@@ -1062,7 +1062,7 @@ end sub
 ' result contract (OverviewDialog self-closes), so the exit is driven by its
 ' `closed` field instead.
 sub showPlaybackErrorDetails()
-  m.playbackErrorDialog = showReportDialog(translate(translationKeys.ErrorDuringPlayback), m.playbackErrorCauseText, m.playbackErrorDetailSections)
+  m.playbackErrorDialog = showReportDialog(DialogId.PLAYBACK_ERROR_DETAILS, translate(translationKeys.ErrorDuringPlayback), m.playbackErrorCauseText, m.playbackErrorDetailSections)
   if isValid(m.playbackErrorDialog)
     m.playbackErrorDialog.observeFieldScoped("closed", "onPlaybackErrorDetailsClosed")
   end if
@@ -1133,7 +1133,7 @@ sub showPlaybackErrorDialog(serverMessage = "" as string)
   codeLabel = playbackErrorCodeLabel(errorCode)
   if codeLabel <> "" then message = message + Chr(10) + Chr(10) + codeLabel
 
-  m.playbackErrorDialog = showAlertDialog(translate(translationKeys.ErrorDuringPlayback), message, "onPlaybackErrorDialogResult", "", detailsButton)
+  m.playbackErrorDialog = showAlertDialog(DialogId.PLAYBACK_ERROR, translate(translationKeys.ErrorDuringPlayback), message, "onPlaybackErrorDialogResult", "", detailsButton)
 
   ' Claim the exit. No caller leaves a stream progressing, but two of them stop
   ' it right after this call: bufferCheck's stall error and

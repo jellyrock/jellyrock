@@ -8,6 +8,8 @@ const readFocus = () => odc.getFocusedNode({ includeNode: true }).catch(() => nu
 
 export const overlayDialog = Object.freeze({
   open: fieldIs('#jrDialog.id', (value) => value === 'jrDialog', { from: 'scene' }),
+  /** The open dialog is `id`, a DialogId in source/utils/dialogs.bs. */
+  is: (id) => fieldIs('#jrDialog.dialogId', (value) => value === id, { from: 'scene' }),
   closed: Object.freeze({
     label: closedLabel,
     async met() {

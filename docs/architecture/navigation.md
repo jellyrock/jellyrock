@@ -21,7 +21,7 @@ related-files:
   - source/utils/appWaits.bs
   - components/AppWaitHost.bs
   - components/AppWaitHost.xml
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-22
 ---
 
 # Navigation (sgRouter)
@@ -378,6 +378,8 @@ Each helper creates a dialog, presents it and returns it. The answer arrives on 
 | `showReportDialog` | `OverviewDialog`, with label and value rows. Setting its `sections` again with the same row ids rewrites the values in place ([dialogs.md](dialogs.md#a-read-only-body-can-be-a-paragraph-or-rows)) | Overlay |
 | `showQuickConnectDialog` | `QuickConnectDialog` | Overlay |
 | `showKeyboardDialog` | `JRKeyboardDialog` | Roku's modal channel (`m.scene.dialog`): the OS owns the keyboard |
+
+Every helper takes a `DialogId` first, and the open dialog carries it in `dialogId`. That says which dialog it is. The shared `jrDialog` node id is a different thing: it says that an overlay dialog is open.
 
 From a component, pass `onResult` (a function name in your scope) and the helper wires a scoped observer. From main-thread code, leave it out, observe the dialog on your message port, and check that the result's node is yours (`dialog.isSameNode(m.myDialog)`) before acting, as `replayRoute.onServerSwitchDialogResult` does. The result has the same shape either way: `{ cancelled, confirmed, buttonIndex, buttonText, optionIndex, value, externallyCancelled, checkedIndexes }`. `externallyCancelled` is true when code closed the dialog (`cancelOpenDialog`, or a newer overlay replacing it) and false when the viewer did, Back included. Only a handler that acts on its result needs it ([dialogs.md](dialogs.md#presenting-and-tearing-down)).
 

@@ -439,7 +439,7 @@ sub onStillWatchingPlaying()
   m.stillWatchingPending = false
 
   m.stillWatchingSecondsLeft = STILL_WATCHING_RESPONSE_SECONDS
-  m.stillWatchingDialog = showStillWatchingDialog(stillWatchingCountdownText(m.stillWatchingSecondsLeft), "onStillWatchingResult")
+  m.stillWatchingDialog = showStillWatchingDialog(DialogId.STILL_WATCHING, stillWatchingCountdownText(m.stillWatchingSecondsLeft), "onStillWatchingResult")
   m.stillWatchingTimer.control = "start"
 end sub
 
@@ -502,7 +502,7 @@ end function
 ' Present a picker built by source/utils/trackPickerOptions.bs. Holding the option
 ' set is what makes the result usable: JRListDialog answers with an INDEX, and
 ' `values` is what that index means.
-sub showTrackPicker(title as string, options as object, onResult as string)
+sub showTrackPicker(id as DialogId, title as string, options as object, onResult as string)
   if options.labels.count() = 0 then return
 
   ' A report still being fetched was asked for BEFORE this picker, and the newer
@@ -510,7 +510,7 @@ sub showTrackPicker(title as string, options as object, onResult as string)
   m.getPlaybackInfoTask = releaseTask(m.getPlaybackInfoTask, "data")
 
   m.trackPickerOptions = options
-  m.trackPickerDialog = showListDialog(title, options.labels, onResult, options.defaultIndex, options.selectedIndex)
+  m.trackPickerDialog = showListDialog(id, title, options.labels, onResult, options.defaultIndex, options.selectedIndex)
 end sub
 
 ' The option the user picked, or invalid if they backed out. Clears the dialog
@@ -533,7 +533,7 @@ end function
 sub onSelectAudioPressed()
   options = buildAudioTrackOptions(m.view.fullAudioData, m.view.audioIndex)
   m.log.debug("onSelectAudioPressed", "currentAudioIndex", m.view.audioIndex, "rows", options.labels.count(), "focus", options.defaultIndex)
-  showTrackPicker(translate(translationKeys.LabelSelectAudio), options, "onAudioTrackSelected")
+  showTrackPicker(DialogId.PLAYER_AUDIO_PICKER, translate(translationKeys.LabelSelectAudio), options, "onAudioTrackSelected")
 end sub
 
 ' Audio track selection handler
@@ -549,7 +549,7 @@ end sub
 sub onSelectVideoSourcePressed()
   options = buildVideoSourceOptions(m.view.fullVideoSourceData, m.view.mediaSourceId)
   m.log.debug("onSelectVideoSourcePressed", "currentSourceId", m.view.mediaSourceId, "rows", options.labels.count(), "focus", options.defaultIndex)
-  showTrackPicker(translate(translationKeys.LabelSelectVideoSource), options, "onVideoSourceSelected")
+  showTrackPicker(DialogId.PLAYER_VERSION_PICKER, translate(translationKeys.LabelSelectVideoSource), options, "onVideoSourceSelected")
 end sub
 
 ' Video source selection handler. Writing mediaSourceId triggers a video reload,
@@ -566,7 +566,7 @@ end sub
 sub onSelectSubtitlePressed()
   options = buildSubtitleTrackOptions(m.view.fullSubtitleData, m.view.selectedSubtitle, m.view.subtitleTrack, m.view.availableSubtitleTracks)
   m.log.debug("onSelectSubtitlePressed", "selectedSubtitle", m.view.selectedSubtitle, "rows", options.labels.count(), "focus", options.defaultIndex, "rokuTracks", m.view.availableSubtitleTracks.count())
-  showTrackPicker(translate(translationKeys.LabelSelectSubtitles), options, "onSubtitleTrackSelected")
+  showTrackPicker(DialogId.PLAYER_SUBTITLE_PICKER, translate(translationKeys.LabelSelectSubtitles), options, "onSubtitleTrackSelected")
 end sub
 
 ' Subtitle selection handler. `selected` is { index, isEncoded, trackName }. The
@@ -722,7 +722,7 @@ sub onPlaybackInfoLoaded(event as object)
     return
   end if
 
-  m.reportDialog = showReportDialog(translate(translationKeys.LabelPlaybackInfo), report.status, report.sections)
+  m.reportDialog = showReportDialog(DialogId.PLAYBACK_INFO, translate(translationKeys.LabelPlaybackInfo), report.status, report.sections)
   m.reportDialog.observeField("closed", "onPlaybackInfoDialogClosed")
   if reportNeedsPolling(report, session) then startPlaybackInfoRefresh()
 end sub

@@ -1764,7 +1764,7 @@ sub openSortMenu()
   m.sortMenuIds = menu.ids
   focusIndex = menu.selectedIndex
   if focusIndex < 0 then focusIndex = 0
-  m.stripDialog = showOverflowMenu(translate(translationKeys.LabelSort), menu.labels, "onSortMenuResult", anchor, invalid, focusIndex, menu.selectedIndex)
+  m.stripDialog = showOverflowMenu(DialogId.LIBRARY_SORT_MENU, translate(translationKeys.LabelSort), menu.labels, "onSortMenuResult", anchor, invalid, focusIndex, menu.selectedIndex)
 end sub
 
 sub onSortMenuResult(event as object)
@@ -1790,7 +1790,7 @@ sub openFilterMenu(focusId as string)
   for i = 0 to menu.ids.count() - 1
     if LCase(menu.ids[i]) = LCase(focusId) then focusIndex = i
   end for
-  m.stripDialog = showOverflowMenu(translate(translationKeys.LabelFilter), menu.labels, "onFilterMenuResult", anchor, invalid, focusIndex)
+  m.stripDialog = showOverflowMenu(DialogId.LIBRARY_FILTER_MENU, translate(translationKeys.LabelFilter), menu.labels, "onFilterMenuResult", anchor, invalid, focusIndex)
 end sub
 
 sub onFilterMenuResult(event as object)
@@ -1814,13 +1814,13 @@ sub onFilterMenuResult(event as object)
     openFilterMenu(category.id)
   else if category.kind = libraryFilterMenu.KIND_CHOICE
     list = libraryFilterMenu.choiceList(category, m.filters)
-    m.stripDialog = showListDialog(category.title, list.labels, "onFilterChoicePicked", list.selectedIndex, list.selectedIndex)
+    m.stripDialog = showListDialog(DialogId.LIBRARY_FILTER_CHOICE, category.title, list.labels, "onFilterChoicePicked", list.selectedIndex, list.selectedIndex)
   else
     labels = []
     for each option in category.options
       labels.push(option.title)
     end for
-    m.stripDialog = showChecklistDialog(category.title, labels, "onFilterChecklistClosed", libraryFilterMenu.checkedIndexes(category, m.filters))
+    m.stripDialog = showChecklistDialog(DialogId.LIBRARY_FILTER_CHECKLIST, category.title, labels, "onFilterChecklistClosed", libraryFilterMenu.checkedIndexes(category, m.filters))
   end if
 end sub
 

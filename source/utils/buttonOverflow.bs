@@ -6,7 +6,7 @@
 ' because their geometry differs:
 '
 '   ItemDetails   spacing 18, stops at the logo's leftmost possible edge   -> 8
-'   OSD           spacing 24, stops at the pinned info button's left edge  -> 10
+'   OSD           spacing 24, stops at the pinned gear's left edge         -> 9
 '
 ' That is the whole reason this is a function taking geometry rather than a constant
 ' named MAX_BUTTONS. A single hardcoded number would be right for one surface and

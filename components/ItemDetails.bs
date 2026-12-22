@@ -656,7 +656,7 @@ sub onWatchedButtonPressed(item as object)
       confirmMsg = translate(translationKeys.MessageConfirmMarkSeriesWatched)
       confirmBtn = translate(translationKeys.ButtonMarkWatched)
     end if
-    m.watchedConfirmDialog = showConfirmDialog(translate(translationKeys.LabelWatched), confirmMsg, "onWatchedConfirmResponse", confirmBtn, translate(translationKeys.ButtonCancel))
+    m.watchedConfirmDialog = showConfirmDialog(DialogId.WATCHED_CONFIRM, translate(translationKeys.LabelWatched), confirmMsg, "onWatchedConfirmResponse", confirmBtn, translate(translationKeys.ButtonCancel))
   else
     toggleWatched()
   end if
@@ -773,7 +773,7 @@ end function
 sub onDeleteButtonPressed(item as object)
   if not (isValid(item) and isValidAndNotEmpty(item.id)) then return
   m.pendingDeleteItemId = item.id
-  m.deleteConfirmDialog = showConfirmDialog(translate(translationKeys.ButtonDelete), translate(translationKeys.MessageConfirmDeleteItem), "onDeleteConfirmResponse", translate(translationKeys.ButtonDelete), translate(translationKeys.ButtonCancel))
+  m.deleteConfirmDialog = showConfirmDialog(DialogId.DELETE_ITEM_CONFIRM, translate(translationKeys.ButtonDelete), translate(translationKeys.MessageConfirmDeleteItem), "onDeleteConfirmResponse", translate(translationKeys.ButtonDelete), translate(translationKeys.ButtonCancel))
 end sub
 
 sub onDeleteConfirmResponse()
@@ -4431,7 +4431,7 @@ sub openMoreMenu()
   geometry = itemDetailsRowGeometry()
   anchor = moreButtonAnchor(geometry.originX, geometry.spacing, geometry.itemWidth, geometry.rowY, itemDetailsButtonCap())
 
-  m.moreMenuDialog = showOverflowMenu(translate(translationKeys.ButtonMore), entries.labels, "onMoreMenuResult", anchor, entries.icons)
+  m.moreMenuDialog = showOverflowMenu(DialogId.DETAILS_MORE_MENU, translate(translationKeys.ButtonMore), entries.labels, "onMoreMenuResult", anchor, entries.icons)
   m.moreMenuDialog.returnFocusTo = m.buttonGrp.findNode("moreButton")
 end sub
 

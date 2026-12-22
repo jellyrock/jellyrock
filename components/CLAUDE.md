@@ -73,6 +73,7 @@ A member bound once from `m.top.findNode()` (a `Timer`, say) is private to the c
 Read [`dialogs.md`](../docs/architecture/dialogs.md) before building, restyling or tearing down a dialog, and [navigation.md](../docs/architecture/navigation.md#the-standard-dialog-system-sourceutilsdialogsbs) for the helpers and the result. The rules that bite most:
 
 - **Always go through the helpers in `source/utils/dialogs.bs`** (gate: `no-hand-rolled-dialog`), and never build your own chrome or layout.
+- **A new dialog adds a `DialogId`** in that file and names it in its feature's [catalog entry](../docs/dev/definition-of-done.md#write-a-catalog-entry).
 - **OK is the commit and Back only leaves:** never add an Apply button.
 - **A result handler that acts** (navigates, changes state) returns early on `result.externallyCancelled`, and its owner abandons the dialog with `abandonDialog` in `onDestroy`.
 

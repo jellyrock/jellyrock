@@ -30,6 +30,7 @@
   sees: Browse every setting in groups and change it from the TV
   page:
     owed: No feature page describes the Settings screen
+  dialogs: [invalid-language-code]
   screens: [settings]
   unit:
     [
@@ -42,6 +43,7 @@
   sees: A number outside a setting's limits offers the nearest allowed value
   page:
     owed: No page covers it
+  dialogs: [setting-out-of-range]
   screens:
     owed: No registry screen shows the question
   unit: [tests/source/unit/utils/settingRange.spec.bs]
@@ -52,6 +54,7 @@
   sees: Reset a color or a language code to its default from its own editor
   page:
     owed: No page covers it
+  dialogs: [reset-setting-confirm]
   screens:
     owed: No registry screen opens a color or language code editor
   unit:
@@ -63,6 +66,7 @@
   sees: Put all your settings back to their defaults at once
   page:
     owed: No page covers it
+  dialogs: [reset-all-settings-confirm]
   screens:
     owed: settings with the reset question open
   unit: [tests/source/unit/utils/getSettingKeysToDelete.spec.bs]
@@ -112,6 +116,7 @@
       owed: home with the Custom theme and this color changed
     uiThemeColorTextDisabled:
       owed: A screen with a disabled item and this color changed
+  dialogs: [invalid-color]
   screens:
     owed: home with the Custom theme
   unit:

@@ -799,7 +799,7 @@ sub onClearHistoryRequested()
   m.log.info("clear history confirm")
   title = translate(translationKeys.ButtonClearHistory)
   msg = translate(translationKeys.MessageClearRecentSearches)
-  m.clearHistoryDialog = showConfirmDialog(title, msg, "onClearHistoryDialogResponse", translate(translationKeys.ButtonClearHistory), translate(translationKeys.ButtonCancel))
+  m.clearHistoryDialog = showConfirmDialog(DialogId.CLEAR_SEARCHES_CONFIRM, title, msg, "onClearHistoryDialogResponse", translate(translationKeys.ButtonClearHistory), translate(translationKeys.ButtonCancel))
 end sub
 
 ' Only the Clear History button clears: Cancel, Back and a dialog superseded by another
@@ -826,7 +826,7 @@ sub onSuggestionRemoveRequested()
 
   title = translate(translationKeys.LabelRemove)
   msg = translate(translationKeys.MessageConfirmRemoveRecentSearch, [term])
-  m.removeDialog = showConfirmDialog(title, msg, "onRemoveDialogResponse", translate(translationKeys.ButtonRemove), translate(translationKeys.ButtonCancel))
+  m.removeDialog = showConfirmDialog(DialogId.REMOVE_SEARCH_CONFIRM, title, msg, "onRemoveDialogResponse", translate(translationKeys.ButtonRemove), translate(translationKeys.ButtonCancel))
 end sub
 
 ' Result handler for the per-entry remove confirm dialog. `confirmed` is true only

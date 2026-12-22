@@ -105,6 +105,8 @@
     <!-- The component that opened it (presentOverlayDialog). A screen that another one covers ends
          the dialogs it or a component inside it opened (JRScreen.endOwnedDialog). -->
     <field id="owner" type="node" />
+    <!-- Which dialog this is: a DialogId (source/utils/dialogs.bs). -->
+    <field id="dialogId" type="string" />
     <!-- Cancel this dialog from OUTSIDE (source/utils/dialogs.bs cancelOpenDialog).
          A third party clearing the screen must look exactly like the user
          pressing Back, so this routes through the same resolve path. -->

@@ -120,6 +120,7 @@
   sees: Switch to another version of the video while it plays
   page: player-controls
   fixture: [A movie with two versions]
+  dialogs: [player-version-picker]
   screens:
     owed: No registry screen shows the version list
   unit:
@@ -145,6 +146,7 @@
   sees: Switch to another audio track while the video plays
   page: player-controls
   fixture: [A video with two audio tracks]
+  dialogs: [player-audio-picker]
   screens:
     owed: No registry screen shows the audio list
   unit:
@@ -160,6 +162,7 @@
   sees: Turn subtitles on or off, or pick another one, while the video plays
   page: player-controls
   fixture: [A video with subtitles]
+  dialogs: [player-subtitle-picker]
   screens:
     owed: No registry screen shows the subtitle list
   unit: [tests/source/unit/utils/trackPickerOptions.spec.bs]
@@ -272,6 +275,7 @@
 - id: playback-info
   sees: A report of how the video is playing, and why the server is converting it
   page: original-quality
+  dialogs: [playback-info]
   screens:
     owed: No registry screen shows the report
   unit:
@@ -286,6 +290,7 @@
 - id: repeat-video-or-queue
   sees: Repeat the video, or everything in the queue
   page: player-controls
+  dialogs: [player-settings-menu, player-setting-picker]
   screens: [osdGearMenu]
   unit:
     [
@@ -366,6 +371,7 @@
   settings:
     playbackStillWatching:
       none: It changes when the prompt appears, not how it looks
+  dialogs: [still-watching]
   screens:
     owed: No registry screen shows the prompt
   unit: [tests/source/unit/utils/stillWatching.spec.bs]
@@ -401,6 +407,7 @@
   sees: A message says why a video could not play, with a Details button for the technical facts
   page:
     owed: No feature page covers it
+  dialogs: [playback-error, playback-error-details]
   screens:
     owed: No registry screen shows the message
   unit: [tests/source/unit/utils/playbackErrorInfo.spec.bs]

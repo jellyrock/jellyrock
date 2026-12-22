@@ -273,7 +273,7 @@ sub openQuickConnectDialog(session as object)
   m.quickConnectFailures = 0
   m.quickConnectPolls = 0
 
-  m.quickConnectDialog = showQuickConnectDialog(translate(translationKeys.ButtonQuickConnect), translate(translationKeys.MessageQuickConnectEnterCode), session.code, "onQuickConnectDialogResult")
+  m.quickConnectDialog = showQuickConnectDialog(DialogId.QUICK_CONNECT_CODE, translate(translationKeys.ButtonQuickConnect), translate(translationKeys.MessageQuickConnectEnterCode), session.code, "onQuickConnectDialogResult")
   m.quickConnectTimer.control = "start"
 end sub
 
@@ -402,7 +402,7 @@ end sub
 ' is holding a live session either way, so a cancel is a legitimate "no", not a
 ' failure.
 sub askToSaveQuickConnectCredentials()
-  m.saveCredentialsDialog = showConfirmDialog(translate(translationKeys.ButtonQuickConnect), translate(translationKeys.MessageQuickConnectSaveCredentials), "onSaveQuickConnectCredentialsResult")
+  m.saveCredentialsDialog = showConfirmDialog(DialogId.QUICK_CONNECT_SAVE_CONFIRM, translate(translationKeys.ButtonQuickConnect), translate(translationKeys.MessageQuickConnectSaveCredentials), "onSaveQuickConnectCredentialsResult")
 end sub
 
 sub onSaveQuickConnectCredentialsResult()
@@ -486,7 +486,7 @@ sub reportQuickConnectFailure(reason as string)
   else
     messageKey = translationKeys.ErrorQuickConnectUnreachable
   end if
-  showAlertDialog(translate(translationKeys.ButtonQuickConnect), translate(messageKey))
+  showAlertDialog(DialogId.QUICK_CONNECT_FAILED, translate(translationKeys.ButtonQuickConnect), translate(messageKey))
 end sub
 
 sub redraw()

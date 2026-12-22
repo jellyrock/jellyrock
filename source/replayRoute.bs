@@ -329,7 +329,7 @@ sub promptServerSwitch(entry as object)
     message = Substitute(translate(translationKeys.MessageSwitchServerToPlay), entry.name)
   end if
 
-  dialog = showConfirmDialog(translate(translationKeys.LabelChangeServer), message, "", translate(translationKeys.ButtonSwitch), translate(translationKeys.ButtonCancel))
+  dialog = showConfirmDialog(DialogId.SWITCH_SERVER_CONFIRM, translate(translationKeys.LabelChangeServer), message, "", translate(translationKeys.ButtonSwitch), translate(translationKeys.ButtonCancel))
   dialog.observeField("result", m.port)
   m.serverSwitchDialog = dialog
 end sub

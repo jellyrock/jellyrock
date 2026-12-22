@@ -24,6 +24,7 @@ describe('feature catalog check path filter', () => {
   it.each([
     'settings/settings.json',
     'source/api/ApiClient.bs',
+    'source/utils/dialogs.bs',
     'tests/rta/screens.js',
     'docs/user/features/media-segments.md',
     'docs/dev/feature-catalog/player.yml',

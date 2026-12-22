@@ -14,18 +14,18 @@ sub openFirst(shape as string)
   m.shape = shape
   m.top.opener.setFocus(true)
   if shape = "alert"
-    m.top.first = showAlertDialog("Playback error", "The stream stopped.", "onFirstResult", "", "Details")
+    m.top.first = showAlertDialog(DialogId.PLAYBACK_ERROR, "Playback error", "The stream stopped.", "onFirstResult", "", "Details")
   else
-    m.top.first = showListDialog("More", ["Delete", "Refresh"], "onFirstResult")
+    m.top.first = showListDialog(DialogId.PLAYER_AUDIO_PICKER, "More", ["Delete", "Refresh"], "onFirstResult")
   end if
 end sub
 
 ' Runs inside the first dialog's `result` write, before that dialog closes.
 sub onFirstResult()
   if m.shape = "alert"
-    second = showReportDialog("Playback error", "The stream stopped.", [])
+    second = showReportDialog(DialogId.PLAYBACK_ERROR_DETAILS, "Playback error", "The stream stopped.", [])
   else
-    second = showConfirmDialog("Delete", "Delete this item?")
+    second = showConfirmDialog(DialogId.EXIT_CONFIRM, "Delete", "Delete this item?")
   end if
   m.top.second = second
   m.top.inHandler = {

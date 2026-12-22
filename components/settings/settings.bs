@@ -142,7 +142,7 @@ sub onKeyGridSubmit()
       ' index would save against whatever is focused THEN.
       m.rangeConfirmSettingName = selectedSetting.settingName
       m.rangeConfirmValue = inRange.ToStr()
-      m.rangeConfirmDialog = showConfirmDialog(translate(translationKeys.ErrorValueOutOfRange), translate(translationKeys.MessageValueOutsideSupportedRange, [typed.ToStr(), bounds.min.ToStr(), bounds.max.ToStr(), m.rangeConfirmValue]), "onIntegerRangeDialogResponse", translate(translationKeys.ButtonSave), translate(translationKeys.ButtonCancel))
+      m.rangeConfirmDialog = showConfirmDialog(DialogId.SETTING_OUT_OF_RANGE, translate(translationKeys.ErrorValueOutOfRange), translate(translationKeys.MessageValueOutsideSupportedRange, [typed.ToStr(), bounds.min.ToStr(), bounds.max.ToStr(), m.rangeConfirmValue]), "onIntegerRangeDialogResponse", translate(translationKeys.ButtonSave), translate(translationKeys.ButtonCancel))
       return
     end if
 
@@ -202,7 +202,7 @@ sub onHexKeyGridSubmit()
 
   ' Validate hex color input
   if not isValidHexColor(newValue)
-    showAlertDialog(translate(translationKeys.ErrorInvalidColor), translate(translationKeys.LabelPleaseEnterExactly6HexCharacters09A))
+    showAlertDialog(DialogId.INVALID_COLOR, translate(translationKeys.ErrorInvalidColor), translate(translationKeys.LabelPleaseEnterExactly6HexCharacters09A))
     return
   end if
 
@@ -226,7 +226,7 @@ end sub
 
 ' Called when reset button is selected in HexKeyboard
 sub onHexResetRequested()
-  m.resetConfirmDialog = showConfirmDialog(translate(translationKeys.LabelResetSetting), translate(translationKeys.MessageConfirmResetSetting), "onResetDialogResponse", translate(translationKeys.ButtonReset), translate(translationKeys.ButtonCancel))
+  m.resetConfirmDialog = showConfirmDialog(DialogId.RESET_SETTING_CONFIRM, translate(translationKeys.LabelResetSetting), translate(translationKeys.MessageConfirmResetSetting), "onResetDialogResponse", translate(translationKeys.ButtonReset), translate(translationKeys.ButtonCancel))
 end sub
 
 ' Handle user response from reset confirmation dialog
@@ -285,7 +285,7 @@ sub onAlphaKeyGridSubmit()
   end if
 
   if not isValidCode
-    showAlertDialog(translate(translationKeys.ErrorInvalidLanguageCode), translate(translationKeys.ErrorLanguageCodeLength))
+    showAlertDialog(DialogId.INVALID_LANGUAGE_CODE, translate(translationKeys.ErrorInvalidLanguageCode), translate(translationKeys.ErrorLanguageCodeLength))
     return
   end if
 
@@ -303,7 +303,7 @@ end sub
 
 ' Called when reset button is selected in AlphaKeyboard
 sub onAlphaResetRequested()
-  m.resetConfirmDialog = showConfirmDialog(translate(translationKeys.LabelResetSetting), translate(translationKeys.MessageConfirmResetSetting), "onAlphaResetDialogResponse", translate(translationKeys.ButtonReset), translate(translationKeys.ButtonCancel))
+  m.resetConfirmDialog = showConfirmDialog(DialogId.RESET_SETTING_CONFIRM, translate(translationKeys.LabelResetSetting), translate(translationKeys.MessageConfirmResetSetting), "onAlphaResetDialogResponse", translate(translationKeys.ButtonReset), translate(translationKeys.ButtonCancel))
 end sub
 
 ' Handle user response from alpha reset confirmation dialog
@@ -669,7 +669,7 @@ end sub
 
 ' Show confirmation dialog before resetting all user settings
 sub confirmResetUserSettings()
-  m.resetConfirmDialog = showConfirmDialog(translate(translationKeys.LabelResetUserSettings), translate(translationKeys.MessageConfirmResetAllSettings), "onResetUserSettingsResponse", translate(translationKeys.ButtonReset), translate(translationKeys.ButtonCancel))
+  m.resetConfirmDialog = showConfirmDialog(DialogId.RESET_ALL_SETTINGS_CONFIRM, translate(translationKeys.LabelResetUserSettings), translate(translationKeys.MessageConfirmResetAllSettings), "onResetUserSettingsResponse", translate(translationKeys.ButtonReset), translate(translationKeys.ButtonCancel))
 end sub
 
 ' Handle user response from reset user settings confirmation dialog

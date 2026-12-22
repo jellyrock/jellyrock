@@ -56,6 +56,7 @@
 - id: quality-for-this-video
   sees: Change the bitrate or resolution limit from the player, for this playback only
   page: original-quality
+  dialogs: [player-settings-menu, player-setting-picker]
   screens: [osdGearMenu]
   unit:
     [

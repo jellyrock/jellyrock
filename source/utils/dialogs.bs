@@ -10,7 +10,7 @@
 ' From a COMPONENT (render thread), pass onResult (the name of a function in
 ' YOUR component scope), and the helper wires the scoped observer for you:
 '
-'   m.dialog = showConfirmDialog(tr("Delete"), tr("Are you sure?"), "onDeleteConfirm")
+'   m.dialog = showConfirmDialog(DialogId.DELETE_ITEM_CONFIRM, tr("Delete"), tr("Are you sure?"), "onDeleteConfirm")
 '   sub onDeleteConfirm()
 '     result = m.dialog.result
 '     m.dialog = invalid
@@ -32,6 +32,64 @@ import "pkg:/source/utils/dialogReveal.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/overlayDialog.bs"
 import "pkg:/source/utils/translate.bs"
+
+' Each dialog's permanent name, for the feature catalog, the tests and failure reports.
+' The app never branches on it. A new dialog adds a line here and names it in its catalog
+' entry, and places that ask the same question share one. It lives here because every caller
+' already loads this file.
+enum DialogId
+  ' App and settings icon
+  EXIT_CONFIRM = "exit-confirm"
+  PAGE_MENU = "page-menu"
+  PAGE_SETTING_PICKER = "page-setting-picker"
+  ' SyncPlay
+  SYNCPLAY_UNAVAILABLE = "syncplay-unavailable"
+  SYNCPLAY_GROUPS_FAILED = "syncplay-groups-failed"
+  SYNCPLAY_NO_GROUPS = "syncplay-no-groups"
+  SYNCPLAY_GROUP_LIST = "syncplay-group-list"
+  SYNCPLAY_GROUP_NAME = "syncplay-group-name"
+  SYNCPLAY_MEMBER_MENU = "syncplay-member-menu"
+  SYNCPLAY_PLAY_CONFIRM = "syncplay-play-confirm"
+  ' Casting and links
+  CAST_MESSAGE = "cast-message"
+  SWITCH_SERVER_CONFIRM = "switch-server-confirm"
+  ' Sign-in
+  SERVER_ADDRESS = "server-address"
+  SIGN_IN_FIELD = "sign-in-field"
+  QUICK_CONNECT_CODE = "quick-connect-code"
+  QUICK_CONNECT_SAVE_CONFIRM = "quick-connect-save-confirm"
+  QUICK_CONNECT_FAILED = "quick-connect-failed"
+  ' Item details
+  WATCHED_CONFIRM = "watched-confirm"
+  DELETE_ITEM_CONFIRM = "delete-item-confirm"
+  DETAILS_MORE_MENU = "details-more-menu"
+  FULL_TEXT = "full-text"
+  SUBTITLE_DELETE_CONFIRM = "subtitle-delete-confirm"
+  ' Libraries and search
+  LIBRARY_SORT_MENU = "library-sort-menu"
+  LIBRARY_FILTER_MENU = "library-filter-menu"
+  LIBRARY_FILTER_CHOICE = "library-filter-choice"
+  LIBRARY_FILTER_CHECKLIST = "library-filter-checklist"
+  CLEAR_SEARCHES_CONFIRM = "clear-searches-confirm"
+  REMOVE_SEARCH_CONFIRM = "remove-search-confirm"
+  ' Settings
+  SETTING_OUT_OF_RANGE = "setting-out-of-range"
+  INVALID_COLOR = "invalid-color"
+  INVALID_LANGUAGE_CODE = "invalid-language-code"
+  RESET_SETTING_CONFIRM = "reset-setting-confirm"
+  RESET_ALL_SETTINGS_CONFIRM = "reset-all-settings-confirm"
+  ' Player
+  PLAYER_MORE_MENU = "player-more-menu"
+  PLAYER_SETTINGS_MENU = "player-settings-menu"
+  PLAYER_SETTING_PICKER = "player-setting-picker"
+  PLAYER_AUDIO_PICKER = "player-audio-picker"
+  PLAYER_SUBTITLE_PICKER = "player-subtitle-picker"
+  PLAYER_VERSION_PICKER = "player-version-picker"
+  STILL_WATCHING = "still-watching"
+  PLAYBACK_INFO = "playback-info"
+  PLAYBACK_ERROR = "playback-error"
+  PLAYBACK_ERROR_DETAILS = "playback-error-details"
+end enum
 
 ' Simple message + OK button, plus an OPTIONAL secondary action beside it.
 '
@@ -55,7 +113,7 @@ import "pkg:/source/utils/translate.bs"
 ' turn an error message into a scrollable list, and its contract says NOTHING is
 ' current yet. That is wrong for an alert whose primary action is already the
 ' default.
-function showAlertDialog(title as string, message as string, onResult = "" as string, subheading = "" as string, secondaryButtonText = "" as string) as object
+function showAlertDialog(id as DialogId, title as string, message as string, onResult = "" as string, subheading = "" as string, secondaryButtonText = "" as string) as object
   dialog = createObject("roSGNode", "JRDialog")
   dialog.title = title
   if subheading <> "" then dialog.subheading = subheading
@@ -70,7 +128,7 @@ function showAlertDialog(title as string, message as string, onResult = "" as st
   ' row (see JRDialog.onButtonsChanged).
   dialog.defaultButtonIndex = 0
   dialog.buttons = buttons
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' "Are you still watching?" (issue #982). One button, and ANY key answers it, Back
@@ -82,9 +140,10 @@ end function
 ' slot holds a single short line: its height never changes, so the layout never has to
 ' (see JRDialog.onSubheadingChanged). The instruction stays in `message`, fixed.
 '
+' @param {DialogId} id - which dialog this is
 ' @param {string} countdown - the first countdown line ("Pausing in 30 seconds")
 ' @param {string} onResult - result handler in the caller's scope
-function showStillWatchingDialog(countdown as string, onResult = "" as string) as object
+function showStillWatchingDialog(id as DialogId, countdown as string, onResult = "" as string) as object
   dialog = createObject("roSGNode", "JRDialog")
   dialog.title = translate(translationKeys.LabelAreYouStillWatching)
   dialog.subheading = countdown
@@ -92,12 +151,12 @@ function showStillWatchingDialog(countdown as string, onResult = "" as string) a
   dialog.anyKeyResolves = true
   dialog.defaultButtonIndex = 0
   dialog.buttons = [translate(translationKeys.ButtonContinueWatching)]
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' Yes/No-style confirmation. Cancel is LEFT, confirm is RIGHT; back = cancelled.
 ' Read result.confirmed: true only when the confirm button was selected.
-function showConfirmDialog(title as string, message as string, onResult = "" as string, confirmText = "" as string, cancelText = "" as string) as object
+function showConfirmDialog(id as DialogId, title as string, message as string, onResult = "" as string, confirmText = "" as string, cancelText = "" as string) as object
   if confirmText = "" then confirmText = translate(translationKeys.ButtonYes)
   if cancelText = "" then cancelText = translate(translationKeys.ButtonNo)
 
@@ -107,7 +166,7 @@ function showConfirmDialog(title as string, message as string, onResult = "" as 
   dialog.confirmIndex = 1
   dialog.defaultButtonIndex = 0 ' focus the safe (cancel) side by default
   dialog.buttons = [cancelText, confirmText]
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' 2+ mutually exclusive options. Up to 3 short options render as the horizontal
@@ -115,21 +174,21 @@ end function
 ' to the scrollable list dialog. Either way the selection lands in
 ' result.optionIndex (-1 = cancelled), so callers don't care which route ran.
 ' bsc-disable-next-line dead-code keep: api: the pick-one member of the dialog family (#288); no feature has needed it yet
-function showChoiceDialog(title as string, message as string, choices as object, onResult = "" as string, defaultIndex = 0 as integer) as object
+function showChoiceDialog(id as DialogId, title as string, message as string, choices as object, onResult = "" as string, defaultIndex = 0 as integer) as object
   if choicesFitAsButtons(choices)
     dialog = createObject("roSGNode", "JRDialog")
     dialog.title = title
     dialog.message = message
     dialog.defaultButtonIndex = defaultIndex
     dialog.buttons = choices
-    return presentOverlayDialog(dialog, onResult)
+    return presentOverlayDialog(id, dialog, onResult)
   end if
   ' selectedIndex left at its -1 default on purpose: a choice dialog is asking
   ' the user to pick, so NOTHING is current yet. Passing defaultIndex here would
   ' mark whichever option we happened to focus as the one already in effect,
   ' and the button route this falls back FROM shows no such marker, so the two
   ' presentations would stop meaning the same thing.
-  return showListDialog(title, choices, onResult, defaultIndex)
+  return showListDialog(id, title, choices, onResult, defaultIndex)
 end function
 
 ' Select one item from a longer list (audio/subtitle tracks, video sources).
@@ -144,7 +203,7 @@ end function
 ' ACTION lists: a "More" overflow menu whose rows should wear the same glyphs as
 ' the buttons they stand in for. A picker passes none, because the gutter is
 ' already carrying its current-option check.
-function showListDialog(title as string, items as object, onResult = "" as string, defaultIndex = 0 as integer, selectedIndex = -1 as integer, icons = invalid as object) as object
+function showListDialog(id as DialogId, title as string, items as object, onResult = "" as string, defaultIndex = 0 as integer, selectedIndex = -1 as integer, icons = invalid as object) as object
   dialog = createObject("roSGNode", "JRListDialog")
   dialog.title = title
   dialog.defaultIndex = defaultIndex
@@ -152,7 +211,7 @@ function showListDialog(title as string, items as object, onResult = "" as strin
   ' Before `items`, which is the field that triggers the row build.
   if isValid(icons) then dialog.icons = icons
   dialog.items = items
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' Tick any number of rows in a list (filter values, tabs to show).
@@ -171,11 +230,12 @@ end function
 '
 ' It opens focused on the first ticked row, so a long list lands on what is set.
 '
+' @param {DialogId} id - which dialog this is
 ' @param {string} title - dialog title
 ' @param {object} items - the row labels
 ' @param {string} onResult - result handler in the caller's scope
 ' @param {object} checkedIndexes - the rows ticked when it opens
-function showChecklistDialog(title as string, items as object, onResult = "" as string, checkedIndexes = invalid as object) as object
+function showChecklistDialog(id as DialogId, title as string, items as object, onResult = "" as string, checkedIndexes = invalid as object) as object
   checked = normalizeCheckedIndexes(checkedIndexes, items.count())
 
   dialog = createObject("roSGNode", "JRListDialog")
@@ -185,7 +245,7 @@ function showChecklistDialog(title as string, items as object, onResult = "" as 
   if checked.count() > 0 then dialog.defaultIndex = checked[0]
   ' Before `items`, which is the field that triggers the row build.
   dialog.items = items
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' An overflow ("More") menu: the same JRListDialog, presented as a MENU instead
@@ -219,7 +279,7 @@ end function
 ' `selectedIndex` makes the menu a PICKER: the row of the option in force takes the check,
 ' as it does in showListDialog. Leave it out for a menu of actions, where no row is current.
 ' A library's Sort chip is the picker: its menu hangs off the chip that names the sort.
-function showOverflowMenu(title as string, items as object, onResult as string, anchor as object, icons = invalid as object, defaultIndex = 0 as integer, selectedIndex = -1 as integer) as object
+function showOverflowMenu(id as DialogId, title as string, items as object, onResult as string, anchor as object, icons = invalid as object, defaultIndex = 0 as integer, selectedIndex = -1 as integer) as object
   dialog = createObject("roSGNode", "JRListDialog")
   dialog.title = title
   dialog.titleVisible = false
@@ -232,7 +292,7 @@ function showOverflowMenu(title as string, items as object, onResult as string, 
   if isValid(icons) then dialog.icons = icons
   ' Before `items`, which is the field that triggers the row build.
   dialog.items = items
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' Read-only long-form text (descriptions, biographies). Self-closing on OK/back;
@@ -243,14 +303,14 @@ end function
 ' expands into this dialog. Omitted, focus returns to whatever was focused when
 ' the dialog opened, which is the same node in most cases but is DERIVED rather
 ' than known.
-function showInfoDialog(title as string, overview as string, tagline = "" as string, returnFocusTo = invalid as object) as object
+function showInfoDialog(id as DialogId, title as string, overview as string, tagline = "" as string, returnFocusTo = invalid as object) as object
   dialog = createObject("roSGNode", "OverviewDialog")
   if title <> "" then dialog.title = title
   if tagline <> "" then dialog.tagline = tagline
   dialog.overview = overview
   ' OverviewDialog has no `result` field. It self-closes on OK/back, so there is
   ' nothing to observe. Present it through the same path as the other overlays.
-  return presentOverlayDialog(dialog, "", returnFocusTo)
+  return presentOverlayDialog(id, dialog, "", returnFocusTo)
 end function
 
 ' Show a structured read-only report: the same overlay as showInfoDialog, with a
@@ -265,11 +325,12 @@ end function
 ' the tagline slot because that slot is already defined as a bold lead line and
 ' already read first by the opening announcement.
 '
+' @param {DialogId} id - which dialog this is
 ' @param {string} title - dialog title
 ' @param {string} status - a short lead line, or ""
 ' @param {object} sections - [ { id, heading, wideLabels, rows: [ { id, label, value } ] } ]
 ' @param {object} returnFocusTo - node to restore focus to on close
-function showReportDialog(title as string, status as string, sections as object, returnFocusTo = invalid as object) as object
+function showReportDialog(id as DialogId, title as string, status as string, sections as object, returnFocusTo = invalid as object) as object
   dialog = createObject("roSGNode", "OverviewDialog")
   if title <> "" then dialog.title = title
   if status <> "" then dialog.tagline = status
@@ -277,7 +338,7 @@ function showReportDialog(title as string, status as string, sections as object,
   ' sized from the body, so a body arriving after mount would draw over a layout
   ' computed for nothing.
   dialog.sections = sections
-  return presentOverlayDialog(dialog, "", returnFocusTo)
+  return presentOverlayDialog(id, dialog, "", returnFocusTo)
 end function
 
 ' Show a Quick Connect code and wait for the user to approve it elsewhere.
@@ -292,14 +353,14 @@ end function
 ' The caller closes it on the success path with abandonDialog(): approval comes
 ' from the server, not from the user, so there is nothing to deliver back through
 ' `result`.
-function showQuickConnectDialog(title as string, instruction as string, code as string, onResult = "" as string) as object
+function showQuickConnectDialog(id as DialogId, title as string, instruction as string, code as string, onResult = "" as string) as object
   dialog = createObject("roSGNode", "QuickConnectDialog")
   ' Order matters only in that all of them are set before presenting: this
   ' dialog lays out once and never re-flows (see its XML field comments).
   dialog.title = title
   dialog.instruction = instruction
   dialog.code = code
-  return presentOverlayDialog(dialog, onResult)
+  return presentOverlayDialog(id, dialog, onResult)
 end function
 
 ' Text entry via the OS keyboard (voice-capable, certification-compliant).
@@ -310,12 +371,13 @@ end function
 ' kind of text being entered ("email" / "numeric" / "alphanumeric" / "password" /
 ' "generic"). secure = true implies "password" unless the caller names a domain;
 ' otherwise a masked field would still dictate as free-form words.
-function showKeyboardDialog(title as string, onResult = "" as string, defaultText = "" as string, secure = false as boolean, keyboardDomain = "" as string) as object
+function showKeyboardDialog(id as DialogId, title as string, onResult = "" as string, defaultText = "" as string, secure = false as boolean, keyboardDomain = "" as string) as object
   if keyboardDomain = ""
     if secure then keyboardDomain = "password" else keyboardDomain = "generic"
   end if
 
   dialog = createObject("roSGNode", "JRKeyboardDialog")
+  dialog.dialogId = id
   dialog.setField("title", title)
   dialog.setField("keyboardDomain", keyboardDomain)
   if secure then dialog.secure = true
@@ -357,7 +419,7 @@ end sub
 ' Append an overlay dialog to the scene, capture focus, wire the caller's
 ' result observer. onResult is resolved in the CALLER's scope because these
 ' helpers execute inside the importing component's script scope.
-function presentOverlayDialog(dialog as object, onResult as string, returnFocusTo = invalid as object) as object
+function presentOverlayDialog(id as DialogId, dialog as object, onResult as string, returnFocusTo = invalid as object) as object
   scene = appScene()
 
   ' EXACTLY ONE overlay dialog is on screen at a time, and it is this one.
@@ -425,6 +487,7 @@ function presentOverlayDialog(dialog as object, onResult as string, returnFocusT
   ' A hand-off has no supersede to wait for, so it reuses the incumbent's target.
   ' A caller that KNOWS its opener passes it instead and skips the derivation.
   dialog.id = OVERLAY_DIALOG_ID
+  dialog.dialogId = id
   ' Who opened it, so a screen covered by another ends the dialogs it or its children opened
   ' (JRScreen.endOwnedDialog). Main-thread callers have no m.top, so their dialogs have no owner.
   if isValid(m.top) then dialog.owner = m.top

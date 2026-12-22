@@ -1187,6 +1187,7 @@ sub startDelete(stream as object)
   m.pendingDeleteName = deleteTargetName(stream)
 
   m.deleteConfirmDialog = showConfirmDialog(
+    DialogId.SUBTITLE_DELETE_CONFIRM,
     translate(translationKeys.ButtonDelete),
     translate(translationKeys.MessageSubtitleDeleteConfirm, [m.pendingDeleteName]),
     "onDeleteConfirmResponse",

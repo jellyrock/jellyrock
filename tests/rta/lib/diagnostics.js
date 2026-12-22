@@ -47,7 +47,7 @@
  * developer's own server URL and user id into `runs.jsonl`, which is never reset.
  * Both are gitignored; keep it that way, and keep waits behind their seed.
  *
- * The open dialog is read by type and title only. Its `message` can hold a search term or
+ * The open dialog is read by type, id and title only. Its `message` can hold a search term or
  * cast text, and `runs.jsonl`, which carries these records, is uploaded by CI on a public
  * repo (`rta-functional-tests.yml`). A read that is never made cannot leak, so the message is
  * never requested. A title can still hold server data (an item name, a SyncPlay group and its
@@ -145,11 +145,12 @@ const CORE_REQUESTS = {
     base: 'global',
     keyPath: 'activeRoutedView.#extrasGrid.content.getChildCount()',
   },
-  // The open overlay dialog, by type and title. `OVERLAY_DIALOG_ID` stamps `jrDialog` on
+  // The open overlay dialog, by type, id and title. `OVERLAY_DIALOG_ID` stamps `jrDialog` on
   // every overlay (`source/utils/dialogs.bs`), so one id covers the whole family; with none
-  // open both reads answer `found: false`.
+  // open every read answers `found: false`.
   // Never its `message`: see "What it never reads" in the header.
   dialogSubtype: { base: 'scene', keyPath: '#jrDialog.subtype()' },
+  dialogId: { base: 'scene', keyPath: '#jrDialog.dialogId' },
   dialogTitle: { base: 'scene', keyPath: '#jrDialog.title' },
   // Named fields only, never the node. See the header.
   serverId: { base: 'global', keyPath: 'server.id' },
@@ -372,7 +373,11 @@ export async function captureFailureState() {
     // Present only when a dialog is open, for the same reason as `screensaver`.
     dialog:
       unwrap(results, 'dialogSubtype') || unwrap(results, 'dialogTitle')
-        ? { subtype: unwrap(results, 'dialogSubtype'), title: unwrap(results, 'dialogTitle') }
+        ? {
+            subtype: unwrap(results, 'dialogSubtype'),
+            id: unwrap(results, 'dialogId'),
+            title: unwrap(results, 'dialogTitle'),
+          }
         : undefined,
     // Present only when one is running, so the field's existence is the
     // finding and every other record stays the shape it was.
@@ -502,7 +507,7 @@ function formatState(state, observed) {
       : null,
     // Which overlay is up. Focus alone only says `#jrDialog.#buttonRow.0`.
     state.dialog
-      ? `dialog=${state.dialog.subtype ?? '?'}${state.dialog.title ? `("${state.dialog.title}")` : ''}`
+      ? `dialog=${state.dialog.subtype ?? '?'}${state.dialog.id ? `#${state.dialog.id}` : ''}${state.dialog.title ? `("${state.dialog.title}")` : ''}`
       : null,
     // A screen's own waits show the spinner without `isLoading` (screenWaits).
     shell.activeWaits?.length ? `waits=[${shell.activeWaits.join(',')}]` : null,
