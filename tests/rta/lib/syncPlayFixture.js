@@ -1,5 +1,6 @@
 import { odc } from 'roku-test-automation';
-import { getJson, postJson, tokenHeader } from './jellyfin.js';
+import { RTA_CONFIG } from '../config.js';
+import { findVideo, getJson, postJson, tokenHeader } from './jellyfin.js';
 import { getGlobalVal } from './steps.js';
 
 export const syncPlay = (who, action, body = {}) =>
@@ -18,6 +19,8 @@ export const savedGroup = async (userId) =>
 export const seekBudget = () => getGlobalVal('rtaSyncPlaySeekBudgetMs');
 export const playbackTimeOffset = () => getGlobalVal('user.settings.playbackSyncPlayTimeOffsetMs');
 
+const TEN_MINUTES_TICKS = 10 * 60 * 10_000_000;
+
 /** The movies that run ten minutes or more, by SortName. */
 export async function longMovieIds(who) {
   const query = new URLSearchParams({
@@ -30,10 +33,30 @@ export async function longMovieIds(who) {
     Limit: '50',
   });
   const data = await getJson(`${who.serverUrl}/Items?${query}`, tokenHeader(who.token));
-  const tenMinutesTicks = 10 * 60 * 10_000_000;
   return (data?.Items ?? [])
-    .filter((item) => (item.RunTimeTicks ?? 0) >= tenMinutesTicks)
+    .filter((item) => (item.RunTimeTicks ?? 0) >= TEN_MINUTES_TICKS)
     .map((item) => item.Id);
+}
+
+/**
+ * The video `RTA_TRANSCODE_VIDEO` names, for a soak's second item, or '' when the setting is
+ * unset. A set name the server does not list, or one under ten minutes, throws: a soak that
+ * fell back to another film would report a transcode path it never played.
+ */
+export async function transcodeVideoId(who, name = RTA_CONFIG.transcodeVideo) {
+  if (!name) return '';
+  const { id, runTimeTicks } = await findVideo(who, name);
+  if (!id) {
+    throw new Error(
+      `RTA_TRANSCODE_VIDEO names "${name}", which the configured server does not list as a video.`,
+    );
+  }
+  if (runTimeTicks < TEN_MINUTES_TICKS) {
+    throw new Error(
+      `RTA_TRANSCODE_VIDEO names "${name}", which runs under ten minutes: the soak moves 60 s ahead.`,
+    );
+  }
+  return id;
 }
 
 const managerCall = (funcName, funcParams) =>

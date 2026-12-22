@@ -207,6 +207,9 @@ export const DEMO_CONTENT = Object.freeze({
   sparseHintsQuery: 'pioneer',
   audioFlacTrack: null,
   audioMp3Track: null,
+  // The exact name of a video that transcodes on a Roku, the SyncPlay soak's second item.
+  // Unset means the soak picks a second movie itself.
+  transcodeVideo: null,
   // The recent searches the searchRecent screenshot seeds on the public demo, newest first.
   // Titles the demo has (checked 2026-10-29), so a pick from the list finds them. Not
   // overridable from the environment. A private server gets titles from its own library
@@ -258,6 +261,7 @@ export function resolveContent(env = process.env, fallback = DEMO_CONTENT) {
     sparseHintsQuery: override(env.RTA_SPARSE_HINTS_QUERY) ?? fallback.sparseHintsQuery,
     audioFlacTrack: override(env.RTA_AUDIO_FLAC_TRACK) ?? fallback.audioFlacTrack,
     audioMp3Track: override(env.RTA_AUDIO_MP3_TRACK) ?? fallback.audioMp3Track,
+    transcodeVideo: override(env.RTA_TRANSCODE_VIDEO) ?? fallback.transcodeVideo,
     recentSearches: fallback.recentSearches,
   });
 }

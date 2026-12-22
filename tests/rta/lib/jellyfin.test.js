@@ -31,6 +31,7 @@ import {
   commandChannelAvailable,
   findEpisodeWithNext,
   findMovie,
+  findVideo,
   firstMovie,
   getBuffer,
   getJson,
@@ -221,6 +222,24 @@ describe('a failed request is never an empty result', () => {
     routes['/Users/'] = [200, { Items: [] }];
     routes['/Items'] = [200, { Items: [{ Name: RTA_CONFIG.heroMovie, Id: 'hero-id' }] }];
     await expect(requireHeroId(session(), 'demo-spec')).resolves.toBe('hero-id');
+  });
+
+  it('findVideo returns the id and run time of the video with that name', async () => {
+    routes['/Items'] = [200, { Items: [{ Name: 'Test Film', Id: 'v1', RunTimeTicks: 42 }] }];
+    await expect(findVideo(session(), 'Test Film')).resolves.toEqual({
+      id: 'v1',
+      runTimeTicks: 42,
+    });
+  });
+
+  it('findVideo answers an empty id when the server does not list the name', async () => {
+    routes['/Items'] = [200, { Items: [] }];
+    await expect(findVideo(session(), 'Test Film')).resolves.toEqual({ id: '', runTimeTicks: 0 });
+  });
+
+  it('findVideo does not match a name that only contains the asked name', async () => {
+    routes['/Items'] = [200, { Items: [{ Name: 'Test Film 2', Id: 'v2', RunTimeTicks: 42 }] }];
+    await expect(findVideo(session(), 'Test Film')).resolves.toEqual({ id: '', runTimeTicks: 0 });
   });
 
   it('firstMovie skips the collections a grouping library lists in place of its movies', async () => {
