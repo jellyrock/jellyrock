@@ -84,3 +84,4 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0070](0070-keys-during-a-screen-swap-end-at-the-scene.md) | Keys sent during a screen swap end at the scene, which drops and counts them | Accepted | 2026-12-13 |
 | [0071](0071-rta-settings-applied-live.md) | RTA tests put settings the app reads on use in place live, and cold-start only for state it reads once | Accepted | 2026-12-15 |
 | [0072](0072-journal-outside-the-repo.md) | The maintainer's journal lives outside the repo | Accepted | 2026-12-19 |
+| [0073](0073-definition-of-done.md) | A change is done when its feature is tested, shown and documented | Accepted | 2026-12-22 |

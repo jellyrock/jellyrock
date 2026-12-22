@@ -100,6 +100,7 @@ The how-to guides in [`docs/dev/`](../dev/), listed by each file's `H1` heading.
 | [`docs/dev/crash-reports.md`](../dev/crash-reports.md) | Weekly Roku crash reports |
 | [`docs/dev/debug-flags.md`](../dev/debug-flags.md) | Debug flags and toast testing |
 | [`docs/dev/deep-linking.md`](../dev/deep-linking.md) | Deep linking and casting |
+| [`docs/dev/definition-of-done.md`](../dev/definition-of-done.md) | Definition of done |
 | [`docs/dev/developer-mode.md`](../dev/developer-mode.md) | Developer mode for Roku devices |
 | [`docs/dev/feature-pages.md`](../dev/feature-pages.md) | Document a feature |
 | [`docs/dev/home-first-paint-performance.md`](../dev/home-first-paint-performance.md) | Measuring orchestrator wait-vs-emit on device |
