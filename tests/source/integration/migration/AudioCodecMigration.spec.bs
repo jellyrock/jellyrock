@@ -5,10 +5,22 @@ namespace tests
   @tags("migration")
   class AudioCodecMigrationTests extends tests.BaseTestSuite
 
+    private savedAppVersion as string
+
     protected override sub setup()
       m.needsRegistrySetup = true
       super.setup()
     end sub
+
+    protected override function beforeEach()
+      super.beforeEach()
+      m.savedAppVersion = m.global.app.version
+    end function
+
+    protected override function afterEach()
+      m.global.app.version = m.savedAppVersion
+      super.afterEach()
+    end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("Setting Name Migration")
@@ -227,8 +239,8 @@ namespace tests
 
     @it("runs migration for version v1.1.0")
     function _()
-      ' Temporarily set app version to 1.2.0 to allow BOTH v1.1.0 and v1.1.5 migrations
-      savedAppVersion = m.global.app.version
+      ' Temporarily set app version to 1.2.0 to allow BOTH v1.1.0 and v1.1.5 migrations.
+      ' afterEach() restores it, so a crash here cannot leak it.
       m.global.app.version = "1.2.0"
 
       testUserId = "test-audio-migration-v110-001"
@@ -245,9 +257,6 @@ namespace tests
       m.assertTrue(reg.exists("playbackPreferredMultichannelCodec"), "Migration should run for v1.1.0")
       m.assertEqual(reg.read("playbackPreferredMultichannelCodec"), "ac3")
       m.assertFalse(reg.exists("playbackPreferredAudioCodec"))
-
-      ' Restore app version
-      m.global.app.version = savedAppVersion
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

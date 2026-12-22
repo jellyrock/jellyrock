@@ -11,16 +11,14 @@ namespace tests
     protected override sub setup()
       m.needsRegistrySetup = true
       super.setup()
-
-      ' Clean up any leftover test data from previous runs/failures
-      ' This ensures each suite starts with clean registry state
     end sub
 
     protected override function beforeEach()
-      ' Generate unique test user ID to avoid conflicts between tests
-      testId = CreateObject("roDateTime").AsSeconds().toStr()
-      m.testUserId = "test-display-" + testId
-      m.testLibraryId = "test-lib-" + testId
+      super.beforeEach()
+
+      ' Fixed ids: the base class clears every `test-` section after each test
+      m.testUserId = "test-display-user"
+      m.testLibraryId = "test-display-library"
 
       ' Setup test user in m.global
       m.global.user.id = m.testUserId
@@ -29,25 +27,6 @@ namespace tests
       m.settingsNode = CreateObject("roSGNode", "JellyfinUserSettings")
       m.global.user.settings = m.settingsNode
     end function
-
-    protected override function afterEach()
-      ' Clean up test-specific registry data after each test
-      ' Use specific cleanup to only remove this test's data
-      if isValid(m.testUserId)
-        reg = CreateObject("roRegistrySection", m.testUserId)
-        keyList = reg.GetKeyList()
-        for each key in keyList
-          reg.delete(key)
-        end for
-        reg.flush()
-      end if
-    end function
-
-    protected override sub teardown()
-      ' Final cleanup - catch any stragglers
-
-      super.teardown()
-    end sub
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("Save Display Settings to Registry")
