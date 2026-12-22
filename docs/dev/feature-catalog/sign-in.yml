@@ -55,7 +55,7 @@
   api: [GetUserImageURL]
   screens: [userSelect]
   unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]
-  rta: [tests/rta/specs/sign-in-unreachable.spec.js, tests/rta/specs/sign-in-waits.spec.js]
+  rta: [tests/rta/specs/sign-in-unreachable.spec.js]
 
 - id: user-picker-empty
   sees: A server that lists no users says so and offers Quick Connect and Manual Login
@@ -136,9 +136,9 @@
   screens:
     none: It goes straight to Home and has no picture of its own
   unit:
-    owed: No spec covers the choice to remember the user
+    owed: checkSavedToken.spec.bs covers the check at launch, and no spec covers the choice to remember
   rta:
-    owed: No test turns it on and starts the app again
+    owed: Tests start signed in, and none turns Remember Me on and starts the app again
 
 - id: user-menu
   sees: Your name and picture at the top of Home, Settings and Search open a menu
@@ -152,7 +152,8 @@
       tests/source/unit/components/JRDropdownItem.spec.bs,
       tests/source/unit/components/JROverhangLayout.spec.bs,
     ]
-  rta: [tests/rta/specs/overhang-cluster.spec.js]
+  rta:
+    owed: Tests check the name at the top and none opens the menu
 
 - id: change-user
   sees: Switch to another user on the same server from the user menu

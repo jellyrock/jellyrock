@@ -33,7 +33,8 @@
   fixture: [A Live TV tuner or channel list with guide data]
   screens:
     owed: No registry screen shows the details
-  unit: [tests/source/unit/components/liveTv/ProgramDetails.spec.bs]
+  unit:
+    owed: No spec covers the details under the guide or their buttons
   rta: [tests/rta/specs/guide-favorites.spec.js]
 
 - id: guide-favorites-filter
@@ -65,7 +66,8 @@
   screens:
     owed: No registry screen opens a channel's page
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta: [tests/rta/specs/guide-favorites.spec.js]
+  rta:
+    owed: No test checks what is on now or the up next row on a channel's page
 
 - id: program-page
   sees: A program's page with its time, a button to its channel and a row of what else that channel shows
@@ -94,7 +96,7 @@
   fixture: [A Live TV tuner or channel list with guide data]
   screens:
     owed: No registry screen plays a channel
-  unit: [tests/source/unit/components/video/OSD.spec.bs]
+  unit: [tests/source/unit/components/video/OSD.spec.bs, tests/source/unit/utils/liveTv.spec.bs]
   rta:
     owed: No test plays a channel
 

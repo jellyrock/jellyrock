@@ -138,7 +138,6 @@
       tests/source/unit/components/ItemDetailsVersionResume.spec.bs,
       tests/source/unit/utils/versionResume*.spec.bs,
       tests/source/unit/utils/versionChooseResumeSource.spec.bs,
-      tests/source/unit/utils/versionSwitchTicks.spec.bs,
     ]
   rta:
     owed: No test resumes one of two versions
@@ -159,8 +158,7 @@
       tests/source/unit/utils/playKind.spec.bs,
       tests/source/unit/components/ItemDetailsPlaylist.spec.bs,
     ]
-  rta:
-    owed: The only test cancels Play All before it plays
+  rta: [tests/rta/specs/playback-start.spec.js]
 
 - id: shuffle-button
   sees: Play a show, season, collection, playlist or person's titles in random order
@@ -181,7 +179,7 @@
   api: [BuildMarkPlayedRequest, BuildUnmarkPlayedRequest]
   screens: [movieDetails, seriesDetails]
   unit:
-    owed: ItemDetailsCoveredConfirm covers only a question that is interrupted
+    owed: Specs cover the question for a show and none covers the change
   rta:
     owed: The only test cancels the question for a show
 
@@ -191,7 +189,8 @@
   api: [BuildMarkFavoriteRequest, BuildUnmarkFavoriteRequest]
   screens: [movieDetails, seriesDetails]
   unit: [tests/source/unit/utils/favorites.spec.bs]
-  rta: [tests/rta/specs/guide-favorites.spec.js]
+  rta:
+    owed: Tests take a favorite off from a page, and none adds one
 
 - id: trailer-button
   sees: Play a video's trailer from its page
@@ -251,7 +250,12 @@
   fixture: [A movie with a subtitle file, An account that may delete the subtitle]
   screens:
     owed: No registry screen shows the question
-  unit: [tests/source/unit/components/CurrentSubtitleRow.spec.bs]
+  unit:
+    [
+      tests/source/unit/components/CurrentSubtitleRow.spec.bs,
+      tests/source/unit/utils/remoteSubtitles.spec.bs,
+      tests/source/unit/utils/remoteSubtitlesStreams.spec.bs,
+    ]
   rta:
     owed: No test deletes a subtitle
 
@@ -261,7 +265,8 @@
   fixture: [Permission to delete media]
   screens:
     owed: No registry screen shows the button or its question
-  unit: [tests/source/unit/components/ItemDetailsCoveredConfirm.spec.bs]
+  unit:
+    owed: Specs cover the question and none covers the delete
   rta:
     owed: No test deletes an item
 
@@ -382,7 +387,8 @@
       tests/source/unit/components/ItemDetailsPerson.spec.bs,
       tests/source/unit/extras/extrasRows.spec.bs,
     ]
-  rta: [tests/rta/specs/screens.spec.js]
+  rta:
+    owed: No test checks a person's details or the rows of their titles
 
 - id: collection-page
   sees: A collection's page with everything in it
@@ -408,4 +414,5 @@
       tests/source/unit/components/ItemDetailsPlaylist.spec.bs,
       tests/source/unit/extras/extrasRows.spec.bs,
     ]
-  rta: [tests/rta/specs/screens.spec.js]
+  rta:
+    owed: No test checks that a playlist's page lists its items

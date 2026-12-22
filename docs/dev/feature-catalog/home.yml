@@ -73,7 +73,8 @@
       owed: home with a row short enough to show its end
   screens:
     owed: home with the setting changed
-  unit: [tests/source/unit/home/homePageSettings.spec.bs]
+  unit:
+    [tests/source/unit/home/homePageSettings.spec.bs, tests/source/unit/utils/settingRange.spec.bs]
   rta:
     owed: home-page-settings lists its choices but does not change it
 
@@ -124,15 +125,16 @@
   screens: [homeGearMenu]
   unit:
     [tests/source/unit/home/homePageSettings.spec.bs, tests/source/unit/utils/pageSettings.spec.bs]
-  rta: [tests/rta/specs/home-page-settings.spec.js, tests/rta/specs/overhang-cluster.spec.js]
+  rta: [tests/rta/specs/home-page-settings.spec.js]
 
 - id: favorites-tab
   sees: A Favorites tab on Home with a row for each kind of favorite
   page: favorites
   fixture: [Favorites of several kinds]
   screens: [homeFavorites]
-  unit: [tests/source/unit/components/FavoritesRows.spec.bs]
-  rta: [tests/rta/specs/home-failure.spec.js, tests/rta/specs/library-tab-link.spec.js]
+  unit:
+    owed: No spec covers which rows the tab builds
+  rta: [tests/rta/specs/home-failure.spec.js]
 
 - id: play-from-home
   sees: Press Play on a tile to start it without opening its page
@@ -187,4 +189,4 @@
   unit:
     owed: No spec covers when it opens
   rta:
-    owed: deeplink only opens it to land a cast under it, and no test answers it
+    owed: A test opens the question and closes it with Back, and none answers it

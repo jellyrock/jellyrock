@@ -36,7 +36,7 @@
       tests/source/unit/components/JRScreenSettingsChanges.spec.bs,
       tests/source/integration/registry/UserSettingsRegistry.spec.bs,
     ]
-  rta: [tests/rta/specs/settings-reach-screen.spec.js]
+  rta: [tests/rta/specs/theme.spec.js, tests/rta/specs/home-page-settings.spec.js]
 
 - id: setting-out-of-range
   sees: A number outside a setting's limits offers the nearest allowed value
@@ -89,7 +89,7 @@
     owed: home with another theme
   unit:
     [
-      tests/source/unit/utils/globals-loadThemeColorDefaults.spec.bs,
+      tests/source/unit/utils/globals-applyThemeColorOverrides.spec.bs,
       tests/source/integration/migration/ThemePresetMigration.spec.bs,
     ]
   rta: [tests/rta/specs/theme.spec.js]
@@ -173,7 +173,6 @@
     [
       tests/source/integration/resolveTranslationLocale.spec.bs,
       tests/source/unit/utils/translate*.spec.bs,
-      tests/source/unit/utils/mapRokuLocaleToJellyfinLanguage.spec.bs,
     ]
   rta:
     owed: No test picks a language in Settings
@@ -198,7 +197,7 @@
   unit:
     owed: No spec covers the search
   rta:
-    owed: No test searches the language list
+    owed: A test searches the same list in the subtitle panel, and none does in Settings
 
 - id: blur-unwatched-episodes
   sees: Pictures of unwatched episodes are blurred
@@ -234,7 +233,12 @@
   screens:
     owed: No registry screen shows a slow wait
   unit: [tests/source/unit/utils/loadingStages*.spec.bs]
-  rta: [tests/rta/specs/slow-search.spec.js, tests/rta/specs/playback-start.spec.js]
+  rta:
+    [
+      tests/rta/specs/slow-library.spec.js,
+      tests/rta/specs/slow-search.spec.js,
+      tests/rta/specs/playback-start.spec.js,
+    ]
 
 - id: place-in-list
   sees: Rows and long lists show your place, such as 3 of 40
@@ -243,7 +247,7 @@
   screens: [home, search, searchTyping]
   unit: [tests/source/unit/utils/listPosition.spec.bs]
   rta:
-    owed: No test checks the place shown
+    owed: A test checks the place in search's suggestions, and none checks it in a row
 
 - id: spoken-dialogs
   sees: Roku's Audio Guide reads out dialogs and search messages

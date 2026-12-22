@@ -34,8 +34,7 @@
   api: [BuildGetIntrosRequest]
   screens:
     none: An intro is a video like any other, so a picture shows nothing new
-  unit:
-    [tests/source/integration/playbackStart.spec.bs, tests/source/integration/queueArrival.spec.bs]
+  unit: [tests/source/integration/queueArrival.spec.bs]
   rta: [tests/rta/specs/playback-advance.spec.js]
 
 - id: player-controls-bar
@@ -72,7 +71,8 @@
   screens: [osd]
   unit:
     owed: No spec covers the pause button, only the play command shared with voice
-  rta: [tests/rta/specs/screens.spec.js]
+  rta:
+    owed: A test pauses a video and none plays it again outside a SyncPlay group
 
 - id: seek-in-video
   sees: Fast-forward or rewind to another point in the video
@@ -80,7 +80,8 @@
   screens: [trickplay]
   unit:
     none: Roku's own video player does the seeking
-  rta: [tests/rta/specs/screens.spec.js]
+  rta:
+    owed: No test fast-forwards or rewinds to a new point outside a SyncPlay group
 
 - id: trickplay-previews
   sees: Preview pictures of the video while you fast-forward or rewind
@@ -342,7 +343,8 @@
     owed: No registry screen shows the button
   unit:
     owed: videoNotifications.spec.bs covers only a shared visibility check, not when the button shows
-  rta: [tests/rta/specs/playback-notifications.spec.js]
+  rta:
+    owed: A test checks that the button shows, and none presses it or reads its countdown
 
 - id: play-next-episode-automatically
   sees: The next episode starts by itself when one ends
@@ -353,7 +355,8 @@
       none: It changes what plays next and no screen
   screens:
     none: The next episode is a video like any other, so a picture shows nothing new
-  unit: [tests/source/unit/utils/episodeQueue.spec.bs]
+  unit:
+    owed: No spec covers the setting or how the next episode is queued
   rta: [tests/rta/specs/playback-advance.spec.js]
 
 - id: still-watching-prompt

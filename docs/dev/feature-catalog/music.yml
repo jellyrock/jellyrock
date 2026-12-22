@@ -16,7 +16,8 @@
   page: item-details
   screens: [musicArtistDetails]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta: [tests/rta/specs/screens.spec.js]
+  rta:
+    owed: No test checks the rows on an artist's page
 
 - id: album-page
   sees: An album's page with its songs and more albums by the artist
@@ -30,7 +31,8 @@
   page: music
   screens: [audioDetails]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta: [tests/rta/specs/screens.spec.js]
+  rta:
+    owed: No test checks the row of other songs on a song's page
 
 - id: go-to-album-or-artist
   sees: Open a song's album or an album's artist from its page
@@ -65,8 +67,7 @@
   sees: Play an artist or album in random order, or shuffle what is playing
   page: music
   screens: [musicArtistDetails, musicAlbumDetails]
-  unit:
-    owed: No spec covers shuffling music
+  unit: [tests/source/integration/queueArrival.spec.bs]
   rta:
     owed: No test shuffles music
 
@@ -76,7 +77,8 @@
   screens: [musicArtistDetails, musicAlbumDetails, audioDetails]
   unit:
     owed: No spec covers the mix
-  rta: [tests/rta/specs/deeplink.spec.js]
+  rta:
+    owed: No test presses Instant Mix on a page, only a link starts one
 
 - id: music-repeat
   sees: Repeat one song or the whole list in the music player

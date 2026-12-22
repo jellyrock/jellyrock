@@ -126,7 +126,7 @@
   page: deep-linking
   screens:
     none: It opens a library tab that has an entry of its own
-  unit: [tests/source/unit/replayRoute.spec.bs, tests/source/unit/GridView/libraryTab.spec.bs]
+  unit: [tests/source/unit/replayRoute.spec.bs, tests/source/unit/GridView/gridQuery.spec.bs]
   rta: [tests/rta/specs/library-tab-link.spec.js]
 
 - id: deep-link-switch-server
@@ -281,7 +281,7 @@
       tests/source/unit/syncplay/syncPlayTime.spec.bs,
       tests/source/unit/syncplay/syncPlayPlayback.spec.bs,
     ]
-  rta: [tests/rta/specs/syncplay-correction.spec.js, tests/rta/specs/syncplay-reload.spec.js]
+  rta: [tests/rta/specs/syncplay-correction.spec.js]
 
 - id: syncplay-time-offset
   sees: Shift your playback to make up for a TV or speakers that lag behind the group
@@ -295,6 +295,7 @@
   unit:
     [
       tests/source/unit/syncplay/syncPlayOffset.spec.bs,
+      tests/source/unit/components/SyncPlayManager.spec.bs,
       tests/source/unit/utils/playbackSettingsMenu.spec.bs,
     ]
   rta: [tests/rta/specs/syncplay-controls.spec.js]

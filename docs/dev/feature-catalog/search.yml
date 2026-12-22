@@ -11,7 +11,7 @@
   sees: Suggestions from your server appear beside the keyboard as you type
   page: search
   screens: [searchTyping]
-  unit: [tests/source/unit/utils/searchHints.spec.bs, tests/source/unit/utils/listPosition.spec.bs]
+  unit: [tests/source/unit/utils/searchHints.spec.bs]
   rta: [tests/rta/specs/search-navigation.spec.js]
 
 - id: recent-searches
@@ -41,7 +41,8 @@
   page: search
   screens: [searchTyping]
   unit: [tests/source/unit/utils/searchOutcome.spec.bs]
-  rta: [tests/rta/specs/search-failure.spec.js]
+  rta:
+    owed: The only count a test checks is 0 results
 
 - id: play-from-search
   sees: Press Play on a search result to start it without opening its page

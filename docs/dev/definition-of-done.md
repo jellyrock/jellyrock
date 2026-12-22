@@ -56,11 +56,7 @@ One entry covers one thing at the size a user would name it, such as "a row of a
       none: It changes the stream and no screen
   screens:
     none: A screenshot cannot show Dolby Vision
-  unit:
-    [
-      tests/source/unit/api/ItemsDoviHandling.spec.bs,
-      tests/source/unit/userSettings/PlaybackPreserveDovi.spec.bs,
-    ]
+  unit: [tests/source/unit/api/ItemsDoviHandling.spec.bs]
   rta:
     owed: No test plays a Dolby Vision video
 ```

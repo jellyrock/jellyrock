@@ -16,11 +16,7 @@
   fixture: [A movie with two versions]
   screens:
     owed: No registry screen shows the Video menu of a movie with two versions
-  unit:
-    [
-      tests/source/unit/utils/videoSourceSelection.spec.bs,
-      tests/source/unit/utils/videoSourceSelectionById.spec.bs,
-    ]
+  unit: [tests/source/unit/utils/videoSourceSelection.spec.bs]
   rta:
     owed: No test checks which version is chosen
 
@@ -168,11 +164,7 @@
       none: It changes the stream and no screen
   screens:
     none: A screenshot cannot show Dolby Vision
-  unit:
-    [
-      tests/source/unit/api/ItemsDoviHandling.spec.bs,
-      tests/source/unit/userSettings/PlaybackPreserveDovi.spec.bs,
-    ]
+  unit: [tests/source/unit/api/ItemsDoviHandling.spec.bs]
   rta:
     owed: No test plays a Dolby Vision video
 

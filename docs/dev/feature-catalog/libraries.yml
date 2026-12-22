@@ -29,7 +29,7 @@
   screens:
     [moviesLibraryGearMenu, tvLibraryGearMenu, musicLibraryGearMenu, playlistsLibraryGearMenu]
   unit: [tests/source/unit/utils/pageSettings.spec.bs]
-  rta: [tests/rta/specs/page-settings.spec.js, tests/rta/specs/overhang-cluster.spec.js]
+  rta: [tests/rta/specs/page-settings.spec.js]
 
 - id: library-favorites-tab
   sees: A tab of the favorites in a library
@@ -73,7 +73,11 @@
   sees: Browse movies by studio or shows by network, and open one to see its titles
   page: browse-a-library
   screens: [moviesLibraryStudios, tvLibraryNetworks]
-  unit: [tests/source/unit/GridView/presenterTabs.spec.bs]
+  unit:
+    [
+      tests/source/unit/GridView/presenterTabs.spec.bs,
+      tests/source/unit/GridView/libraryTab.spec.bs,
+    ]
   rta: [tests/rta/specs/library-tabs.spec.js]
 
 - id: collections-library
@@ -153,7 +157,8 @@
     itemGridShowItemCount:
       owed: A library grid such as moviesLibraryGrid with the count off
   screens: [moviesLibraryGrid, tvLibraryShows]
-  unit: [tests/source/unit/utils/headerStrip.spec.bs]
+  unit:
+    owed: headerStrip.spec.bs covers the count's place and none covers its text or its setting
   rta: [tests/rta/specs/settings-reach-screen.spec.js, tests/rta/specs/header-strip.spec.js]
 
 - id: library-sort
@@ -166,7 +171,8 @@
       tests/source/unit/GridView/librarySortMenu.spec.bs,
       tests/source/unit/utils/displaySettings.spec.bs,
     ]
-  rta: [tests/rta/specs/header-strip.spec.js, tests/rta/specs/library-tabs.spec.js]
+  rta:
+    owed: Tests pick a sort and check it is saved, and none checks the order of the items
 
 - id: library-filter
   sees: Narrow a library tab by watched status, genre, parental rating or year, and clear every filter at once
@@ -184,7 +190,8 @@
       tests/source/unit/GridView/gridQuery.spec.bs,
       tests/source/unit/utils/sessionFilters.spec.bs,
     ]
-  rta: [tests/rta/specs/header-strip.spec.js, tests/rta/specs/library-tabs.spec.js]
+  rta:
+    owed: Tests pick and clear filters, and none checks which items the library then lists
 
 - id: filter-by-audio-language
   sees: Filter a movie library by audio or subtitle language
@@ -203,12 +210,7 @@
     owed: browse-a-library names the letter rail but does not say how to use it
   screens: [moviesLibraryGrid]
   unit: [tests/source/unit/GridView/gridPage.spec.bs]
-  rta:
-    [
-      tests/rta/specs/library-tabs.spec.js,
-      tests/rta/specs/header-strip.spec.js,
-      tests/rta/specs/page-settings.spec.js,
-    ]
+  rta: [tests/rta/specs/library-tabs.spec.js, tests/rta/specs/page-settings.spec.js]
 
 - id: library-voice-filter
   sees: Say a title to narrow the library on screen, and say All to end it
@@ -217,7 +219,8 @@
   screens:
     owed: No registry screen shows a library narrowed by voice
   unit: [tests/source/unit/GridView/gridQuery.spec.bs]
-  rta: [tests/rta/specs/header-strip.spec.js]
+  rta:
+    owed: Tests check the label for a spoken search, and none checks that the library narrows
 
 - id: library-return-to-first
   sees: Press Replay to go back to the first item of a long list
@@ -243,7 +246,8 @@
       tests/source/unit/utils/quickplayLibrary.spec.bs,
       tests/source/unit/utils/quickplayOutcome.spec.bs,
     ]
-  rta: [tests/rta/specs/playback-start.spec.js]
+  rta:
+    owed: No test presses Play on a library item and lets it play
 
 - id: library-load-retry
   sees: A library that is slow says so, and one that fails to load offers Try again
