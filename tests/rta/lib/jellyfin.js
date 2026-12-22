@@ -676,6 +676,21 @@ export async function firstMovie(session, { parentId } = {}) {
 }
 
 /**
+ * A video outside the movie libraries (type `Video`, such as the test server's Test files), by
+ * exact name. The query is recursive with no parent because such a library can be hidden from
+ * the user's views. A miss answers an empty id; a failed request throws.
+ */
+export async function findVideo(session, name) {
+  const url =
+    `${session.serverUrl}/Items?UserId=${session.userId}` +
+    `&IncludeItemTypes=Video&Recursive=true&Fields=RunTimeTicks`;
+  const data = await getJson(url, tokenHeader(session.token));
+  const item = (data?.Items ?? []).find((i) => i.Name === name);
+  if (!item) return { id: '', runTimeTicks: 0 };
+  return { id: item.Id, runTimeTicks: item.RunTimeTicks ?? 0 };
+}
+
+/**
  * Set (`value` a web LibraryTab id) or clear (`value` `''`, the web's own "default") the
  * default tab the user picked for a library in the web client: `landing-<key>` in the
  * `usersettings` display preferences (client `emby`), where `key` is the library id, or

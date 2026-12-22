@@ -48,6 +48,7 @@ import {
   serverDeviceName,
   syncPlay,
   syncPlayManager,
+  transcodeVideoId,
 } from '../lib/syncPlayFixture.js';
 import { fieldIs, Key, press, see } from '../lib/verbs.js';
 import {
@@ -426,6 +427,8 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
     member = await authenticate(RTA_CONFIG.server, { role: 'member' });
     // Ten minutes or more, found by order, never by name: the cases move 60 s ahead.
     [heroId, nextId] = await longMovieIds(session);
+    // A server with a film built to transcode names it: the second item then takes that path.
+    nextId = (await transcodeVideoId(session)) || nextId;
     expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
     playingId = heroId;
     await syncPlay(member, 'Leave').catch(() => {});
