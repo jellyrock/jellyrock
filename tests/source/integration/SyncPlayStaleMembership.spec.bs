@@ -44,6 +44,7 @@ namespace tests
     end function
 
     private sub joinGroup()
+      m.manager.callFunc("join", "g-1")
       syncPlayFrames.send(m.manager, m.update("GroupJoined", { GroupId: "g-1", GroupName: "Movie night", State: "Idle", Participants: ["ann"], LastUpdatedAt: "2026-10-27T20:47:20.500Z" }))
     end sub
 

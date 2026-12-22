@@ -245,5 +245,46 @@ namespace tests
       m.assertTrue(syncPlayState.rejoinsAfterLoss("NotInGroup", true, false, aged, now&), "one of the three has aged out")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("takesUpdate()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a GroupJoined with no group and no join asked is refused")
+    function _()
+      m.assertFalse(syncPlayState.takesUpdate(syncPlayState.newState(), "GroupJoined", false))
+    end function
+
+    @it("a GroupJoined with a join asked is taken")
+    function _()
+      m.assertTrue(syncPlayState.takesUpdate(syncPlayState.newState(), "GroupJoined", true))
+    end function
+
+    @it("a GroupJoined while in a group is taken: a server's own rejoin of a connected member")
+    function _()
+      m.assertTrue(syncPlayState.takesUpdate(m.joined(), "GroupJoined", false))
+    end function
+
+    @it("a PlayQueue with no group and no join asked is refused")
+    function _()
+      m.assertFalse(syncPlayState.takesUpdate(syncPlayState.newState(), "PlayQueue", false))
+    end function
+
+    @it("a PlayQueue in a group is taken")
+    function _()
+      m.assertTrue(syncPlayState.takesUpdate(m.joined(), "PlayQueue", false))
+    end function
+
+    @it("a JoinGroupDenied is taken with a join asked and refused with none")
+    function _()
+      m.assertTrue(syncPlayState.takesUpdate(syncPlayState.newState(), "JoinGroupDenied", true))
+      m.assertFalse(syncPlayState.takesUpdate(syncPlayState.newState(), "JoinGroupDenied", false))
+    end function
+
+    @it("a GroupLeft and a NotInGroup are taken with no group and no join asked")
+    function _()
+      m.assertTrue(syncPlayState.takesUpdate(syncPlayState.newState(), "GroupLeft", false))
+      m.assertTrue(syncPlayState.takesUpdate(syncPlayState.newState(), "NotInGroup", false))
+    end function
+
   end class
 end namespace
