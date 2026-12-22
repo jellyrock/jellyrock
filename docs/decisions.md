@@ -3557,6 +3557,16 @@ Features are grouped by what the viewer is doing (Home, Libraries, Player), in o
 
 Ruled out: adding feature groups to the gallery's list, because the groups would overlap and some would have no feature page; and a separate list for the gallery, because two lists have to be kept in step. The cost is that the gallery's Movies and Shows sections will merge into one long Libraries section when it changes over.
 
+## decision-id: dialogs-named-by-typed-list
+
+**date**: 2026-12-22
+**status**: accepted
+**related-files**: `source/utils/dialogs.bs`, `scripts/lib/feature-catalog.js`, `tests/rta/lib/screens/overlayDialog.js`
+
+Every dialog has a permanent name from one typed list, the `DialogId` enum in `source/utils/dialogs.bs`. Each helper requires one, and the open dialog carries it in `dialogId`. The feature catalog, the device tests and the failure reports read it; the app never branches on it. The two names a dialog already had cannot do this: every overlay shares the node id `jrDialog`, which closing and replacing rely on, and titles are translated and repeat (four SyncPlay dialogs are titled "SyncPlay").
+
+Ruled out: ids typed as plain text, because a call that leaves its id out can still compile; naming the function that opens the dialog, because one function opens three and a rename would change the name; and the list in its own file in `source/enums/`, because the build keeps the empty file an enum compiles to and every component that imports it would load it. The enum itself compiles to no code, so the list can grow without cost to the app.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
