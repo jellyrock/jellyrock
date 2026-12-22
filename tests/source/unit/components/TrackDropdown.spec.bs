@@ -13,6 +13,7 @@ namespace tests
     protected override function teardown()
       if isValid(m.dropdown) then m.dropdown.callFunc("onDestroy")
       m.dropdown = invalid
+      super.teardown()
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

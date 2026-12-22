@@ -27,6 +27,7 @@ import {
   caseLimitExceeded,
   stampManifestTitle,
   createRunGate,
+  hookProblem,
 } from './lib/rooibos-summary.cjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -100,6 +101,7 @@ function startCapture(runId) {
   const socket = new net.Socket();
   const gate = createRunGate(runId);
   const results = [];
+  const problems = [];
   const summary = createSummaryCollector();
   const suiteTimer = createSuiteTimer();
   let suitesTimed = 0;
@@ -147,7 +149,12 @@ function startCapture(runId) {
           '⚠️  No Rooibos suite was timed: the "> SUITE:" console line may have changed (scripts/lib/rooibos-summary.cjs, createSuiteTimer).',
         );
       }
-      settle(resolveResult, { passed: lastResult === 'PASS', logFile, summary: finalSummary });
+      settle(resolveResult, {
+        passed: lastResult === 'PASS',
+        logFile,
+        summary: finalSummary,
+        problems,
+      });
     } else {
       settle(rejectResult, noResultError(message));
     }
@@ -181,6 +188,8 @@ function startCapture(runId) {
     if (!gate.accepts(cleanLine)) return false;
     markerSeen = true;
     if (isCaseEnd(cleanLine)) casesEnded++;
+    const problem = hookProblem(cleanLine);
+    if (problem) problems.push({ suite: suiteTimer.current(), message: problem });
 
     // The app ended before its result. Nothing more will print, so waiting out the
     // idle timer would only rename the cause.
@@ -344,6 +353,11 @@ async function main() {
     const overLimit = result.summary
       ? caseLimitExceeded(process.env.npm_lifecycle_event, result.summary.total)
       : null;
+    const printProblems = () => {
+      for (const { suite, message } of result.problems) {
+        console.error(`❌ ${suite ? `Suite "${suite}": ` : ''}${message}`);
+      }
+    };
     if (overLimit !== null) {
       console.error(
         `❌ ${result.summary.total} tests in one install, over this part's limit of ${overLimit}. ` +
@@ -358,10 +372,14 @@ async function main() {
           'count left it out: check the installed rooibos-roku version (`npm ls rooibos-roku`).',
       );
       await done(1);
+    } else if (result.passed && result.problems.length > 0) {
+      printProblems();
+      await done(1);
     } else if (result.passed) {
       console.log('✅ All tests passed!');
       await done(0);
     } else {
+      printProblems();
       console.error('❌ Tests failed!');
       await done(1);
     }

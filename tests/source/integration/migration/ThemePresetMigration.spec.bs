@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("Theme Preset Migration - v2.5.0")
-  @tags("migration")
   class ThemePresetMigrationTests extends tests.BaseTestSuite
 
     protected override sub setup()

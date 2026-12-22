@@ -10,7 +10,7 @@ related-files:
   - bsconfig-tests-unit-utils.json
   - bsconfig-tests-unit-rest.json
   - bsconfig-tests-integration.json
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-22
 ---
 
 # Testing
@@ -46,9 +46,10 @@ A test-only component exists for a suite that must run inside a component scope 
 
 Every suite extends `tests.BaseTestSuite` (`tests/source/BaseTestSuite.spec.bs`), which extends `rooibos.BaseTestSuite`, except a suite that runs inside a component scope: that scope cannot see `tests.BaseTestSuite`, so it extends `rooibos.BaseTestSuite` and gets none of the setup below. Rooibos runs `setup()` and `teardown()` once per `@describe` group, and `beforeEach()` and `afterEach()` once per test. The base class uses them like this:
 
-- **Global state, per group.** `setup()` takes the global node from the test scene and fills in the app, device, server and user nodes from mock data, then loads the `en_US` translations. Re-applying the mock data for each group is what keeps groups apart. `setGlobals()` itself runs once per session: it writes through `m.global.addFields`, which leaves existing fields alone, so running it again would only build nodes to throw away.
+- **Global state, per group.** `setup()` takes the global node from the test scene and fills in the app, device, server and user nodes from mock data, then loads the `en_US` translations. Re-applying the mock data for each group, with a fresh settings node, is what keeps groups apart. `setGlobals()` itself runs once per session: it writes through `m.global.addFields`, which leaves existing fields alone, so running it again would only build nodes to throw away.
 - **The device, per test.** `resetDevice()` puts `m.global.device` back to the fields `setGlobals()` gave it, in `setup()` and again in `beforeEach()`. A test's `loadTestDevice()` call or direct write never reaches the next test, so a device fixture goes in `beforeEach()`, not `setup()`.
 - **The registry, per test, when a suite asks.** A suite that sets `m.needsRegistrySetup = true` gets every `test-` section cleared after each test and after the suite.
+- **The registry guard, per suite.** `setup()` records every section without a `test-` name once per run, and the suite's last `teardown()` compares. A change prints a `[Test registry guard]` line with the suite and the key's first segment, never a value or an id.
 - **The logger.** When the test scene has no `rLog`, `setup()` creates one at the verbose level.
 
 Test registry sections start with `test-`, and the migration runner touches only `test-` sections when any exist ([`migrations.md`](migrations.md#sections-the-user-runner-skips)). That is what keeps a test run on a personal Roku away from real user data.
@@ -61,8 +62,8 @@ Each `test:` script builds one test app with `bsc`, then runs it through `script
 |---|---|---|
 | `npm run test:tdd` | `bsconfig-tdd.json` | The specs you pick, for test-first work. Copy `bsconfig-tdd-sample.json` (the copy is gitignored) and edit its `files`. |
 | `npm run test:unit` | `bsconfig-tests-unit-utils.json`, then `bsconfig-tests-unit-rest.json` | Unit tests, except `measurement`, as two installs because one install of the whole suite blocks on a 512 MB Roku; a part over `PART_CASE_LIMITS` in `scripts/lib/rooibos-summary.cjs` fails |
-| `npm run test:integration` | `bsconfig-tests-integration.json` | Integration tests, except `migration` and `registry` |
-| `npm run test:all` | `bsconfig-tests.json` | Everything except `migration`, `registry` and `measurement`. CI's gating run uses this. |
+| `npm run test:integration` | `bsconfig-tests-integration.json` | Integration tests |
+| `npm run test:all` | `bsconfig-tests.json` | Everything except `measurement` and `sweep`. CI's gating run uses this. |
 | `npm run test:complete` | `bsconfig-tests-complete.json` | Everything except `measurement`, `simulation` and `sweep`, with code coverage recorded |
 
 Each has a `build:` twin that only builds (`build:tdd`, `build:tests-unit`, `build:tests-integration`, `build:tests`, `build:tests-complete`). None of them watches for changes.
@@ -74,6 +75,8 @@ Each has a `build:` twin that only builds (`build:tdd`, `build:tests-unit`, `bui
 `run-roku-tests.js` claims the device, sideloads the test app, reads the Rooibos output from the debug console and exits with the result.
 
 **A PASS whose summary does not add up fails the run.** Every test Rooibos counts in `Total` must land in exactly one of `Passed`, `Crashed`, `Failed` or `Ignored`. The runner reads the summary ([`scripts/lib/rooibos-summary.cjs`](../../scripts/lib/rooibos-summary.cjs)) and exits 1 when a counted test was never reported. Rooibos before 6.0.0-alpha.57 left a test that is `@ignore`d on its own out of `Ignored` (an ignored group or suite was counted), so such a test showed up nowhere behind a green run. Rooibos now prints the real count and the `IGNORED TESTS:` list ([rokucommunity/rooibos#435](https://github.com/rokucommunity/rooibos/pull/435)). The gate is what notices if a counted test ever goes unreported again.
+
+**A PASS with a hook problem fails the run.** Rooibos drops a group whose `setup()` threw from `Total` and still passes, and a registry leak is not a test failure. `hookProblem()` in [`rooibos-summary.cjs`](../../scripts/lib/rooibos-summary.cjs) reads both from the console, and the runner names the suite.
 
 **An app that exits before its result fails the run at once.** The OS prints a `[scrpt.ctx.run.exit]` line with an exit code whenever an app ends. When this run's app ends before `[Rooibos Result]`, nothing more will print, so the runner stops there instead of waiting out its idle timer. It names the exit code, the cases that ended and the suite running, and records an `app-exited` failure; the run closes `failed`. Before this, an app the OS ended read as "Roku appears hung" once the whole idle timeout had passed. One function, `appExitLine()` in [`console-capture.js`](../../scripts/lib/console-capture.js), reads the exit line for both runners.
 

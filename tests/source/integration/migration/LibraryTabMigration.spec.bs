@@ -6,7 +6,6 @@ namespace tests
   ' and `landing` is deleted. Each library's saved sort becomes one key for a tab, and its
   ' saved filters are deleted. Run against real `test-` registry sections.
   @suite("Library Tab Migration - v3.5.0 Migration")
-  @tags("migration")
   class LibraryTabMigrationTests extends tests.BaseTestSuite
 
     protected override sub setup()
