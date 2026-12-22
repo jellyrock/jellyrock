@@ -2,6 +2,9 @@
 topic: definition-of-done
 related-files:
   - docs/feature-catalog.json
+  - docs/dev/feature-catalog
+  - scripts/lib/feature-catalog.js
+  - scripts/lint/feature-catalog-check.js
   - docs/user/features
   - tests/rta/screens.js
   - tests/rta/lib/fixture-contract.js
@@ -20,14 +23,61 @@ Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/is
 
 | It ships with | How | What checks it |
 | --- | --- | --- |
-| **Its catalog entry** | Nothing to do yet: the list of every feature is not built. [`docs/feature-catalog.json`](../feature-catalog.json) is generated from the user pages, so it covers only features that have one | Not built yet |
+| **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form and that everything it names exists. A feature with no entry: not built yet |
 | **Unit specs** for its logic, or a reason in the pull request why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. A feature with no spec: not built yet |
 | **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. A feature with no test: not built yet |
 | **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | A feature no screen shows: not built yet. Publishing the image is an [exception](#exceptions) |
 | **What CI's test server needs** to show it: content, plugins or permissions | Name them in the pull request, and the maintainer adds them. You never need access to that server | A test listed in `REQUIRED_FIXTURE_CASES` fails CI's RTA run when it is skipped. A need nobody listed: not built yet |
 | **Its user page** | [Document a feature](feature-pages.md) | `npm run lint:docs` checks the page's form. A missing page: not built yet |
 
-A new setting also says in the pull request whether it changes what is on screen. If it does, capture a screen with it changed. No check holds this yet. [Add a setting](new-user-setting.md) has the steps for the setting itself.
+A new setting also goes in its entry's `settings`, with the screens captured with it changed, or the reason it changes no screen. No check finds a setting no entry covers yet. [Add a setting](new-user-setting.md) has the steps for the setting itself.
+
+## Write a catalog entry
+
+The feature catalog lists everything a user can see or do, with the tests and screens that cover it. It is in [`docs/dev/feature-catalog/`](feature-catalog/), one YAML file per group.
+
+- **A new feature** adds an entry to its group's file.
+- **A changed feature** updates its entry. If it has none yet, you don't need to add one: [#1680](https://github.com/jellyrock/jellyrock/issues/1680) fills those in.
+
+One entry covers one thing at the size a user would name it, such as "a row of a movie's special features". This one is from `playback.yml`:
+
+```yaml
+- id: media-segments-skip
+  sees: A button to skip an intro, or the intro skipped automatically
+  server: "10.10.0"
+  page: media-segments
+  fixture: [A video with marked segments]
+  settings:
+    playbackSegmentActionIntro:
+      owed: The player with the skip button
+  screens:
+    owed: No registry screen shows the skip button
+  unit: [tests/source/unit/utils/mediaSegments-*.spec.bs]
+  rta:
+    owed: No test plays a video with segments
+```
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `id` | yes | A short name that never changes, unique across every group |
+| `sees` | yes | One sentence on what the user sees or can do |
+| `server` | no | The oldest Jellyfin version it needs, in quotes. Leave it out when every supported version works |
+| `page` | yes | Its user page: the file name in `docs/user/features/`, without `.md` |
+| `fixture` | no | What CI's test server must have to show it |
+| `settings` | no | Each setting it covers, with the screens captured with it changed |
+| `api` | no | Its functions in `source/api/ApiClient.bs` that choose a request by Jellyfin version |
+| `screens` | yes | The screens in `tests/rta/screens.js` that show it |
+| `unit` | yes | Its Rooibos spec files. A `*` matches several |
+| `rta` | yes | The RTA spec files that test its main path. A `*` matches several |
+
+When something is missing, write why in place of the value. `page`, `screens`, `unit`, `rta` and each setting take either:
+
+- **`owed`:** it should exist and does not yet. Say what is missing.
+- **`none`:** it never will. Say why.
+
+Put the reason on its own line, as in the example: inside `{ }`, a comma would cut it in two.
+
+The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
 
 ## A bug fix
 

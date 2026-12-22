@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=schema.json
+
+- id: blur-unwatched-episodes
+  sees: Pictures of unwatched episodes are blurred
+  page:
+    owed: Only the settings page names it
+  settings:
+    uiTvShowsBlurUnwatched:
+      owed: A screen of unwatched episodes with it on
+  screens:
+    owed: A screen of unwatched episodes with the setting on
+  unit: [tests/source/unit/utils/rowItemImage.spec.bs]
+  rta:
+    owed: No test turns it on

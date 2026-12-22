@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=schema.json
+
+- id: subtitle-panel
+  sees: Search for subtitles online, download one, or delete one from a video's details
+  page: manage-subtitles
+  fixture: [A subtitle provider plugin, A movie with both subtitle files and built-in tracks, Permission to manage subtitles]
+  screens: [subtitlePanel, subtitleLanguages]
+  unit: [tests/source/unit/utils/remoteSubtitles*.spec.bs]
+  rta: [tests/rta/specs/subtitle-panel.spec.js, tests/rta/specs/subtitle-search-failure.spec.js]
+
+- id: special-features-row
+  sees: A row of a movie's special features on its details screen
+  page: item-details
+  fixture: [A movie with a special feature]
+  api: [BuildGetSpecialFeaturesRequest]
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: No test opens a special feature from the row

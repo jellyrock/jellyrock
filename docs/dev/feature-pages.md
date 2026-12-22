@@ -5,7 +5,7 @@ related-files:
   - docs/user/jellyfin-server-plugins.md
   - tests/rta/screens.js
   - scripts/lint/docs-check.cjs
-last-reviewed: 2026-11-02
+last-reviewed: 2026-12-22
 ---
 
 # Document a feature
@@ -65,6 +65,8 @@ Write one `key: value` per line, with no quotes and no nesting. `npm run lint:do
 - `app.rokuOsFloor`: the oldest Roku OS, from [`roku-os-floor.yml`](roku-os-floor.yml). `npm run lint:docs` fails while the README or the store listing names another version.
 
 The same command writes the features index, the feature list in the README and the [Troubleshooting](../user/troubleshooting.md) page, so never edit those by hand.
+
+`docs/feature-catalog.json` is for the website. The list of every feature with its tests and screens is [`docs/dev/feature-catalog/`](definition-of-done.md#write-a-catalog-entry).
 
 ## Move or rename a page
 

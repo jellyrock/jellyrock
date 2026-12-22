@@ -73,7 +73,8 @@ jobs:
           #      suite asserts the same invariant: belt and braces, not the
           #      primary reason.)
           # `^tests/rta/known-failures\.json$` is here because the known-failures gate reads it.
-          pattern: '\.md$|\.(bs|brs|js|cjs|mjs|xml|ya?ml|sh)$|^\.husky/[^/]+$|^docs/|^scripts/lint/(docs-check|docs-stale|docs-stale-blocking|validate-deps-workflow-sync)\.cjs$|^scripts/lint/comment-voice-ratchet\.js$|^\.doc-voice-baseline\.json$|^\.voice-baseline\.tsv$|^\.voice-ignore$|^scripts/voice-check/(voice-check\.sh|md-skip\.awk)$|^scripts/lint/ci-parity-check\.js$|^scripts/generate/dev-index\.cjs$|^\.github/workflows/_.*\.yml$|^package\.json$|^tests/rta/known-failures\.json$'
+          # `^settings/settings\.json$` is here because the feature-catalog check reads the setting names.
+          pattern: '\.md$|\.(bs|brs|js|cjs|mjs|xml|ya?ml|sh)$|^\.husky/[^/]+$|^docs/|^scripts/lint/(docs-check|docs-stale|docs-stale-blocking|validate-deps-workflow-sync)\.cjs$|^scripts/lint/comment-voice-ratchet\.js$|^\.doc-voice-baseline\.json$|^\.voice-baseline\.tsv$|^\.voice-ignore$|^scripts/voice-check/(voice-check\.sh|md-skip\.awk)$|^scripts/lint/ci-parity-check\.js$|^scripts/generate/dev-index\.cjs$|^\.github/workflows/_.*\.yml$|^package\.json$|^tests/rta/known-failures\.json$|^settings/settings\.json$'
           force: ${{ inputs.force }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.detect.outputs.relevant == 'true'
@@ -94,6 +95,9 @@ jobs:
       - name: RTA known failures are well formed
         if: steps.detect.outputs.relevant == 'true'
         run: npm run lint:known-failures
+      - name: Feature catalog entries are well formed
+        if: steps.detect.outputs.relevant == 'true'
+        run: npm run lint:feature-catalog
       - name: House voice
         if: steps.detect.outputs.relevant == 'true'
         run: npm run lint:voice
