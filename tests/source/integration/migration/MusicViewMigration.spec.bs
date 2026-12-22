@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("Music View Migration - v1.10.0 Migration")
-  @tags("migration")
   class MusicViewMigrationTests extends tests.BaseTestSuite
 
     protected override sub setup()

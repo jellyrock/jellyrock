@@ -5,7 +5,7 @@ related-files:
   - source/utils/config.bs
   - source/main.bs
   - tests/source/integration/migration/SettingsMigration.spec.bs
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-22
 ---
 
 # Registry migrations
@@ -146,7 +146,7 @@ Give the screen's half its own spec, and keep it a move that is safe to run on e
 
 A migration test is an integration test under `tests/source/integration/migration/`, in a spec named for it (`AudioCodecMigration.spec.bs`). A migration that only cleans up keys an earlier one wrote can be tested in that one's spec, as the `HOMESECTION_CLEANUP_VERSION` cleanup is in `SettingsMigration.spec.bs`. The rules for registry tests are in [`unit-tests.md`](unit-tests.md#test-the-registry). For a migration:
 
-- **Tag the suite `@tags("migration")`** and set `m.needsRegistrySetup = true` before `super.setup()`.
+- **Set `m.needsRegistrySetup = true` before `super.setup()`.**
 - **Name each section `test-<something>`**, unique to its test. In test mode the runner migrates only `test-` sections, so a real user's data is never touched.
 - **Write `serverId`.** The runner skips a section without one as an unfinished login, so a test that leaves it out passes without running the migration.
 - **Call your migration's function, not the runner.** The runner also runs every block after yours, and one of them may rewrite the value you assert, so a spec that goes through the runner breaks when someone adds a later migration. Pass the function a section object and its name: `migrateAudioCodecSetting(CreateObject("roRegistrySection", testUserId), testUserId)`.
@@ -189,9 +189,6 @@ Also add your old keys to `"migrates all user settings from old to new names"` i
 
 ### Run the tests
 
-The `migration` tag keeps these suites out of `test:all` and `test:integration`. Run them one of two ways:
-
-- **Your spec alone:** list it in your TDD config and run `npm run test:tdd` ([`unit-tests-tdd.md`](unit-tests-tdd.md)).
-- **Every suite but the timing ones, migrations included:** `npm run test:complete`. It leaves out the `measurement`, `simulation` and `sweep` suites and records code coverage, so it takes much longer.
+`npm run test:integration` runs these suites, and so does `npm run test:all`. To run your spec alone, list it in your TDD config and run `npm run test:tdd` ([`unit-tests-tdd.md`](unit-tests-tdd.md)).
 
 Then try it on a device with real data. Sideload a build from before your change (`git switch --detach <last-release-tag>`), sign in and change the setting so the old key is stored. Then sideload your build over it and watch the console (`telnet <roku-ip> 8085`): it prints your migration's lines, then the registry.

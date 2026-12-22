@@ -1,7 +1,6 @@
 namespace tests
 
   @suite("Display Settings - Registry Integration")
-  @tags("registry")
   class DisplaySettingsRegistryTests extends tests.BaseTestSuite
 
     private testUserId as string

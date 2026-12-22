@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("Audio Codec Migration - v1.1.5 Migration")
-  @tags("migration")
   class AudioCodecMigrationTests extends tests.BaseTestSuite
 
     private savedAppVersion as string

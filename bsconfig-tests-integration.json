@@ -33,7 +33,7 @@
     "!**/*.map"
   ],
   "rooibos": {
-    "tags": ["!migration", "!registry"],
+    "tags": [],
     "codeCoverage": false,
     "showOnlyFailures": true,
     "catchCrashes": true,

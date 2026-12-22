@@ -10,7 +10,7 @@ related-files:
   - bsconfig-tests-integration.json
   - bsconfig-tests-complete.json
   - scripts/run-roku-tests.js
-last-reviewed: 2026-10-09
+last-reviewed: 2026-12-22
 ---
 
 # Unit tests
@@ -48,11 +48,10 @@ namespace tests
 end namespace
 ```
 
-Every spec file follows four rules:
+Every spec file follows three rules, and the test builds check the base class:
 
 - **Put the class in `namespace tests`.**
-- **Extend `tests.BaseTestSuite`**, never `rooibos.BaseTestSuite`. The base class sets up `m.global` the way the app does (see [What `BaseTestSuite` gives you](#what-basetestsuite-gives-you)).
-- **Write one `@suite` per file.** A second suite in the same file builds cleanly, then crashes the runner on the device. To split a suite, keep the base name and add the aspect: `rokuAudioTrack.spec.bs` and `rokuAudioTrackPosition.spec.bs`.
+- **Extend `tests.BaseTestSuite`**, which sets up `m.global` the way the app does (see [What `BaseTestSuite` gives you](#what-basetestsuite-gives-you)). An `@SGNode` suite extends `rooibos.BaseTestSuite` instead.
 - **Name each test with `@it`.** Rooibos renames the function, so `_()` is the convention. A `sub` works as well as a `function`.
 
 Group tests with `@describe`. The `'+++` comment lines around it are the house style, so a group stands out in a long file.
@@ -196,7 +195,6 @@ This is `RoundTripConversion.spec.bs`, shortened:
 
 ```brighterscript
 @suite("Type Conversion - Registry Round-Trip Tests")
-@tags("registry")
 class RoundTripConversionTests extends tests.BaseTestSuite
 
   protected override sub setup()
@@ -219,17 +217,15 @@ class RoundTripConversionTests extends tests.BaseTestSuite
 end class
 ```
 
-`@tags` puts a suite in a group a build can include or leave out. JellyRock uses five:
+`@tags` puts a suite in a group a build can include or leave out. JellyRock uses three:
 
 | Tag | Marks | Which builds run it |
 | --- | --- | --- |
-| `registry` | A suite that reads and writes real registry sections | `test:complete`, or `test:tdd` with the spec listed |
-| `migration` | A suite that runs a registry migration end to end | The same |
 | `measurement` | A suite that records a platform rate and cannot fail on the number | `test:tdd` with the spec listed. `test:complete` leaves it out |
 | `sweep` | A suite that runs a long seeded sweep of a simulation | `test:unit:sweep`, the nightly device run, a PR whose changes reach SyncPlay, or `test:tdd` with the spec listed |
 | `simulation` | A suite of seeded runs that coverage slows past the runner's no-output limit | Every build but `test:complete` |
 
-Apart from `simulation`, the other builds leave these out, `test:all` and `test:integration` included. Before you tag a suite, check which build will run it ([`tests/CLAUDE.md`](../../tests/CLAUDE.md#running-tests)).
+A registry or migration suite needs no tag: `test:integration` and `test:all` run it. Before you tag a suite, check which build will run it ([`tests/CLAUDE.md`](../../tests/CLAUDE.md#running-tests)).
 
 ## Test a component
 
@@ -285,7 +281,8 @@ Rooibos also has annotations for this. Don't commit them:
 | `assertEqual` fails on values that print the same | The types differ: a string `"8000"` is not the integer `8000`. Check `type(value)`. |
 | `assertEqual` fails on two nodes with the same fields | Nodes compare by identity. Compare their fields. |
 | A test passes alone and fails in the full run, or the reverse | State leaks between tests. Move what the test changes from `setup()` into `beforeEach()`. |
-| `ERROR RETRIEVING TEST SUITE DATA`, then the runner crashes | The file has more than one `@suite`. Split it. |
+| `a setup() threw, so its group's tests never ran` | An error in the suite's `setup()`. The console names it above `[Rooibos Error]`. |
+| `[Test registry guard] suite "…" changed the real registry` | The suite wrote or deleted a key outside a `test-` section. Give its section a `test-` name. |
 | A `MockDataLoader` call returns `invalid` | The name has a typo or a `.json` suffix, or the JSON does not parse. |
 | A registry test sees another suite's data | The suite does not set `m.needsRegistrySetup = true`, or a section name lacks the `test-` prefix. |
 | The run stops with `The app exited before its result (EXIT_…)` | The app ended before its result, and the code says how: `EXIT_SYSTEM_KILL` means the OS ended it. To see this stop on purpose, end the app mid-run with `curl -d '' http://<roku>:8060/exit-app/dev`. A Home press mid-run left the app running on a Streaming Stick 4K (2026-12-20). |

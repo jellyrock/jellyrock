@@ -79,7 +79,7 @@ After a rename, nothing may read the old name ([the guide's "Update the code tha
 
 Follow [the guide's Test it](../../../docs/dev/registry-migrations.md#test-it). The test goes in `tests/source/integration/migration/`, in a spec named for the migration. In short:
 
-- Tag the suite `@tags("migration")` and set `m.needsRegistrySetup = true` before `super.setup()`.
+- Set `m.needsRegistrySetup = true` before `super.setup()`.
 - Name each section `test-<something>`, unique to its test, and write `serverId` into it: the runner skips a section without one.
 - Call your function on your section for the cases about what the migration does: `migrateMyChange(CreateObject("roRegistrySection", testUserId), testUserId)`. Call the runner (`runRegistryUserMigrations([testUserId])`) only for the version-boundary cases: it runs every later migration too, so assert there on something later migrations leave alone.
 - Use a real `roRegistrySection`; don't mock the registry.
@@ -88,10 +88,7 @@ Follow [the guide's Test it](../../../docs/dev/registry-migrations.md#test-it). 
 
 ## Run it on hardware
 
-Run `npm run device:check` first. The `migration` and `registry` tags keep those suites out of `test:all` and `test:integration`, and that includes every existing spec [Update the code that used the old name](#update-the-code-that-used-the-old-name) changed ([the guide's Run the tests](../../../docs/dev/registry-migrations.md#run-the-tests)), so run them one of two ways:
-
-- your spec alone: list it in your TDD config (copy `bsconfig-tdd-sample.json` to `bsconfig-tdd.json` first if you have none: [`unit-tests-tdd.md`](../../../docs/dev/unit-tests-tdd.md#1-create-your-tdd-config)) and run `npm run test:tdd`;
-- every suite, migrations included: `npm run test:complete` (it records coverage, so it is slow).
+Run `npm run device:check` first. `npm run test:integration` runs the migration and registry suites, including every existing spec [Update the code that used the old name](#update-the-code-that-used-the-old-name) changed ([the guide's Run the tests](../../../docs/dev/registry-migrations.md#run-the-tests)). To run your spec alone, list it in your TDD config and run `npm run test:tdd`.
 
 Then try it with real data: sideload the last release, store the old key, sideload your build over it, and watch the console. If the probe fails, say the probe failed: a migration that builds can still fail at runtime.
 
