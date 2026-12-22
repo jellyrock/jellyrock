@@ -240,6 +240,8 @@ end function
 
 A test that appends the node to the scene removes it again, in the test or in `afterEach()`.
 
+A component that calls `fetchAsync` needs two things first, or the run crashes at its first fetch. Assign the node to an `m.global` field before you use it, so the render thread owns it from the start ([threading](../architecture/threading.md)). Put a stand-in on `m.global.apiQueue`, so each request stays pending until your test answers it. `standInPool()`, `pendingRequest()` and `answer()` in `SyncPlayManager.spec.bs` show the shape.
+
 ## Wait for something to happen
 
 An observer callback does not fire during an ordinary test. To wait for a field, observe it on a port and read the port. This is `apiPoolCollect.spec.bs`:

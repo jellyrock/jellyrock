@@ -71,6 +71,8 @@ What follows for the code: render-thread code that needs to know whether the fal
 
 **`m` built in `init()` on the main thread.** A node `setGlobalNodes()` creates runs its `init()` where it was created, and what that `init()` leaves in `m` reaches the render thread, where every observer and `callFunc` then runs, as a copy that drops `LongInteger` and `invalid` entries. So a manager node on `m.global` builds its working state on first use from a render-thread entry point (`SyncPlayManager.ensureReady`), and `init()` only binds child nodes and observers. Which values survive the copy beyond these two kinds was not measured. Decision `syncplay-time-longinteger` measured that a `LongInteger` survives an AA within one thread; this is the crossing it did not cover.
 
+**A node a test thread created.** A node a Rooibos suite creates runs its handlers on the suite's own thread until something hands it to the render thread, and its `m` makes the same crossing then. Measured 2026-12-22 on a Streaming Stick 4K, Roku OS 16.0.4, with `SyncPlayManager`: before its first `fetchAsync` a frame handler ran on the spec's own call stack. After it the handler ran on another thread, where a 15-key state AA read back with 10 keys. Which statement of the fetch hands the node over was not measured. So a spec that drives such a node assigns it to an `m.global` field before first use, as `beforeEach()` in `SyncPlayManager.spec.bs` does.
+
 ### Field reads across threads
 
 Each figure is Stick 4K first, then Ultra. All were measured on Roku OS 15.3.4, 2026-08-23, unless the row says otherwise.

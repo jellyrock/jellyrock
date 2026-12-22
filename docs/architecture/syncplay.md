@@ -298,7 +298,7 @@ The specs read the manager through its published `sync` field. It carries counte
 - The second member is not a real client. It is REST calls that create the group and ignore the wait. It never plays, never reports `Ready`, and has no screen. Nothing here tests two players against each other.
 - The drift in the app is the Roku's own reading: `SyncPlayManager.publishedDriftMs()` sets the player model's clock against the group's line, under the Roku's own clock estimate. No test measures two screens from outside. An error in the estimate or in the output delay of a TV does not show. `npm run syncplay:probe` ([`scripts/syncplay-probe.js`](../../scripts/syncplay-probe.js)) measures one Roku against the group's line from outside the app, on a server that runs on the machine measuring. Run it by hand to judge a change to tightness. It sees an error in the estimate, and still not a TV's delay.
 - The simulator's fake node behaves as one device's records did, and it has known gaps: its playlist has one item, so it never steps to the next one, and it has one other member, which is always ready. How long a transcode stays young enough for a seek to fall back is its own choice, not a measurement.
-- No manager-level unit case reads what the manager passes the comparison.
+- No manager-level unit case reads what the manager does with a group command. A manager spec reads each request the manager sends, through a stand-in for the API pool. It has no clock estimate and no player to write to, since both come only from the running app.
 
 ## Known gaps
 
