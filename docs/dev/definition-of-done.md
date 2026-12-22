@@ -44,7 +44,7 @@ One entry covers one thing at the size a user would name it, such as "a row of a
 ```yaml
 - id: media-segments-skip
   sees: A button to skip an intro, or the intro skipped automatically
-  server: 10.10.0
+  server: "10.10.0"
   page: media-segments
   fixture: [A video with marked segments]
   settings:
