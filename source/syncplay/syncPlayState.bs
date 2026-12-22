@@ -60,6 +60,15 @@ namespace syncPlayState
     return recent < REJOIN_LIMIT
   end function
 
+  ' Whether a group update is acted on. A leave always is: the Leave posted at launch for the
+  ' last session's group is answered to a member that is in no group. Anything else needs a
+  ' group, or a join or new group this app run asked for and has no answer to yet: a server or
+  ' the Companion plugin can send a join again that an earlier app run asked for.
+  function takesUpdate(state as object, updateType as string, joinAsked as boolean) as boolean
+    if updateType = "GroupLeft" or updateType = "NotInGroup" then return true
+    return state.inGroup or joinAsked
+  end function
+
   ' Apply one parsed SyncPlayGroupUpdate (kind "syncplayupdate"). Returns the state, mutated in
   ' place; a GroupLeft or NotInGroup returns a fresh one. Toast-only types (UserJoined and UserLeft
   ' among them) change nothing.

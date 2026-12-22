@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-22
 ---
 
 # SyncPlay: staying in step with a group
@@ -248,7 +248,7 @@ A halt is also the engine's way out when it cannot follow: the group plays somet
 
 ### A lost membership
 
-A reopened socket makes the manager sync the clock and ping at once (`onSocketReopened()`). A server that no longer holds the membership answers `NotInGroup`, and the manager joins the group again (`syncPlayState.rejoinsAfterLoss()`), up to `REJOIN_LIMIT` times inside `REJOIN_WINDOW_MS`. A membership left behind by an app exit is ended at the next launch (decision `syncplay-stale-membership-at-launch`).
+A reopened socket makes the manager sync the clock and ping at once (`onSocketReopened()`). A server that no longer holds the membership answers `NotInGroup`, and the manager joins the group again (`syncPlayState.rejoinsAfterLoss()`), up to `REJOIN_LIMIT` times inside `REJOIN_WINDOW_MS`. A membership left behind by an app exit is ended at the next launch (decision `syncplay-stale-membership-at-launch`). A group update is acted on only in a group, or while a join or new group this app run asked for waits for its answer (`syncPlayState.takesUpdate()`): the Companion plugin sends an unconfirmed batch again after a relaunch, and Jellyfin 10.7.0 to 10.7.2 rejoin a session when its socket connects. A leave is always taken.
 
 ## Limits and where they live
 
