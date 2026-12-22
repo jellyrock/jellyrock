@@ -560,7 +560,7 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // The OS media player's state over ECP (readMediaState() in tests/rta/lib/verbs.js), not a node
   // field. A stopped player stays stopped until the next play, and live playback returns to a
   // playing state after a rebuffer, so a poll cannot miss it: not a pulse. Read 2026-12-12
-  // against waitMediaPlaying() and stopPlayback() in tests/rta/lib/steps.js.
+  // against waitMediaPlaying() in tests/rta/lib/steps.js.
   'mediaPlayer.state',
   // The guide's focused channel row (guide-favorites.spec.js). Roku's TimeGrid holds it until
   // the next move. A rebuilt guide passes through -1 and 0 on its way to its first page, then
