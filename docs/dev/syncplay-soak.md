@@ -44,7 +44,7 @@ RTA_STRESS_ROUNDS=150 RTA_STRESS_CASE=mix RTA_STRESS_SEED=1 npm run test:rta -- 
 - A clean run's console has no `Compiling 'JellyRock'` line between its first `SyncPlayManager` line and its last: the run's own compiles come before the steps (two, or three when the run deploys) and after them (two). One between them is another session's deploy, and the run is void.
 - `RTA_STRESS_RECORD` names the record file instead of the default `.device-runs/` path. `npm run syncplay:soak` sets it, so it reads the run's own record and never guesses which file is newest.
 - `RTA_STRESS_POLL_MS` sets how often a step is sampled (100 by default). Each sample is seven reads the app answers on its render thread, so a run at 1000 checks that the sampling is not what a result measures.
-- The group's second item can take another playback path than the first (a transcode beside a direct play), so read a measurement per item (`end.itemIndex`).
+- The group's second item can take another playback path than the first (a transcode beside a direct play), so read a measurement per item (`end.itemIndex`). `RTA_TRANSCODE_VIDEO` names a video to use as that second item. The test server's `rta.env` sets it to a film that transcodes on every Roku. Unset, the second item is the second movie of ten minutes or more. A set name the server lacks fails the run.
 
 ### Run a soak through the guard
 

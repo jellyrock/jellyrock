@@ -21,6 +21,8 @@
  *   playing group, or the run fails before it starts.
  *   `RTA_STRESS_RECORD=<file>` names the mix record's path instead of the default
  *   `.device-runs/` file, so a wrapper (`npm run syncplay:soak`) knows where it is.
+ *   With `RTA_TRANSCODE_VIDEO` set, the group's second item is that video in place of the
+ *   second movie.
  *
  * One pass of a race proves little: a wedge that shows in one round of twenty is a real find, and
  * twenty clean rounds are not a pass. Count rounds, and read the summary line, not the verdict.
@@ -48,6 +50,7 @@ import {
   serverDeviceName,
   syncPlay,
   syncPlayManager,
+  transcodeVideoId,
 } from '../lib/syncPlayFixture.js';
 import { fieldIs, Key, press, see } from '../lib/verbs.js';
 import {
@@ -426,6 +429,8 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
     member = await authenticate(RTA_CONFIG.server, { role: 'member' });
     // Ten minutes or more, found by order, never by name: the cases move 60 s ahead.
     [heroId, nextId] = await longMovieIds(session);
+    // A server with a film built to transcode names it: the second item then takes that path.
+    nextId = (await transcodeVideoId(session)) || nextId;
     expect(heroId, 'a movie of ten minutes or more to play').toBeTruthy();
     playingId = heroId;
     await syncPlay(member, 'Leave').catch(() => {});
