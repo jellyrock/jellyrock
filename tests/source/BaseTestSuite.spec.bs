@@ -9,6 +9,9 @@ namespace tests
     ' This prevents unnecessary file I/O in unit tests for better performance
     protected needsRegistrySetup = false as boolean
 
+    ' Groups torn down so far, so teardown() knows the suite's last one
+    private groupsDone = 0 as integer
+
     protected override sub setup()
       ' Initialize m.global if not already initialized
       if not isValid(m.global)
@@ -244,6 +247,11 @@ namespace tests
       if m.needsRegistrySetup
         RegistryTestUtils.CleanupTestRegistrySections("test-")
       end if
+
+      ' The registry read is slow and its line names only the suite, so it runs after
+      ' the last group. Rooibos tears down every group, one whose setup() threw included.
+      m.groupsDone++
+      if m.groupsDone < m.groupsData.count() then return
 
       ' A test may only write `test-` sections. The line holds no value or id,
       ' because CI's log is public. Storing the new state reports one change once.

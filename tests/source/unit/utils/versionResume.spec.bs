@@ -4,7 +4,7 @@ namespace tests
 
   ' Picking WHICH alternate version to play or describe, plus the two reply parsers.
   ' The carry guard is versionResumeCarryGuard.spec.bs; the whole-decision function is
-  ' versionResumeState.spec.bs (one @suite per file, see tests/CLAUDE.md).
+  ' versionResumeState.spec.bs.
   @suite("versionResume - choosing a version")
   class VersionResumeTests extends tests.BaseTestSuite
 
