@@ -9,10 +9,10 @@ A new or changed feature ships with everything that shows it works, in the same 
 
 1. Its entry in the feature catalog, one entry per thing a user can see or do.
 2. Unit specs, named by the entry, or a written reason none fits.
-3. An RTA test of its main path on a device, named by the entry, or the test-server content it waits for.
+3. An RTA test of its main path on a device, named by the entry, or the content CI's test server lacks for it.
 4. A screen that shows it in a screenshot, named by the entry.
 5. For a setting, whether it changes what is on screen. One that does has a screen captured with it changed.
-6. What it needs on the test server, for both the test user and the screenshot user.
+6. The content, plugins and permissions it needs on the test server CI runs against. The maintainer adds them. A contributor, who has no access to that server, names them in the pull request.
 7. Its user page.
 8. For a bug fix, a test that failed before the fix. A bug that RTA caught while the unit specs passed also gets a unit spec, where a spec can reach the logic.
 9. New tests that were each seen failing once on something broken on purpose.
