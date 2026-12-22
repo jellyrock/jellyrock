@@ -108,7 +108,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-21
 ---
 
 # Build and tooling
@@ -139,6 +139,8 @@ Each build target has its own `bsconfig*.json`, and every one inherits from `bsc
 | `bsconfig-tests-base.json` | Not a build target. The plugin list every test config shares, so a gate added for test code reaches all four |
 | `bsconfig-tests.json` | Every suite except the `migration`, `registry` and `measurement` tags, without code coverage. The gating build (`test:all`, CI) |
 | `bsconfig-tests-unit.json` | Unit tests only, except the `measurement` tag |
+| `bsconfig-tests-unit-utils.json` | The unit specs under `tests/source/unit/utils/`: the first install of `test:unit` |
+| `bsconfig-tests-unit-rest.json` | Every other unit spec: the second install of `test:unit` |
 | `bsconfig-tests-integration.json` | Integration tests only, except the `migration` and `registry` tags |
 | `bsconfig-tests-complete.json` | Every suite except the `measurement`, `simulation` and `sweep` tags, with code coverage recorded (`test:complete`, the CI `complete` dispatch) |
 | `bsconfig-tdd-sample.json` | Extends `bsconfig-tests.json`. Copy it to the gitignored `bsconfig-tdd.json` and pick the suites to run |
@@ -414,7 +416,7 @@ One makes it report more. A name built at runtime from a variable (`setField(nam
 |---|---|---|
 | Build | `build` (dev), `build:prod` (then [manifest hardening](#production-hardening)), `build:analysis`, `build:tests`, `build:tests-unit`, `build:tests-integration`, `build:tests-complete`, `build:tdd`, `validate` (`bsc --noEmit`, then `validate:tests` and `validate:rta`) | [bsconfig variants](#bsconfig-variants) |
 | Package | `package` (sideload ZIP), `package:signed` (signed `.pkg`) | [Roku signing pipeline](#roku-signing-pipeline) |
-| Device tests | `test:unit`, `test:integration`, `test:all`, `test:complete`, `test:tdd`, `device:check` | [unit-tests-tdd.md](../dev/unit-tests-tdd.md) |
+| Device tests | `test:unit`, `test:unit:utils`, `test:unit:rest`, `test:integration`, `test:all`, `test:complete`, `test:tdd`, `device:check` | [unit-tests-tdd.md](../dev/unit-tests-tdd.md) |
 | RTA | `test:rta`, `test:rta:affected`, `test:rta:tdd`, `test:rta:fast`, `test:rta:servers`, `test:rta:capture`, `demo`, `rta:restore`, `screenshots:*`, `device:status`, `device:release`, `device:hold` | [rta-tests.md](../dev/rta-tests.md) |
 | Measurement | `measure`, `measure:*`, `flake-baseline` | [measuring-performance.md](../dev/measuring-performance.md) |
 | Script tests | `test:scripts`, `test:scripts:tdd` (watch) | [scripts-development.md](../dev/scripts-development.md) |

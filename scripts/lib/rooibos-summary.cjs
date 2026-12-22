@@ -38,6 +38,26 @@ function unaccountedTests({ total, passed, crashed, failed, ignored }) {
   return total - (passed + crashed + failed + ignored);
 }
 
+// The most cases one install of a unit-suite part may hold. One install of the whole
+// unit suite blocks on a 512 MB Roku after a few thousand cases (followup
+// unit-suite-hangs-low-end), so `test:unit` runs as two parts, and a part that grows
+// to this fails, before it reaches the stall. Move a test folder from the larger part
+// to the other (the last `files` entries of bsconfig-tests-unit-utils.json and
+// bsconfig-tests-unit-rest.json) to bring it back under. The split lives in `files`: a
+// Rooibos `includeFilters` only stops Rooibos processing a spec, which still compiles
+// and collides (duplicate-identifier `_`).
+const PART_CASE_LIMITS = {
+  'test:unit:utils': 5000,
+  'test:unit:rest': 5000,
+};
+
+/** The part's limit when `total` passes it, otherwise null (any other npm script has none). */
+function caseLimitExceeded(variant, total) {
+  const limit = PART_CASE_LIMITS[variant];
+  if (limit === undefined) return null;
+  return total > limit ? limit : null;
+}
+
 /**
  * Marks the manifest's `title=` value with this run's id. The device prints the
  * sideloaded app's title in its `Running dev` line, which is how the runner tells this
@@ -143,6 +163,8 @@ module.exports = {
   isCaseEnd,
   createSummaryCollector,
   unaccountedTests,
+  PART_CASE_LIMITS,
+  caseLimitExceeded,
   stampManifestTitle,
   createRunGate,
 };

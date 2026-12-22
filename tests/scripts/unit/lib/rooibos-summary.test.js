@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest';
 import {
   createSummaryCollector,
   unaccountedTests,
+  caseLimitExceeded,
   stampManifestTitle,
   createRunGate,
   createSuiteTimer,
@@ -74,6 +75,20 @@ describe('unaccountedTests', () => {
 
   it('is negative when Ignored over-counts an ignored suite, which hides nothing', () => {
     expect(unaccountedTests({ total: 10, passed: 7, crashed: 0, failed: 0, ignored: 4 })).toBe(-1);
+  });
+});
+
+describe('caseLimitExceeded', () => {
+  it('returns the limit when a part passes it', () => {
+    expect(caseLimitExceeded('test:unit:utils', 5001)).toBe(5000);
+  });
+
+  it('returns null at the limit', () => {
+    expect(caseLimitExceeded('test:unit:utils', 5000)).toBeNull();
+  });
+
+  it('returns null for a script with no limit', () => {
+    expect(caseLimitExceeded('test:all', 999999)).toBeNull();
   });
 });
 

@@ -24,6 +24,7 @@ import {
   createSuiteTimer,
   isCaseEnd,
   unaccountedTests,
+  caseLimitExceeded,
   stampManifestTitle,
   createRunGate,
 } from './lib/rooibos-summary.cjs';
@@ -340,7 +341,17 @@ async function main() {
     // Every test in Total must land in exactly one reported bucket. One that does
     // not ran invisibly while the run still reads as a clean PASS.
     const unaccounted = result.summary ? unaccountedTests(result.summary) : 0;
-    if (result.passed && unaccounted > 0) {
+    const overLimit = result.summary
+      ? caseLimitExceeded(process.env.npm_lifecycle_event, result.summary.total)
+      : null;
+    if (overLimit !== null) {
+      console.error(
+        `❌ ${result.summary.total} tests in one install, over this part's limit of ${overLimit}. ` +
+          'Past a few thousand cases, one install blocks on a 512 MB Roku: move a test folder to the other part ' +
+          '(the last files entries in bsconfig-tests-unit-utils.json and bsconfig-tests-unit-rest.json).',
+      );
+      await done(1);
+    } else if (result.passed && unaccounted > 0) {
       console.error(
         `❌ ${unaccounted} test(s) counted in Total but reported as none of Passed, Crashed, Failed or Ignored. ` +
           "The known cause was an individually @ignore'd test on Rooibos before 6.0.0-alpha.57, whose Ignored " +
