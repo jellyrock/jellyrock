@@ -27,28 +27,55 @@ const SPEC_USES_VERBS =
   'An RTA spec drives the device through screens and verbs (tests/rta/lib/verbs.js, tests/rta/lib/screens/), never the transport, steps.js or nav.js. A walk a spec needs is a screen-object member. See docs/adr/0069-rta-verbs-and-screen-objects.md.';
 
 /**
- * Focus is WALKED, never teleported.
- *
- * `odc.focusNode` sets focus straight onto a node, which skips the key handler that
- * would have moved it there, so a spec can arrange a state the remote cannot actually
- * reach and still pass green. Four sites used it; all four now press real keys via
- * `walkFocusInto`, and the ladders they walk (the `key = "down"` branch of
- * `UserSelect.onKeyEvent()`; the `key = "up"` branch of `ItemDetails.onKeyEvent()` via
- * `pickTrackDropdownFromButtons()`, and `ItemDetails.onDropdownRequestUp()`) had no
- * coverage at all while the teleports stood in for them.
- * Reasoning: `docs/decisions.md` -> `rta-focus-walked-not-teleported`.
- *
- * Declared once and applied in TWO blocks below because ESLint flat config REPLACES a
- * rule's options rather than merging them: a second `no-restricted-syntax` covering a
- * file the first one also covers would silently drop the `diagnosedError` selector.
- * The two blocks' file sets are therefore disjoint, and this constant is what keeps
- * them from drifting apart.
+ * The bans every RTA file gets. ESLint flat config replaces a rule's options rather than
+ * merging them, so the two `no-restricted-syntax` blocks below cover disjoint files and
+ * both spread these.
  */
+// Focus is walked, never teleported: docs/decisions.md -> `rta-focus-walked-not-teleported`.
 const NO_FOCUS_TELEPORT = {
   selector: "CallExpression[callee.object.name='odc'][callee.property.name='focusNode']",
   message:
     'RTA focus: walk with `walkFocusInto(key, containerId)` instead of `odc.focusNode`. A teleport skips the key handler under test, so a spec can pass on a state the remote cannot reach.',
 };
+
+const NO_KEYPATH_SUBSTRING = {
+  selector:
+    "CallExpression[callee.property.name=/^(includes|indexOf)$/]:matches([callee.object.name='keyPath'], [callee.object.property.name='keyPath'])",
+  message:
+    'RTA focus: ask through `focusIsInside()`. A substring test on a keyPath also matches a longer id.',
+};
+
+const NO_EXPECT_ON_WAIT = {
+  selector: "CallExpression[callee.name='expect'] CallExpression[callee.name=/^waitFo(r|cused)$/]",
+  message: 'RTA waits: `waitFor` and `waitFocused` throw on timeout, so call them bare.',
+};
+
+/** A restart that follows a seed or a sign-in, and the call that proves the app read it. */
+const SEEDED =
+  "ExpressionStatement[expression.argument.callee.name='hardRelaunch']:has(Property[key.name='reason'][value.value=/^(seed|sign-in)$/])";
+const PROVED = "ExpressionStatement[expression.argument.callee.name='assertSeedTookEffect']";
+const SEED_PROVED_MESSAGE =
+  'RTA seeds: follow the restart at once with `await assertSeedTookEffect(...)`.';
+const SEED_PROVED = [
+  { selector: `${SEEDED} + :not(${PROVED})`, message: SEED_PROVED_MESSAGE },
+  { selector: `${SEEDED}:last-child`, message: SEED_PROVED_MESSAGE },
+];
+
+const RTA_SYNTAX_BANS = [
+  NO_FOCUS_TELEPORT,
+  NO_KEYPATH_SUBSTRING,
+  NO_EXPECT_ON_WAIT,
+  ...SEED_PROVED,
+];
+
+/** A throw in or right after an open-ended loop, which is how a hand-written wait times out. */
+const LOOP = ':matches(ForStatement:not([test]), WhileStatement, DoWhileStatement)';
+const WAIT_THROW_MESSAGE =
+  'RTA waits: throw through `diagnosedError`, so the failure reports the device state it saw. A wait that cannot reach the app may disable this with a reason.';
+const WAIT_THROW = [
+  { selector: `${LOOP} ThrowStatement > NewExpression`, message: WAIT_THROW_MESSAGE },
+  { selector: `${LOOP} ~ ThrowStatement > NewExpression`, message: WAIT_THROW_MESSAGE },
+];
 
 export default [
   {
@@ -143,27 +170,9 @@ export default [
     },
   },
 
-  // RTA waits: a timeout must report what it SAW, so it throws through
-  // `diagnosedError` (tests/rta/lib/diagnostics.js), which attaches the device state
-  // at the throw site. A bare throw produces "not found", which cannot be attributed
-  // to a cause afterwards.
-  //
-  // The glob covers the files that own WAITS; a fail-fast that already names its own
-  // cause disables the rule on its line with a reason. Adding a new lib file that
-  // grows a wait is one line here. Why these and not `specs/` or the other lib
-  // modules: docs/dev/rta-tests.md#when-a-wait-times-out-it-reports-what-it-saw.
-  //
-  // `screens.js` joined them after Phase 3's first baseline run went red and folded
-  // with `failures: []`: its content assertions were bare throws, so the one red
-  // sample the series produced could be recorded but not attributed. It is the screen
-  // REGISTRY, not a spec, so the "spec throws are assertions, not timeouts" carve-out
-  // that keeps `specs/` out does not cover it: an assertion that reads device state
-  // and finds it wrong is exactly the case that needs the state dumped.
-  //
-  // `scripts/capture-screenshots.js` joined for the same reason `screens.js` did: it
-  // imports the same `waitFor` and drives the same device, so a wait that hangs there
-  // burns a device run and reports nothing attributable. It lives outside `tests/rta/`
-  // only because its OUTPUT is the store image set rather than a test result.
+  // RTA waits: a timeout must report what it saw, so it throws through `diagnosedError`
+  // (tests/rta/lib/diagnostics.js). These files own waits, so any `throw new` is banned in
+  // them, and a fail-fast that names its own cause disables the line with a reason.
   {
     files: [
       'tests/rta/lib/images.js',
@@ -185,18 +194,14 @@ export default [
           message:
             'RTA waits: throw via `diagnosedError` so the failure reports the device state it saw. A fail-fast that already names its cause may disable this with a reason.',
         },
-        NO_FOCUS_TELEPORT,
+        ...RTA_SYNTAX_BANS,
       ],
     },
   },
 
-  // The same focus-teleport ban for the RTA files the block above does not list:
-  // `specs/`, `capture.js`, and the lib modules other than `nav`/`steps`/`verbs` and the
-  // screen objects, which own waits as `nav` and `steps` do. It is a
-  // SEPARATE block, with a file set disjoint from that one, because re-declaring
-  // `no-restricted-syntax` for an already-covered file would replace its
-  // `diagnosedError` selector rather than add to it. `specs/` stays out of
-  // that selector: a spec's `throw new Error` is a fixture assertion, not a timeout.
+  // Every other RTA file. A throw here is often an argument check or a fixture assertion, so
+  // only one in or right after an open-ended loop is banned. This file set stays disjoint
+  // from the one above, or this block would replace that block's selectors.
   {
     files: ['tests/rta/**/*.{js,mjs}'],
     ignores: [
@@ -210,7 +215,7 @@ export default [
       'tests/rta/demos/**/*.{js,mjs}',
     ],
     rules: {
-      'no-restricted-syntax': ['error', NO_FOCUS_TELEPORT],
+      'no-restricted-syntax': ['error', ...WAIT_THROW, ...RTA_SYNTAX_BANS],
     },
   },
 
@@ -291,6 +296,16 @@ export default [
               group: ['**/lib/driver.js'],
               importNames: ['ecp', 'odc', 'device', 'utils'],
               message: SPEC_USES_VERBS,
+            },
+            {
+              group: ['**/lib/driver.js'],
+              importNames: ['relaunch'],
+              message: 'Use `hardRelaunch()`, which confirms the cold start.',
+            },
+            {
+              group: ['**/lib/registry.js'],
+              message:
+                'The runner owns the registry snapshot and restore; seed through tests/rta/lib/seed.js.',
             },
           ],
         },

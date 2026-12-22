@@ -9,7 +9,7 @@ related-files:
   - scripts/lint/rta-wait-inventory.js
   - scripts/lint/eslint-rules/rta-wait-justified.js
   - scripts/lint/eslint-rules/rta-sleep-budgeted.js
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-22
 ---
 
 # The RTA harness
@@ -200,7 +200,7 @@ What happens between `npm run test:rta` and a spec's first read. Why a run owns 
 - **One test at a time.** There is one device, so `vitest.rta.config.js` runs a single fork with long timeouts. Spec files run in path order every run (`tests/rta/setup/spec-sequencer.js`), so per-spec timings from two runs compare and a failure reproduces in the same position. `testTimeout` sits above the longest chain of waits, not only the longest single wait: a wait that gives up throws through `diagnosedError` and reports the device's state, while a Vitest timeout reports nothing. `screen "settings"` has the longest chain; redo the sum in the comment in the config file whenever one of its timeouts changes.
 - **"Grid loaded" is the app's own signal.** `waitGridLoaded` reads `BaseGridView`'s `loadState` field (`loading`, then optionally `skeleton`, then `loaded` or `empty`) through `getActiveVal`. Anything asking whether a grid has settled should read `loadState`.
 - **Scope `#id` reads to the active view.** `getVal` finds `#id` by searching from the scene root, and IDs repeat across components. Every route suspends with `"show"` (`JRScene.initRouter`), so a covered view stays in the tree and its nodes can answer: a suspended Home's `#options` has beaten the active grid's options dialog. Use `getActiveVal`, or `waitFor(..., { read: getActiveVal })`, which searches `m.global.activeRoutedView`. A focus check (`waitFocused`) is unambiguous, so prefer it for "did this open?".
-- **The bare-`throw` rule is a tripwire, not a proof.** The `no-restricted-syntax` block in [`eslint.config.js`](../../eslint.config.js) matches `throw new …`, so `const e = new Error(…); throw e` passes it.
+- **The bare-`throw` rules are a tripwire, not a proof.** The `no-restricted-syntax` blocks in [`eslint.config.js`](../../eslint.config.js) match `throw new …`: any in the listed files that own waits, and elsewhere one in or right after an open-ended loop. So `const e = new Error(…); throw e` passes both.
 
 ## How a screen reports it settled
 

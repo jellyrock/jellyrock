@@ -307,6 +307,7 @@ export async function ensureOdcReachable({
   for (;;) {
     if (await odcIsResident(host, { port })) return;
     if (Date.now() >= deadline) {
+      // eslint-disable-next-line no-restricted-syntax -- nothing answers on the component's port, so a state dump has nothing to read
       throw new Error(
         `nothing is listening on ${host}:${port} after ${timeoutMs / 1000}s, so the RTA ` +
           'on-device component is not there. It runs INSIDE the app, so this is one of:\n' +
@@ -403,9 +404,7 @@ export async function waitSceneAnswering({ timeout = 60000, interval = 500 } = {
     // Deadline checked after a read, so the full budget is spent on reads rather than
     // ending on a sleep that is never followed by an attempt.
     if (Date.now() > deadline) {
-      // A plain `Error`, not `diagnosedError`: the diagnostic reads the very device that
-      // is not answering, so it would fail on the same condition and replace this message
-      // with a transport error. The message carries the two things worth checking.
+      // eslint-disable-next-line no-restricted-syntax -- the dump reads the device that is not answering, and would fail with a transport error
       throw new Error(
         `scene never answered within ${timeout} ms — is the app running, and is this an ` +
           'ENABLE_RTA build?',
@@ -495,6 +494,7 @@ export async function waitChannelExited({
       resendAt = Date.now() + resendMs;
     }
     if (Date.now() >= deadline) {
+      // eslint-disable-next-line no-restricted-syntax -- the app is closing, so a state dump has nothing to read
       throw new Error(
         `the dev channel had not exited ${timeoutMs / 1000}s after the Home press ` +
           `(in front: ${front === null ? 'unknown, ECP did not answer' : JSON.stringify(front)}; ` +
