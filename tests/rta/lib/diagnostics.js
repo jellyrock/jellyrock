@@ -147,7 +147,7 @@ const CORE_REQUESTS = {
   },
   // The open overlay dialog, by type, id and title. `OVERLAY_DIALOG_ID` stamps `jrDialog` on
   // every overlay (`source/utils/dialogs.bs`), so one id covers the whole family; with none
-  // open both reads answer `found: false`.
+  // open every read answers `found: false`.
   // Never its `message`: see "What it never reads" in the header.
   dialogSubtype: { base: 'scene', keyPath: '#jrDialog.subtype()' },
   dialogId: { base: 'scene', keyPath: '#jrDialog.dialogId' },
