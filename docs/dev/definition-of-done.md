@@ -4,6 +4,7 @@ related-files:
   - docs/feature-catalog.json
   - docs/dev/feature-catalog
   - scripts/lib/feature-catalog.js
+  - scripts/lib/feature-groups.js
   - scripts/lint/feature-catalog-check.js
   - docs/user/features
   - tests/rta/screens.js
@@ -36,25 +37,28 @@ A new setting also goes in its entry's `settings`, with the screens captured wit
 
 The feature catalog lists everything a user can see or do, with the tests and screens that cover it. It is in [`docs/dev/feature-catalog/`](feature-catalog/), one YAML file per group.
 
-- **A new feature** adds an entry to its group's file.
-- **A changed feature** updates its entry. If it has none yet, you don't need to add one: [#1680](https://github.com/jellyrock/jellyrock/issues/1680) fills those in.
+- **A new feature** adds an entry to its group's file. The groups are in [`scripts/lib/feature-groups.js`](../../scripts/lib/feature-groups.js). Take the first that fits:
+  1. It is only about music, live TV or photos: that group.
+  2. It changes the look across several screens: `look-and-language`.
+  3. Anything else: the group for the screen or task where the viewer uses it.
+- **A changed feature** updates its entry. If you find it has none, add one.
 
-One entry covers one thing at the size a user would name it, such as "a row of a movie's special features". This one is from `playback.yml`:
+One entry covers one thing at the size a user would name it, such as "a row of a movie's special features". This one is from `picture-and-sound.yml`:
 
 ```yaml
-- id: media-segments-skip
-  sees: A button to skip an intro, or the intro skipped automatically
-  server: "10.10.0"
-  page: media-segments
-  fixture: [A video with marked segments]
+- id: dolby-vision-in-mkv
+  sees: Dolby Vision is kept for MKV files, which Roku cannot play as Dolby Vision directly
+  server: '10.9.0'
+  page: hdr-dolby-vision
+  fixture: [A Dolby Vision MKV]
   settings:
-    playbackSegmentActionIntro:
-      owed: The player with the skip button
+    playbackPreserveDovi:
+      none: It changes the stream and no screen
   screens:
-    owed: No registry screen shows the skip button
-  unit: [tests/source/unit/utils/mediaSegments-*.spec.bs]
+    none: A screenshot cannot show Dolby Vision
+  unit: [tests/source/unit/api/ItemsDoviHandling.spec.bs]
   rta:
-    owed: No test plays a video with segments
+    owed: No test plays a Dolby Vision video
 ```
 
 | Field | Required | What it holds |

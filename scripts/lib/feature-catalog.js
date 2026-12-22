@@ -62,6 +62,19 @@ export function readGroups(root) {
     .map((file) => ({ file, text: fs.readFileSync(path.join(dir, file), 'utf8') }));
 }
 
+/** The catalog files that name no group, and the groups with no file. */
+export function groupProblems(files, groups) {
+  const expected = groups.map(({ id }) => `${id}.yml`);
+  return [
+    ...files
+      .filter((file) => !expected.includes(file))
+      .map((file) => `${file}: not a group in scripts/lib/feature-groups.js`),
+    ...expected
+      .filter((file) => !files.includes(file))
+      .map((file) => `${file}: missing, and scripts/lib/feature-groups.js lists its group`),
+  ];
+}
+
 /** The entries of every group, and what is wrong with them. */
 export function checkCatalog(groups, schema, facts) {
   const validate = new Ajv({ allErrors: true }).compile(schema);

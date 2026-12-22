@@ -3547,6 +3547,16 @@ Ruled out: saving the plugin confirmation to the registry (it misses frames queu
 
 Check again if a server version starts joining sessions by itself, for example to restore a group after a server restart: the rule would ignore that join. The 10.7.0 to 10.7.2 path is by reading only; no such server was run.
 
+## decision-id: feature-groups-by-task
+
+**date**: 2026-12-22
+**status**: accepted
+**related-files**: scripts/lib/feature-groups.js, docs/dev/feature-catalog, docs/dev/definition-of-done.md
+
+Features are grouped by what the viewer is doing (Home, Libraries, Player), in one fixed list that the feature catalog uses now and the features index and screenshot gallery will share. The gallery's own groups are mostly kinds of media, which suits pictures of libraries but not features: sorting a library would fit Movies, Shows, Music or Playlists equally well, and casting or themes would fit none. Music, Live TV and Photos stay as groups for features that are only about them.
+
+Ruled out: adding feature groups to the gallery's list, because the groups would overlap and some would have no feature page; and a separate list for the gallery, because two lists have to be kept in step. The cost is that the gallery's Movies and Shows sections will merge into one long Libraries section when it changes over.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

@@ -1,0 +1,338 @@
+# yaml-language-server: $schema=schema.json
+
+- id: overhang-icons
+  sees: Search and Settings icons sit at the top of every screen except the players
+  page: search
+  screens: [home, settings, search, movieDetails]
+  unit:
+    [
+      tests/source/unit/components/JROverhangIcon*.spec.bs,
+      tests/source/unit/utils/overhangRow*.spec.bs,
+      tests/source/unit/utils/iconBarNav.spec.bs,
+    ]
+  rta: [tests/rta/specs/overhang-cluster.spec.js]
+
+- id: hide-clock
+  sees: A clock shows at the top of the screen and can be hidden everywhere
+  page: player-controls
+  settings:
+    uiDesignHideClock:
+      owed: home and osd with it on
+  screens: [home]
+  unit:
+    [
+      tests/source/unit/components/Clock.spec.bs,
+      tests/source/unit/components/JROverhangLayout.spec.bs,
+    ]
+  rta: [tests/rta/specs/overhang-clock.spec.js]
+
+- id: settings-screen
+  sees: Browse every setting in groups and change it from the TV
+  page:
+    owed: No feature page describes the Settings screen
+  screens: [settings]
+  unit:
+    [
+      tests/source/unit/components/JRScreenSettingsChanges.spec.bs,
+      tests/source/integration/registry/UserSettingsRegistry.spec.bs,
+    ]
+  rta: [tests/rta/specs/theme.spec.js, tests/rta/specs/home-page-settings.spec.js]
+
+- id: setting-out-of-range
+  sees: A number outside a setting's limits offers the nearest allowed value
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen shows the question
+  unit: [tests/source/unit/utils/settingRange.spec.bs]
+  rta:
+    owed: No test enters a number out of range
+
+- id: reset-one-setting
+  sees: Reset a color or a language code to its default from its own editor
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen opens a color or language code editor
+  unit:
+    owed: No spec covers the reset
+  rta:
+    owed: No test resets a setting
+
+- id: reset-user-settings
+  sees: Put all your settings back to their defaults at once
+  page:
+    owed: No page covers it
+  screens:
+    owed: settings with the reset question open
+  unit: [tests/source/unit/utils/getSettingKeysToDelete.spec.bs]
+  rta:
+    owed: No test resets the settings
+
+- id: app-version-label
+  sees: The Settings screen shows which version of JellyRock you have
+  page:
+    owed: No feature page mentions it
+  screens: [settings]
+  unit:
+    owed: No spec covers the label
+  rta:
+    owed: Tests only wait for the label and never check the version
+
+- id: theme-presets
+  sees: Pick one of nine ready-made color themes
+  page: themes
+  settings:
+    uiTheme:
+      owed: home with a theme other than JellyRock
+  screens:
+    owed: home with another theme
+  unit:
+    [
+      tests/source/unit/utils/globals-applyThemeColorOverrides.spec.bs,
+      tests/source/integration/migration/ThemePresetMigration.spec.bs,
+    ]
+  rta: [tests/rta/specs/theme.spec.js]
+
+- id: custom-theme-colors
+  sees: Set each of the app's colors yourself
+  page: themes
+  settings:
+    uiThemeColorBackgroundPrimary:
+      owed: home with the Custom theme and this color changed
+    uiThemeColorBackgroundSecondary:
+      owed: settings with the Custom theme and this color changed
+    uiThemeColorPrimary:
+      owed: home with the Custom theme and this color changed
+    uiThemeColorSecondary:
+      owed: home with the Custom theme and this color changed
+    uiThemeColorTextPrimary:
+      owed: home with the Custom theme and this color changed
+    uiThemeColorTextSecondary:
+      owed: home with the Custom theme and this color changed
+    uiThemeColorTextDisabled:
+      owed: A screen with a disabled item and this color changed
+  screens:
+    owed: home with the Custom theme
+  unit:
+    [
+      tests/source/unit/utils/globals-applyThemeColorOverrides.spec.bs,
+      tests/source/unit/utils/globals-themeColors.spec.bs,
+    ]
+  rta: [tests/rta/specs/theme.spec.js]
+
+- id: backdrops
+  sees: Large background pictures show everywhere, only on an open item, or never
+  page: themes
+  settings:
+    uiShowBackdrop:
+      owed: home with it on details only and movieDetails with it disabled
+  screens: [movieDetails]
+  unit:
+    [
+      tests/source/unit/utils/resolveBackdropMode.spec.bs,
+      tests/source/unit/utils/backdropUriFor.spec.bs,
+      tests/source/unit/components/BackdropOwners.spec.bs,
+      tests/source/unit/components/HomeRows.spec.bs,
+    ]
+  rta: [tests/rta/specs/backdrop-mode.spec.js]
+
+- id: library-backdrops
+  sees: A library tile on Home shows a background picture from that library
+  page:
+    owed: No page covers it
+  screens:
+    owed: home is pictured with Live TV focused, which has no picture
+  unit: [tests/source/unit/utils/libraryBackdrop.spec.bs]
+  rta:
+    owed: No test checks which picture a library tile shows
+
+- id: fallback-fonts
+  sees: Use the server's own font so text in any script can be read
+  page:
+    owed: Only the settings page names it
+  fixture: [A fallback font turned on in the server's settings]
+  settings:
+    uiFontFallback:
+      owed: home with it on
+  screens:
+    owed: home with the server's font
+  unit: [tests/source/unit/utils/fallbackFont.spec.bs]
+  rta:
+    owed: No test turns it on
+
+- id: display-language
+  sees: Choose the language of the app's text or let it follow Jellyfin and your Roku
+  page: languages
+  settings:
+    translationLocale:
+      owed: home in a language other than English
+  screens:
+    owed: home in another language
+  unit:
+    [
+      tests/source/integration/resolveTranslationLocale.spec.bs,
+      tests/source/unit/utils/translate*.spec.bs,
+    ]
+  rta:
+    owed: No test picks a language in Settings
+
+- id: sign-in-language
+  sees: Choose the language of the screens shown before anyone signs in
+  page: languages
+  settings:
+    globalTranslationLocale:
+      owed: serverSelect and userSelect in a language other than English
+  screens:
+    owed: userSelect in another language
+  unit: [tests/source/integration/resolveTranslationLocale.spec.bs]
+  rta:
+    owed: No test changes it and returns to the sign-in screens
+
+- id: language-picker-search
+  sees: Find a language in the list by typing part of its name
+  page: languages
+  screens:
+    owed: No registry screen opens the language list
+  unit:
+    owed: No spec covers the search
+  rta:
+    owed: A test searches the same list in the subtitle panel, and none does in Settings
+
+- id: blur-unwatched-episodes
+  sees: Pictures of unwatched episodes are blurred
+  page:
+    owed: Only the settings page names it
+  settings:
+    uiTvShowsBlurUnwatched:
+      owed: A screen of unwatched episodes with it on
+  screens:
+    owed: A screen of unwatched episodes with the setting on
+  unit: [tests/source/unit/utils/rowItemImage.spec.bs]
+  rta:
+    owed: No test turns it on
+
+- id: placeholder-pictures
+  sees: An item with no picture shows an icon for its type
+  page:
+    owed: No page covers it
+  fixture: [Items with no picture]
+  screens: [musicLibraryAlbumArtists]
+  unit:
+    [
+      tests/source/unit/components/JRPlaceholder.spec.bs,
+      tests/source/unit/utils/placeholderImage.spec.bs,
+    ]
+  rta:
+    owed: No test checks the icon
+
+- id: slow-loading-message
+  sees: A long wait says it is still loading, then that the server is taking a while
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen shows a slow wait
+  unit: [tests/source/unit/utils/loadingStages*.spec.bs]
+  rta:
+    [
+      tests/rta/specs/slow-library.spec.js,
+      tests/rta/specs/slow-search.spec.js,
+      tests/rta/specs/playback-start.spec.js,
+    ]
+
+- id: place-in-list
+  sees: Rows and long lists show your place, such as 3 of 40
+  page:
+    owed: No page covers it
+  screens: [home, search, searchTyping]
+  unit: [tests/source/unit/utils/listPosition.spec.bs]
+  rta:
+    owed: A test checks the place in search's suggestions, and none checks it in a row
+
+- id: spoken-dialogs
+  sees: Roku's Audio Guide reads out dialogs and search messages
+  page:
+    owed: No page covers it
+  screens:
+    none: It is sound only
+  unit: [tests/source/unit/utils/dialogNarration.spec.bs]
+  rta:
+    owed: No test runs with Audio Guide on
+
+- id: ratings-display
+  sees: Community and critic ratings beside a title's details
+  page:
+    owed: Only the settings page names it
+  settings:
+    uiMoviesShowRatings:
+      owed: movieDetails with the ratings off
+  screens:
+    owed: No pictured title has a rating
+  unit:
+    [
+      tests/source/unit/utils/ratingsDisplay.spec.bs,
+      tests/source/unit/components/ItemDetailsEpisode.spec.bs,
+    ]
+  rta:
+    owed: No test turns the ratings off
+
+- id: hide-episode-ratings
+  sees: Hide the ratings on episodes only
+  page:
+    owed: Only the settings page names it
+  settings:
+    uiTvShowsDisableCommunityRating:
+      owed: episodeDetails with the setting on
+  screens:
+    owed: An episode with a rating and the setting on
+  unit:
+    [
+      tests/source/unit/utils/ratingsDisplay.spec.bs,
+      tests/source/unit/components/ItemDetailsEpisode.spec.bs,
+    ]
+  rta:
+    owed: No test turns it on
+
+- id: taglines
+  sees: A title's tagline above its overview, which can be hidden
+  page:
+    owed: Only the settings page names it
+  settings:
+    uiDetailsHideTagline:
+      owed: movieDetails with the taglines hidden
+  screens: [movieDetails]
+  unit: [tests/source/unit/GridView/MoviePresenter.spec.bs]
+  rta: [tests/rta/specs/settings-reach-screen.spec.js]
+
+- id: watched-badge
+  sees: A mark on a poster for a watched title, or a show's number of unwatched episodes
+  page:
+    owed: Only the settings page names it
+  settings:
+    uiTvShowsDisableUnwatchedCount:
+      owed: tvLibraryShows with the count off
+  screens: [tvLibraryShows]
+  unit:
+    [tests/source/unit/utils/watchBadge.spec.bs, tests/source/unit/components/ui/JRPoster.spec.bs]
+  rta: [tests/rta/specs/settings-reach-screen.spec.js]
+
+- id: tile-progress-bar
+  sees: A bar on the picture of a title you started shows how far you are
+  page:
+    owed: No page covers it
+  fixture: [A partly watched video]
+  screens: [home, homeFavorites]
+  unit: [tests/source/unit/components/ui/JRPoster.spec.bs]
+  rta:
+    owed: No test checks the bar
+
+- id: versions-badge
+  sees: A mark on a poster when the title has more than one version
+  page:
+    owed: No page covers it
+  fixture: [A movie with two versions]
+  screens: [moviesLibraryGrid, moviesLibraryDense]
+  unit:
+    owed: JRPoster.spec.bs tests only the watched badge
+  rta:
+    owed: No test checks for the mark
