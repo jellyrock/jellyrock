@@ -81,7 +81,8 @@ jobs:
           # that edits only a spec or a config would otherwise skip those.
           # Any test file, in any folder, is here because test-file-placement.test.js
           # checks where each one sits.
-          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$'
+          # The feature-catalog schema is here because feature-catalog.test.js reads it.
+          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$|^docs/dev/feature-catalog/schema\.json$'
           force: ${{ inputs.force }}
       - id: app
         if: steps.detect.outputs.relevant != 'true'

@@ -1,0 +1,206 @@
+# yaml-language-server: $schema=schema.json
+
+- id: live-tv-channels
+  sees: A grid of live channels
+  page: live-tv
+  fixture: [A Live TV tuner or channel list]
+  screens:
+    owed: The Channels tab is a wanted screen and not registered yet
+  unit: [tests/source/unit/GridView/LiveTVPresenter.spec.bs]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: tv-guide
+  sees: A schedule of every channel's programs
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: The TV guide is a wanted screen and not registered yet
+  unit:
+    [
+      tests/source/unit/utils/guidePrograms.spec.bs,
+      tests/source/unit/components/liveTv/ScheduleLoadingWait.spec.bs,
+    ]
+  rta:
+    [
+      tests/rta/specs/screen-load-waits.spec.js,
+      tests/rta/specs/header-strip.spec.js,
+      tests/rta/specs/library-tabs.spec.js,
+    ]
+
+- id: guide-program-details
+  sees: A program's details under the guide, with buttons to open its channel or record it
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen shows the details
+  unit:
+    owed: No spec covers the details under the guide or their buttons
+  rta: [tests/rta/specs/guide-favorites.spec.js]
+
+- id: guide-favorites-filter
+  sees: Show only your favorite channels in the guide
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen shows the filtered guide
+  unit:
+    owed: No spec covers the filter in the guide
+  rta: [tests/rta/specs/guide-favorites.spec.js]
+
+- id: guide-voice-filter
+  sees: Say a channel's name to find it in the guide
+  page:
+    owed: No page covers it
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen shows it
+  unit:
+    owed: No spec covers a voice search in the guide
+  rta:
+    owed: The voice tests use a movie library only
+
+- id: channel-page
+  sees: A channel's page with what is on now and a row of what is up next
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen opens a channel's page
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: No test checks what is on now or the up next row on a channel's page
+
+- id: program-page
+  sees: A program's page with its time, a button to its channel and a row of what else that channel shows
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen opens a program's page
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: No test opens a program's page
+
+- id: watch-channel
+  sees: Watch a live channel with the Watch button on its page or the Play key on the remote
+  page: live-tv
+  fixture: [A Live TV tuner or channel list]
+  screens:
+    owed: No registry screen shows the Watch button
+  unit:
+    owed: liveTv.spec.bs covers a channel that is already playing and not its start
+  rta:
+    owed: No test plays a channel
+
+- id: live-player-details
+  sees: The player shows the channel number and the program on now, and follows when the next one begins
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen plays a channel
+  unit: [tests/source/unit/components/video/OSD.spec.bs, tests/source/unit/utils/liveTv.spec.bs]
+  rta:
+    owed: No test plays a channel
+
+- id: live-change-channel
+  sees: Change the channel with the player's previous and next buttons
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with several channels]
+  screens:
+    owed: No registry screen plays a channel
+  unit: [tests/source/unit/utils/liveTv.spec.bs]
+  rta:
+    owed: No test changes the channel in the player
+
+- id: go-to-live
+  sees: Pause or go back on a live channel, then return to the live broadcast
+  page: live-tv
+  fixture: [A Live TV tuner or channel list]
+  screens:
+    owed: No registry screen plays a channel
+  unit:
+    [tests/source/unit/utils/liveTv.spec.bs, tests/source/unit/components/video/OSDGoToLive.spec.bs]
+  rta:
+    owed: No test pauses a channel and returns to live
+
+- id: live-channel-trouble
+  sees: A channel that stops sending is started again, and a message says so when that fails
+  page: live-tv
+  fixture: [A Live TV channel that stops sending video]
+  screens:
+    owed: No registry screen shows the message
+  unit: [tests/source/unit/utils/bufferStall.spec.bs]
+  rta:
+    owed: No test stalls a channel
+
+- id: on-now-row
+  sees: A row on Home of the programs on now
+  page: live-tv
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: home stops above the row
+  unit: [tests/source/unit/home/homeSections.spec.bs]
+  rta:
+    owed: No test checks what the row holds
+
+- id: active-recordings-row
+  sees: A row on Home of what the server is recording now
+  page: live-tv
+  fixture: [A recording in progress]
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/home/homeSections.spec.bs]
+  rta:
+    owed: No test checks what the row holds
+
+- id: search-programs-row
+  sees: Search finds programs in the TV guide and lists them in their own row
+  page: search
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: search is not pictured with a program found
+  unit: [tests/source/unit/utils/searchOutcome.spec.bs]
+  rta: [tests/rta/specs/search-programs.spec.js]
+
+- id: live-progress-bar
+  sees: A bar on a program that is on now, showing how much of it has aired
+  page:
+    owed: No page covers it
+  fixture: [A Live TV tuner or channel list with guide data]
+  screens:
+    owed: No registry screen shows a program that is on now
+  unit: [tests/source/unit/utils/misc-computeProgramBroadcastProgress.spec.bs]
+  rta:
+    owed: No test checks the bar
+
+- id: record-program
+  sees: Record a program, or cancel its recording, from the guide or its page
+  page: live-tv
+  fixture:
+    [A Live TV tuner or channel list with guide data, Permission to manage Live TV recordings]
+  screens:
+    owed: No registry screen shows the Record button
+  unit: [tests/source/unit/utils/liveTv.spec.bs]
+  rta:
+    owed: No test records a program
+
+- id: record-series
+  sees: Record every airing of a series, or cancel it, from the guide
+  page: live-tv
+  fixture:
+    [A Live TV tuner or channel list with guide data, Permission to manage Live TV recordings]
+  screens:
+    owed: No registry screen shows the Record Series button
+  unit: [tests/source/unit/utils/liveTv.spec.bs]
+  rta:
+    owed: No test records a series
+
+- id: recording-page
+  sees: Open a recording's page, with its channel and the date it was recorded, and play it
+  page:
+    owed: live-tv says how to find a recording but not what its page shows
+  fixture: [A finished recording]
+  screens:
+    owed: No registry screen opens a recording
+  unit:
+    owed: Specs cover its rows and not these facts
+  rta:
+    owed: No test opens a recording

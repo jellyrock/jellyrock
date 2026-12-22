@@ -1,0 +1,156 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Feature catalog group",
+  "description": "One group of the feature catalog. How to write an entry: docs/dev/definition-of-done.md.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "sees", "page", "screens", "unit", "rta"],
+    "properties": {
+      "id": {
+        "description": "A permanent short name, unique across every group.",
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "sees": {
+        "description": "One sentence on what the user sees or can do.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/sentence"
+          }
+        ]
+      },
+      "server": {
+        "description": "The oldest Jellyfin version it needs, in quotes. Leave it out when every supported version works.",
+        "type": "string",
+        "pattern": "^\\d+(\\.\\d+)*$"
+      },
+      "page": {
+        "description": "Its user page: a file name in docs/user/features/, without .md.",
+        "if": {
+          "type": "string"
+        },
+        "else": {
+          "$ref": "#/definitions/gap"
+        }
+      },
+      "fixture": {
+        "description": "What CI's test server must have to show it.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/names"
+          }
+        ]
+      },
+      "settings": {
+        "description": "The settings it covers, each with the screens captured with it changed.",
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "$ref": "#/definitions/namesOrGap"
+        }
+      },
+      "api": {
+        "description": "Its ApiClient functions that choose a request by Jellyfin version.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/names"
+          }
+        ]
+      },
+      "screens": {
+        "description": "The screens in tests/rta/screens.js that show it.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/namesOrGap"
+          }
+        ]
+      },
+      "unit": {
+        "description": "Its Rooibos spec files, or patterns.",
+        "if": {
+          "type": "array"
+        },
+        "then": {
+          "items": {
+            "pattern": "^tests/source/.*\\.spec\\.bs$",
+            "type": "string"
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/names"
+            }
+          ],
+          "type": "array"
+        },
+        "else": {
+          "$ref": "#/definitions/gap"
+        }
+      },
+      "rta": {
+        "description": "The RTA spec files, or patterns, that test its main path.",
+        "if": {
+          "type": "array"
+        },
+        "then": {
+          "items": {
+            "pattern": "^tests/rta/specs/.*\\.spec\\.js$",
+            "type": "string"
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/names"
+            }
+          ],
+          "type": "array"
+        },
+        "else": {
+          "$ref": "#/definitions/gap"
+        }
+      }
+    }
+  },
+  "definitions": {
+    "sentence": {
+      "type": "string",
+      "minLength": 10
+    },
+    "names": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "gap": {
+      "description": "owed: it should exist and does not yet. none: it never will. Either takes the reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "owed": {
+          "$ref": "#/definitions/sentence"
+        },
+        "none": {
+          "$ref": "#/definitions/sentence"
+        }
+      }
+    },
+    "namesOrGap": {
+      "if": {
+        "type": "array"
+      },
+      "then": {
+        "$ref": "#/definitions/names"
+      },
+      "else": {
+        "$ref": "#/definitions/gap"
+      }
+    }
+  }
+}

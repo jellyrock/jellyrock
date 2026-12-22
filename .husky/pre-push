@@ -43,6 +43,8 @@
 #     across every doc + CLAUDE.md. Cross-doc check; not file-scopable.
 #   - npm run lint:known-failures: always. It is fast, and a deleted or
 #     renamed spec leaves an entry's `file` dangling.
+#   - npm run lint:feature-catalog: always. It is fast, and a renamed spec,
+#     screen, setting or page leaves a catalog entry naming nothing.
 #   - npm run lint:image-locations: always. Fails when a tracked image sits
 #     outside the folders meant for images (screenshots live in
 #     jellyrock/screenshots).
@@ -249,6 +251,9 @@ npm run lint:docs
 
 echo "🧭 Checking RTA known failures..."
 npm run lint:known-failures
+
+echo "🗂️  Checking the feature catalog..."
+npm run lint:feature-catalog
 
 echo "🖼️  Checking where images live..."
 npm run lint:image-locations

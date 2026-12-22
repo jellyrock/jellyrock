@@ -1,0 +1,419 @@
+# yaml-language-server: $schema=schema.json
+
+- id: playback-start-wait
+  sees: A spinner while a video starts, a message when it is slow, and Back to cancel
+  page:
+    owed: No page covers a slow start or cancelling it
+  screens:
+    owed: No registry screen shows the start spinner or its slow message
+  unit:
+    [
+      tests/source/unit/utils/loadingStages.spec.bs,
+      tests/source/unit/utils/appWaits.spec.bs,
+      tests/source/integration/playbackStart.spec.bs,
+    ]
+  rta: [tests/rta/specs/playback-start.spec.js]
+
+- id: nothing-to-play-message
+  sees: A message says there is nothing to play, or that Play or Shuffle failed
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen shows the message
+  unit: [tests/source/unit/utils/quickplayOutcome.spec.bs]
+  rta: [tests/rta/specs/playback-start.spec.js]
+
+- id: cinema-mode-intros
+  sees: Intros play before a movie or an episode
+  page:
+    owed: No page covers it
+  fixture: [An intro video]
+  settings:
+    playbackCinemaMode:
+      none: It changes what plays and no screen
+  api: [BuildGetIntrosRequest]
+  screens:
+    none: An intro is a video like any other, so a picture shows nothing new
+  unit: [tests/source/integration/queueArrival.spec.bs]
+  rta: [tests/rta/specs/playback-advance.spec.js]
+
+- id: player-controls-bar
+  sees: A bar of controls opens over the video and hides itself after a few seconds
+  page: player-controls
+  screens: [osd]
+  unit:
+    owed: No spec covers opening the bar or its hiding timer
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: player-title-and-details
+  sees: The title or logo over the video, with its episode number, year, rating and length
+  page: player-controls
+  screens: [osd]
+  unit:
+    [
+      tests/source/unit/components/video/OSD.spec.bs,
+      tests/source/unit/components/video/OSDVersionLabel.spec.bs,
+    ]
+  rta:
+    owed: No test checks the text, only the screen capture shows it
+
+- id: player-time-and-ends-at
+  sees: A progress bar with the time played, the time left and when the video ends
+  page: player-controls
+  screens: [osd]
+  unit: [tests/source/unit/utils/misc-disambiguatedTime.spec.bs]
+  rta:
+    owed: No test checks the times
+
+- id: pause-and-resume
+  sees: Pause the video and play it again
+  page: player-controls
+  screens: [osd]
+  unit:
+    owed: No spec covers the pause button, only the play command shared with voice
+  rta:
+    owed: A test pauses a video and none plays it again outside a SyncPlay group
+
+- id: seek-in-video
+  sees: Fast-forward or rewind to another point in the video
+  page: player-controls
+  screens: [trickplay]
+  unit:
+    none: Roku's own video player does the seeking
+  rta:
+    owed: No test fast-forwards or rewinds to a new point outside a SyncPlay group
+
+- id: trickplay-previews
+  sees: Preview pictures of the video while you fast-forward or rewind
+  server: '10.9.0'
+  page: trickplay
+  fixture: [Trickplay images for a movie]
+  screens: [trickplay]
+  unit: [tests/source/unit/utils/trickplay.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: previous-and-next
+  sees: Buttons to go to the previous or next video in the queue
+  page: player-controls
+  screens: [osd]
+  unit:
+    [
+      tests/source/unit/components/video/OSDRepeatSteps.spec.bs,
+      tests/source/unit/utils/queueRepeat.spec.bs,
+      tests/source/integration/queueArrival.spec.bs,
+    ]
+  rta:
+    owed: Tests send the commands from the Jellyfin app only, none presses the player's buttons
+
+- id: player-chapter-list
+  sees: A list of chapters in the player, to jump to one
+  page: player-controls
+  fixture: [A video with chapters]
+  screens:
+    owed: No registry screen shows the chapter list
+  unit:
+    owed: OSD.spec.bs only checks that chapters are counted, not the list or the jump
+  rta:
+    owed: No test opens the chapter list
+
+- id: switch-version-in-player
+  sees: Switch to another version of the video while it plays
+  page: player-controls
+  fixture: [A movie with two versions]
+  screens:
+    owed: No registry screen shows the version list
+  unit:
+    [
+      tests/source/unit/utils/trackPickerOptions.spec.bs,
+      tests/source/unit/utils/versionSwitchTicks.spec.bs,
+    ]
+  rta:
+    owed: dialogs.spec.js opens the list and cancels, none picks a version
+
+- id: keep-picked-version
+  sees: The next videos in the queue play in the version you picked
+  page:
+    owed: No page says the pick carries over
+  fixture: [A series whose episodes have two versions]
+  screens:
+    none: It changes which file plays and no screen of its own
+  unit: [tests/source/unit/utils/versionPick.spec.bs, tests/source/integration/queueArrival.spec.bs]
+  rta:
+    owed: No test picks a version and moves on to the next video
+
+- id: switch-audio-track
+  sees: Switch to another audio track while the video plays
+  page: player-controls
+  fixture: [A video with two audio tracks]
+  screens:
+    owed: No registry screen shows the audio list
+  unit:
+    [
+      tests/source/unit/utils/trackPickerOptions.spec.bs,
+      tests/source/unit/utils/streamSelection.spec.bs,
+      tests/source/unit/utils/rokuAudioTrackPosition.spec.bs,
+    ]
+  rta:
+    owed: No test picks an audio track during playback
+
+- id: switch-subtitles
+  sees: Turn subtitles on or off, or pick another one, while the video plays
+  page: player-controls
+  fixture: [A video with subtitles]
+  screens:
+    owed: No registry screen shows the subtitle list
+  unit: [tests/source/unit/utils/trackPickerOptions.spec.bs]
+  rta:
+    owed: No test picks a subtitle during playback
+
+- id: custom-subtitles
+  sees: Subtitles drawn by the app with the server's font, for languages Roku's font lacks
+  page:
+    owed: No page describes the setting
+  fixture: [A video with an external text subtitle, A fallback font on the server]
+  settings:
+    playbackSubsCustom:
+      owed: The player with a subtitle on screen
+  screens:
+    owed: No registry screen shows a subtitle over the video
+  unit:
+    [
+      tests/source/unit/components/video/CaptionRenderer.spec.bs,
+      tests/source/unit/utils/webvtt.spec.bs,
+      tests/source/unit/utils/fallbackFont.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with this setting on
+
+- id: audio-language-preference
+  sees: Videos start in the audio language you prefer
+  page:
+    owed: The languages page only links to the setting
+  fixture: [A video with audio in two languages]
+  settings:
+    playbackAudioLanguagePreference:
+      owed: movieDetails, whose Audio menu shows the chosen track
+    playbackAudioLanguageCustom:
+      owed: movieDetails, whose Audio menu shows the chosen track
+  screens:
+    owed: No screen is captured with a language preference set
+  unit:
+    [
+      tests/source/unit/utils/resolveAudioLanguagePreference.spec.bs,
+      tests/source/unit/utils/mapRokuLocaleToJellyfinLanguage.spec.bs,
+      tests/source/unit/utils/streamSelection.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with a language preference set
+
+- id: original-language-audio
+  sees: Videos start in the language they were made in
+  page: jellyfin-12
+  fixture: [A video with its original language set and audio in two languages]
+  screens:
+    owed: No screen is captured with this preference set
+  unit:
+    [
+      tests/source/unit/utils/streamSelection.spec.bs,
+      tests/source/unit/utils/resolveAudioLanguagePreference.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with this preference set
+  server: '12.0.0'
+
+- id: play-default-audio-track
+  sees: Videos start with the file's default audio track, whatever its language
+  page:
+    owed: No page describes the setting
+  fixture: [A video with two audio tracks]
+  settings:
+    playbackPlayDefaultAudioTrack:
+      owed: movieDetails, whose Audio menu shows the chosen track
+  screens:
+    owed: No screen is captured with this setting changed
+  unit:
+    [
+      tests/source/unit/utils/resolvePlayDefaultAudioTrack.spec.bs,
+      tests/source/unit/utils/streamSelection.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with this setting changed
+
+- id: skip-commentary-track
+  sees: A video never starts with a commentary track, or with audio description you did not ask for
+  page: player-controls
+  fixture: [A video with a commentary track]
+  screens:
+    none: It changes which track plays and no screen of its own
+  unit: [tests/source/unit/utils/streamSelection.spec.bs]
+  rta:
+    owed: No test plays a video with a commentary track
+
+- id: subtitle-language-preference
+  sees: Videos start with subtitles in the language you prefer
+  page:
+    owed: The languages page only links to the setting
+  fixture: [A video with subtitles in two languages]
+  settings:
+    playbackSubtitleLanguagePreference:
+      owed: movieDetails, whose Subtitles menu shows the chosen track
+    playbackSubtitleLanguageCustom:
+      owed: movieDetails, whose Subtitles menu shows the chosen track
+  screens:
+    owed: No screen is captured with a language preference set
+  unit:
+    [
+      tests/source/unit/utils/resolveSubtitleLanguagePreference.spec.bs,
+      tests/source/unit/utils/subtitleSelection.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with a language preference set
+
+- id: playback-info
+  sees: A report of how the video is playing, and why the server is converting it
+  page: original-quality
+  screens:
+    owed: No registry screen shows the report
+  unit:
+    [
+      tests/source/unit/utils/PlaybackReport.spec.bs,
+      tests/source/unit/utils/TranscodeCause.spec.bs,
+      tests/source/unit/utils/playbackInfo.spec.bs,
+      tests/source/unit/utils/streamOrigin.spec.bs,
+    ]
+  rta: [tests/rta/specs/dialogs.spec.js]
+
+- id: repeat-video-or-queue
+  sees: Repeat the video, or everything in the queue
+  page: player-controls
+  screens: [osdGearMenu]
+  unit:
+    [
+      tests/source/unit/utils/queueRepeat.spec.bs,
+      tests/source/unit/components/manager/QueueManagerRepeat.spec.bs,
+      tests/source/unit/components/video/OSDRepeatSteps.spec.bs,
+      tests/source/unit/utils/playbackSettingsMenu.spec.bs,
+    ]
+  rta: [tests/rta/specs/playback-advance.spec.js, tests/rta/specs/dialogs.spec.js]
+
+- id: instant-replay
+  sees: Say "replay" to jump back a few seconds, by as much as you choose
+  page: voice-control
+  settings:
+    playbackInstantReplaySeconds:
+      none: It changes how far the jump goes and no screen
+  screens:
+    none: The video jumps back and no new screen appears
+  unit: [tests/source/unit/utils/voiceTransport.spec.bs]
+  rta:
+    owed: Only the replay inside a SyncPlay group is tested
+
+- id: media-segments-skip
+  sees: A button to skip an intro, credits, recap, preview or commercial, or the part skipped automatically
+  server: '10.10.0'
+  page: media-segments
+  fixture: [A video with marked segments]
+  settings:
+    playbackSegmentActionCommercial:
+      owed: The player with the skip button
+    playbackSegmentActionIntro:
+      owed: The player with the skip button
+    playbackSegmentActionOutro:
+      owed: The player with the skip button
+    playbackSegmentActionPreview:
+      owed: The player with the skip button
+    playbackSegmentActionRecap:
+      owed: The player with the skip button
+    playbackSegmentActionUnknown:
+      owed: The player with the skip button
+  screens:
+    owed: No registry screen shows the skip button
+  unit: [tests/source/unit/utils/mediaSegments-*.spec.bs]
+  rta:
+    owed: No test plays a video with segments
+
+- id: next-episode-button
+  sees: A button near the end of an episode that counts down and plays the next one
+  page:
+    owed: No page describes the button or its setting
+  settings:
+    playbackNextUpButtonSeconds:
+      owed: The player with the next episode button
+  screens:
+    owed: No registry screen shows the button
+  unit:
+    owed: videoNotifications.spec.bs covers only a shared visibility check, not when the button shows
+  rta:
+    owed: A test checks that the button shows, and none presses it or reads its countdown
+
+- id: play-next-episode-automatically
+  sees: The next episode starts by itself when one ends
+  page:
+    owed: No page describes the setting
+  settings:
+    playbackPlayNextEpisode:
+      none: It changes what plays next and no screen
+  screens:
+    none: The next episode is a video like any other, so a picture shows nothing new
+  unit:
+    owed: No spec covers the setting or how the next episode is queued
+  rta: [tests/rta/specs/playback-advance.spec.js]
+
+- id: still-watching-prompt
+  sees: A prompt asks if you are still watching, and pauses the video if you do not answer
+  page:
+    owed: No page describes it
+  settings:
+    playbackStillWatching:
+      none: It changes when the prompt appears, not how it looks
+  screens:
+    owed: No registry screen shows the prompt
+  unit: [tests/source/unit/utils/stillWatching.spec.bs]
+  rta: [tests/rta/specs/still-watching.spec.js]
+
+- id: save-watch-progress
+  sees: Your place in a video is saved on the server, so you can resume it later on any device
+  page:
+    owed: No page says when the position is saved
+  screens:
+    none: Saving shows nothing in the player
+  unit:
+    [tests/source/unit/utils/playbackEnd.spec.bs, tests/source/unit/utils/playbackCheckIn.spec.bs]
+  rta:
+    owed: playback-check-in.spec.js covers a paused video, none stops one and reads the saved position
+
+- id: play-strm-links
+  sees: A video that is a link to a stream plays straight from its own address
+  page:
+    owed: No page covers it
+  fixture: [A .strm item that points to a stream]
+  screens:
+    none: It looks like any other video
+  unit:
+    [
+      tests/source/unit/utils/upstreamManifest-*.spec.bs,
+      tests/source/unit/utils/probedStreams.spec.bs,
+    ]
+  rta:
+    owed: No test plays such an item
+
+- id: playback-error-details
+  sees: A message says why a video could not play, with a Details button for the technical facts
+  page:
+    owed: No feature page covers it
+  screens:
+    owed: No registry screen shows the message
+  unit: [tests/source/unit/utils/playbackErrorInfo.spec.bs]
+  rta:
+    owed: Nothing in the device tests can raise the error yet
+
+- id: playback-auto-retry
+  sees: A video that fails to play is tried again another way before any message shows
+  page:
+    owed: No page covers it
+  screens:
+    none: A retry shows the same player, so a picture shows nothing new
+  unit:
+    [tests/source/unit/utils/playbackRetry.spec.bs, tests/source/unit/utils/reencodeCheck.spec.bs]
+  rta:
+    owed: Nothing in the device tests can make a video fail yet

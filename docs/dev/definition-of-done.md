@@ -1,0 +1,109 @@
+---
+topic: definition-of-done
+related-files:
+  - docs/feature-catalog.json
+  - docs/dev/feature-catalog
+  - scripts/lib/feature-catalog.js
+  - scripts/lib/feature-groups.js
+  - scripts/lint/feature-catalog-check.js
+  - docs/user/features
+  - tests/rta/screens.js
+  - tests/rta/lib/fixture-contract.js
+  - .github/workflows/device-unit-tests.yml
+  - .github/workflows/rta-functional-tests.yml
+last-reviewed: 2026-12-22
+---
+
+# Definition of done
+
+What a change ships with, in the same pull request, and what checks it. Why these and not others: [ADR 0073](../adr/0073-definition-of-done.md).
+
+Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/issues/1680) tracks them, and until then a reviewer looks for these by hand.
+
+## A new or changed feature
+
+| It ships with | How | What checks it |
+| --- | --- | --- |
+| **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form and that everything it names exists. A feature with no entry: not built yet |
+| **Unit specs** for its logic, or a reason in the pull request why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. A feature with no spec: not built yet |
+| **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. A feature with no test: not built yet |
+| **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | A feature no screen shows: not built yet. Publishing the image is an [exception](#exceptions) |
+| **What CI's test server needs** to show it: content, plugins or permissions | Name them in the pull request, and the maintainer adds them. You never need access to that server | A test listed in `REQUIRED_FIXTURE_CASES` fails CI's RTA run when it is skipped. A need nobody listed: not built yet |
+| **Its user page** | [Document a feature](feature-pages.md) | `npm run lint:docs` checks the page's form. A missing page: not built yet |
+
+A new setting also goes in its entry's `settings`, with the screens captured with it changed, or the reason it changes no screen. No check finds a setting no entry covers yet. [Add a setting](new-user-setting.md) has the steps for the setting itself.
+
+## Write a catalog entry
+
+The feature catalog lists everything a user can see or do, with the tests and screens that cover it. It is in [`docs/dev/feature-catalog/`](feature-catalog/), one YAML file per group.
+
+- **A new feature** adds an entry to its group's file. The groups are in [`scripts/lib/feature-groups.js`](../../scripts/lib/feature-groups.js). Take the first that fits:
+  1. It is only about music, live TV or photos: that group.
+  2. It changes the look across several screens: `look-and-language`.
+  3. Anything else: the group for the screen or task where the viewer uses it.
+- **A changed feature** updates its entry. If you find it has none, add one.
+
+One entry covers one thing at the size a user would name it, such as "a row of a movie's special features". This one is from `picture-and-sound.yml`:
+
+```yaml
+- id: dolby-vision-in-mkv
+  sees: Dolby Vision is kept for MKV files, which Roku cannot play as Dolby Vision directly
+  server: '10.9.0'
+  page: hdr-dolby-vision
+  fixture: [A Dolby Vision MKV]
+  settings:
+    playbackPreserveDovi:
+      none: It changes the stream and no screen
+  screens:
+    none: A screenshot cannot show Dolby Vision
+  unit: [tests/source/unit/api/ItemsDoviHandling.spec.bs]
+  rta:
+    owed: No test plays a Dolby Vision video
+```
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `id` | yes | A short name that never changes, unique across every group |
+| `sees` | yes | One sentence on what the user sees or can do |
+| `server` | no | The oldest Jellyfin version it needs, in quotes. Leave it out when every supported version works |
+| `page` | yes | Its user page: the file name in `docs/user/features/`, without `.md` |
+| `fixture` | no | What CI's test server must have to show it |
+| `settings` | no | Each setting it covers, with the screens captured with it changed |
+| `api` | no | Its functions in `source/api/ApiClient.bs` that choose a request by Jellyfin version |
+| `screens` | yes | The screens in `tests/rta/screens.js` that show it |
+| `unit` | yes | Its Rooibos spec files. A `*` matches several |
+| `rta` | yes | The RTA spec files that test its main path. A `*` matches several |
+
+When something is missing, write why in place of the value. `page`, `screens`, `unit`, `rta` and each setting take either:
+
+- **`owed`:** it should exist and does not yet. Say what is missing.
+- **`none`:** it never will. Say why.
+
+Put the reason on its own line, as in the example: inside `{ }`, a comma would cut it in two.
+
+The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
+
+## A bug fix
+
+- **Add a test that fails without the fix.** Use a unit spec when one can reach the logic.
+- **When RTA caught the bug and the unit specs passed, add a unit spec too,** where one can reach the logic. Unit specs run on every pull request and RTA runs at night, so the spec catches it before the merge.
+
+## Which test to write
+
+| Test | Use it for | When CI runs it |
+| --- | --- | --- |
+| Rooibos unit spec (`tests/source/unit/`) | Logic: what a function returns or a component sets | Every pull request that changes app or spec files |
+| Rooibos integration spec (`tests/source/integration/`) | The registry, migrations and parts working together | With the unit specs |
+| RTA test (`tests/rta/`) | The real app on a device: screens, focus and navigation | Nightly, and on `release-*` branches |
+| Screenshot | What a user sees. A person judges it | Never: it is captured by hand |
+
+[Testing](../architecture/testing.md) says how the suites are built and run.
+
+## Exceptions
+
+No check can hold these, so each is on you and your reviewer:
+
+- **A bug fix has its test.** Whether a test covers the bug needs reading.
+- **Each new test was seen failing once,** on something broken on purpose. A test that never failed may check nothing. Say in **Testing** what you broke.
+- **Run RTA before you open a pull request that changes navigation or a screen.** CI has one Roku for it and a full run takes about an hour, so it can't run on each pull request. Run `npm run test:rta`, or `npm run test:rta:affected` for the areas you changed ([how](rta-tests.md#run-tests-for-the-areas-you-changed)). Use your own Jellyfin server or the public demo ([how](rta-tests.md#choose-the-server)). With no Roku, say so in **Testing**.
+- **Publishing a screenshot.** The images live in another repository and are captured by hand ([how](rta-tests.md#screenshots)).
