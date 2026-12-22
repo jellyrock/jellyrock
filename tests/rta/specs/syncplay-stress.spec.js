@@ -21,6 +21,8 @@
  *   playing group, or the run fails before it starts.
  *   `RTA_STRESS_RECORD=<file>` names the mix record's path instead of the default
  *   `.device-runs/` file, so a wrapper (`npm run syncplay:soak`) knows where it is.
+ *   With `RTA_TRANSCODE_VIDEO` set, the group's second item is that video in place of the
+ *   second movie.
  *
  * One pass of a race proves little: a wedge that shows in one round of twenty is a real find, and
  * twenty clean rounds are not a pass. Count rounds, and read the summary line, not the verdict.
