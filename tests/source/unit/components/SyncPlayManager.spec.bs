@@ -64,6 +64,7 @@ namespace tests
     end function
 
     private sub joinGroup()
+      m.manager.callFunc("join", "g1")
       syncPlayFrames.send(m.manager, m.update("GroupJoined", { GroupId: "g1", GroupName: "Movie night", State: "Idle", Participants: ["ann"], LastUpdatedAt: "2026-10-23T20:47:20.500Z" }))
     end sub
 
@@ -204,6 +205,55 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("A join this app run did not ask for")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    private function joinedFrame() as object
+      return m.update("GroupJoined", { GroupId: "g1", GroupName: "Movie night", State: "Idle", Participants: ["ann"], LastUpdatedAt: "2026-10-23T20:47:20.500Z" })
+    end function
+
+    @it("a GroupJoined this app run did not ask for is ignored")
+    function _()
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertFalse(m.manager.inGroup)
+      m.assertInvalid(m.manager.notice)
+    end function
+
+    @it("the queue and Unpause that follow an unasked join start nothing")
+    function _()
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      syncPlayFrames.send(m.manager, m.update("PlayQueue", { Reason: "NewPlaylist", LastUpdate: "2026-10-23T20:47:25.000Z", Playlist: [{ ItemId: "i1", PlaylistItemId: "p1" }], PlayingItemIndex: 0, StartPositionTicks: 0 }))
+      syncPlayFrames.send(m.manager, m.command("Unpause"))
+      m.assertFalse(m.manager.inGroup)
+      m.assertEqual(m.manager.sync.playingItemId, "", "no item is playing")
+      m.assertEqual(m.manager.sync.loadCount, 0, "no load was performed")
+      m.assertInvalid(m.manager.sync.lastCommand)
+    end function
+
+    @it("a GroupJoined after join() is taken")
+    function _()
+      m.manager.callFunc("join", "g1")
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertTrue(m.manager.inGroup)
+    end function
+
+    @it("a GroupJoined after newGroup() is taken")
+    function _()
+      m.manager.callFunc("newGroup", "Movie night")
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertTrue(m.manager.inGroup)
+    end function
+
+    @it("a second GroupJoined with no new ask, after a leave, is ignored")
+    function _()
+      m.joinGroup()
+      m.assertTrue(m.manager.inGroup)
+      syncPlayFrames.send(m.manager, m.update("GroupLeft", invalid))
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertFalse(m.manager.inGroup)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("Notices")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -237,8 +287,10 @@ namespace tests
 
     @it("a refusal is passed on by its update type")
     function _()
+      m.manager.callFunc("join", "g1")
       syncPlayFrames.send(m.manager, m.update("JoinGroupDenied", invalid))
       m.assertEqual(m.manager.notice.kind, "JoinGroupDenied")
+      m.manager.callFunc("join", "g1")
       syncPlayFrames.send(m.manager, m.update("GroupDoesNotExist", invalid))
       m.assertEqual(m.manager.notice.kind, "GroupDoesNotExist")
     end function
@@ -425,6 +477,7 @@ namespace tests
     @it("the join sequence the 12.2 server sends (GroupJoined, a Stop, then the new queue) makes the queue's item the playing one")
     function _()
       ' Recorded over the session socket against a 12.2.0 server, 2026-10-23.
+      m.manager.callFunc("join", "g1")
       syncPlayFrames.send(m.manager, remoteCommand.parseMessage({ MessageType: "SyncPlayGroupUpdate", Data: { GroupId: "g1", Data: { GroupId: "g1", GroupName: "capture", State: "Idle", Participants: ["jellyrock"], LastUpdatedAt: "2026-10-24T01:17:33.6881879Z" }, Type: "GroupJoined" } }))
       syncPlayFrames.send(m.manager, remoteCommand.parseMessage({ MessageType: "SyncPlayCommand", Data: { GroupId: "g1", PlaylistItemId: "00000000000000000000000000000000", When: "2026-10-24T01:17:33.6085654Z", PositionTicks: 0, Command: "Stop", EmittedAt: "2026-10-24T01:17:33.6883144Z" } }))
       syncPlayFrames.send(m.manager, remoteCommand.parseMessage({ MessageType: "SyncPlayGroupUpdate", Data: { GroupId: "g1", Data: { Reason: "NewPlaylist", LastUpdate: "2026-10-24T01:17:35.3172014Z", Playlist: [{ ItemId: "i1", PlaylistItemId: "p1" }], PlayingItemIndex: 0, StartPositionTicks: 0, IsPlaying: false, ShuffleMode: "Sorted", RepeatMode: "RepeatNone" }, Type: "PlayQueue" } }))
@@ -1510,6 +1563,7 @@ namespace tests
 
     ' The member in a group that plays p1, with p1 as the local queue's current item.
     private sub followGroupItem()
+      m.manager.callFunc("join", "g1")
       syncPlayFrames.send(m.manager, m.update("GroupJoined", { GroupId: "g1", GroupName: "Movie night", State: "Idle", Participants: ["ann"], LastUpdatedAt: "2026-10-23T20:47:20.500Z" }))
       syncPlayFrames.send(m.manager, m.update("PlayQueue", { Reason: "NewPlaylist", LastUpdate: "2026-10-23T20:47:25.000Z", Playlist: [{ ItemId: "i1", PlaylistItemId: "p1" }], PlayingItemIndex: 0, StartPositionTicks: 0, IsPlaying: true, ShuffleMode: "Sorted", RepeatMode: "RepeatNone" }))
       m.global.queueManager.callFunc("set", [{ id: "i1", type: "Movie", syncPlayPlaylistItemId: "p1" }])

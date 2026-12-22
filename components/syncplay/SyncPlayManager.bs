@@ -145,6 +145,8 @@ sub ensureReady()
   ' A membership the server dropped that is being joined again (syncPlayState.rejoinsAfterLoss):
   ' { groupId, groupName, following }, until the server answers the Join.
   m.rejoin = invalid
+  ' This app run asked to join or create a group and has no answer yet (syncPlayState.takesUpdate).
+  m.joinAsked = false
   ' When each rejoin was asked, on the device clock, for the limit on them.
   m.rejoinTimesMs = []
   ' How long the last pause took to stop the node, for the specs (playerFact).
@@ -182,6 +184,7 @@ function join(groupId as string) as boolean
   ensureReady()
   if not isValidAndNotEmpty(groupId) then return false
   m.log.info("joining group", "groupId", groupId)
+  m.joinAsked = true
   return post("Join", syncPlayRequests.join(groupId))
 end function
 
@@ -191,6 +194,7 @@ function newGroup(groupName as string) as boolean
   ensureReady()
   if not isValidAndNotEmpty(groupName) then return false
   m.log.info("creating group")
+  m.joinAsked = true
   return post("New", syncPlayRequests.newGroup(groupName))
 end function
 
@@ -210,6 +214,7 @@ function reset() as boolean
   if m.state.inGroup then post("Leave", invalid, true)
   unsetUserSetting(STALE_GROUP_KEY)
   leaveLocally()
+  m.joinAsked = false
   return true
 end function
 
@@ -621,6 +626,10 @@ end sub
 
 sub onGroupUpdate(update as object)
   updateType = update.updateType
+  if not syncPlayState.takesUpdate(m.state, updateType, m.joinAsked)
+    m.log.info("group update this app run did not ask for ignored", "type", updateType)
+    return
+  end if
   if updateType = "PlayQueue" and syncPlayQueue.isStaleQueueUpdate(m.state, update)
     m.log.debug("stale PlayQueue update ignored", "lastUpdateMs", update.lastUpdateMs.toStr())
     return
@@ -662,6 +671,7 @@ sub onGroupUpdate(update as object)
     rejoined = isValid(m.rejoin) and m.rejoin.groupId = m.state.groupId
     haltsAgain = rejoined and not m.rejoin.following
     m.rejoin = invalid
+    m.joinAsked = false
     if rejoined
       notify("rejoined", m.state.groupName, "")
     else
@@ -710,6 +720,7 @@ sub onGroupUpdate(update as object)
   else if updateType = "UserLeft"
     notify("userLeft", m.state.groupName, update.userName)
   else if updateType = "GroupDoesNotExist" or updateType = "LibraryAccessDenied" or updateType = "CreateGroupDenied" or updateType = "JoinGroupDenied"
+    m.joinAsked = false
     if isValid(m.rejoin)
       ' The group this member was joining again is gone, or will not take it back.
       notify("lostGroup", m.rejoin.groupName, "")
