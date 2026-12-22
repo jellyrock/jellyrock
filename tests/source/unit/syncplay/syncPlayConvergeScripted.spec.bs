@@ -1,0 +1,116 @@
+import "pkg:/source/syncplay/syncPlayConverge.bs"
+import "pkg:/source/syncplay/syncPlayGroup.bs"
+import "pkg:/source/syncplay/syncPlayLearned.bs"
+import "pkg:/source/syncplay/syncPlayOffset.bs"
+import "pkg:/source/syncplay/syncPlayPlayer.bs"
+import "pkg:/source/syncplay/syncPlayTime.bs"
+
+namespace tests
+
+  ' Scripted runs of the simulated member (tests.syncPlaySim) through the one wait the seeded runs
+  ' hardly reach: slow seeks taught it a long lead, its catch-up then landed fast, and it stands
+  ' paused seconds ahead of the group. Each case sets how long its seeks take (sim.script) and
+  ' has no fault. The seeded runs are in syncPlayConvergeSim.spec.bs and
+  ' syncPlayConvergeSweep.spec.bs.
+  @suite("syncPlayConverge: scripted waits ahead of the group")
+  class SyncPlayConvergeScriptedTests extends tests.BaseTestSuite
+
+    ' Set true to print every event and action of a case to the console.
+    private isTracing = false
+
+    ' A member playing in step with its group on a direct play, with no fault to come.
+    ' @param resumeLagMs - how late its resumes take effect (below zero: it runs on past a stop)
+    private function memberInStep(resumeLagMs as integer) as object
+      sim = tests.syncPlaySim.newSim(1, false)
+      sim.tracing = m.isTracing
+      sim.isTranscoded = false
+      sim.resumeLagMs = resumeLagMs
+      tests.syncPlaySim.runUntil(sim, sim.now + 6000)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 5000)
+      return sim
+    end function
+
+    ' The other member of the group presses a control now.
+    private sub otherAsks(sim as object, what as string, posMs as longinteger)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "other", what: what, posMs: posMs })
+    end sub
+
+    ' The other member seeks twice, and this member's node takes tookMs each time: the slowest of
+    ' its recent seeks is what its next catch-up's lead covers.
+    private sub learnSlowSeeks(sim as object, tookMs as integer)
+      for each posMs in [200000&, 300000&]
+        sim.script.seekTookMs.push(tookMs)
+        m.otherAsks(sim, "seek", posMs)
+        tests.syncPlaySim.runUntil(sim, sim.now + tookMs + 6000)
+      end for
+    end sub
+
+    ' A stall past the behind bar, too short for the group to hear of, then the catch-up it takes.
+    ' @param catchUpTookMs - how long the catch-up's seek takes
+    ' @returns { catchUps, seeks }: how many of each the member wrote from the stall on
+    private function fallBehindAndCatchUp(sim as object, catchUpTookMs as integer) as object
+      catchUps = sim.counts.catchUps
+      seeks = sim.seeks
+      sim.script.seekTookMs.push(catchUpTookMs)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 700 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      return { catchUps: sim.counts.catchUps - catchUps, seeks: sim.seeks - seeks }
+    end function
+
+    ' The wait did its work: the member stood ahead once, asked nothing of the group, and is in step.
+    private sub assertWaitedInPlace(sim as object, wrote as object)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.aheadWaits, 1, "aheadWaits")
+      m.assertEqual(wrote.catchUps, 1, "catch-ups")
+      m.assertEqual(wrote.seeks, 1, "seeks")
+      m.assertEqual(sim.counts.waitAsks, 0, "waitAsks")
+      m.assertEqual(sim.counts.leftAheads, 0, "leftAheads")
+      m.assertEqual(sim.counts.holdsSpent, 0, "holdsSpent")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a catch-up that lands far ahead")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("the member waits in place for the group, with no second seek and no ask")
+    function _()
+      sim = m.memberInStep(40)
+      m.learnSlowSeeks(sim, 5300)
+      m.assertWaitedInPlace(sim, m.fallBehindAndCatchUp(sim, 450))
+    end function
+
+    @it("the member waits in place when its node runs on past every stop")
+    function _()
+      ' A low-end Stick's resumes sampled -388 to -31 ms (2026-11-13, syncPlayPlayer).
+      sim = m.memberInStep(-300)
+      for round = 1 to 4
+        m.otherAsks(sim, "pause", 0&)
+        tests.syncPlaySim.runUntil(sim, sim.now + 2000)
+        m.otherAsks(sim, "unpause", 0&)
+        tests.syncPlaySim.runUntil(sim, sim.now + 4000)
+      end for
+      m.learnSlowSeeks(sim, 5300)
+      m.assertTrue(syncPlayPlayer.lagInUse(sim.player.resumeLag.landing) < -200, "the lag after a landing was not learned")
+      m.assertTrue(syncPlayPlayer.lagInUse(sim.player.resumeLag.steady) < -200, "the lag after steady play was not learned")
+      m.assertWaitedInPlace(sim, m.fallBehindAndCatchUp(sim, 450))
+    end function
+
+    @it("a landing past the longest wait is taken back with one more seek")
+    function _()
+      sim = m.memberInStep(-380)
+      m.learnSlowSeeks(sim, 5400)
+      wrote = m.fallBehindAndCatchUp(sim, 200)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertTrue(sim.following, "the member halted")
+      m.assertEqual(wrote.catchUps, 2, "catch-ups")
+      m.assertEqual(wrote.seeks, 2, "seeks")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+  end class
+
+end namespace
