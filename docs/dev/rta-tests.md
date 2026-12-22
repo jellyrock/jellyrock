@@ -28,7 +28,7 @@ related-files:
   - scripts/flake-baseline.js
   - tests/rta/demos/run.mjs
   - .github/workflows/rta-functional-tests.yml
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-22
 ---
 
 # RTA functional tests (`tests/rta/`)
@@ -422,7 +422,7 @@ The five verbs drive the device. Fixture helpers and named conditions are not ne
 
 A screen object holds how to arrive at a screen, where its readiness is read, and its regions as conditions. [`focus.spec.js`](../../tests/rta/specs/focus.spec.js) is the reference spec, and [`audio-seek.spec.js`](../../tests/rta/specs/audio-seek.spec.js) the reference for a player. [`playback-start.spec.js`](../../tests/rta/specs/playback-start.spec.js) is the reference for a playback start (the app's wait, held requests, `for` and `while`). [`search-navigation.spec.js`](../../tests/rta/specs/search-navigation.spec.js) is the reference for typing (`search.typeQuery`) and [`slow-search.spec.js`](../../tests/rta/specs/slow-search.spec.js) for `deepLink`. The standard is [ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md).
 
-`npm run lint:js` fails a spec that imports the transport (`roku-test-automation`, or `ecp`, `odc`, `device` or `utils` from `lib/driver.js`), `steps.js` or `nav.js`, through `no-restricted-imports` in `eslint.config.js`. An exception is an `eslint-disable-next-line no-restricted-imports -- <why>` on the import line, with the reason the screen objects cannot serve.
+`npm run lint:js` fails a spec that imports the transport (`roku-test-automation`, or `ecp`, `odc`, `device`, `utils` or `relaunch` from `lib/driver.js`), `lib/registry.js`, `steps.js` or `nav.js`, through `no-restricted-imports` in `eslint.config.js`. An exception is an `eslint-disable-next-line no-restricted-imports -- <why>` on the import line, with the reason the screen objects cannot serve.
 
 ## Probe the device
 
@@ -490,7 +490,7 @@ The Roku store takes 6 screenshots; the captured set is larger, and the rest fee
 - **`eligible`:** captured, written to `<locale>/` in the screenshots clone and saved by `RTA_CAPTURE`.
 - **`store`:** also one of the store 6. Only these go into `npm run screenshots:store`.
 
-`screenshots.json` in the screenshots clone lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the capture names any registry screen it left out. Keep `store: true` on exactly the 6 that ship; a seventh is a Developer Portal decision.
+`screenshots.json` in the screenshots clone lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the capture names any registry screen it left out. [`screens.test.js`](../../tests/rta/screens.test.js) holds `store: true` to exactly the 6 that ship; a seventh is a Developer Portal decision.
 
 A skipped screen is listed in a summary at the end of the capture run, and the run fails when a store screen was skipped.
 

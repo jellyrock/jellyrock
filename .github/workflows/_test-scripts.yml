@@ -79,7 +79,9 @@ jobs:
           # committed-specs.test.js, bsconfig-inheritance.test.js,
           # rooibos-summary.test.js and unit-suite-parts.test.js read them; a PR
           # that edits only a spec or a config would otherwise skip those.
-          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$'
+          # Any test file, in any folder, is here because test-file-placement.test.js
+          # checks where each one sits.
+          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$'
           force: ${{ inputs.force }}
       - id: app
         if: steps.detect.outputs.relevant != 'true'

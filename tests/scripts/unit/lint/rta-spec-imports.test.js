@@ -52,6 +52,24 @@ describe('the RTA spec import ban', () => {
     ).toHaveLength(0);
   });
 
+  it('flags relaunch from driver.js in a spec', async () => {
+    const messages = await lint("import { relaunch } from '../lib/driver.js'; relaunch();");
+    expect(messages).toHaveLength(1);
+    expect(messages[0].message).toContain('hardRelaunch()');
+  });
+
+  it('flags any import of registry.js in a spec', async () => {
+    expect(
+      await lint("import * as registry from '../lib/registry.js'; registry.a();"),
+    ).toHaveLength(1);
+  });
+
+  it('allows relaunch and registry.js in lib', async () => {
+    const code =
+      "import { relaunch } from '../lib/driver.js'; import { a } from '../lib/registry.js'; relaunch(); a();";
+    expect(await lint(code, 'tests/rta/lib/zz-probe.js')).toHaveLength(0);
+  });
+
   it('allows verbs and screens in a spec', async () => {
     const code =
       "import { press } from '../lib/verbs.js'; import { home } from '../lib/screens/index.js'; press(); home;";

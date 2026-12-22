@@ -150,6 +150,11 @@ describe('the screen registry', () => {
   it("starts with serverSelect, the gallery's first screen", () => {
     expect(SCREENS[0].name).toBe('serverSelect');
   });
+
+  it('puts exactly 6 screens in the store set', () => {
+    const store = SCREENS.filter((s) => s.capture?.store).map((s) => s.name);
+    expect(store, 'a seventh store screenshot is a Developer Portal decision').toHaveLength(6);
+  });
 });
 
 describe('the screen registry and playback', () => {

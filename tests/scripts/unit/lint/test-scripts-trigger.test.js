@@ -1,7 +1,7 @@
 // Gate: the script-test job runs when a file its tests read changes.
 //
-// Some Vitest cases read the Rooibos specs and the bsconfig files. A PR that edits only one
-// of those would skip them unless the job's path filter matches it.
+// Some Vitest cases read the Rooibos specs, the bsconfig files and where each test file sits.
+// A PR that edits only one of those would skip them unless the job's path filter matches it.
 
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -34,5 +34,13 @@ describe('script test job path filter', () => {
   ])('matches every tracked %s file', (_kind, files) => {
     expect(files.length).toBeGreaterThan(0);
     expect(files.filter((file) => !pattern.test(file))).toEqual([]);
+  });
+
+  // test-file-placement.test.js fails a test file no runner finds, wherever it was added.
+  it('matches a test file in a folder it does not otherwise list', () => {
+    const misplaced = ['components/A.spec.bs', 'source/a.spec.bs', 'docs/a.test.js'];
+    expect(misplaced.filter((file) => !pattern.test(file))).toEqual([]);
+    const others = ['components/A.bs', 'docs/dev/unit-tests.md'];
+    expect(others.filter((file) => pattern.test(file))).toEqual([]);
   });
 });
