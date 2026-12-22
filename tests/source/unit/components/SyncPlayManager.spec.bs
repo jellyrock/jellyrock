@@ -20,6 +20,9 @@ namespace tests
     private previousSideEffectTask as object
     private isCapturingPosts as boolean
     private previousTimeOffset as integer
+    private previousManager as object
+    private previousPool as object
+    private pool as object
 
     ' beforeEach, not setup: every test moves the node's state (tests/CLAUDE.md).
     protected override function beforeEach()
@@ -35,6 +38,13 @@ namespace tests
       m.previousQueue = m.global.queueManager
       m.global.queueManager = CreateObject("roSGNode", "QueueManager")
       m.manager = CreateObject("roSGNode", "SyncPlayManager")
+      ' On m.global before its first use, as in the app (setGlobalNodes): the render thread owns the
+      ' node from the start. A node the test thread still owns moves there at its first fetch, and
+      ' its state crosses without its LongInteger entries (docs/architecture/threading.md).
+      if not m.global.doesExist("syncPlayManager") then m.global.addField("syncPlayManager", "node", false)
+      m.previousManager = m.global.syncPlayManager
+      m.global.syncPlayManager = m.manager
+      m.pool = m.standInPool()
       m.isCapturingPosts = false
       m.previousTimeOffset = m.global.user.settings.playbackSyncPlayTimeOffsetMs
     end function
@@ -42,6 +52,11 @@ namespace tests
     protected override function afterEach()
       m.manager.callFunc("reset")
       m.manager = invalid
+      m.global.syncPlayManager = m.previousManager
+      m.previousManager = invalid
+      m.global.apiQueue = m.previousPool
+      m.previousPool = invalid
+      m.pool = invalid
       m.global.user.settings.playbackSyncPlayTimeOffsetMs = m.previousTimeOffset
       ' Here rather than in the test, so a failed assertion cannot leave the capture in place.
       if m.isCapturingPosts then m.global.sideEffectTask = m.previousSideEffectTask
@@ -75,6 +90,16 @@ namespace tests
       queueItem = { id: "i1", type: "Movie" }
       if localPlaylistItemId <> "" then queueItem.syncPlayPlaylistItemId = localPlaylistItemId
       m.global.queueManager.callFunc("set", [queueItem])
+    end sub
+
+    ' The group's new playlist with a server set: the manager fetches the playing item.
+    private sub sendNewPlaylist()
+      syncPlayFrames.send(m.manager, m.update("PlayQueue", { Reason: "NewPlaylist", LastUpdate: "2026-10-23T20:47:25.000Z", Playlist: [{ ItemId: "i1", PlaylistItemId: "p1" }, { ItemId: "i2", PlaylistItemId: "p2" }], PlayingItemIndex: 0, StartPositionTicks: 0 }))
+    end sub
+
+    ' A later update of the same queue: i7 added right after the playing item.
+    private sub sendQueuedNext()
+      syncPlayFrames.send(m.manager, m.update("PlayQueue", { Reason: "QueueNext", LastUpdate: "2026-10-23T20:47:40.000Z", Playlist: [{ ItemId: "i1", PlaylistItemId: "p1" }, { ItemId: "i7", PlaylistItemId: "p7" }, { ItemId: "i2", PlaylistItemId: "p2" }], PlayingItemIndex: 0, StartPositionTicks: 0 }))
     end sub
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -609,10 +634,43 @@ namespace tests
     @describe("Plays go to the group (claimPlay)")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-    ' A server URL after the join and after any queue frame, so a post builds its request: the
-    ' join must not start a time-sync burst, and a queue frame must not start a fetch (its
-    ' promise runs where no pool answers). Nothing leaves the device: the suite has no
-    ' side-effect task.
+    ' Stands in for the API pool (m.global.apiQueue). A fetch the manager starts stays pending
+    ' until a case answers it, and each request can be read from the node's children in the
+    ' order they were made. afterEach puts the real one back.
+    private function standInPool() as object
+      if not m.global.doesExist("apiQueue") then m.global.addField("apiQueue", "node", false)
+      m.previousPool = m.global.apiQueue
+      pool = CreateObject("roSGNode", "Node")
+      pool.addField("isReady", "boolean", false)
+      pool.addField("enqueue", "string", true)
+      pool.isReady = true
+      m.global.apiQueue = pool
+      return pool
+    end function
+
+    ' The first unanswered request whose URL holds `part`, invalid when there is none.
+    private function pendingRequest(part as string) as dynamic
+      for i = 0 to m.pool.getChildCount() - 1
+        asked = m.pool.getChild(i)
+        if not asked.isDone and asked.request.url.instr(part) >= 0 then return asked
+      end for
+      return invalid
+    end function
+
+    ' Answers a request as the pool does: the result, then isDone.
+    private sub answer(asked as object, statusCode as integer, json as dynamic)
+      asked.result = { requestId: asked.request.requestId, ok: statusCode >= 200 and statusCode < 300, statusCode: statusCode, json: json }
+      asked.isDone = true
+    end sub
+
+    ' The group's item, as the server returns it for the queue fetch.
+    private sub answerQueueFetch()
+      m.answer(m.pendingRequest("/items/"), 200, { Items: [{ Id: "i1", Type: "Movie", Name: "One" }] })
+    end sub
+
+    ' A server URL after the join, so a post builds its request: the join must not start a
+    ' time-sync burst. A fetch a queue frame starts goes to the stand-in pool and stays pending
+    ' until a case answers it. Nothing leaves the device.
     private sub enableServer()
       m.global.server.serverUrl = "http://localhost:8096"
     end sub
@@ -687,16 +745,12 @@ namespace tests
 
     @it("QueueManager.playQueue launches nothing for a play the group took")
     function _()
-      if not m.global.doesExist("syncPlayManager") then m.global.addField("syncPlayManager", "node", false)
-      previousManager = m.global.syncPlayManager
-      m.global.syncPlayManager = m.manager
       if not m.global.doesExist("playbackLaunchRequest") then m.global.addField("playbackLaunchRequest", "assocarray", false)
       m.global.playbackLaunchRequest = invalid
       m.joinGroupWithServer()
       m.pressPlay([{ id: "i9", type: "Movie" }])
       m.global.queueManager.callFunc("playQueue")
       m.assertInvalid(m.global.playbackLaunchRequest)
-      m.global.syncPlayManager = previousManager
     end function
 
     @it("the manager's own group load is not handed back: its current item carries the group's playing id")
@@ -1269,6 +1323,63 @@ namespace tests
       m.manager.callFunc("claimPlay", promises.create())
       syncPlayFrames.send(m.manager, m.update("LibraryAccessDenied", invalid))
       m.assertTrue(m.manager.following)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("Requests through the pool")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a queue frame after one whose fetch is still pending is applied")
+    function _()
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      m.assertTrue(isValid(m.pendingRequest("/items/")), "the playing item is fetched through the pool")
+      m.sendQueuedNext()
+      m.assertTrue(m.manager.inGroup)
+      m.assertEqual(m.manager.sync.playlistCount, 3)
+    end function
+
+    @it("an answered queue fetch sets the local queue and performs the group's load once")
+    function _()
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      m.assertTrue(m.pendingRequest("/items/").request.url.instr("ids=i1") >= 0, "the fetch names the playing item")
+      m.answerQueueFetch()
+      m.assertEqual(m.global.queueManager.callFunc("getCount"), 1)
+      m.sendQueuedNext()
+      m.assertTrue(m.manager.following)
+      m.assertEqual(m.manager.sync.loadCount, 1)
+    end function
+
+    @it("a queue frame after a catch-up tells the viewer what was added up next")
+    function _()
+      m.capturePosts()
+      m.haltWithServer()
+      m.pressPlay([{ id: "i1", type: "Movie" }, { id: "i7", type: "Movie" }])
+      start = promises.create()
+      m.assertTrue(m.manager.callFunc("claimPlay", start))
+      m.answerQueueFetch()
+      m.sendQueuedNext()
+      m.assertTrue(m.manager.following)
+      m.assertEqual(m.manager.notice.kind, "queuedNext")
+      m.assertTrue(appWaits.isOpen(start), "the start still waits for the player")
+    end function
+
+    @it("a player mounted after the group's load reports Buffering for the group's entry")
+    function _()
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      m.answerQueueFetch()
+      m.manager.callFunc("playerEvent", { kind: "mounted" })
+      asked = m.pendingRequest("/SyncPlay/Buffering")
+      m.assertTrue(isValid(asked), "the report goes through the pool")
+      m.assertEqual(asked.request.method, "POST")
+      m.assertEqual(asked.request.timeoutMs, 3000)
+      body = ParseJson(asked.request.body)
+      m.assertEqual(body.PlaylistItemId, "p1")
+      m.assertEqual(body.PositionTicks, 0)
+      m.assertFalse(body.IsPlaying)
+      m.assertEqual(m.manager.sync.readiesSent, 0)
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
