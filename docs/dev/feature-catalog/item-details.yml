@@ -1,12 +1,335 @@
 # yaml-language-server: $schema=schema.json
 
+- id: details-artwork
+  sees: A title's logo or poster at the top of its page
+  page:
+    owed: item-details does not mention it
+  screens: [movieDetails, seriesDetails]
+  unit: [tests/source/unit/utils/logoLayout.spec.bs]
+  rta:
+    owed: No test checks the logo or the poster
+
+- id: details-facts-line
+  sees: Lines of facts under the title, such as year, rating, length, end time and genres
+  page: item-details
+  screens: [movieDetails, seriesDetails, seasonDetails, episodeDetails]
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsInfoRows.spec.bs,
+      tests/source/unit/components/ItemDetailsSeason.spec.bs,
+      tests/source/unit/components/ItemDetailsEpisode.spec.bs,
+      tests/source/unit/utils/infoRowFit.spec.bs,
+    ]
+  rta:
+    owed: No test checks the facts shown
+
+- id: details-credits-line
+  sees: Who created or directed a title, on its page
+  page:
+    owed: No page covers it
+  screens: [movieDetails]
+  unit: [tests/source/unit/components/ItemDetailsInfoRows.spec.bs]
+  rta:
+    owed: No test checks the credits line
+
+- id: details-overview-full-text
+  sees: Press OK on an overview to read all of it
+  page:
+    owed: item-details names the overview but not how to open it
+  screens:
+    owed: No registry screen opens the full text
+  unit: [tests/source/unit/components/dialogs/OverviewDialog.spec.bs]
+  rta: [tests/rta/specs/dialogs.spec.js]
+
+- id: details-date-added
+  sees: The date an item was added to the server, at the bottom of its page
+  page:
+    owed: No page covers it
+  screens: [movieDetails]
+  unit:
+    owed: No spec covers the date
+  rta:
+    owed: No test checks the date
+
+- id: version-picker
+  sees: Choose which version of a video to play from its Video menu
+  page: item-details
+  fixture: [A movie with two versions]
+  screens:
+    owed: No registry screen opens the Video menu
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsVersionLabels.spec.bs,
+      tests/source/unit/components/ItemDetailsSelectedSource.spec.bs,
+      tests/source/unit/utils/versionLabels.spec.bs,
+      tests/source/unit/utils/videoSourceSelection*.spec.bs,
+    ]
+  rta:
+    owed: No test picks a version on the details page
+
+- id: audio-track-picker
+  sees: Choose a video's audio track before it plays
+  page: item-details
+  fixture: [A movie with several audio tracks]
+  screens:
+    owed: movieDetails shows the menu closed, and no screen opens it
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsTrackDropdowns.spec.bs,
+      tests/source/unit/components/TrackDropdown*.spec.bs,
+      tests/source/unit/utils/trackDropdownItems.spec.bs,
+    ]
+  rta:
+    owed: No test picks an audio track on the details page
+
+- id: subtitle-track-picker
+  sees: Choose a video's subtitles, or none, before it plays
+  page: item-details
+  fixture: [A movie with several subtitle tracks]
+  screens:
+    owed: movieDetails shows the menu closed, and no screen opens it
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsTrackDropdowns.spec.bs,
+      tests/source/unit/components/TrackDropdown*.spec.bs,
+      tests/source/unit/utils/trackDropdownItems.spec.bs,
+      tests/source/unit/utils/subtitleSelection.spec.bs,
+    ]
+  rta:
+    owed: No test picks subtitles on the details page
+
+- id: resume-button
+  sees: Resume a video where you stopped, with your progress shown on the button
+  page: item-details
+  fixture: [A movie partly watched]
+  screens: [movieDetails]
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsRowFocus.spec.bs,
+      tests/source/unit/components/ui/ResumeButton.spec.bs,
+    ]
+  rta:
+    owed: No test checks that Resume starts at the saved position
+
+- id: series-resume-next-episode
+  sees: Resume a show at its next episode, named on the button
+  page:
+    owed: item-details names Resume but not that a show resumes its next episode
+  fixture: [A show with a next episode to watch]
+  screens: [seriesDetails]
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsSeriesResume.spec.bs,
+      tests/source/unit/components/ItemDetailsNextUpEpisode.spec.bs,
+    ]
+  rta:
+    owed: The only test covers a show whose next episode fails to load
+
+- id: version-resume
+  sees: Each version of a video keeps its own resume point, and the page opens on the one in progress
+  server: '12.0.0'
+  page: jellyfin-12
+  fixture: [A movie with two versions and one of them partly watched]
+  api: [BuildGetItemUserDataRequest]
+  screens:
+    owed: No registry screen shows a video with two versions
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsVersionResume.spec.bs,
+      tests/source/unit/utils/versionResume*.spec.bs,
+      tests/source/unit/utils/versionChooseResumeSource.spec.bs,
+      tests/source/unit/utils/versionSwitchTicks.spec.bs,
+    ]
+  rta:
+    owed: No test resumes one of two versions
+
+- id: play-button
+  sees: Play a movie, an episode or another single video from its page
+  page: item-details
+  screens: [episodeDetails]
+  unit: [tests/source/unit/utils/playKind.spec.bs]
+  rta: [tests/rta/specs/playback-start.spec.js]
+
+- id: play-all-button
+  sees: Play everything in a show, season, collection or playlist in order
+  page: item-details
+  screens: [seriesDetails, seasonDetails, playlistDetails]
+  unit:
+    [
+      tests/source/unit/utils/playKind.spec.bs,
+      tests/source/unit/components/ItemDetailsPlaylist.spec.bs,
+    ]
+  rta:
+    owed: The only test cancels Play All before it plays
+
+- id: shuffle-button
+  sees: Play a show, season, collection, playlist or person's titles in random order
+  page: item-details
+  screens: [seriesDetails, seasonDetails, playlistDetails]
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsBoxSet.spec.bs,
+      tests/source/unit/components/ItemDetailsPerson.spec.bs,
+      tests/source/unit/components/ItemDetailsPlaylist.spec.bs,
+    ]
+  rta:
+    owed: The only test covers a Shuffle that fails
+
+- id: watched-button
+  sees: Mark an item watched or unwatched, with a question first for a whole show
+  page: item-details
+  api: [BuildMarkPlayedRequest, BuildUnmarkPlayedRequest]
+  screens: [movieDetails, seriesDetails]
+  unit:
+    owed: ItemDetailsCoveredConfirm covers only a question that is interrupted
+  rta:
+    owed: The only test cancels the question for a show
+
+- id: favorite-button
+  sees: Add an item to your favorites or take it off from its page
+  page: favorites
+  api: [BuildMarkFavoriteRequest, BuildUnmarkFavoriteRequest]
+  screens: [movieDetails, seriesDetails]
+  unit: [tests/source/unit/utils/favorites.spec.bs]
+  rta: [tests/rta/specs/guide-favorites.spec.js]
+
+- id: trailer-button
+  sees: Play a video's trailer from its page
+  page: item-details
+  fixture: [A movie with a local trailer]
+  api: [BuildGetLocalTrailersRequest]
+  screens:
+    owed: No registry screen is known to show the button
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsRowFocus.spec.bs,
+      tests/source/integration/playbackStart.spec.bs,
+    ]
+  rta:
+    owed: No test plays a trailer
+
+- id: go-to-series
+  sees: Open a show's page from one of its seasons or episodes
+  page: item-details
+  screens: [seasonDetails, episodeDetails]
+  unit:
+    owed: No spec covers the button
+  rta:
+    owed: No test presses the button
+
 - id: subtitle-panel
-  sees: Search for subtitles online, download one, or delete one from a video's details
+  sees: Search for subtitles online in any language, and see the subtitles a video already has
   page: manage-subtitles
-  fixture: [A subtitle provider plugin, A movie with both subtitle files and built-in tracks, Permission to manage subtitles]
+  fixture:
+    [
+      A subtitle provider plugin,
+      A movie with both subtitle files and built-in tracks,
+      Permission to manage subtitles,
+    ]
   screens: [subtitlePanel, subtitleLanguages]
-  unit: [tests/source/unit/utils/remoteSubtitles*.spec.bs]
+  unit:
+    [
+      tests/source/unit/utils/remoteSubtitles*.spec.bs,
+      tests/source/unit/components/SubtitleResultRow.spec.bs,
+      tests/source/unit/components/CurrentSubtitleRow.spec.bs,
+    ]
   rta: [tests/rta/specs/subtitle-panel.spec.js, tests/rta/specs/subtitle-search-failure.spec.js]
+
+- id: subtitle-download
+  sees: Download a subtitle from the search results and have it added to the video
+  page: manage-subtitles
+  fixture: [A subtitle provider plugin, Permission to manage subtitles]
+  screens:
+    owed: subtitlePanel shows the results but not a download
+  unit: [tests/source/unit/utils/remoteSubtitlesStreams.spec.bs]
+  rta:
+    owed: No test downloads a subtitle
+
+- id: subtitle-delete
+  sees: Delete a downloaded subtitle from a video, after a question
+  page: manage-subtitles
+  fixture: [A movie with a subtitle file, An account that may delete the subtitle]
+  screens:
+    owed: No registry screen shows the question
+  unit: [tests/source/unit/components/CurrentSubtitleRow.spec.bs]
+  rta:
+    owed: No test deletes a subtitle
+
+- id: delete-item
+  sees: Delete an item from the server from its page, after a question
+  page: delete-media
+  fixture: [Permission to delete media]
+  screens:
+    owed: No registry screen shows the button or its question
+  unit: [tests/source/unit/components/ItemDetailsCoveredConfirm.spec.bs]
+  rta:
+    owed: No test deletes an item
+
+- id: refresh-details
+  sees: Load an item's page again to see changes made on the server
+  page:
+    owed: No page covers the Refresh button
+  screens: [playlistDetails]
+  unit: [tests/source/unit/components/ItemDetailsPlaylist.spec.bs]
+  rta: [tests/rta/specs/in-screen-action-waits.spec.js]
+
+- id: more-menu
+  sees: A More menu for the buttons that do not fit on an item's page
+  page: item-details
+  fixture: [An item with more than 8 buttons]
+  screens:
+    owed: No registry screen opens the More menu
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsButtonOverflow.spec.bs,
+      tests/source/unit/utils/buttonOverflow.spec.bs,
+    ]
+  rta:
+    owed: No test is made to open the More menu
+
+- id: seasons-row
+  sees: A row of a show's seasons on its page
+  page: item-details
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: episodes-row
+  sees: A row of a season's episodes on the season's page and on each episode's page
+  page:
+    owed: item-details does not mention it
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: chapters-row
+  sees: A row of a video's chapters that plays from the one you pick
+  page: item-details
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs, tests/source/unit/utils/chapterItems.spec.bs]
+  rta:
+    owed: No test plays from a chapter
+
+- id: additional-parts-row
+  sees: A row of the other parts of a movie split over several files
+  page: item-details
+  fixture: [A movie in more than one part]
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: No test opens a part from the row
+
+- id: cast-and-crew-row
+  sees: A row of the people in a title, each opening their own page
+  page: item-details
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs, tests/source/unit/utils/people.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: special-features-row
   sees: A row of a movie's special features on its details screen
@@ -18,3 +341,71 @@
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta:
     owed: No test opens a special feature from the row
+
+- id: item-collections-row
+  sees: A row of the collections an item is in
+  server: '12.0.0'
+  page: jellyfin-12
+  fixture: [A movie in a collection]
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: No test opens a collection from the row
+
+- id: more-like-this-row
+  sees: A row of similar titles on an item's page
+  page: item-details
+  screens:
+    owed: No registry screen shows the row
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: No test opens a title from the row
+
+- id: play-from-row
+  sees: Press Play on an item in a details row to play it without opening its page
+  page:
+    owed: No page covers it
+  screens:
+    none: The press opens the player, so no details screen changes
+  unit:
+    owed: No spec covers the Play key in a details row
+  rta:
+    owed: No test presses Play in a details row
+
+- id: person-page
+  sees: A person's page with their age, biography, movies, episodes and shows
+  page: item-details
+  screens: [personDetails]
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsPerson.spec.bs,
+      tests/source/unit/extras/extrasRows.spec.bs,
+    ]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: collection-page
+  sees: A collection's page with everything in it
+  page: item-details
+  fixture: [A collection of movies]
+  screens:
+    owed: No registry screen opens a collection
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsBoxSet.spec.bs,
+      tests/source/unit/extras/extrasRows.spec.bs,
+    ]
+  rta:
+    owed: No test opens a collection
+
+- id: playlist-page
+  sees: A playlist's page with everything in it
+  page: item-details
+  fixture: [A playlist]
+  screens: [playlistDetails]
+  unit:
+    [
+      tests/source/unit/components/ItemDetailsPlaylist.spec.bs,
+      tests/source/unit/extras/extrasRows.spec.bs,
+    ]
+  rta: [tests/rta/specs/screens.spec.js]

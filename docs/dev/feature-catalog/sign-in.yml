@@ -1,0 +1,186 @@
+# yaml-language-server: $schema=schema.json
+
+- id: server-discovery
+  sees: Jellyfin servers on your network are listed, ready to pick
+  page: servers
+  screens: [serverSelect]
+  unit:
+    owed: No spec covers the network scan or the merge with saved servers
+  rta:
+    owed: No test checks that a server found on the network is listed and can be picked
+
+- id: enter-server-address
+  sees: Type a server's address by hand to connect to it
+  page: servers
+  screens: [serverSelect]
+  unit:
+    [
+      tests/source/unit/utils/UrlUtils.spec.bs,
+      tests/source/unit/utils/SessionServerUrlToPersist.spec.bs,
+    ]
+  rta:
+    owed: sign-in-waits only cancels a connect, and no test types an address
+
+- id: saved-servers
+  sees: Servers you connected to before stay in the list
+  page: servers
+  screens:
+    owed: serverSelect shows a server found on the network, not a saved one
+  unit: [tests/source/integration/registry/SavedServersRegistry.spec.bs]
+  rta:
+    owed: No test checks the saved servers in the list
+
+- id: delete-saved-server
+  sees: Remove a saved server from the list with the options button
+  page: servers
+  screens:
+    owed: No registry screen opens the Delete Saved panel
+  unit: [tests/source/integration/registry/SavedServersRegistry.spec.bs]
+  rta:
+    owed: No test deletes a saved server
+
+- id: saved-server-unreachable
+  sees: A saved server that does not answer says so and your saved sign-in is kept
+  page:
+    owed: No page says the sign-in is kept
+  screens:
+    owed: The server screen with the unreachable text
+  unit: [tests/source/unit/api/checkSavedToken.spec.bs]
+  rta: [tests/rta/specs/sign-in-unreachable.spec.js]
+
+- id: user-picker
+  sees: Pick who is watching from a row of users with their pictures
+  page:
+    owed: The servers page only says to pick a user
+  api: [GetUserImageURL]
+  screens: [userSelect]
+  unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]
+  rta: [tests/rta/specs/sign-in-unreachable.spec.js, tests/rta/specs/sign-in-waits.spec.js]
+
+- id: user-picker-empty
+  sees: A server that lists no users says so and offers Quick Connect and Manual Login
+  page: quick-connect
+  fixture: [A server that hides every user from the sign-in screen]
+  screens:
+    owed: The user picker with no users
+  unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]
+  rta: [tests/rta/specs/user-select-empty.spec.js]
+
+- id: sign-in-splash-image
+  sees: The server's own splash image shows behind the user picker
+  page:
+    owed: Only the settings page names it
+  fixture: [Splash screen turned on in the server's branding settings]
+  settings:
+    globalSplashScreen:
+      owed: userSelect with it disabled
+  screens: [userSelect]
+  unit:
+    [
+      tests/source/unit/utils/resolveSplashScreen.spec.bs,
+      tests/source/integration/registry/GlobalSplashScreenRegistry.spec.bs,
+    ]
+  rta:
+    owed: No test checks the image or turns it off
+
+- id: passwordless-sign-in
+  sees: Picking a user with a saved sign-in or no password goes straight to Home
+  page:
+    owed: No page covers it
+  screens:
+    none: It goes straight to Home and has no picture of its own
+  unit: [tests/source/unit/api/checkSavedToken.spec.bs]
+  rta: [tests/rta/specs/sign-in-unreachable.spec.js]
+
+- id: password-sign-in
+  sees: Sign in by typing a user name and password, and choose whether to save them
+  page:
+    owed: No page describes the manual sign-in screen
+  screens:
+    owed: No registry screen shows the manual sign-in form
+  unit: [tests/source/integration/UserLoginCredentialPreservation.spec.bs]
+  rta: [tests/rta/specs/sign-in-landing.spec.js, tests/rta/specs/sign-in-waits.spec.js]
+
+- id: quick-connect
+  sees: Sign in by approving a short code on another device
+  page: quick-connect
+  fixture: [Quick Connect turned on]
+  api: [BuildInitiateQuickConnectRequest]
+  screens:
+    owed: No registry screen shows the code dialog
+  unit:
+    [
+      tests/source/unit/utils/quickConnect.spec.bs,
+      tests/source/unit/api/quickConnectRequests.spec.bs,
+      tests/source/unit/components/dialogs/QuickConnectDialog.spec.bs,
+      tests/source/unit/components/login/UserSelect.spec.bs,
+    ]
+  rta: [tests/rta/specs/quick-connect.spec.js]
+
+- id: cancel-sign-in
+  sees: Back cancels a sign-in or a server connection that is still waiting
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen shows a sign-in waiting
+  unit: [tests/source/unit/utils/appWaits.spec.bs, tests/source/unit/components/AppWaitHost.spec.bs]
+  rta: [tests/rta/specs/sign-in-waits.spec.js]
+
+- id: stay-signed-in
+  sees: JellyRock signs you in by itself the next time it starts
+  page:
+    owed: Only quick-connect mentions it, and no page names the Remember Me setting
+  settings:
+    globalRememberMe:
+      none: It changes who is signed in at launch and no screen
+  screens:
+    none: It goes straight to Home and has no picture of its own
+  unit:
+    owed: No spec covers the choice to remember the user
+  rta:
+    owed: No test turns it on and starts the app again
+
+- id: user-menu
+  sees: Your name and picture at the top of Home, Settings and Search open a menu
+  page: servers
+  api: [GetUserImageURL]
+  screens:
+    owed: home shows the menu closed, and no registry screen opens it
+  unit:
+    [
+      tests/source/unit/components/JRDropdown.spec.bs,
+      tests/source/unit/components/JRDropdownItem.spec.bs,
+      tests/source/unit/components/JROverhangLayout.spec.bs,
+    ]
+  rta: [tests/rta/specs/overhang-cluster.spec.js]
+
+- id: change-user
+  sees: Switch to another user on the same server from the user menu
+  page:
+    owed: No page describes Change user
+  screens:
+    owed: The user menu open
+  unit:
+    owed: No spec covers what Change user does
+  rta:
+    owed: No test picks Change user
+
+- id: change-server
+  sees: Go back to the server list from the user menu
+  page: servers
+  screens:
+    owed: The user menu open
+  unit:
+    owed: No spec covers what Change server does
+  rta:
+    owed: No test picks Change server
+
+- id: sign-out
+  sees: Sign out from the user menu, which forgets your saved sign-in
+  page:
+    owed: No page describes Sign out
+  screens:
+    owed: The user menu open
+  unit: [tests/source/integration/SessionManagement.spec.bs]
+  rta:
+    owed: No test picks Sign out

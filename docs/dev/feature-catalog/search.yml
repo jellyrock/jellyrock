@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=schema.json
+
+- id: search-keyboard
+  sees: An on-screen keyboard slides down over the results to type a search
+  page: search
+  screens: [searchTyping, searchRecent]
+  unit: [tests/source/unit/utils/searchKeyboardRows.spec.bs]
+  rta: [tests/rta/specs/search-navigation.spec.js]
+
+- id: search-suggestions
+  sees: Suggestions from your server appear beside the keyboard as you type
+  page: search
+  screens: [searchTyping]
+  unit: [tests/source/unit/utils/searchHints.spec.bs, tests/source/unit/utils/listPosition.spec.bs]
+  rta: [tests/rta/specs/search-navigation.spec.js]
+
+- id: recent-searches
+  sees: Your recent searches are listed so you can run one again
+  page: search
+  screens: [searchRecent]
+  unit: [tests/source/unit/utils/searchHistory.spec.bs]
+  rta: [tests/rta/specs/search-navigation.spec.js]
+
+- id: clear-recent-searches
+  sees: Remove one recent search or clear them all
+  page: search
+  screens:
+    owed: searchRecent shows Clear History but neither question
+  unit: [tests/source/unit/utils/searchHistory.spec.bs]
+  rta: [tests/rta/specs/search-navigation.spec.js]
+
+- id: search-results-rows
+  sees: Results fill the screen with one row for each kind of item found
+  page: search
+  screens: [search]
+  unit: [tests/source/unit/utils/searchOutcome.spec.bs]
+  rta: [tests/rta/specs/search-rows.spec.js, tests/rta/specs/search-navigation.spec.js]
+
+- id: search-result-count
+  sees: The number of results shows beside the search box
+  page: search
+  screens: [searchTyping]
+  unit: [tests/source/unit/utils/searchOutcome.spec.bs]
+  rta: [tests/rta/specs/search-failure.spec.js]
+
+- id: play-from-search
+  sees: Press Play on a search result to start it without opening its page
+  page: search
+  screens:
+    none: The result looks the same and playback is the player's screen
+  unit: [tests/source/integration/quickplay.spec.bs]
+  rta:
+    owed: No test presses Play on a search result
+
+- id: search-no-results
+  sees: A search that finds nothing says so
+  page:
+    owed: The search page does not describe the message
+  screens:
+    owed: search with nothing found
+  unit: [tests/source/unit/utils/searchOutcome.spec.bs]
+  rta: [tests/rta/specs/search-failure.spec.js]
+
+- id: search-failed-retry
+  sees: A search that could not load says so and offers Try again
+  page: search
+  screens:
+    owed: search with the failure text
+  unit: [tests/source/unit/utils/searchOutcome.spec.bs]
+  rta: [tests/rta/specs/search-failure.spec.js]
+
+- id: voice-search
+  sees: Speak on the search screen instead of typing
+  page: voice-control
+  screens:
+    none: The results look the same as for a typed search
+  unit:
+    [
+      tests/source/unit/components/SearchScreenVoiceEntry.spec.bs,
+      tests/source/unit/utils/searchVoice.spec.bs,
+    ]
+  rta:
+    owed: No test sends spoken text to the search screen
+
+- id: voice-search-from-home
+  sees: Speak on Home to open search with what you said
+  page:
+    owed: voice-control does not mention Home
+  screens:
+    none: The results look the same as for a typed search
+  unit:
+    [
+      tests/source/unit/components/HomeVoiceSearch.spec.bs,
+      tests/source/unit/utils/searchRoute.spec.bs,
+    ]
+  rta:
+    owed: No test sends spoken text to Home

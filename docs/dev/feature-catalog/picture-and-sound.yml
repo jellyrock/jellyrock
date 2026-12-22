@@ -1,0 +1,256 @@
+# yaml-language-server: $schema=schema.json
+
+- id: direct-play-original-quality
+  sees: Videos your Roku can play arrive as they are, in their original quality
+  page: original-quality
+  screens:
+    none: It changes the stream and no screen
+  unit: [tests/source/unit/utils/DeviceCapabilities.spec.bs]
+  rta:
+    owed: No test checks that a video plays without converting
+
+- id: best-version-for-device
+  sees: A video with several versions starts with the one that suits your Roku and TV best
+  page:
+    owed: No page says how the version is chosen
+  fixture: [A movie with two versions]
+  screens:
+    owed: No registry screen shows the Video menu of a movie with two versions
+  unit:
+    [
+      tests/source/unit/utils/videoSourceSelection.spec.bs,
+      tests/source/unit/utils/videoSourceSelectionById.spec.bs,
+    ]
+  rta:
+    owed: No test checks which version is chosen
+
+- id: bitrate-limit
+  sees: A limit on how much data every video uses
+  page: original-quality
+  settings:
+    playbackBitrateMaxLimited:
+      owed: osdGearMenu, whose Maximum Bitrate row shows the limit
+    playbackBitrateLimit:
+      owed: osdGearMenu, whose Maximum Bitrate row shows the limit
+  screens: [osdGearMenu]
+  unit:
+    [
+      tests/source/unit/utils/DeviceCapabilities.spec.bs,
+      tests/source/unit/utils/deviceCapabilities-userCaps.spec.bs,
+      tests/source/unit/utils/playbackCaps.spec.bs,
+    ]
+  rta: [tests/rta/specs/dialogs.spec.js]
+
+- id: maximum-resolution
+  sees: A limit on the resolution of every video
+  page: original-quality
+  settings:
+    playbackResolutionMax:
+      owed: osdGearMenu, whose Maximum Resolution row shows the limit
+  screens: [osdGearMenu]
+  unit:
+    [
+      tests/source/unit/utils/DeviceCapabilities.spec.bs,
+      tests/source/unit/utils/deviceCapabilities-userCaps.spec.bs,
+      tests/source/unit/utils/playbackCaps.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with a resolution limit
+
+- id: quality-for-this-video
+  sees: Change the bitrate or resolution limit from the player, for this playback only
+  page: original-quality
+  screens: [osdGearMenu]
+  unit:
+    [
+      tests/source/unit/utils/playbackSettingsMenu.spec.bs,
+      tests/source/unit/utils/playbackCaps.spec.bs,
+      tests/source/unit/utils/deviceCapabilities-playbackCaps.spec.bs,
+      tests/source/unit/components/video/OSDPlaybackSettings.spec.bs,
+    ]
+  rta: [tests/rta/specs/dialogs.spec.js]
+
+- id: text-subtitles-only
+  sees: Only text subtitles are picked, so a picture subtitle never forces the video to be converted
+  page: original-quality
+  fixture: [A video with picture subtitles]
+  settings:
+    playbackSubsOnlyText:
+      owed: The player's subtitle list
+  screens:
+    owed: No registry screen shows the player's subtitle list
+  unit:
+    [
+      tests/source/unit/components/ItemGrid/LoadVideoContentTask.spec.bs,
+      tests/source/unit/utils/subtitleSelection.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with this setting on
+
+- id: mpeg-2-direct-play
+  sees: MPEG-2 videos play without converting
+  page: original-quality
+  fixture: [An MPEG-2 video]
+  settings:
+    playbackMpeg2:
+      none: It changes the stream and no screen
+  screens:
+    none: It changes the stream and no screen
+  unit:
+    owed: The specs set it only to test other limits, none checks what it turns on
+  rta:
+    owed: No test plays an MPEG-2 video
+
+- id: mpeg-4-direct-play
+  sees: MPEG-4 videos play without converting
+  page: original-quality
+  fixture: [An MPEG-4 Part 2 video]
+  settings:
+    playbackMpeg4:
+      none: It changes the stream and no screen
+  screens:
+    none: It changes the stream and no screen
+  unit:
+    owed: The specs set it only to test other limits, none checks what it turns on
+  rta:
+    owed: No test plays an MPEG-4 video
+
+- id: try-direct-play-over-level
+  sees: Try to play H.264 or HEVC videos above the level your Roku says it supports
+  page: original-quality
+  fixture: [A video above the Roku's supported level]
+  settings:
+    playbackTryDirectH264ProfileLevel:
+      none: It changes the stream and no screen
+    playbackTryDirectHevcProfileLevel:
+      none: It changes the stream and no screen
+  screens:
+    none: It changes the stream and no screen
+  unit: [tests/source/unit/utils/TriesDirectPlayOverLevel.spec.bs]
+  rta:
+    owed: No test plays such a video
+
+- id: force-transcode-anamorphic
+  sees: Have the server convert anamorphic videos, for a TV that shows them stretched
+  page: original-quality
+  fixture: [An anamorphic video]
+  settings:
+    playbackForceTranscodeAnamorphic:
+      owed: The player with an anamorphic video, whose picture shape changes
+  screens:
+    owed: No registry screen plays an anamorphic video
+  unit:
+    [
+      tests/source/unit/utils/DeviceCapabilities.spec.bs,
+      tests/source/unit/utils/TranscodeCause.spec.bs,
+    ]
+  rta:
+    owed: No test plays an anamorphic video
+
+- id: hdr-playback
+  sees: HDR videos play in HDR when your Roku and TV support it
+  page: hdr-dolby-vision
+  fixture: [An HDR video]
+  screens:
+    none: A screenshot cannot show HDR
+  unit:
+    owed: No spec checks which HDR formats the app offers for each TV
+  rta:
+    owed: No test plays an HDR video
+
+- id: dolby-vision-in-mkv
+  sees: Dolby Vision is kept for MKV files, which Roku cannot play as Dolby Vision directly
+  server: '10.9.0'
+  page: hdr-dolby-vision
+  fixture: [A Dolby Vision MKV]
+  settings:
+    playbackPreserveDovi:
+      none: It changes the stream and no screen
+  screens:
+    none: A screenshot cannot show Dolby Vision
+  unit:
+    [
+      tests/source/unit/api/ItemsDoviHandling.spec.bs,
+      tests/source/unit/userSettings/PlaybackPreserveDovi.spec.bs,
+    ]
+  rta:
+    owed: No test plays a Dolby Vision video
+
+- id: dolby-vision-mp4-repackaged
+  sees: Dolby Vision MP4 files that Roku refuses still play, still in Dolby Vision
+  page: hdr-dolby-vision
+  fixture: [A Dolby Vision profile 8 MP4 tagged dvh1]
+  screens:
+    none: A screenshot cannot show Dolby Vision
+  unit: [tests/source/unit/api/ItemsDoviDvh1.spec.bs]
+  rta:
+    owed: No test plays such a file
+
+- id: out-of-spec-dolby-vision-as-hdr10
+  sees: Videos with faulty Dolby Vision data play in HDR10 without converting
+  page: hdr-dolby-vision
+  fixture: [A video with invalid Dolby Vision data]
+  screens:
+    none: A screenshot cannot show HDR
+  unit: [tests/source/unit/api/ItemsDoviInvalidHdr10.spec.bs]
+  rta:
+    owed: No test plays such a file
+
+- id: surround-passthrough
+  sees: Surround sound reaches your sound system in the formats it supports
+  page: surround-sound
+  fixture: [Videos with surround audio]
+  screens:
+    none: Sound shows on no screen
+  unit:
+    [
+      tests/source/unit/utils/DeviceCapabilities.spec.bs,
+      tests/source/unit/utils/deviceCapabilities-transcodingProfile.spec.bs,
+      tests/source/unit/api/ItemsAudioHandling.spec.bs,
+    ]
+  rta:
+    owed: No test plays surround audio
+
+- id: decode-multichannel-audio
+  sees: Your Roku turns multichannel audio into stereo itself, so the server need not convert it
+  page: surround-sound
+  fixture: [A video with multichannel AAC audio]
+  settings:
+    playbackDecodeMultichannelAudio:
+      none: It changes the sound and no screen
+  screens:
+    none: Sound shows on no screen
+  unit:
+    [
+      tests/source/unit/utils/streamSelection.spec.bs,
+      tests/source/unit/utils/TranscodeCause.spec.bs,
+    ]
+  rta:
+    owed: No test plays a video with this setting changed
+
+- id: preferred-surround-codec
+  sees: Choose the surround format the server converts to
+  page: surround-sound
+  fixture: [A video with surround audio the Roku cannot play]
+  settings:
+    playbackPreferredMultichannelCodec:
+      none: It changes the sound and no screen
+  screens:
+    none: Sound shows on no screen
+  unit:
+    [
+      tests/source/unit/utils/deviceCapabilities-transcodingProfile.spec.bs,
+      tests/source/unit/api/ItemsAudioHandling.spec.bs,
+    ]
+  rta:
+    owed: No test plays converted surround audio
+
+- id: playable-track-before-truehd
+  sees: When the default track is one your Roku cannot play, such as TrueHD, a matching track it can play is used
+  page: surround-sound
+  fixture: [A video with a TrueHD default track and a Dolby Digital track in the same language]
+  screens:
+    none: It changes which track plays and no screen of its own
+  unit: [tests/source/unit/utils/streamSelection.spec.bs]
+  rta:
+    owed: No test plays such a video

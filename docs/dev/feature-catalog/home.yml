@@ -1,0 +1,190 @@
+# yaml-language-server: $schema=schema.json
+
+- id: my-media-row
+  sees: A row of your libraries that open when picked
+  page: home
+  api: [BuildGetViewsRequest]
+  screens: [home]
+  unit: [tests/source/unit/home/homeSections.spec.bs]
+  rta: [tests/rta/specs/focus.spec.js, tests/rta/specs/home-failure.spec.js]
+
+- id: continue-watching-row
+  sees: A row of what you started and did not finish
+  page: home
+  fixture: [A partly watched video]
+  api: [BuildGetResumeItemsRequest]
+  screens: [home]
+  unit: [tests/source/unit/home/homeSections.spec.bs]
+  rta:
+    owed: No test checks what the row holds
+
+- id: next-up-row
+  sees: A row with the next episode of each show you are watching
+  page: home
+  fixture: [A partly watched show]
+  screens: [home]
+  unit:
+    [
+      tests/source/unit/api/items-nextUp*.spec.bs,
+      tests/source/unit/api/items-hasWatchedRegularEpisode.spec.bs,
+    ]
+  rta:
+    owed: No test checks what the row holds
+
+- id: next-up-max-days
+  sees: Choose how long a show stays in Next Up after you last watched it
+  page: home
+  fixture: [A show last watched some days ago]
+  settings:
+    uiDetailsMaxDaysNextUp:
+      owed: home with a limit that drops a show from Next Up
+  screens:
+    owed: home with the setting changed
+  unit: [tests/source/unit/api/items-nextUpParams.spec.bs]
+  rta: [tests/rta/specs/home-page-settings.spec.js]
+
+- id: next-up-rewatching
+  sees: Next Up can include shows you are watching again
+  page: home
+  fixture: [A fully watched show being watched again]
+  settings:
+    uiDetailsEnableRewatchingNextUp:
+      owed: home with it on and a show being rewatched
+  screens:
+    owed: home with the setting on
+  unit: [tests/source/unit/api/items-nextUpParams.spec.bs]
+  rta:
+    owed: home-page-settings lists its choices but does not change it
+
+- id: recently-added-rows
+  sees: A row of the newest items for each library
+  page: home
+  api: [BuildGetLatestMediaRequest]
+  screens:
+    owed: home stops above these rows
+  unit: [tests/source/unit/home/latestRows.spec.bs]
+  rta: [tests/rta/specs/home-failure.spec.js]
+
+- id: home-row-limit
+  sees: Choose the most items Recently Added, On Now and Active Recordings can hold
+  page: home
+  settings:
+    uiHomeRowLimit:
+      owed: home with a row short enough to show its end
+  screens:
+    owed: home with the setting changed
+  unit: [tests/source/unit/home/homePageSettings.spec.bs]
+  rta:
+    owed: home-page-settings lists its choices but does not change it
+
+- id: home-web-arrangement
+  sees: Home's rows follow the order you set in Jellyfin's web client
+  page: home
+  fixture: [A user with a custom Home arrangement]
+  settings:
+    uiHomeUseWebArrangement:
+      owed: home with it off for a user with a custom arrangement
+  screens:
+    owed: home for a user with a custom arrangement
+  unit: [tests/source/unit/utils/homeSlots.spec.bs, tests/source/unit/home/homeSections.spec.bs]
+  rta:
+    owed: No test compares the rows with the web client's order
+
+- id: home-row-layout
+  sees: Choose rows that run to the screen's edges or the original inset rows
+  page: home
+  settings:
+    uiRowLayout:
+      owed: home with the full width layout
+  screens:
+    owed: home with the full width layout
+  unit:
+    [
+      tests/source/unit/home/homeRowLayout.spec.bs,
+      tests/source/unit/components/home/HomeRowListLayout.spec.bs,
+    ]
+  rta: [tests/rta/specs/home-page-settings.spec.js, tests/rta/specs/settings-reach-screen.spec.js]
+
+- id: home-episode-images
+  sees: Choose the episode's or the show's picture in Continue Watching and Next Up
+  page: home
+  fixture: [A partly watched show]
+  settings:
+    uiGeneralEpisodeImages:
+      owed: home with an episode in Next Up and each choice
+  screens:
+    owed: home with the setting changed
+  unit: [tests/source/unit/utils/rowItemImage.spec.bs]
+  rta:
+    owed: home-page-settings lists its choices but does not change it
+
+- id: home-settings-menu
+  sees: A menu on Home changes Home's own settings on the spot
+  page: home
+  screens: [homeGearMenu]
+  unit:
+    [tests/source/unit/home/homePageSettings.spec.bs, tests/source/unit/utils/pageSettings.spec.bs]
+  rta: [tests/rta/specs/home-page-settings.spec.js, tests/rta/specs/overhang-cluster.spec.js]
+
+- id: favorites-tab
+  sees: A Favorites tab on Home with a row for each kind of favorite
+  page: favorites
+  fixture: [Favorites of several kinds]
+  screens: [homeFavorites]
+  unit: [tests/source/unit/components/FavoritesRows.spec.bs]
+  rta: [tests/rta/specs/home-failure.spec.js, tests/rta/specs/library-tab-link.spec.js]
+
+- id: play-from-home
+  sees: Press Play on a tile to start it without opening its page
+  page:
+    owed: The home page does not mention the Play button
+  screens:
+    none: The tile looks the same and playback is the player's screen
+  unit:
+    [
+      tests/source/integration/quickplay.spec.bs,
+      tests/source/unit/utils/quickplayLibrary.spec.bs,
+      tests/source/unit/utils/quickplayOutcome.spec.bs,
+    ]
+  rta: [tests/rta/specs/playback-start.spec.js]
+
+- id: home-row-retry
+  sees: A Home row that could not load says so and OK tries again
+  page:
+    owed: No page covers it
+  screens:
+    owed: home with a failed row
+  unit: [tests/source/unit/home/homeRowFailure.spec.bs]
+  rta: [tests/rta/specs/home-failure.spec.js]
+
+- id: row-start-shortcut
+  sees: The Replay button jumps back to the first item of a Home row
+  page:
+    owed: No page covers it
+  screens:
+    none: Only the focus moves
+  unit:
+    owed: No spec covers the key
+  rta:
+    owed: No test presses Replay on a Home row
+
+- id: row-wrap
+  sees: Going past the end of a row returns to its start
+  page:
+    owed: No page covers it
+  screens:
+    none: Only the focus moves
+  unit: [tests/source/unit/utils/rowListWrap.spec.bs]
+  rta:
+    owed: No test goes past the end of a row
+
+- id: exit-confirm
+  sees: Back on Home asks before closing JellyRock
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen shows the question
+  unit:
+    owed: No spec covers when it opens
+  rta:
+    owed: deeplink only opens it to land a cast under it, and no test answers it

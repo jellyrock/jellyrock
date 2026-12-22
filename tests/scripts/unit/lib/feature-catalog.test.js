@@ -9,6 +9,7 @@ import {
   CATALOG_DIR,
   checkCatalog,
   countGaps,
+  groupProblems,
   settingNames,
   versionedRequests,
 } from '../../../../scripts/lib/feature-catalog.js';
@@ -107,6 +108,26 @@ describe('checkCatalog', () => {
   it('names the file for text that is not YAML', () => {
     expect(check('- id: [').problems).toEqual([
       expect.stringMatching(/^group0\.yml: not valid YAML/),
+    ]);
+  });
+});
+
+describe('groupProblems', () => {
+  const groups = [{ id: 'one' }, { id: 'two' }];
+
+  it('passes a file for every group and no other', () => {
+    expect(groupProblems(['one.yml', 'two.yml'], groups)).toEqual([]);
+  });
+
+  it('names a file that is no group', () => {
+    expect(groupProblems(['one.yml', 'two.yml', 'tow.yml'], groups)).toEqual([
+      expect.stringMatching(/^tow\.yml: not a group/),
+    ]);
+  });
+
+  it('names a group with no file', () => {
+    expect(groupProblems(['one.yml'], groups)).toEqual([
+      expect.stringMatching(/^two\.yml: missing/),
     ]);
   });
 });

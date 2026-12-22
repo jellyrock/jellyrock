@@ -1,0 +1,260 @@
+# yaml-language-server: $schema=schema.json
+
+- id: library-tabs
+  sees: Tabs across the top of a library switch between the ways to browse it
+  page: browse-a-library
+  screens: [libraryGrid, moviesLibraryGrid, tvLibraryShows, playlistsLibrary]
+  unit:
+    [
+      tests/source/unit/GridView/presenterTabs.spec.bs,
+      tests/source/unit/GridView/libraryTab.spec.bs,
+    ]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: library-default-tab
+  sees: Choose which tab a library opens on, or follow the choice made on the Jellyfin website
+  page: browse-a-library
+  screens: [moviesLibraryGearMenu, tvLibraryGearMenu, musicLibraryGearMenu]
+  unit:
+    [
+      tests/source/unit/GridView/gridQuery.spec.bs,
+      tests/source/unit/GridView/libraryTab.spec.bs,
+      tests/source/integration/migration/LibraryTabMigration.spec.bs,
+    ]
+  rta: [tests/rta/specs/default-tab.spec.js]
+
+- id: library-settings-menu
+  sees: A menu on the settings icon changes how the library on screen looks
+  page: browse-a-library
+  screens:
+    [moviesLibraryGearMenu, tvLibraryGearMenu, musicLibraryGearMenu, playlistsLibraryGearMenu]
+  unit: [tests/source/unit/utils/pageSettings.spec.bs]
+  rta: [tests/rta/specs/page-settings.spec.js, tests/rta/specs/overhang-cluster.spec.js]
+
+- id: library-favorites-tab
+  sees: A tab of the favorites in a library
+  page: browse-a-library
+  screens: [moviesLibraryFavorites, tvLibraryFavorites]
+  unit:
+    [
+      tests/source/unit/GridView/presenterTabs.spec.bs,
+      tests/source/unit/GridView/GenericPresenter.spec.bs,
+    ]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: library-collections-tab
+  sees: A tab of the collections in a movie or TV library
+  server: '12.0.0'
+  page: jellyfin-12
+  fixture: [A collection of movies, A collection of shows]
+  screens:
+    owed: The movie and TV Collections tabs are wanted screens and not registered yet
+  unit:
+    [
+      tests/source/unit/GridView/collectionsView.spec.bs,
+      tests/source/unit/GridView/MoviePresenterCollections.spec.bs,
+      tests/source/unit/GridView/TVShowPresenterCollections.spec.bs,
+    ]
+  rta:
+    owed: No test opens the Collections tab
+
+- id: library-genres-tab
+  sees: A row of titles for each genre, with a View All tile that opens the whole genre
+  page: browse-a-library
+  screens: [moviesLibraryGenres, tvLibraryGenres]
+  unit:
+    [
+      tests/source/unit/components/ItemGrid/LoadItemsTask2.spec.bs,
+      tests/source/unit/GridView/libraryRows.spec.bs,
+    ]
+  rta: [tests/rta/specs/library-tabs.spec.js, tests/rta/specs/genre-skeleton.spec.js]
+
+- id: library-studios-networks-tab
+  sees: Browse movies by studio or shows by network, and open one to see its titles
+  page: browse-a-library
+  screens: [moviesLibraryStudios, tvLibraryNetworks]
+  unit: [tests/source/unit/GridView/presenterTabs.spec.bs]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: collections-library
+  sees: A library of collections, with a tab for the favorite ones
+  page: browse-a-library
+  fixture: [A Collections library]
+  screens:
+    owed: The Collections library is a wanted screen and not registered yet
+  unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: playlists-library
+  sees: A library of playlists, with a tab for the favorite ones
+  page: browse-a-library
+  fixture: [A playlist]
+  screens: [playlistsLibrary]
+  unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: music-videos-library
+  sees: Browse music videos by folder or all in one list
+  page: browse-a-library
+  fixture: [A music video library]
+  screens:
+    owed: The music video tabs are wanted screens and not registered yet
+  unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
+  rta: [tests/rta/specs/library-tabs.spec.js]
+
+- id: home-videos-and-folders
+  sees: Browse a home video or mixed library folder by folder
+  page:
+    owed: browse-a-library only gives its number of items per row
+  fixture: [A home video library with folders]
+  screens:
+    owed: The home video library is a wanted screen and not registered yet
+  unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
+  rta:
+    owed: No test opens a home video library or a folder in it
+
+- id: movies-grid-with-details
+  sees: A movie library layout that shows the focused movie's details above the posters
+  page: browse-a-library
+  screens:
+    owed: No registry screen shows a library in this layout
+  unit: [tests/source/unit/GridView/MoviePresenter.spec.bs]
+  rta: [tests/rta/specs/page-settings.spec.js, tests/rta/specs/backdrop-mode.spec.js]
+
+- id: library-items-per-row
+  sees: Choose how many posters or covers fit across a library tab
+  page: browse-a-library
+  screens: [moviesLibraryDense, moviesLibraryLarge]
+  unit: [tests/source/unit/GridView/libraryGrid.spec.bs]
+  rta: [tests/rta/specs/page-settings.spec.js]
+
+- id: library-item-titles
+  sees: Show or hide the title under each item in every library
+  page: browse-a-library
+  settings:
+    itemGridShowTitles: [moviesLibraryDense]
+  screens: [moviesLibraryDense, moviesLibraryLarge]
+  unit:
+    owed: No spec checks that the setting hides the titles
+  rta: [tests/rta/specs/page-settings.spec.js]
+
+- id: library-focused-item-info
+  sees: A line above the grid gives the focused item's title, year, rating and length
+  page: browse-a-library
+  screens: [moviesLibraryGrid, tvLibraryShows]
+  unit:
+    [tests/source/unit/GridView/itemSummary.spec.bs, tests/source/unit/utils/headerStrip.spec.bs]
+  rta: [tests/rta/specs/header-strip.spec.js]
+
+- id: library-item-count
+  sees: Your place in a library list, such as 12 of 240
+  page: browse-a-library
+  settings:
+    itemGridShowItemCount:
+      owed: A library grid such as moviesLibraryGrid with the count off
+  screens: [moviesLibraryGrid, tvLibraryShows]
+  unit: [tests/source/unit/utils/headerStrip.spec.bs]
+  rta: [tests/rta/specs/settings-reach-screen.spec.js, tests/rta/specs/header-strip.spec.js]
+
+- id: library-sort
+  sees: Sort a library tab, in either direction, and find it sorted the same way next time
+  page: browse-a-library
+  screens:
+    [moviesLibrarySortMenu, tvLibrarySortMenu, musicLibrarySortMenu, playlistsLibrarySortMenu]
+  unit:
+    [
+      tests/source/unit/GridView/librarySortMenu.spec.bs,
+      tests/source/unit/utils/displaySettings.spec.bs,
+    ]
+  rta: [tests/rta/specs/header-strip.spec.js, tests/rta/specs/library-tabs.spec.js]
+
+- id: library-filter
+  sees: Narrow a library tab by watched status, genre, parental rating or year, and clear every filter at once
+  page: browse-a-library
+  screens:
+    [
+      moviesLibraryFilterMenu,
+      tvLibraryFilterMenu,
+      musicLibraryFilterMenu,
+      playlistsLibraryFilterMenu,
+    ]
+  unit:
+    [
+      tests/source/unit/GridView/libraryFilterMenu.spec.bs,
+      tests/source/unit/GridView/gridQuery.spec.bs,
+      tests/source/unit/utils/sessionFilters.spec.bs,
+    ]
+  rta: [tests/rta/specs/header-strip.spec.js, tests/rta/specs/library-tabs.spec.js]
+
+- id: filter-by-audio-language
+  sees: Filter a movie library by audio or subtitle language
+  server: '12.0.0'
+  page: jellyfin-12
+  fixture: [Movies with more than one audio language, Movies with more than one subtitle language]
+  screens:
+    owed: moviesLibraryFilterMenu does not open the language filters
+  unit: [tests/source/unit/utils/languageFilters.spec.bs]
+  rta:
+    owed: No test picks a language filter
+
+- id: library-letter-rail
+  sees: Pick a letter beside the grid to list only what starts with it
+  page:
+    owed: browse-a-library names the letter rail but does not say how to use it
+  screens: [moviesLibraryGrid]
+  unit: [tests/source/unit/GridView/gridPage.spec.bs]
+  rta:
+    [
+      tests/rta/specs/library-tabs.spec.js,
+      tests/rta/specs/header-strip.spec.js,
+      tests/rta/specs/page-settings.spec.js,
+    ]
+
+- id: library-voice-filter
+  sees: Say a title to narrow the library on screen, and say All to end it
+  page:
+    owed: browse-a-library only says that Clear filters ends a voice search
+  screens:
+    owed: No registry screen shows a library narrowed by voice
+  unit: [tests/source/unit/GridView/gridQuery.spec.bs]
+  rta: [tests/rta/specs/header-strip.spec.js]
+
+- id: library-return-to-first
+  sees: Press Replay to go back to the first item of a long list
+  page: browse-a-library
+  settings:
+    itemGridReset:
+      none: It changes how the list moves to the top and not what any screen shows
+  screens:
+    none: It is a movement, so a picture shows nothing new
+  unit:
+    owed: No spec covers Replay in a library
+  rta: [tests/rta/specs/library-tabs.spec.js, tests/rta/specs/header-strip.spec.js]
+
+- id: library-quick-play
+  sees: Press Play on the remote to play the focused item without opening its page
+  page:
+    owed: Only live-tv describes it, and only for channels
+  screens:
+    none: The press opens the player, so no library screen changes
+  unit:
+    [
+      tests/source/integration/quickplay.spec.bs,
+      tests/source/unit/utils/quickplayLibrary.spec.bs,
+      tests/source/unit/utils/quickplayOutcome.spec.bs,
+    ]
+  rta: [tests/rta/specs/playback-start.spec.js]
+
+- id: library-load-retry
+  sees: A library that is slow says so, and one that fails to load offers Try again
+  page:
+    owed: No page covers it
+  screens:
+    owed: No registry screen shows a failed or slow library
+  unit: [tests/source/unit/GridView/gridPaging.spec.bs]
+  rta:
+    [
+      tests/rta/specs/fail-requests.spec.js,
+      tests/rta/specs/slow-library.spec.js,
+      tests/rta/specs/grid-paging.spec.js,
+    ]

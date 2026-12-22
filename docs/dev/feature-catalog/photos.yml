@@ -1,0 +1,70 @@
+# yaml-language-server: $schema=schema.json
+
+- id: photo-library
+  sees: Browse a photo library's albums and photos
+  page: photos
+  fixture: [A photo library]
+  screens:
+    owed: The photo library is a wanted screen and not registered yet
+  unit:
+    owed: No spec covers the photo library
+  rta:
+    owed: No test browses a photo library
+
+- id: photo-album-page
+  sees: An album's page with a row of its photos
+  page: photos
+  fixture: [A photo album]
+  screens:
+    owed: No registry screen opens a photo album
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta:
+    owed: Tests start a slideshow from the page but do not check the row
+
+- id: photo-page
+  sees: A photo's page with its size, camera, year and album
+  page:
+    owed: photos does not mention the page
+  fixture: [A photo with camera details]
+  screens:
+    owed: No registry screen opens a photo's page
+  unit:
+    owed: Specs cover its rows and not these facts
+  rta:
+    owed: Tests open the page but do not check these facts
+
+- id: photo-viewer
+  sees: Look at a photo full screen, with Left and Right moving through an album's photos
+  page: photos
+  fixture: [A photo library]
+  screens:
+    owed: No registry screen shows a photo full screen
+  unit: [tests/source/integration/playbackStart.spec.bs]
+  rta: [tests/rta/specs/in-screen-action-waits.spec.js]
+
+- id: photo-slideshow
+  sees: Play an album's photos as a slideshow, and pause it with the Play key
+  page: photos
+  fixture: [A photo album]
+  settings:
+    photosSlideshow:
+      none: It changes how photos advance and not how a screen looks
+  screens:
+    none: A slide looks the same as a single photo
+  unit:
+    owed: No spec covers how the slideshow advances or pauses
+  rta: [tests/rta/specs/in-screen-action-waits.spec.js]
+
+- id: photo-random-order
+  sees: Show an album's photos in random order
+  page: photos
+  fixture: [A photo album]
+  settings:
+    photosRandom:
+      none: It changes the order of photos and not how a screen looks
+  screens:
+    none: A slide looks the same in any order
+  unit:
+    owed: No spec covers the random order
+  rta:
+    owed: No test shuffles an album

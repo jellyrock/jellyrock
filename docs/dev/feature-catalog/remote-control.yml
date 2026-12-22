@@ -1,0 +1,363 @@
+# yaml-language-server: $schema=schema.json
+
+- id: cast-play
+  sees: Send something from another Jellyfin app and it plays on your TV
+  page: cast-to-jellyrock
+  screens:
+    none: Playback looks the same as when started on the Roku
+  unit:
+    [
+      tests/source/unit/remotecontrol/remoteCommand.spec.bs,
+      tests/source/unit/remotecontrol/remoteDispatch.spec.bs,
+    ]
+  rta:
+    owed: Only the SyncPlay and signed-out specs send a server command, and none covers a plain cast
+
+- id: cast-controls
+  sees: Pause, seek, skip or stop from the app you cast with
+  page: cast-to-jellyrock
+  screens:
+    none: The player looks the same as with the Roku remote
+  unit:
+    [
+      tests/source/unit/remotecontrol/remoteCommand.spec.bs,
+      tests/source/unit/remotecontrol/remoteDispatch.spec.bs,
+    ]
+  rta:
+    owed: No test controls ordinary playback from another session
+
+- id: cast-navigation
+  sees: Go Home, open Search or Settings, or go back from another Jellyfin app
+  page: cast-to-jellyrock
+  screens:
+    none: It opens screens that have entries of their own
+  unit: [tests/source/unit/remotecontrol/remoteCommand.spec.bs]
+  rta:
+    owed: sign-in-landing only checks that it is ignored while signed out
+
+- id: display-mirroring
+  sees: Item pages you open in another Jellyfin app open on the TV too
+  page: cast-to-jellyrock
+  screens:
+    none: It opens the ordinary details screen
+  unit:
+    [tests/source/unit/remotecontrol/remoteCommand.spec.bs, tests/source/unit/replayRoute.spec.bs]
+  rta:
+    owed: sign-in-landing only checks that it is ignored while signed out
+
+- id: cast-messages
+  sees: A message sent from Jellyfin shows on the TV
+  page: cast-to-jellyrock
+  screens:
+    owed: No registry screen shows a message from another device
+  unit:
+    [
+      tests/source/unit/remotecontrol/remoteCommand.spec.bs,
+      tests/source/unit/remotecontrol/remoteDispatch.spec.bs,
+    ]
+  rta:
+    owed: No test sends a message
+
+- id: cast-https
+  sees: Casting works with a server that uses HTTPS
+  page: cast-to-jellyrock
+  fixture: [An HTTPS server, The JellyRock Companion plugin]
+  screens:
+    none: It looks the same as on an HTTP server
+  unit: [tests/source/unit/remotecontrol/remoteProtocol.spec.bs]
+  rta:
+    owed: No test runs against an HTTPS server with the plugin
+
+- id: cast-while-closed
+  sees: Cast to your Roku while JellyRock is closed and it opens on what you picked
+  page: cast-to-jellyrock
+  fixture: [The JellyRock Companion plugin]
+  screens:
+    none: It opens screens that have entries of their own
+  unit: [tests/source/unit/remotecontrol/remoteProtocol.spec.bs]
+  rta:
+    owed: sign-in-landing covers the launch itself but not a cast through the plugin
+
+- id: deep-link-open
+  sees: A link from a script or smart home opens an item or a library
+  page: deep-linking
+  screens:
+    none: It opens screens that have entries of their own
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta: [tests/rta/specs/deeplink.spec.js]
+
+- id: deep-link-play
+  sees: A link starts an item playing
+  page: deep-linking
+  screens:
+    none: Playback looks the same as when started on the Roku
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta: [tests/rta/specs/deeplink.spec.js]
+
+- id: deep-link-shuffle
+  sees: A link shuffles an album, a playlist, an artist or a library
+  page: deep-linking
+  screens:
+    none: Playback looks the same as when started on the Roku
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta:
+    owed: deeplink only checks that a movie cannot be shuffled
+
+- id: deep-link-trailer
+  sees: A link plays an item's trailer
+  page: deep-linking
+  fixture: [A movie with a trailer]
+  screens:
+    none: Playback looks the same as when started on the Roku
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta:
+    owed: No test sends a trailer link
+
+- id: deep-link-instant-mix
+  sees: A link starts an instant mix based on a song, album or artist
+  page: deep-linking
+  screens:
+    none: Playback looks the same as when started on the Roku
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta: [tests/rta/specs/deeplink.spec.js]
+
+- id: deep-link-library-tab
+  sees: A link can name the tab a library opens on
+  page: deep-linking
+  screens:
+    none: It opens a library tab that has an entry of its own
+  unit: [tests/source/unit/replayRoute.spec.bs, tests/source/unit/GridView/libraryTab.spec.bs]
+  rta: [tests/rta/specs/library-tab-link.spec.js]
+
+- id: deep-link-switch-server
+  sees: A link to something on another saved server asks before it switches
+  page: deep-linking
+  fixture: [A second Jellyfin server]
+  screens:
+    owed: No registry screen shows the question
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta:
+    owed: sign-in-waits only cancels a switch while it waits
+
+- id: deep-link-after-sign-in
+  sees: A link that arrives while you are signed out opens once you sign in
+  page: deep-linking
+  screens:
+    none: It opens screens that have entries of their own
+  unit: [tests/source/unit/replayRoute.spec.bs]
+  rta: [tests/rta/specs/sign-in-landing.spec.js]
+
+- id: voice-playback-control
+  sees: Play, pause, stop, seek or start over by voice
+  page: voice-control
+  screens:
+    none: The player looks the same as with the Roku remote
+  unit: [tests/source/unit/utils/voiceTransport.spec.bs]
+  rta:
+    owed: syncplay-controls sends one voice fast-forward in a group, and nothing covers ordinary playback
+
+- id: voice-next-and-skip
+  sees: Say next for the next item, or skip to pass an intro
+  page: voice-control
+  screens:
+    none: The player looks the same as with the Roku remote
+  unit:
+    owed: No spec covers the voice next and skip commands
+  rta:
+    owed: No test sends them
+
+- id: voice-favorite
+  sees: Say like or dislike to add or remove a favorite while it plays
+  page: voice-control
+  screens:
+    owed: No registry screen shows the answer
+  unit:
+    owed: No spec covers the voice like and dislike commands
+  rta:
+    owed: No test sends them
+
+- id: voice-whats-playing
+  sees: Ask what is playing and get its title
+  page: voice-control
+  screens:
+    none: Roku gives the answer
+  unit: [tests/source/unit/utils/voiceTransport.spec.bs]
+  rta:
+    owed: No test asks
+
+- id: syncplay-icon
+  sees: A SyncPlay icon shows when a group exists, when you are in one and when it is unavailable
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens: [home]
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayMenu.spec.bs,
+      tests/source/unit/components/JROverhangIcon.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]
+
+- id: syncplay-join
+  sees: Pick a group to join it and watch what it is watching
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    owed: No registry screen shows the group list
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayMenu.spec.bs,
+      tests/source/unit/syncplay/syncPlayGroup.spec.bs,
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]
+
+- id: syncplay-new-group
+  sees: Start a SyncPlay group and give it a name
+  page: syncplay
+  screens:
+    owed: No registry screen shows the SyncPlay menu or the name keyboard
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayMenu.spec.bs,
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]
+
+- id: syncplay-leave
+  sees: Leave the group from the SyncPlay icon or from the player's gear
+  page: syncplay
+  screens:
+    owed: No registry screen shows Leave Group
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayMenu.spec.bs,
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-menu.spec.js, tests/rta/specs/syncplay-controls.spec.js]
+
+- id: syncplay-play-to-group
+  sees: What you play while in a group plays for everyone, and asks first if you had stepped out
+  page: syncplay
+  screens:
+    owed: No registry screen shows the Play for Everyone question
+  unit:
+    [
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+      tests/source/unit/syncplay/syncPlayQueue.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]
+
+- id: syncplay-cast-to-group
+  sees: Something cast to your Roku while you are in a group plays for the group
+  page: syncplay
+  screens:
+    none: Playback looks the same as any group playback
+  unit: [tests/source/unit/components/SyncPlayManager.spec.bs]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]
+
+- id: syncplay-controls
+  sees: Pause, seek or change item and the whole group follows, and you follow the others
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    none: The player looks the same as outside a group
+  unit:
+    [
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+      tests/source/unit/components/video/OSDGroupSteps.spec.bs,
+      tests/source/unit/syncplay/syncPlayPlayer.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-controls.spec.js]
+
+- id: syncplay-stay-in-step
+  sees: Your Roku corrects itself when it runs ahead of or behind the group
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    none: The picture only holds or jumps for a moment
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayConverge*.spec.bs,
+      tests/source/unit/syncplay/syncPlayTime.spec.bs,
+      tests/source/unit/syncplay/syncPlayPlayback.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-correction.spec.js, tests/rta/specs/syncplay-reload.spec.js]
+
+- id: syncplay-time-offset
+  sees: Shift your playback to make up for a TV or speakers that lag behind the group
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  settings:
+    playbackSyncPlayTimeOffsetMs:
+      owed: The player's gear menu in a group with an offset set
+  screens:
+    owed: osdGearMenu in a group
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayOffset.spec.bs,
+      tests/source/unit/utils/playbackSettingsMenu.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-controls.spec.js]
+
+- id: syncplay-resume
+  sees: Step out of the group's video and rejoin it later where the group is
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    owed: No registry screen shows Resume with Group
+  unit:
+    [
+      tests/source/unit/syncplay/syncPlayMenu.spec.bs,
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]
+
+- id: syncplay-group-mark
+  sees: A mark beside the player's clock shows whether you are following the group
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    owed: osd in a group
+  unit: [tests/source/unit/components/video/OSDGroupSteps.spec.bs]
+  rta: [tests/rta/specs/syncplay-controls.spec.js]
+
+- id: syncplay-repeat-shuffle
+  sees: Set repeat and shuffle for the whole group from the player's gear
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    owed: osdGearMenu in a group
+  unit:
+    [
+      tests/source/unit/utils/playbackSettingsMenu.spec.bs,
+      tests/source/unit/components/SyncPlayManager.spec.bs,
+    ]
+  rta: [tests/rta/specs/syncplay-controls.spec.js]
+
+- id: syncplay-member-notices
+  sees: A message says when someone joins or leaves the group
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    owed: No registry screen shows the message
+  unit: [tests/source/unit/components/SyncPlayManager.spec.bs]
+  rta:
+    owed: No test checks the message when another member joins or leaves
+
+- id: syncplay-rejoin
+  sees: JellyRock puts you back in the group after a lost connection and says so
+  page: syncplay
+  fixture: [A second Jellyfin session in a SyncPlay group]
+  screens:
+    owed: No registry screen shows the reconnected message
+  unit: [tests/source/unit/components/SyncPlayManager.spec.bs]
+  rta:
+    owed: No test drops the connection while in a group
+
+- id: syncplay-leave-at-launch
+  sees: If you closed JellyRock while in a group, it leaves that group at the next start and says so
+  page: syncplay
+  screens:
+    owed: No registry screen shows the message
+  unit: [tests/source/integration/SyncPlayStaleMembership.spec.bs]
+  rta: [tests/rta/specs/syncplay-menu.spec.js]

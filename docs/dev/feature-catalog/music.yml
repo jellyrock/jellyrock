@@ -1,0 +1,130 @@
+# yaml-language-server: $schema=schema.json
+
+- id: music-library-tabs
+  sees: Browse music by album, album artist, artist or genre
+  page: music
+  screens: [musicLibraryAlbums, musicLibraryAlbumArtists, musicLibraryArtists, musicLibraryGenres]
+  unit:
+    [
+      tests/source/unit/GridView/MusicPresenter.spec.bs,
+      tests/source/integration/migration/MusicViewMigration.spec.bs,
+    ]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: artist-page
+  sees: An artist's page with their albums, the albums they appear on, songs and similar artists
+  page: item-details
+  screens: [musicArtistDetails]
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: album-page
+  sees: An album's page with its songs and more albums by the artist
+  page: music
+  screens: [musicAlbumDetails]
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: song-page
+  sees: A song's page with the other songs on its album
+  page: music
+  screens: [audioDetails]
+  unit: [tests/source/unit/extras/extrasRows.spec.bs]
+  rta: [tests/rta/specs/screens.spec.js]
+
+- id: go-to-album-or-artist
+  sees: Open a song's album or an album's artist from its page
+  page: item-details
+  screens: [audioDetails, musicAlbumDetails]
+  unit:
+    owed: No spec covers the buttons
+  rta:
+    owed: No test presses the buttons
+
+- id: song-lyrics
+  sees: A song's lyrics on its page
+  server: '10.9.0'
+  page: music
+  fixture: [A song with lyrics]
+  screens:
+    owed: audioDetails is not set up with a song that has lyrics
+  unit: [tests/source/unit/api/items-supportsLyrics.spec.bs]
+  rta:
+    owed: No test opens a song with lyrics
+
+- id: now-playing
+  sees: Play a song, album or artist on a screen with the album art, song, artist and progress
+  page: music
+  screens:
+    owed: No registry screen opens the music player
+  unit:
+    owed: No spec covers the music player's screen
+  rta: [tests/rta/specs/playback-start.spec.js]
+
+- id: music-shuffle
+  sees: Play an artist or album in random order, or shuffle what is playing
+  page: music
+  screens: [musicArtistDetails, musicAlbumDetails]
+  unit:
+    owed: No spec covers shuffling music
+  rta:
+    owed: No test shuffles music
+
+- id: instant-mix
+  sees: Play a mix of music similar to an artist, album or song
+  page: music
+  screens: [musicArtistDetails, musicAlbumDetails, audioDetails]
+  unit:
+    owed: No spec covers the mix
+  rta: [tests/rta/specs/deeplink.spec.js]
+
+- id: music-repeat
+  sees: Repeat one song or the whole list in the music player
+  page: music
+  screens:
+    owed: No registry screen opens the music player
+  unit:
+    owed: The repeat specs cover the video player only
+  rta:
+    owed: No test repeats music
+
+- id: voice-music-order
+  sees: Shuffle or repeat your music by voice
+  page: voice-control
+  screens:
+    none: The player looks the same as with the Roku remote
+  unit:
+    owed: No spec covers these voice commands
+  rta:
+    owed: No test sends them
+
+- id: music-seek
+  sees: Move to another point in a song on the progress bar
+  page:
+    owed: music covers only the problems with seeking and not how to do it
+  screens:
+    owed: No registry screen opens the music player
+  unit: [tests/source/unit/utils/audioSeek.spec.bs]
+  rta: [tests/rta/specs/audio-seek.spec.js, tests/rta/specs/in-screen-action-waits.spec.js]
+
+- id: music-screensaver
+  sees: A screensaver with the album art while music plays
+  page: music
+  screens:
+    owed: No registry screen shows it
+  unit:
+    owed: No spec covers it
+  rta:
+    owed: No test waits for it
+
+- id: mixed-playlist
+  sees: A playlist with songs and videos plays each in its own player, one after another
+  page:
+    owed: No page covers it
+  fixture: [A playlist with songs and videos]
+  screens:
+    none: Each player looks as it always does, so a picture shows nothing new
+  unit:
+    owed: No spec covers moving from a song to a video
+  rta:
+    owed: No test plays a mixed playlist
