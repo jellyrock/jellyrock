@@ -3533,6 +3533,20 @@ Local device runs keep their history (run ledgers, run records and consoles, mea
 
 CI device jobs set `DEVICE_STATE_IN_CHECKOUT=1` and keep `.device-runs/` in the checkout: the job uploads that run's `runs.jsonl` for the PR time check, and on a self-hosted runner a per-user ledger is never cleared, so each upload would carry every past run. `RTA_STATE_ROOT` still wins over both. The script suite points `XDG_STATE_HOME` at a temporary folder, and its isolation cases prove the redirect; its write guard does not watch the shared folder, because a device run in another checkout writes there legitimately and failed the suite in a reproduction. Ruled out: merging each checkout's old history on its first run, since a checkout with no further runs never merges and two that start together race.
 
+## decision-id: syncplay-join-only-when-asked
+
+**date**: 2026-12-22
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayState.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A SyncPlay group update is acted on only when the member is in a group, or while a join or new group this app run asked for waits for its answer (`syncPlayState.takesUpdate()`). `GroupLeft` and `NotInGroup` are always taken, since the Leave posted at launch for the last session's group is answered to a member in no group. A leave does not clear a pending ask: a join made right after launch must survive that answer.
+
+Why: a join can arrive that this app run never asked for. The Companion plugin sends its last unconfirmed batch again, and a relaunched app has confirmed nothing, so on an HTTPS server a relaunch seconds after an exit received the old `GroupJoined`, `PlayQueue` and `Unpause`, mounted the player, and was then dropped from the group by its own launch-time Leave. Jellyfin 10.7.0 to 10.7.2 also rejoin a session when its socket connects (`OnSessionControllerConnected()` in the server's `SyncPlayManager.cs`); from 10.7.3 to 12.4 a `GroupJoined` answers only that session's own New or Join (read from the server's source at those tags, 2026-12-22).
+
+Ruled out: saving the plugin confirmation to the registry (it misses frames queued while the app was closed and adds a registry write per batch); having the plugin drop its held batch when a new app run polls (older plugins stay as they are, and a cast sent to wake the app could be dropped); answering an unasked join with a Leave (it can race a real join made right after launch); and a carve-out for 10.7.0 to 10.7.2 (the flaw would stay there).
+
+Check again if a server version starts joining sessions by itself, for example to restore a group after a server restart: the rule would ignore that join. The 10.7.0 to 10.7.2 path is by reading only; no such server was run.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
