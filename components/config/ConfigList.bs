@@ -38,7 +38,7 @@ end sub
 sub configListShowDialog(configField)
   m.configField = configField
   isPassword = configField.type = "password"
-  m.dialog = showKeyboardDialog(configField.label, "onConfigValueEntered", configField.value, isPassword)
+  m.dialog = showKeyboardDialog(DialogId.SIGN_IN_FIELD, configField.label, "onConfigValueEntered", configField.value, isPassword)
 end sub
 
 sub onConfigValueEntered()

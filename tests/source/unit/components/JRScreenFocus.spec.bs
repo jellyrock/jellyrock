@@ -121,7 +121,7 @@ namespace tests
 
     @it("leaves the focus on the dialog when the router claims focus after a navigation settles")
     function _()
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
 
       taken = m.screen.callFunc("handleFocus", { routerFocused: true })
@@ -135,7 +135,7 @@ namespace tests
     @it("leaves the focus on the dialog on the first call after the view is shown")
     function _()
       m.screen.callFunc("onViewOpen", {})
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
 
       taken = m.screen.callFunc("handleFocus", { routerFocused: true })
@@ -153,7 +153,7 @@ namespace tests
     @it("keeps the dialog focused through onViewOpen, then focuses the new screen when it closes")
     function _()
       m.child.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
       arrived = m.arriveUnderDialog("onViewOpen")
 
@@ -171,7 +171,7 @@ namespace tests
     @it("keeps the dialog focused through onViewResume, then focuses the resumed screen when it closes")
     function _()
       m.child.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
       arrived = m.arriveUnderDialog("onViewResume")
 
@@ -189,7 +189,7 @@ namespace tests
     @it("gives the focus back to the opener when no navigation happened")
     function _()
       m.child.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
 
       dialog.callFunc("cancelDialog")
@@ -204,7 +204,7 @@ namespace tests
       innerChild.focusable = true
       m.global.activeRoutedView = m.screen
       innerChild.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
 
       dialog.callFunc("cancelDialog")
@@ -215,7 +215,7 @@ namespace tests
     @it("gives the focus back to a node outside every screen")
     function _()
       m.overlay.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
 
       dialog.callFunc("cancelDialog")
@@ -348,7 +348,7 @@ namespace tests
     function _()
       host = m.mountHost(m.mountedIn)
       host.opener.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain(), "precondition: the confirm holds the focus")
 
       host.callFunc("onScreensaverExited")

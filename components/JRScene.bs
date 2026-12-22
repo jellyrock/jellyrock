@@ -1107,7 +1107,7 @@ sub showExitConfirmation()
   ' guard is a line and the failure mode is two dialogs sharing one node id.
   if isValid(m.exitDialog) then return
 
-  m.exitDialog = showConfirmDialog(translate(translationKeys.LabelExitJellyrock), translate(translationKeys.MessageConfirmExit), "onExitConfirmResult", translate(translationKeys.ButtonExit), translate(translationKeys.ButtonCancel))
+  m.exitDialog = showConfirmDialog(DialogId.EXIT_CONFIRM, translate(translationKeys.LabelExitJellyrock), translate(translationKeys.MessageConfirmExit), "onExitConfirmResult", translate(translationKeys.ButtonExit), translate(translationKeys.ButtonCancel))
 end sub
 
 ' Exit prompt answered. `exit` is observed by main.bs on its message port; setting
@@ -1369,7 +1369,7 @@ sub openPageMenu(focusEntryId = "" as string, isFromIcon = false as boolean)
   end for
 
   m.pageMenu = { view: view, entries: entries, ids: menu.ids, isFromIcon: isFromIcon }
-  m.pageMenuDialog = showOverflowMenu(translate(translationKeys.LabelSettings), menu.labels, "onPageMenuResult", anchor, menu.icons, focusIndex)
+  m.pageMenuDialog = showOverflowMenu(DialogId.PAGE_MENU, translate(translationKeys.LabelSettings), menu.labels, "onPageMenuResult", anchor, menu.icons, focusIndex)
   claimPageDialogForScreen(view)
 end sub
 
@@ -1419,7 +1419,7 @@ sub onPageMenuResult()
   if focusIndex < 0 then focusIndex = 0
   ' Straight from this handler: the picker takes over from the menu, focus target included.
   m.pageMenu = { view: menu.view, entry: entry, values: list.values, isFromIcon: menu.isFromIcon }
-  m.pageMenuDialog = showListDialog(list.title, list.labels, "onPageSettingPicked", focusIndex, list.selectedIndex)
+  m.pageMenuDialog = showListDialog(DialogId.PAGE_SETTING_PICKER, list.title, list.labels, "onPageSettingPicked", focusIndex, list.selectedIndex)
   claimPageDialogForScreen(menu.view)
 end sub
 
@@ -1465,7 +1465,7 @@ sub openSyncPlayMenu()
   globalServer = m.global.server
   messageKey = syncPlayMenu.channelMessageKey(globalServer.remoteChannelStatus, m.global.syncPlayManager.inGroup = true, remoteProtocol.isHttpServer(globalServer.serverUrl))
   if messageKey <> ""
-    m.syncPlayDialog = showAlertDialog(translate(translationKeys.LabelSyncPlay), translate(messageKey), "onSyncPlayAlertResult")
+    m.syncPlayDialog = showAlertDialog(DialogId.SYNCPLAY_UNAVAILABLE, translate(translationKeys.LabelSyncPlay), translate(messageKey), "onSyncPlayAlertResult")
     return
   end if
   req = GetApi().BuildGetSyncPlayGroupsRequest()
@@ -1509,7 +1509,7 @@ sub onSyncPlayGroupsFailed()
     showSyncPlayMenu(invalid)
     return
   end if
-  m.syncPlayDialog = showAlertDialog(translate(translationKeys.LabelSyncPlay), translate(translationKeys.MessageSyncPlayGroupsFailed), "onSyncPlayAlertResult")
+  m.syncPlayDialog = showAlertDialog(DialogId.SYNCPLAY_GROUPS_FAILED, translate(translationKeys.LabelSyncPlay), translate(translationKeys.MessageSyncPlayGroupsFailed), "onSyncPlayAlertResult")
 end sub
 
 ' The list arrived: the leave dialog while in a group, else the groups to join.
@@ -1530,12 +1530,12 @@ sub showSyncPlayMenu(groups as dynamic)
       end if
     end for
     m.syncPlayRows = rows
-    m.syncPlayDialog = showListDialog(titleText, labels, "onSyncPlayListResult")
+    m.syncPlayDialog = showListDialog(DialogId.SYNCPLAY_MEMBER_MENU, titleText, labels, "onSyncPlayListResult")
     return
   end if
   rows = syncPlayMenu.rowsFor(groups, syncPlayAccess())
   if rows.count() = 0
-    m.syncPlayDialog = showAlertDialog(translate(translationKeys.LabelSyncPlay), translate(translationKeys.LabelSyncPlayNoGroups), "onSyncPlayAlertResult")
+    m.syncPlayDialog = showAlertDialog(DialogId.SYNCPLAY_NO_GROUPS, translate(translationKeys.LabelSyncPlay), translate(translationKeys.LabelSyncPlayNoGroups), "onSyncPlayAlertResult")
     return
   end if
   labels = []
@@ -1549,7 +1549,7 @@ sub showSyncPlayMenu(groups as dynamic)
     end if
   end for
   m.syncPlayRows = rows
-  m.syncPlayDialog = showListDialog(translate(translationKeys.LabelSyncPlaySelectGroup), labels, "onSyncPlayListResult")
+  m.syncPlayDialog = showListDialog(DialogId.SYNCPLAY_GROUP_LIST, translate(translationKeys.LabelSyncPlaySelectGroup), labels, "onSyncPlayListResult")
 end sub
 
 sub onSyncPlayAlertResult()
@@ -1570,7 +1570,7 @@ sub onSyncPlayListResult()
   if row.action = syncPlayMenu.ACTION_NEW
     ' The group's name is the viewer's to pick: the keyboard opens with the default name in it,
     ' and OK with it creates the group as before.
-    m.syncPlayNameDialog = showKeyboardDialog(translate(translationKeys.LabelSyncPlayNewGroup), "onSyncPlayGroupNameEntered", translate(translationKeys.LabelSyncPlayDefaultGroupName, [m.global.user.name]))
+    m.syncPlayNameDialog = showKeyboardDialog(DialogId.SYNCPLAY_GROUP_NAME, translate(translationKeys.LabelSyncPlayNewGroup), "onSyncPlayGroupNameEntered", translate(translationKeys.LabelSyncPlayDefaultGroupName, [m.global.user.name]))
   else if row.action = syncPlayMenu.ACTION_RESUME
     manager.callFunc("resumeFollowing")
   else if row.action = syncPlayMenu.ACTION_LEAVE
@@ -1603,7 +1603,7 @@ sub onSyncPlayNotice(event as object)
     ' first, so that result reads as stale and cannot cancel this play.
     m.syncPlayConfirmDialog = invalid
     confirm = syncPlayMenu.confirmFor(notice)
-    m.syncPlayConfirmDialog = showConfirmDialog(translate(translationKeys.LabelSyncPlay), translate(confirm.key, confirm.params), "onSyncPlayConfirmPlayResult", translate(translationKeys.ButtonPlayForEveryone), translate(translationKeys.ButtonCancel))
+    m.syncPlayConfirmDialog = showConfirmDialog(DialogId.SYNCPLAY_PLAY_CONFIRM, translate(translationKeys.LabelSyncPlay), translate(confirm.key, confirm.params), "onSyncPlayConfirmPlayResult", translate(translationKeys.ButtonPlayForEveryone), translate(translationKeys.ButtonCancel))
     return
   end if
   toast = syncPlayMenu.toastFor(notice)

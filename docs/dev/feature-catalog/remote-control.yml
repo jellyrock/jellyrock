@@ -48,6 +48,7 @@
 - id: cast-messages
   sees: A message sent from Jellyfin shows on the TV
   page: cast-to-jellyrock
+  dialogs: [cast-message]
   screens:
     owed: No registry screen shows a message from another device
   unit:
@@ -133,6 +134,7 @@
   sees: A link to something on another saved server asks before it switches
   page: deep-linking
   fixture: [A second Jellyfin server]
+  dialogs: [switch-server-confirm]
   screens:
     owed: No registry screen shows the question
   unit: [tests/source/unit/replayRoute.spec.bs]
@@ -189,6 +191,7 @@
   sees: A SyncPlay icon shows when a group exists, when you are in one and when it is unavailable
   page: syncplay
   fixture: [A second Jellyfin session in a SyncPlay group]
+  dialogs: [syncplay-unavailable]
   screens: [home]
   unit:
     [
@@ -201,6 +204,7 @@
   sees: Pick a group to join it and watch what it is watching
   page: syncplay
   fixture: [A second Jellyfin session in a SyncPlay group]
+  dialogs: [syncplay-groups-failed, syncplay-no-groups, syncplay-group-list]
   screens:
     owed: No registry screen shows the group list
   unit:
@@ -214,6 +218,7 @@
 - id: syncplay-new-group
   sees: Start a SyncPlay group and give it a name
   page: syncplay
+  dialogs: [syncplay-group-list, syncplay-group-name]
   screens:
     owed: No registry screen shows the SyncPlay menu or the name keyboard
   unit:
@@ -226,6 +231,7 @@
 - id: syncplay-leave
   sees: Leave the group from the SyncPlay icon or from the player's gear
   page: syncplay
+  dialogs: [syncplay-member-menu, player-settings-menu]
   screens:
     owed: No registry screen shows Leave Group
   unit:
@@ -238,6 +244,7 @@
 - id: syncplay-play-to-group
   sees: What you play while in a group plays for everyone, and asks first if you had stepped out
   page: syncplay
+  dialogs: [syncplay-play-confirm]
   screens:
     owed: No registry screen shows the Play for Everyone question
   unit:
@@ -250,6 +257,7 @@
 - id: syncplay-cast-to-group
   sees: Something cast to your Roku while you are in a group plays for the group
   page: syncplay
+  dialogs: [syncplay-play-confirm]
   screens:
     none: Playback looks the same as any group playback
   unit: [tests/source/unit/components/SyncPlayManager.spec.bs]
@@ -290,6 +298,7 @@
   settings:
     playbackSyncPlayTimeOffsetMs:
       owed: The player's gear menu in a group with an offset set
+  dialogs: [player-settings-menu, player-setting-picker]
   screens:
     owed: osdGearMenu in a group
   unit:
@@ -304,6 +313,7 @@
   sees: Step out of the group's video and rejoin it later where the group is
   page: syncplay
   fixture: [A second Jellyfin session in a SyncPlay group]
+  dialogs: [syncplay-member-menu]
   screens:
     owed: No registry screen shows Resume with Group
   unit:
@@ -326,6 +336,7 @@
   sees: Set repeat and shuffle for the whole group from the player's gear
   page: syncplay
   fixture: [A second Jellyfin session in a SyncPlay group]
+  dialogs: [player-settings-menu, player-setting-picker]
   screens:
     owed: osdGearMenu in a group
   unit:

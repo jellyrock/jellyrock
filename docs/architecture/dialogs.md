@@ -24,7 +24,7 @@ related-files:
   - source/utils/dialogNarration.bs
   - source/utils/buttonOverflow.bs
   - scripts/bsc-plugins/no-hand-rolled-dialog.cjs
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-22
 ---
 
 # The dialog family
@@ -227,6 +227,7 @@ The keyboard (`JRKeyboardDialog`) is Roku's `StandardKeyboardDialog`, themed thr
 
 The rules that bite:
 
+- **Name a dialog by its `dialogId`,** never by its title (several share one, and titles are translated) or by the shared overlay id. Places that ask the same question share a `DialogId`, and the app never branches on it.
 - **Set every text field before presenting, never after.** `renderTracking` fires once, on the change from none to full, so a dialog never lays out again after it mounts, and later text draws over the old layout. Measured on a device: [`jrdialog-no-relayout-on-post-mount-change`](./tech-debt.md#jrdialog-no-relayout-on-post-mount-change). The exception is a one-line field whose height cannot change: the still-watching prompt rewrites its countdown subheading every second.
 - **One overlay dialog is on screen at a time.** `presentOverlayDialog` keeps it that way by canceling the current one through that dialog's own resolve guard. The exception is a dialog that has already answered, which is handed off instead (next rule).
 - **A dialog opened from a result handler takes over from the one that answered.** A dialog delivers `result` before it closes, so the owner's handler opens the next dialog while the first is still mounted and focused. `presentOverlayDialog` recognizes that state (`dialogHasAnswered`: `result` is set) and treats it as a hand-off, not a supersede: no cancel and no warning, the shared id moves to the new dialog at once, and the new dialog returns focus where the first would have. The first then closes through `closeOverlayDialog` in `dialogClose.bs`, which reads `isInFocusChain()` before the detach and hands focus back through `restoreFocus(returnFocusTo)` only when the answer was yes, so it leaves focus with the new dialog. Without the hand-off the new dialog's `returnFocusTo` lands inside the closing one, and focus goes nowhere when it closes; without the focus check the close steals focus back and the new dialog ignores every key. So open the next dialog straight from the handler, with no `returnFocusTo` of your own. `dialogHandoff.spec.bs` runs this order.

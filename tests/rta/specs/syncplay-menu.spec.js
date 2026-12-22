@@ -817,13 +817,13 @@ it("a cast while the halted member's confirm is up asks about the cast instead, 
   await home.backOutOfPlayer();
   await home.settled();
   await home.playHeroMovie(ctx);
-  await see(overlayDialog.open, {
+  await see(overlayDialog.is('syncplay-play-confirm'), {
     timeout: 20000,
     label: "the confirm dialog for the halted member's press",
   });
-  // Marks the first dialog, so the wait below can tell the cast's dialog from it: both ask the
-  // same question.
-  await arrange('#jrDialog.title', 'replaced-question', { from: 'scene' });
+  // Marks the first dialog's id, so the wait below can tell the cast's dialog from it: both ask
+  // the same question and share the id.
+  await arrange('#jrDialog.dialogId', 'replaced-question', { from: 'scene' });
 
   // The cast's play is held in place of the press's: its start replaces the press's, which ends
   // the first hold and closes the first question, and the cast then asks its own. Nothing from
@@ -833,14 +833,11 @@ it("a cast while the halted member's confirm is up asks about the cast instead, 
   const [, cast] = await moviesOtherThanHero(2);
   const roku = await appSession(member, await serverDeviceName());
   await playOnSession(member, roku.Id, [cast]);
-  await see(
-    fieldIs('#jrDialog.title', (v) => v === 'SyncPlay', { from: 'scene' }),
-    {
-      timeout: 30000,
-      interval: 250,
-      label: "the cast's own confirm dialog",
-    },
-  );
+  await see(overlayDialog.is('syncplay-play-confirm'), {
+    timeout: 30000,
+    interval: 250,
+    label: "the cast's own confirm dialog",
+  });
 
   // Play for Everyone answers the cast's dialog. Had the replaced dialog's answer cancelled the
   // cast's play, that dialog would be gone and nothing would reach the group.

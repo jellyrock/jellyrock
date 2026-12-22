@@ -238,7 +238,7 @@ end sub
 ' themed chrome and the OK/Cancel buttons; the result arrives on the dialog
 ' node's own `result` field.
 sub ShowKeyboard()
-  m.dialog = showKeyboardDialog(translate(translationKeys.LabelEnterServerAddress), "onServerUrlEntered", m.serverUrlTextbox.text)
+  m.dialog = showKeyboardDialog(DialogId.SERVER_ADDRESS, translate(translationKeys.LabelEnterServerAddress), "onServerUrlEntered", m.serverUrlTextbox.text)
 end sub
 
 sub onServerUrlEntered()

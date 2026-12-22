@@ -969,7 +969,7 @@ sub openMoreMenu()
   geometry = osdRowGeometry()
   anchor = moreButtonAnchor(geometry.originX, geometry.spacing, geometry.itemWidth, geometry.rowY, osdButtonCap())
 
-  m.moreMenuDialog = showOverflowMenu(translate(translationKeys.ButtonMore), entries.labels, "onMoreMenuResult", anchor, entries.icons)
+  m.moreMenuDialog = showOverflowMenu(DialogId.PLAYER_MORE_MENU, translate(translationKeys.ButtonMore), entries.labels, "onMoreMenuResult", anchor, entries.icons)
   m.moreMenuDialog.returnFocusTo = m.buttonMenuLeft.findNode("moreButton")
 end sub
 
@@ -1051,7 +1051,7 @@ sub openSettingsMenu(focusRowId = "" as string)
   end for
 
   m.settingsMenuIds = menu.ids
-  m.settingsMenuDialog = showOverflowMenu(translate(translationKeys.LabelSettings), menu.labels, "onSettingsMenuResult", gearButtonAnchor(), menu.icons, focusIndex)
+  m.settingsMenuDialog = showOverflowMenu(DialogId.PLAYER_SETTINGS_MENU, translate(translationKeys.LabelSettings), menu.labels, "onSettingsMenuResult", gearButtonAnchor(), menu.icons, focusIndex)
   m.settingsMenuDialog.returnFocusTo = m.buttonMenuRight.findNode("showPlaybackSettings")
 end sub
 
@@ -1098,7 +1098,7 @@ end function
 ' syncPlayPick.
 sub openCapPicker(field as string, titleKey as string, options as object, current as dynamic)
   m.capPicker = { field: field, options: options, current: current }
-  m.capPickerDialog = showListDialog(translate(titleKey), options.labels, "onCapPicked", options.defaultIndex, options.selectedIndex)
+  m.capPickerDialog = showListDialog(DialogId.PLAYER_SETTING_PICKER, translate(titleKey), options.labels, "onCapPicked", options.defaultIndex, options.selectedIndex)
   m.capPickerDialog.returnFocusTo = m.buttonMenuRight.findNode("showPlaybackSettings")
 end sub
 

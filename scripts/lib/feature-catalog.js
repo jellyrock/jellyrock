@@ -14,6 +14,7 @@ const { featurePageFiles } = createRequire(import.meta.url)('./feature-facts.cjs
 export const CATALOG_DIR = 'docs/dev/feature-catalog';
 const SETTINGS_FILE = 'settings/settings.json';
 const API_FILE = 'source/api/ApiClient.bs';
+const DIALOGS_FILE = 'source/utils/dialogs.bs';
 
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const asList = (value) => (Array.isArray(value) ? value : []);
@@ -41,6 +42,28 @@ export function versionedRequests(source) {
   return names;
 }
 
+/** The values of the DialogId enum. */
+export function dialogIds(source) {
+  const names = new Set();
+  let inside = false;
+  for (const line of source.split('\n')) {
+    if (/^\s*end enum\b/i.test(line)) inside = false;
+    else if (/^\s*enum\s+DialogId\b/i.test(line)) inside = true;
+    else if (inside && !/^\s*'/.test(line)) {
+      const value = line.match(/=\s*"([^"]*)"/)?.[1];
+      if (value === undefined) continue;
+      if (names.has(value)) {
+        throw new Error(`${DIALOGS_FILE}: DialogId lists "${value}" twice`);
+      }
+      names.add(value);
+    }
+  }
+  if (names.size === 0) {
+    throw new Error(`${DIALOGS_FILE}: found no DialogId values`);
+  }
+  return names;
+}
+
 /** What the app has, for the names in an entry to be checked against. */
 export function appFacts(root, screenNames) {
   return {
@@ -48,6 +71,7 @@ export function appFacts(root, screenNames) {
     settings: settingNames(JSON.parse(read(root, SETTINGS_FILE))),
     requests: versionedRequests(read(root, API_FILE)),
     screens: new Set(screenNames),
+    dialogs: dialogIds(read(root, DIALOGS_FILE)),
     matches: (pattern) => fg.sync(pattern, { cwd: root }).length > 0,
   };
 }
@@ -124,6 +148,11 @@ export function checkCatalog(groups, schema, facts) {
       for (const request of asList(entry.api)) {
         if (!facts.requests.has(request)) {
           fail(`names "${request}", which is not a function in ${API_FILE} that reads the version`);
+        }
+      }
+      for (const dialog of asList(entry.dialogs)) {
+        if (!facts.dialogs.has(dialog)) {
+          fail(`names dialog "${dialog}", which is not in DialogId (${DIALOGS_FILE})`);
         }
       }
       for (const pattern of [entry.unit, entry.rta].flatMap(asList)) {

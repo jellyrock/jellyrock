@@ -12,6 +12,7 @@
 - id: enter-server-address
   sees: Type a server's address by hand to connect to it
   page: servers
+  dialogs: [server-address]
   screens: [serverSelect]
   unit:
     [
@@ -96,6 +97,7 @@
   sees: Sign in by typing a user name and password, and choose whether to save them
   page:
     owed: No page describes the manual sign-in screen
+  dialogs: [sign-in-field]
   screens:
     owed: No registry screen shows the manual sign-in form
   unit: [tests/source/integration/UserLoginCredentialPreservation.spec.bs]
@@ -106,6 +108,7 @@
   page: quick-connect
   fixture: [Quick Connect turned on]
   api: [BuildInitiateQuickConnectRequest]
+  dialogs: [quick-connect-code, quick-connect-save-confirm, quick-connect-failed]
   screens:
     owed: No registry screen shows the code dialog
   unit:

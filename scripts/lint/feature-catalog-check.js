@@ -1,6 +1,6 @@
 /**
  * Gate for the feature catalog (docs/dev/feature-catalog/): every entry has the fields the
- * schema asks for, and every page, setting, screen, request and spec it names exists. Every
+ * schema asks for, and every page, setting, screen, request, dialog and spec it names exists. Every
  * group has its file, and no other file is there.
  */
 import fs from 'node:fs';

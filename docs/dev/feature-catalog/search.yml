@@ -24,6 +24,7 @@
 - id: clear-recent-searches
   sees: Remove one recent search or clear them all
   page: search
+  dialogs: [clear-searches-confirm, remove-search-confirm]
   screens:
     owed: searchRecent shows Clear History but neither question
   unit: [tests/source/unit/utils/searchHistory.spec.bs]

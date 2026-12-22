@@ -14,6 +14,7 @@
 - id: library-default-tab
   sees: Choose which tab a library opens on, or follow the choice made on the Jellyfin website
   page: browse-a-library
+  dialogs: [page-setting-picker]
   screens: [moviesLibraryGearMenu, tvLibraryGearMenu, musicLibraryGearMenu]
   unit:
     [
@@ -26,6 +27,7 @@
 - id: library-settings-menu
   sees: A menu on the settings icon changes how the library on screen looks
   page: browse-a-library
+  dialogs: [page-menu, page-setting-picker]
   screens:
     [moviesLibraryGearMenu, tvLibraryGearMenu, musicLibraryGearMenu, playlistsLibraryGearMenu]
   unit: [tests/source/unit/utils/pageSettings.spec.bs]
@@ -120,6 +122,7 @@
 - id: movies-grid-with-details
   sees: A movie library layout that shows the focused movie's details above the posters
   page: browse-a-library
+  dialogs: [page-setting-picker]
   screens:
     owed: No registry screen shows a library in this layout
   unit: [tests/source/unit/GridView/MoviePresenter.spec.bs]
@@ -128,6 +131,7 @@
 - id: library-items-per-row
   sees: Choose how many posters or covers fit across a library tab
   page: browse-a-library
+  dialogs: [page-setting-picker]
   screens: [moviesLibraryDense, moviesLibraryLarge]
   unit: [tests/source/unit/GridView/libraryGrid.spec.bs]
   rta: [tests/rta/specs/page-settings.spec.js]
@@ -137,6 +141,7 @@
   page: browse-a-library
   settings:
     itemGridShowTitles: [moviesLibraryDense]
+  dialogs: [page-setting-picker]
   screens: [moviesLibraryDense, moviesLibraryLarge]
   unit:
     owed: No spec checks that the setting hides the titles
@@ -164,6 +169,7 @@
 - id: library-sort
   sees: Sort a library tab, in either direction, and find it sorted the same way next time
   page: browse-a-library
+  dialogs: [library-sort-menu]
   screens:
     [moviesLibrarySortMenu, tvLibrarySortMenu, musicLibrarySortMenu, playlistsLibrarySortMenu]
   unit:
@@ -177,6 +183,7 @@
 - id: library-filter
   sees: Narrow a library tab by watched status, genre, parental rating or year, and clear every filter at once
   page: browse-a-library
+  dialogs: [library-filter-menu, library-filter-choice, library-filter-checklist]
   screens:
     [
       moviesLibraryFilterMenu,
@@ -198,6 +205,7 @@
   server: '12.0.0'
   page: jellyfin-12
   fixture: [Movies with more than one audio language, Movies with more than one subtitle language]
+  dialogs: [library-filter-menu, library-filter-checklist]
   screens:
     owed: moviesLibraryFilterMenu does not open the language filters
   unit: [tests/source/unit/utils/languageFilters.spec.bs]

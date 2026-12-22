@@ -6,6 +6,7 @@ related-files:
   - scripts/lib/feature-catalog.js
   - scripts/lib/feature-groups.js
   - scripts/lint/feature-catalog-check.js
+  - source/utils/dialogs.bs
   - docs/user/features
   - tests/rta/screens.js
   - tests/rta/lib/fixture-contract.js
@@ -43,6 +44,8 @@ The feature catalog lists everything a user can see or do, with the tests and sc
   3. Anything else: the group for the screen or task where the viewer uses it.
 - **A changed feature** updates its entry. If you find it has none, add one.
 
+A new dialog adds its `DialogId` in `source/utils/dialogs.bs` and names it in its feature's entry.
+
 One entry covers one thing at the size a user would name it, such as "a row of a movie's special features". This one is from `picture-and-sound.yml`:
 
 ```yaml
@@ -70,6 +73,7 @@ One entry covers one thing at the size a user would name it, such as "a row of a
 | `fixture` | no | What CI's test server must have to show it |
 | `settings` | no | Each setting it covers, with the screens captured with it changed |
 | `api` | no | Its functions in `source/api/ApiClient.bs` that choose a request by Jellyfin version |
+| `dialogs` | no | The dialogs it opens, by their `DialogId` in `source/utils/dialogs.bs` |
 | `screens` | yes | The screens in `tests/rta/screens.js` that show it |
 | `unit` | yes | Its Rooibos spec files. A `*` matches several |
 | `rta` | yes | The RTA spec files that test its main path. A `*` matches several |

@@ -216,7 +216,7 @@ namespace tests
       dialog.message = "A message long enough that the panel has real content to size around."
       dialog.buttons = ["Aufnahme dauerhaft entfernen", "Abbrechen und zurueckkehren"]
 
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
       widthAtReveal = m.panelWidth(presented)
       heightAtReveal = m.panelHeight(presented)
 
@@ -249,7 +249,7 @@ namespace tests
       dialog.title = "Playback info"
       dialog.sections = m.reportSections()
 
-      presented = presentOverlayDialog(dialog, "")
+      presented = presentOverlayDialog(DialogId.EXIT_CONFIRM, dialog, "")
       heightAtReveal = m.panelHeight(presented)
 
       m.letARenderPassHappen(presented)

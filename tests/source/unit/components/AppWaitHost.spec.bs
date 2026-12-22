@@ -163,7 +163,7 @@ namespace tests
       covered = m.other.createChild("Group")
       covered.focusable = true
       covered.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
       m.assertTrue(dialog.isInFocusChain())
 
       appWait = m.begin()
@@ -182,7 +182,7 @@ namespace tests
       covered = m.other.createChild("Group")
       covered.focusable = true
       covered.setFocus(true)
-      dialog = showConfirmDialog("Title", "Message")
+      dialog = showConfirmDialog(DialogId.EXIT_CONFIRM, "Title", "Message")
 
       appWait = m.begin()
       appWaits.done(appWait)

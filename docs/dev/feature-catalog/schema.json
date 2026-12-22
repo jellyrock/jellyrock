@@ -60,6 +60,14 @@
           }
         ]
       },
+      "dialogs": {
+        "description": "The dialogs it opens: DialogId values in source/utils/dialogs.bs.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/names"
+          }
+        ]
+      },
       "screens": {
         "description": "The screens in tests/rta/screens.js that show it.",
         "allOf": [

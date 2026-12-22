@@ -13,6 +13,8 @@
          Shape: { cancelled, confirmed, buttonIndex, buttonText, optionIndex, value,
          externallyCancelled } -->
     <field id="result" type="assocarray" alwaysNotify="true" />
+    <!-- Which dialog this is: a DialogId (source/utils/dialogs.bs). -->
+    <field id="dialogId" type="string" />
     <!-- Mask input (passwords). Sets the internal VoiceTextEditBox secureMode. -->
     <field id="secure" type="boolean" value="false" onChange="onSecureChanged" />
   </interface>

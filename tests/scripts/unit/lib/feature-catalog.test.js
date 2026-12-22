@@ -9,6 +9,7 @@ import {
   CATALOG_DIR,
   checkCatalog,
   countGaps,
+  dialogIds,
   groupProblems,
   settingNames,
   versionedRequests,
@@ -22,6 +23,7 @@ const facts = {
   settings: new Set(['aSetting', 'otherSetting']),
   requests: new Set(['BuildAThing']),
   screens: new Set(['aScreen']),
+  dialogs: new Set(['a-dialog']),
   matches: (pattern) => !pattern.includes('missing'),
 };
 
@@ -33,6 +35,7 @@ const full = {
   fixture: ['A movie'],
   settings: { aSetting: ['aScreen'] },
   api: ['BuildAThing'],
+  dialogs: ['a-dialog'],
   screens: ['aScreen'],
   unit: ['tests/source/unit/a.spec.bs'],
   rta: ['tests/rta/specs/a.spec.js'],
@@ -70,7 +73,7 @@ describe('checkCatalog', () => {
 
   it.each([
     ['a missing required field', { sees: undefined }, /sees/],
-    ['an unknown field', { dialogs: ['x'] }, /"dialogs"/],
+    ['an unknown field', { dialog: ['x'] }, /"dialog"/],
     ['an unquoted server version', { server: 12 }, /server must be string/],
     ['a short reason', { rta: { owed: 'later' } }, /rta owed/],
     ['a gap with both kinds', { rta: { owed: 'No test opens it', none: 'Never will be' } }, /rta/],
@@ -80,6 +83,7 @@ describe('checkCatalog', () => {
     ['an unknown setting', { settings: { noSetting: ['aScreen'] } }, /setting "noSetting"/],
     ['an unknown screen', { screens: ['noScreen'] }, /screen "noScreen"/],
     ['an unknown request', { api: ['BuildNothing'] }, /"BuildNothing"/],
+    ['an unknown dialog', { dialogs: ['no-dialog'] }, /dialog "no-dialog"/],
     ['a pattern that matches no file', { unit: ['tests/source/missing.spec.bs'] }, /no file/],
   ])('names the entry for %s', (_mistake, changes, message) => {
     const problems = problemsWith(changes);
@@ -136,6 +140,23 @@ describe('settingNames', () => {
   it('finds every settingName at any depth', () => {
     const tree = [{ children: [{ settingName: 'a' }, { children: [{ settingName: 'b' }] }] }];
     expect([...settingNames(tree)]).toEqual(['a', 'b']);
+  });
+});
+
+describe('dialogIds', () => {
+  const list = (...lines) => ['enum DialogId', ...lines, 'end enum'].join('\n');
+
+  it('returns each value, and no commented one', () => {
+    const source = list("  ' A group", '  ONE = "one"', '  \' OLD = "old"', '  TWO = "two"');
+    expect([...dialogIds(source)]).toEqual(['one', 'two']);
+  });
+
+  it('refuses two dialogs with one id', () => {
+    expect(() => dialogIds(list('  ONE = "one"', '  TWO = "one"'))).toThrow(/"one" twice/);
+  });
+
+  it('refuses a source with no list', () => {
+    expect(() => dialogIds('enum Other\n  ONE = "one"\nend enum')).toThrow(/dialogs\.bs/);
   });
 });
 
