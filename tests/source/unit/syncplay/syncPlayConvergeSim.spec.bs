@@ -9,9 +9,11 @@ namespace tests
 
   ' The two models and the comparison against a simulated node and server (tests.syncPlaySim),
   ' over seeded random orders of what can happen to a member: the other member pausing, playing
-  ' and seeking, the viewer's own pause, play and scrubs, stalls, lost requests, seeks that land far off
-  ' or take seconds. After every event the member settles; each run then ends with a quiet
-  ' stretch, a clean pause and play, and a check that the member is in step.
+  ' and seeking, the viewer's own pause, play and scrubs, and on a transcode the player loading its
+  ' stream again in place. The fault runs add stalls, lost requests, late results, seeks that land
+  ' far off or take seconds, and catch-ups that fall back. After every event the member settles;
+  ' each run then ends with a quiet stretch, a clean pause and play, and a check that the member is
+  ' in step.
   ' The fault sweep (seeds 101 to 180) is in syncPlayConvergeSweep.spec.bs, tagged `sweep`.
   ' Tagged simulation: the coverage build (test:complete) leaves it out, since coverage slows its runs past the runner's no-output limit.
   @tags("simulation")
@@ -42,7 +44,7 @@ namespace tests
       ' A seed the full sweep found: a pause never takes, the one recovery seek frees the node,
       ' and the next pause never takes either.
       m.totals = {}
-      m.assertEqual(tests.syncPlaySim.runSeed(10816, true, m.totals, m.tracedSeed), "", "seed 10816")
+      m.assertEqual(tests.syncPlaySim.runSeed(10108, true, m.totals, m.tracedSeed), "", "seed 10108")
       m.assertEqual(m.totals.designedHalts, 1)
     end function
 

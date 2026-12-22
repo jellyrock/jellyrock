@@ -283,7 +283,8 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 
 - Pure unit specs, one per file of the pure layer, in `tests/source/unit/syncplay/`. `syncPlayConverge.spec.bs` holds a case for each rule. A rule change starts there.
 - A replay of recorded device traces (`syncPlayPlayerReplay.spec.bs`). It feeds the player model what a real node reported and compares the model's position with each reading.
-- The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and lost requests. Each run has to end in step, and a write the real node would wedge on is a violation. A failing seed replays.
+- The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and reloads in place. The fault runs add seeks that land far off, lost requests, results that arrive after their try was called failed, and, on a run that plays a transcode, a catch-up seek that falls back to its stream's start. Each run has to end in step, and a write the real node would wedge on is a violation. A failing seed replays.
+- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the state random orders hardly reach: a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place.
 - A manager spec (`tests/source/unit/components/SyncPlayManager.spec.bs`) for the wiring around the loop.
 - Four RTA specs on a device: `syncplay-menu`, `syncplay-controls`, `syncplay-correction` and `syncplay-reload` in `tests/rta/specs/`. A second member of the same account drives the group over REST.
 - The mixed soak (`syncplay-stress.spec.js`, the `mix` case). It draws a seeded order of steps and checks after each that the member is at rest where the group is.
@@ -296,7 +297,7 @@ The specs read the manager through its published `sync` field. It carries counte
 
 - The second member is not a real client. It is REST calls that create the group and ignore the wait. It never plays, never reports `Ready`, and has no screen. Nothing here tests two players against each other.
 - The drift in the app is the Roku's own reading: `SyncPlayManager.publishedDriftMs()` sets the player model's clock against the group's line, under the Roku's own clock estimate. No test measures two screens from outside. An error in the estimate or in the output delay of a TV does not show. `npm run syncplay:probe` ([`scripts/syncplay-probe.js`](../../scripts/syncplay-probe.js)) measures one Roku against the group's line from outside the app, on a server that runs on the machine measuring. Run it by hand to judge a change to tightness. It sees an error in the estimate, and still not a TV's delay.
-- The simulator's fake node behaves as one device's records did, and it has known gaps: it never delivers a late result from an earlier try, and never lets a seek fall back.
+- The simulator's fake node behaves as one device's records did, and it has known gaps: its playlist has one item, so it never steps to the next one, and it has one other member, which is always ready. How long a transcode stays young enough for a seek to fall back is its own choice, not a measurement.
 - No manager-level unit case reads what the manager passes the comparison.
 
 ## Known gaps

@@ -8,9 +8,13 @@
 ' `playing` by 7 to 42 ms and then comes every 500 ms. A seek reaches `playing` sooner the nearer
 ' its target sits to the keyframe before it (seekTookMs), so two seeks to one place take the same
 ' time, and a place far past its keyframe is slow on every seek.
-' With faults on, a seek can land 948 ms or 10 s before its target or take seconds, the node can
-' stall, and a request can be lost. A write the real node would wedge on (anything written to a
-' node with a write in flight, a resume to a node that is not paused) is recorded as a violation.
+' Some runs play a transcode, whose stream the player can load again in place by itself, as a
+' track pick does. With faults on, a seek can land 948 ms or 10 s before its target or take
+' seconds, a catch-up on a young transcode can fall back to its stream's start, the node can
+' stall, a request can be lost, and a request's result can come after its try was called failed. A
+' write the real node would wedge on (anything written to a node with a write in flight, a resume
+' to a node that is not paused) is recorded as a violation, and so is a late result that settles a
+' newer try. A spec can also script a run: sim.script gives the next seeks their times.
 '
 ' The fake server follows the group states of the Jellyfin server (PlayingGroupState,
 ' PausedGroupState and WaitingGroupState, read at master 2026-11-10), with one other member that
@@ -29,6 +33,27 @@ namespace tests.syncPlaySim
   const SEEK_MS_PER_SECOND_PAST_KEYFRAME = 235
   ' A seek that outlasts this outlasts the lead a catch-up had before 2026-11-12.
   const LONG_SEEK_MS = 2000
+  ' A catch-up seek on a young transcode can fall back: the node comes back playing from its
+  ' stream's start, in about FALL_BACK_TOOK_MS. It was seen a few seconds and 11 seconds into a
+  ' transcode (Streaming Stick 4K, 2026-11-15, decision syncplay-catch-up-fell-back-reloads). How
+  ' long a stream stays that young is not measured: the age here is the simulator's choice, a
+  ' little past the 11 seconds seen.
+  const FALL_BACK_TOOK_MS = 200
+  const FALL_BACK_STREAM_AGE_MS = 15000
+  ' How often such a seek falls back, and how many requests are answered late (sendRequest). Both
+  ' are chosen, not measured: enough of each for the kept seeds of the fault sweep to meet them.
+  const FALL_BACK_PERCENT = 80
+  const LATE_RESULT_PERCENT = 12
+  ' A member paused further ahead of the group than this is in the wait the scripted runs are for.
+  ' It sits under the engine's longest wait (syncPlayConverge.defaultPolicy, aheadWaitMaxMs).
+  const AHEAD_WAIT_MS = 5000
+  ' Of 100 scheduled events of a transcode run, how many load its stream again in place, taken from
+  ' the other member's pauses: a catch-up on the first stream alone is too rare to fall back.
+  const PLAYER_RELOAD_SHARE = 12
+  ' The most events one run may take before it is a run that never settles (runUntil). A limit with
+  ' about three times the headroom: the most any seed took was 267, over seeds 1 to 1000 with no
+  ' faults and 10001 to 11000 with them (Streaming Stick 4K, 2026-12-22).
+  const EVENT_LIMIT = 800
 
   function newSim(seed as integer, faults as boolean) as object
     estimator = syncPlayOffset.newEstimator()
@@ -52,6 +77,10 @@ namespace tests.syncPlaySim
       player: syncPlayPlayer.newPlayer(),
       group: syncPlayGroup.newGroup(),
       groupState: "Paused",
+      ' The stream on the node: where its load landed and when it began to play (loadDone).
+      stream: { startMs: 60000&, playingSinceMs: invalid },
+      ' Times a scenario gives the next seeks, in order, in place of the drawn ones (writeSeek).
+      script: { seekTookMs: [] },
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
@@ -61,22 +90,25 @@ namespace tests.syncPlaySim
       tracing: false,
       ' The member was halted by the one rule that may halt it (carryOut).
       haltedByDesign: false,
-      wakeEpoch: 0,
       notices: 0,
       seeks: 0,
       events: 0,
+      overEventLimit: false,
+      ' The node's last seek was a catch-up, and it is in an episode counted in aheadWaits.
+      caughtUp: false,
+      isAheadWaiting: false,
       ' What the run went through, so a spec can check its faults happened at all.
-      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0 }
+      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, reloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0 }
     }
     ' The group stands paused on one item, and this member's player mounts for it.
     syncPlayGroup.itemChanged(sim.group, "p-1", 99000&)
     sim.resumeLagMs = nextInt(sim, 0, 80)
     ' The measured file's keyframes were up to 10 s apart.
     sim.keyframeGapMs = 1000 * nextInt(sim, 1, 10)
+    ' Some runs play a transcode, whose young stream can lose a catch-up seek (writeSeek).
+    sim.isTranscoded = chance(sim, 40)
     syncPlayPlayer.mounted(sim.player, 60000& * TICKS_PER_MS, sim.now)
-    sim.node.busy = "load"
-    sim.node.state = "buffering"
-    push(sim, sim.now + nextInt(sim, 500, 2500), { kind: "loadDone", epoch: 0, landMs: 60000& - nextInt(sim, 0, 400) })
+    startLoad(sim, 60000&)
     settle(sim)
     return sim
   end function
@@ -102,8 +134,10 @@ namespace tests.syncPlaySim
     sim.queue.push(evt)
   end sub
 
-  ' Run every event due up to untilMs, in time order, settling the member after each.
+  ' Run every event due up to untilMs, in time order, settling the member after each. A run past
+  ' EVENT_LIMIT is a violation and stops for good, so it fails its case and never hangs the device.
   sub runUntil(sim as object, untilMs as longinteger)
+    if sim.overEventLimit then return
     while true
       index = -1
       for i = 0 to sim.queue.count() - 1
@@ -114,6 +148,11 @@ namespace tests.syncPlaySim
       sim.queue.delete(index)
       if evt.at > sim.now then sim.now = evt.at
       sim.events++
+      if sim.events > EVENT_LIMIT
+        sim.overEventLimit = true
+        violate(sim, "the run passed its event limit")
+        return
+      end if
       traceEvent(sim, evt)
       handle(sim, evt)
       settle(sim)
@@ -144,26 +183,50 @@ namespace tests.syncPlaySim
 
   ' --- the manager's loop ---
 
+  ' What the comparison is told beside the two models, as SyncPlayManager.comparisonCtx() says it.
+  function comparisonCtx(sim as object) as object
+    return { following: sim.following, estimator: sim.estimator, loadOwed: false, isLastItem: false, durationSeconds: sim.player.durationSeconds, isTranscoded: sim.player.isTranscoded }
+  end function
+
   ' One event at a time: move the models' time limits on, compare, carry the action out, and
   ' compare again until nothing is asked.
   sub settle(sim as object)
+    dropWake(sim)
     for attempt = 1 to 12
       syncPlayPlayer.advance(sim.player, sim.now)
       syncPlayGroup.advance(sim.group, syncPlayTime.asLong(sim.policy.requestLimitMs), sim.now)
-      ctx = { following: sim.following, estimator: sim.estimator, loadOwed: false, isLastItem: false, durationSeconds: 0, isTranscoded: false }
-      result = syncPlayConverge.decide(sim.player, sim.group, ctx, sim.policy, sim.now)
+      result = syncPlayConverge.decide(sim.player, sim.group, comparisonCtx(sim), sim.policy, sim.now)
       if not isValid(result.action)
+        noteAheadWait(sim)
         if isValid(result.wakeAtMs)
           wakeAt& = syncPlayTime.asLong(result.wakeAtMs)
           if wakeAt& <= sim.now then wakeAt& = sim.now + 1
-          sim.wakeEpoch++
-          push(sim, wakeAt&, { kind: "wake", epoch: sim.wakeEpoch })
+          push(sim, wakeAt&, { kind: "wake" })
         end if
         return
       end if
       carryOut(sim, result.action)
     end for
     violate(sim, "the comparison did not settle")
+  end sub
+
+  ' Takes the last look's wake off the queue. The app has one converge timer, which each look
+  ' restarts (SyncPlayManager.converge), so at most one wake is ever due. Left on the queue, the
+  ' old ones slow a run with every look.
+  sub dropWake(sim as object)
+    for i = sim.queue.count() - 1 to 0 step -1
+      if sim.queue[i].kind = "wake" then sim.queue.delete(i)
+    end for
+  end sub
+
+  ' Counts a wait of a member its catch-up landed far ahead: the node paused, the group playing
+  ' and the node past AHEAD_WAIT_MS ahead of it. One count per wait, until the node next plays.
+  sub noteAheadWait(sim as object)
+    if sim.isAheadWaiting or not sim.caughtUp or sim.node.state <> "paused" then return
+    if sim.server.state <> "Playing" or sim.now < sim.server.activityMs then return
+    if -driftMs(sim) <= AHEAD_WAIT_MS then return
+    sim.isAheadWaiting = true
+    sim.counts.aheadWaits++
   end sub
 
   sub carryOut(sim as object, action as object)
@@ -175,6 +238,7 @@ namespace tests.syncPlaySim
       if not alreadyPaused then writePause(sim)
       if action.owner = "hold" then sim.counts.holds++
     else if kind = "resume"
+      if action.leftAhead = true then sim.counts.leftAheads++
       writeResume(sim)
     else if kind = "seek"
       sim.seeks++
@@ -182,7 +246,7 @@ namespace tests.syncPlaySim
       if action.silent = true then sim.counts.silentCatchUps++
       if action.recover = true then sim.counts.recoverSeeks++
       if sim.scrubbing and action.owner <> "group" then violate(sim, "a seek of the member's own was written under the viewer's scrub")
-      writeSeek(sim, syncPlayTime.ticksToMs(action.targetTicks))
+      writeSeek(sim, syncPlayTime.ticksToMs(action.targetTicks), action.catchUp = true)
     else if kind = "report"
       if action.where = true then sim.counts.whereAsks++
       sendRequest(sim, "report", action)
@@ -191,6 +255,15 @@ namespace tests.syncPlaySim
       sendRequest(sim, "ask", action)
     else if kind = "notice"
       sim.notices++
+    else if kind = "holdsSpent"
+      sim.counts.holdsSpent++
+    else if kind = "reload"
+      sim.counts.reloads++
+      if action.fellBack = true then sim.counts.fellBackReloads++
+      ' As SyncPlayManager.carryOut() does it: the models hear of the action, then the player loads.
+      syncPlayConverge.applied(sim.player, sim.group, action, sim.now)
+      reloadStream(sim)
+      return
     else if kind = "halt"
       sim.following = false
       ' One halt is the rule working: the node took no pause, the one recovery seek for this
@@ -258,7 +331,40 @@ namespace tests.syncPlaySim
     push(sim, sim.now + nextInt(sim, 8, 25), { kind: "resumeDone", epoch: node.epoch })
   end sub
 
-  sub writeSeek(sim as object, targetMs as longinteger)
+  ' The player loads its stream again in place (VideoPlayerView.reloadInPlace): the model hears of
+  ' it first, then the node stops where it is and loads.
+  sub reloadStream(sim as object)
+    startMs& = reloadStartMs(sim)
+    syncPlayPlayer.reloaded(sim.player, startMs& * TICKS_PER_MS, sim.now)
+    freeze(sim)
+    startLoad(sim, startMs&)
+  end sub
+
+  ' Where a reload starts, as SyncPlayManager.reloadStart() answers: the group's position, else the
+  ' node's own when the member does not follow or nothing says where the group is.
+  function reloadStartMs(sim as object) as longinteger
+    if sim.following
+      want = syncPlayGroup.wants(sim.group, sim.estimator, sim.now)
+      groupTicks = want.pointTicks
+      if want.mode = "playing" then groupTicks = want.positionTicks
+      if isValid(groupTicks) then return syncPlayTime.ticksToMs(syncPlayTime.asLong(groupTicks))
+    end if
+    return nodePosMs(sim)
+  end function
+
+  ' The node begins a load, which plays from a little short of where it was asked to start.
+  sub startLoad(sim as object, startMs as longinteger)
+    node = sim.node
+    node.busy = "load"
+    node.state = "buffering"
+    node.epoch++
+    landMs& = startMs - nextInt(sim, 0, 400)
+    if landMs& < 0 then landMs& = 0&
+    push(sim, sim.now + nextInt(sim, 500, 2500), { kind: "loadDone", epoch: node.epoch, landMs: landMs& })
+  end sub
+
+  ' @param isCatchUp - the seek is a catch-up of the member's own, the kind that can fall back
+  sub writeSeek(sim as object, targetMs as longinteger, isCatchUp = false as boolean)
     node = sim.node
     if node.busy <> ""
       violate(sim, "a seek was written to a node in flight (" + node.busy + ")")
@@ -266,6 +372,7 @@ namespace tests.syncPlaySim
     end if
     freeze(sim)
     node.wedged = false
+    sim.caughtUp = isCatchUp
     ' A seek ends the viewer's scrub. The node closes the bar itself, a moment after it lands.
     closesBar = sim.scrubbing
     if closesBar
@@ -278,8 +385,14 @@ namespace tests.syncPlaySim
     node.epoch++
     landMs& = targetMs + nextInt(sim, 1, 38)
     tookMs = seekTookMs(sim, targetMs)
+    isScripted = sim.script.seekTookMs.count() > 0
+    if isScripted then tookMs = sim.script.seekTookMs.shift()
     if tookMs > LONG_SEEK_MS then sim.counts.longSeeks++
-    if sim.faults
+    if sim.faults and not isScripted and isCatchUp and sim.isTranscoded and isStreamYoung(sim) and chance(sim, FALL_BACK_PERCENT)
+      landMs& = sim.stream.startMs
+      tookMs = FALL_BACK_TOOK_MS + nextInt(sim, -20, 20)
+      sim.counts.fallBacks++
+    else if sim.faults and not isScripted
       if chance(sim, 5) then landMs& = targetMs - 948
       if chance(sim, 3) then landMs& = targetMs - 10000
       if landMs& < targetMs then sim.counts.farLandings++
@@ -296,6 +409,11 @@ namespace tests.syncPlaySim
     if closesBar then push(sim, sim.now + tookMs + nextInt(sim, 300, 350), { kind: "barDown", barEpoch: sim.barEpoch })
   end sub
 
+  function isStreamYoung(sim as object) as boolean
+    if not isValid(sim.stream.playingSinceMs) then return false
+    return sim.now - sim.stream.playingSinceMs < FALL_BACK_STREAM_AGE_MS
+  end function
+
   ' How long a seek to targetMs takes to reach `playing`: the base, the decode from the keyframe
   ' before the target, and the scatter the measured seeks showed around that line.
   function seekTookMs(sim as object, targetMs as longinteger) as integer
@@ -307,6 +425,7 @@ namespace tests.syncPlaySim
 
   sub startPlaying(sim as object, fromMs as longinteger, firstNoteMs as integer)
     node = sim.node
+    sim.isAheadWaiting = false
     node.state = "playing"
     node.busy = ""
     node.wedged = false
@@ -325,6 +444,10 @@ namespace tests.syncPlaySim
     node = sim.node
     if kind = "loadDone" or kind = "seekDone"
       if evt.epoch <> node.epoch then return
+      if kind = "loadDone"
+        syncPlayPlayer.streamFacts(sim.player, sim.isTranscoded, 0)
+        sim.stream = { startMs: evt.landMs, playingSinceMs: sim.now }
+      end if
       startPlaying(sim, evt.landMs, nextInt(sim, 7, 42))
     else if kind = "seekBuffering"
       if evt.epoch <> node.epoch or node.busy <> "seek" then return
@@ -403,15 +526,36 @@ namespace tests.syncPlaySim
       deliverFrame(sim, evt)
     else if kind = "request"
       serverHandle(sim, evt.request)
-      push(sim, sim.now + nextInt(sim, 10, 60), { kind: "result", slot: evt.slot, what: evt.request.what, id: evt.id })
+      if evt.late <> true then push(sim, sim.now + nextInt(sim, 10, 60), { kind: "result", slot: evt.slot, what: evt.request.what, id: evt.id, late: false })
     else if kind = "result"
-      syncPlayGroup.requestArrived(sim.group, evt.slot, evt.what, evt.id)
+      deliverResult(sim, evt)
+    else if kind = "playerReload"
+      ' The viewer picked a track or a quality. A stream that has not played is not told of (the
+      ' same load goes on), and no menu opens over the trick-play bar.
+      if node.busy = "load" or sim.scrubbing or sim.barUp then return
+      sim.counts.playerReloads++
+      reloadStream(sim)
     else if kind = "other"
       serverHandle(sim, { what: evt.what, fromMe: false, posMs: evt.posMs, isPlaying: true, whenMs: sim.now })
     else if kind = "viewer"
       viewerPress(sim, evt.what)
     end if
     ' "wake" carries nothing: the settle after every event is what it is for.
+  end sub
+
+  ' A request's result. A late one belongs to a try the limit already called failed, so it must
+  ' leave a newer try in flight as it is.
+  sub deliverResult(sim as object, evt as object)
+    slot = sim.group[evt.slot]
+    newerId = 0
+    if evt.late
+      sim.counts.lateResults++
+      if slot.state = "flight" and slot.id <> evt.id then newerId = slot.id
+    end if
+    syncPlayGroup.requestArrived(sim.group, evt.slot, evt.what, evt.id)
+    if newerId = 0 then return
+    sim.counts.lateAfterRetry++
+    if slot.state <> "flight" or slot.id <> newerId then violate(sim, "a late result settled a newer try")
   end sub
 
   sub deliverFrame(sim as object, evt as object)
@@ -449,7 +593,12 @@ namespace tests.syncPlaySim
     if isValid(action.positionTicks) then posMs& = syncPlayTime.ticksToMs(action.positionTicks)
     ' applied() runs right after the send and numbers this request.
     request = { what: action.what, fromMe: true, posMs: posMs&, isPlaying: action.isPlaying = true, whenMs: sim.now }
-    push(sim, sim.now + nextInt(sim, 10, 60), { kind: "request", slot: slot, request: request, id: syncPlayGroup.nextRequestId(sim.group) })
+    id = syncPlayGroup.nextRequestId(sim.group)
+    ' A late request is held on its way back: the server acts on it at once, and its result comes
+    ' after the limit called the try failed, as in the soak's late-seek step.
+    isLate = sim.faults and chance(sim, LATE_RESULT_PERCENT)
+    push(sim, sim.now + nextInt(sim, 10, 60), { kind: "request", slot: slot, request: request, id: id, late: isLate })
+    if isLate then push(sim, sim.now + sim.policy.requestLimitMs + nextInt(sim, 500, 2500), { kind: "result", slot: slot, what: action.what, id: id, late: true })
   end sub
 
   ' --- the fake server ---
@@ -625,7 +774,9 @@ namespace tests.syncPlaySim
     for n = 1 to count
       atMs& = fromMs + nextInt(sim, 0, spanMs)
       roll = nextInt(sim, 1, 100)
-      if roll <= 22
+      if sim.isTranscoded and roll <= PLAYER_RELOAD_SHARE
+        push(sim, atMs&, { kind: "playerReload" })
+      else if roll <= 22
         push(sim, atMs&, { kind: "other", what: "pause", posMs: 0& })
       else if roll <= 48
         push(sim, atMs&, { kind: "other", what: "unpause", posMs: 0& })
@@ -673,8 +824,7 @@ namespace tests.syncPlaySim
     if sim.server.state <> "Playing" then return "the group ended " + sim.server.state
     atEnd = outOfStep(sim)
     if atEnd <> "" then return "at the end: " + atEnd
-    ctx = { following: sim.following, estimator: sim.estimator, loadOwed: false, isLastItem: false, durationSeconds: 0, isTranscoded: false }
-    last = syncPlayConverge.decide(sim.player, sim.group, ctx, sim.policy, sim.now)
+    last = syncPlayConverge.decide(sim.player, sim.group, comparisonCtx(sim), sim.policy, sim.now)
     if isValid(last.action) then return "the comparison still asks for " + last.action.kind
     return ""
   end function
