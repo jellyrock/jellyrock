@@ -24,17 +24,9 @@ The one exception: a suite that runs inside a component scope (`@SGNode`) extend
 
 **That limit covers the whole node tree, not only your code.** Rooibos creates the node, running `init()` for it and every child, before any suite hook can set up `m.global`. `@SGNode("ItemDetails")` run alone crashed on creation with `&hec` in a child `JRLabel` reading `m.global.constants`, and left the Roku hung (observed 2026-11-13 on a Streaming Stick 4K). For a function in such a component, move the logic into a `source/` helper and test it from an ordinary suite, as `focusRowButton()` in `buttonOverflow.bs` is.
 
-### One `@suite` per file
+[`test-suite-rules`](../scripts/bsc-plugins/test-suite-rules.cjs) fails the test builds on a wrong base class, a hook override without `super`, a wrong registry setup, or a build in `setup()`.
 
-**Put exactly one `@suite` class in a `.spec.bs` file.** Breaking this breaks the runner, not only the tidiness. A file with two or more suites builds and validates cleanly, then crashes the Rooibos runner on the device (`&hec` in `TestRunner.brs`), because the generated `.brs` gives only the last class a `getTestSuiteData()`; Rooibos prints `ERROR RETRIEVING TEST SUITE DATA` right before (observed 2026-09-22 on a Roku Ultra). The crash leaves the Roku hung until an ECP `Home` key press.
-
-To split a growing suite, keep the base name and add the aspect (`remoteSubtitles.spec.bs`, `remoteSubtitlesStreams.spec.bs`, `remoteSubtitlesResults.spec.bs`), as the existing `rokuAudioTrack.spec.bs` and `rokuAudioTrackPosition.spec.bs` pair does.
-
-> A green `npm run validate` says nothing about this: the crash is a runtime fault in the generated runner, so only hardware shows it.
-
-### No doubled quote inside an `@params` string
-
-**Never write `""` inside a string literal in `@params`.** Rooibos copies each param into the generated test data with a backslash before the quote, which BrightScript has no escape for, so the runner crashes on the device with `Type Mismatch. Operator "\" can't be applied` (observed 2026-10-25 on a Streaming Stick 4K). Like the suite rule above, it builds and validates cleanly. Write the value without the inner quotes, or build it in the test body with `chr(34)`.
+To split a growing suite, keep the base name and add the aspect (`rokuAudioTrack.spec.bs`, `rokuAudioTrackPosition.spec.bs`).
 
 ## Lifecycle hooks: `setup()` runs per `@describe` group, `beforeEach()` per test
 
@@ -45,7 +37,8 @@ Rooibos gives `BaseTestSuite` four hooks, and the two pairs run at different fre
 | `setup()` and `teardown()` | **Once per `@describe` group:** every test in a group shares one `setup()` |
 | `beforeEach()` and `afterEach()` | **Once per test** |
 
-- **Build anything a test changes in `beforeEach()`, never in `setup()`.** A node created in `setup()` is shared by every test in its `@describe` group, so each test inherits what the last one left behind. Chain `super.beforeEach()` and `super.afterEach()`: the project's base class overrides all four hooks.
+- **Build anything a test changes in `beforeEach()`, never in `setup()`.** A node created in `setup()` is shared by every test in its `@describe` group, so each test inherits what the last one left behind.
+- **A `setup()` that throws fails the run**, because Rooibos drops its group's tests from the count.
 - `setup()` is still right for fixtures nothing changes (read-only mock data, constants). The rule is about changed state, not about moving everything.
 - **It has happened.** In #781 a `rotateDegrees = 270` set by one test leaked into the next test in the same `@describe` and made a correct component look broken. The worse direction is silent: a test that never sets a field it reads can pass on a neighbor's leftovers, and stays green until someone reorders or deletes that neighbor.
 - **A cheap check:** reverse the order of a suite's tests and run it again. A suite that passes only in declaration order is not isolated.
@@ -55,6 +48,7 @@ Rooibos gives `BaseTestSuite` four hooks, and the two pairs run at different fre
 
 - **Every test registry write uses a `test-` section name.** That isolates tests from real user data, even on a dev build installed on a personal device.
 - A suite that touches the registry sets `m.needsRegistrySetup = true` before `super.setup()`, so the base class deletes every `test-` section after each test. Without it, sections leak into the next suite and fail it.
+- A suite that changes any other section fails the run: the base class's registry guard names the suite and the key.
 - How the migration runner treats `test-` sections is in [migrations.md](../docs/architecture/migrations.md#sections-the-user-runner-skips).
 
 ## Running tests
@@ -65,10 +59,10 @@ Use test builds and test deployments for this workflow. Never run a production b
 |---|---|
 | `npm run test:tdd` | Your TDD config, for iterating on one suite (copy `bsconfig-tdd-sample.json` to `bsconfig-tdd.json` and edit `files`) |
 | `npm run test:unit` | Every unit test except the `measurement` and `sweep` tags, as two installs, `test:unit:utils` then `test:unit:rest`; run one part alone to rerun it |
-| `npm run test:integration` | The integration tests except the `migration` and `registry` tags |
-| `npm run test:all` | Every suite except the `migration`, `registry`, `measurement` and `sweep` tags, without code coverage; CI's gating run |
+| `npm run test:integration` | The integration tests |
+| `npm run test:all` | Every suite except the `measurement` and `sweep` tags, without code coverage; CI's gating run |
 | `npm run test:unit:sweep` | Only the `sweep` suites (the SyncPlay fault sweep). Run it after a change to `source/syncplay/`; CI runs it on such a PR |
-| `npm run test:complete` | Everything except `measurement`, `simulation` and `sweep` (the `migration` and `registry` suites are included), **with code coverage recorded**. Much slower: the only build that instruments the code |
+| `npm run test:complete` | Everything except `measurement`, `simulation` and `sweep`, **with code coverage recorded**. Much slower: the only build that instruments the code |
 | `npm run test:rta` | **RTA functional tests** (Vitest, driving a real device): build, install and check each screen loads. See [`docs/dev/rta-tests.md`](../docs/dev/rta-tests.md). |
 
 **`@tags("measurement")`** marks a suite that records a platform rate rather than gating behavior: it is slow and can't fail on the number it prints (`TaskRelaunchBlockModes.spec.bs`). It runs only when asked for: `test:tdd` with the spec selected. `test:complete` leaves it out: coverage slows every line enough to stall a timing run. Put the property the app depends on in a spec without the tag, so every run still gates it.

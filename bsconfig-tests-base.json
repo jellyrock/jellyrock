@@ -6,6 +6,7 @@
     "./scripts/bsc-plugins/translation-keys.cjs",
     "./scripts/bsc-plugins/strip-vendor-prints.cjs",
     "./scripts/bsc-plugins/no-namespace-const-call.cjs",
-    "./scripts/bsc-plugins/callfunc-interface.cjs"
+    "./scripts/bsc-plugins/callfunc-interface.cjs",
+    "./scripts/bsc-plugins/test-suite-rules.cjs"
   ]
 }

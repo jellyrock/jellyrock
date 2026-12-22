@@ -10,6 +10,7 @@ namespace tests
       ' Reset the global Quick Connect availability to its XML default so state
       ' from one test cannot leak into the next.
       m.global.server.isQuickConnectEnabled = true
+      super.teardown()
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

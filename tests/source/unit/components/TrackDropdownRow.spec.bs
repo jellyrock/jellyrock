@@ -12,6 +12,7 @@ namespace tests
 
     protected override function teardown()
       m.row = invalid
+      super.teardown()
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

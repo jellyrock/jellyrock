@@ -155,7 +155,22 @@ function suiteNamesTooLong(specSource, limit) {
   return suiteNames(specSource).filter((name) => [...name].length > limit);
 }
 
+const SETUP_ERROR = '[Rooibos Error]: ERROR running test setup function';
+const REGISTRY_GUARD = '[Test registry guard]';
+
+/**
+ * A plain message for a console line that means the run cannot count as passed, or null.
+ * Rooibos drops a group whose `setup()` threw from `Total` and still reports PASS.
+ * BaseTestSuite prints the guard line when a suite changed the real registry.
+ */
+function hookProblem(line) {
+  if (line.includes(SETUP_ERROR)) return "a setup() threw, so its group's tests never ran";
+  if (line.startsWith(REGISTRY_GUARD)) return line;
+  return null;
+}
+
 module.exports = {
+  hookProblem,
   suiteNameLimit,
   suiteNames,
   suiteNamesTooLong,

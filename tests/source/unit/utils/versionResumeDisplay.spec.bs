@@ -4,8 +4,7 @@ namespace tests
 
   ' The DISPLAY half of the per-version work: what a poster or episode row should show when
   ' the bar's version is not the one Play would start (12.0+). Choosing a version to PLAY is
-  ' versionResume.spec.bs; the carry guard and whole-decision function have their own files
-  ' (one @suite per file, see tests/CLAUDE.md).
+  ' versionResume.spec.bs; the carry guard and whole-decision function have their own files.
   '
   ' The shape under test is two requests reduced to three pure steps: multiVersionIds() says
   ' whether either request is worth making, resumeRanking() turns the server's DatePlayed order

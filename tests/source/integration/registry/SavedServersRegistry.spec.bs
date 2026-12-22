@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("SaveServerList() - Registry Integration")
-  @tags("registry")
   class SavedServersRegistryTests extends tests.BaseTestSuite
 
     protected override sub setup()

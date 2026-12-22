@@ -114,16 +114,42 @@ describe('bsconfig inheritance', () => {
   // The coverage build puts a coverage call on every line, so a `measurement`
   // suite (a timing run) and the `simulation` and `sweep` suites (seeded runs of
   // a simulated node) go silent past the runner's no-output limit there and
-  // stall the whole run. It still runs `migration` and `registry` suites.
+  // stall the whole run.
   describe('bsconfig-tests-complete.json rooibos tags', () => {
     const tags = load('bsconfig-tests-complete.json').rooibos?.tags ?? [];
 
     it.each(['measurement', 'simulation', 'sweep'])('excludes the %s tag', (tag) => {
       expect(tags).toContain(`!${tag}`);
     });
+  });
+});
 
-    it.each(['migration', 'registry'])('does not exclude the %s tag', (tag) => {
-      expect(tags).not.toContain(`!${tag}`);
-    });
+// A tag filter drops a suite from every automatic run without a word, so the gate's
+// exclusions and the tags a spec may use are both closed lists.
+describe('rooibos tags of the PR gate', () => {
+  const NEVER_GATED = ['measurement', 'sweep'];
+  const KNOWN = [...NEVER_GATED, 'simulation'];
+  const MESSAGE = 'A suite tagged out of the gate runs in no automatic run.';
+
+  it('bsconfig-tests.json excludes only measurement and sweep', () => {
+    expect(load('bsconfig-tests.json').rooibos.tags, MESSAGE).toEqual(
+      NEVER_GATED.map((tag) => `!${tag}`),
+    );
+  });
+
+  it('every tag in a tracked spec is a known one', () => {
+    const specs = execFileSync('git', ['ls-files', '*.spec.bs'], { cwd: ROOT, encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+    const used = specs.flatMap((spec) =>
+      [...readFileSync(join(ROOT, spec), 'utf8').matchAll(/^\s*@tags\((.*)\)/gm)].flatMap(
+        ([, args]) => [...args.matchAll(/"([^"]*)"/g)].map((match) => match[1]),
+      ),
+    );
+    expect(used.length).toBeGreaterThan(0);
+    expect(
+      used.filter((tag) => !KNOWN.includes(tag)),
+      MESSAGE,
+    ).toEqual([]);
   });
 });

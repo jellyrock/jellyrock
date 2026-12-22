@@ -9,6 +9,9 @@ namespace tests
     ' This prevents unnecessary file I/O in unit tests for better performance
     protected needsRegistrySetup = false as boolean
 
+    ' Groups torn down so far, so teardown() knows the suite's last one
+    private groupsDone = 0 as integer
+
     protected override sub setup()
       ' Initialize m.global if not already initialized
       if not isValid(m.global)
@@ -23,6 +26,13 @@ namespace tests
 
       ' Populate GetGlobalAA().global so classes can access m.global
       GetGlobalAA().global = m.global
+
+      ' The registry guard's baseline, taken once per run before any suite writes.
+      ' teardown() compares against it.
+      if not m.global.doesExist("testRealRegistry")
+        m.global.addField("testRealRegistry", "assocarray", false)
+        m.global.testRealRegistry = RegistryTestUtils.RealSections()
+      end if
 
       ' ===================================================================
       ' Use ACTUAL main app initialization functions
@@ -146,7 +156,9 @@ namespace tests
       if isValid(mockUserData)
         ' Get local reference to minimize rendezvous
         localUser = m.global.user
-        ' Keep the settings node created above
+        ' A fresh settings node per group, so no setting crosses groups.
+        ' resetNodeToDefaults then leaves it alone.
+        localUser.settings = CreateObject("roSGNode", "JellyfinUserSettings")
         nodeUtils.resetNodeToDefaults(localUser, "JellyfinUser", ["settings"])
         transformer = new SessionDataTransformer()
         localUser.setFields({
@@ -234,6 +246,20 @@ namespace tests
       ' Only clean up registry data for integration tests that explicitly need it
       if m.needsRegistrySetup
         RegistryTestUtils.CleanupTestRegistrySections("test-")
+      end if
+
+      ' The registry read is slow and its line names only the suite, so it runs after
+      ' the last group. Rooibos tears down every group, one whose setup() threw included.
+      m.groupsDone++
+      if m.groupsDone < m.groupsData.count() then return
+
+      ' A test may only write `test-` sections. The line holds no value or id,
+      ' because CI's log is public. Storing the new state reports one change once.
+      current = RegistryTestUtils.RealSections()
+      changed = RegistryTestUtils.ChangedRealKeys(m.global.testRealRegistry, current)
+      if changed.count() > 0
+        print `[Test registry guard] suite "${m.name}" changed the real registry: ${changed.join(", ")}`
+        m.global.testRealRegistry = current
       end if
     end sub
 

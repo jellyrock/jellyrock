@@ -9,6 +9,7 @@ import {
   createRunGate,
   createSuiteTimer,
   isCaseEnd,
+  hookProblem,
   suiteNameLimit,
   suiteNames,
   suiteNamesTooLong,
@@ -262,5 +263,26 @@ describe('suite names', () => {
     }
     expect(total).toBeGreaterThan(0);
     expect(tooLong).toEqual([]);
+  });
+});
+
+describe('hookProblem', () => {
+  it('reports a setup() that threw', () => {
+    expect(hookProblem('[Rooibos Error]: ERROR running test setup function')).toMatch(
+      /setup\(\) threw/,
+    );
+  });
+
+  it('returns a registry guard line as it is', () => {
+    const line = '[Test registry guard] suite "x" changed the real registry: JellyRock/server';
+    expect(hookProblem(line)).toBe(line);
+  });
+
+  it('ignores an ordinary line', () => {
+    expect(hookProblem('   Passed: 25')).toBeNull();
+  });
+
+  it('ignores a test name that only mentions setup', () => {
+    expect(hookProblem('  |--it runs setup once')).toBeNull();
   });
 });

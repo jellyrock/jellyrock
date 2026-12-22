@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("User Settings - Registry Integration")
-  @tags("registry")
   class UserSettingsRegistryTests extends tests.BaseTestSuite
 
     protected override sub setup()

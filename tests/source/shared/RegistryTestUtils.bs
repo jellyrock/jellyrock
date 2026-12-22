@@ -42,6 +42,44 @@ namespace RegistryTestUtils
     return testSections.Count() = 0
   end function
 
+  ' Every section whose name does not start with `test-`, as name -> { key: value }
+  function RealSections() as object
+    registry = CreateObject("roRegistry")
+    sections = {}
+    for each sectionName in registry.GetSectionList()
+      if not sectionName.StartsWith("test-")
+        section = CreateObject("roRegistrySection", sectionName)
+        sections[sectionName] = section.ReadMulti(section.GetKeyList())
+      end if
+    end for
+    return sections
+  end function
+
+  ' One label per added, removed or changed key between two RealSections() results.
+  ' A label names the key's first dotted segment only: never a value, a user id or
+  ' a library id.
+  function ChangedRealKeys(before as object, after as object) as object
+    labels = {}
+    names = {}
+    names.append(before)
+    names.append(after)
+    for each sectionName in names
+      oldKeys = before[sectionName] ?? {}
+      newKeys = after[sectionName] ?? {}
+      keys = {}
+      keys.append(oldKeys)
+      keys.append(newKeys)
+      prefix = "user section"
+      if LCase(sectionName) = "jellyrock" then prefix = "JellyRock"
+      for each key in keys
+        if not oldKeys.doesExist(key) or not newKeys.doesExist(key) or oldKeys[key] <> newKeys[key]
+          labels[`${prefix}/${key.split(".")[0]}`] = true
+        end if
+      end for
+    end for
+    return labels.keys()
+  end function
+
   sub PrintAllRegistrySections()
     registry = CreateObject("roRegistry")
     allSections = registry.GetSectionList()

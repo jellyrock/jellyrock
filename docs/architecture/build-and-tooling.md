@@ -108,7 +108,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-22
 ---
 
 # Build and tooling
@@ -137,17 +137,17 @@ Each build target has its own `bsconfig*.json`, and every one inherits from `bsc
 | `bsconfig-prod.json` | Production build. Logs and comments stripped, no file paths in log lines, no source maps, release branding copied to `images/branding`. Leaves out Markdown, the test probes (`components/testing/`) and the translation seed (`locale/seed/`), which Roku's analyzer flags as extraneous; `release-package-contents.test.js` fails if any non-runtime file comes back. Runs fewer plugins than the dev build (below) |
 | `bsconfig-analysis.json` | `bsconfig-prod.json` plus source maps, built to `build-analysis/` (`npm run build:analysis`). `/crash-report` derives the same config from each tag's own prod config |
 | `bsconfig-tests-base.json` | Not a build target. The plugin list every test config shares, so a gate added for test code reaches all four |
-| `bsconfig-tests.json` | Every suite except the `migration`, `registry` and `measurement` tags, without code coverage. The gating build (`test:all`, CI) |
+| `bsconfig-tests.json` | Every suite except the `measurement` and `sweep` tags, without code coverage. The gating build (`test:all`, CI) |
 | `bsconfig-tests-unit.json` | Unit tests only, except the `measurement` tag |
 | `bsconfig-tests-unit-utils.json` | The unit specs under `tests/source/unit/utils/`: the first install of `test:unit` |
 | `bsconfig-tests-unit-rest.json` | Every other unit spec: the second install of `test:unit` |
-| `bsconfig-tests-integration.json` | Integration tests only, except the `migration` and `registry` tags |
+| `bsconfig-tests-integration.json` | Integration tests only |
 | `bsconfig-tests-complete.json` | Every suite except the `measurement`, `simulation` and `sweep` tags, with code coverage recorded (`test:complete`, the CI `complete` dispatch) |
 | `bsconfig-tdd-sample.json` | Extends `bsconfig-tests.json`. Copy it to the gitignored `bsconfig-tdd.json` and pick the suites to run |
 
 `bsconfig.json` is the place to read the plugin list. The prod config leaves out `brighterscript-xml-plugin`, `callfunc-interface`, `button-row-bracket`, `field-observer-wiring`, `register-once-observer` and `dead-code`. No reason is recorded; those rules still gate every PR through `validate`, which builds `bsconfig.json`.
 
-The test configs take their plugins from `bsconfig-tests-base.json`: `rooibos-roku`, bslint, `translation-keys`, `strip-vendor-prints`, `no-namespace-const-call` and `callfunc-interface`. The last two catch a spec that builds clean and then does nothing or crashes on the device, so test code needs them as much as app code does. Because `npm run validate` also checks `bsconfig-tests.json`, a spec error fails pre-push and CI without a device.
+The test configs take their plugins from `bsconfig-tests-base.json`: `rooibos-roku`, bslint, `translation-keys`, `strip-vendor-prints`, `no-namespace-const-call`, `callfunc-interface` and `test-suite-rules`. `no-namespace-const-call` and `callfunc-interface` catch a spec that builds clean and then does nothing or crashes on the device, so test code needs them as much as app code does. Because `npm run validate` also checks `bsconfig-tests.json`, a spec error fails pre-push and CI without a device.
 
 The other plugins stay out of the test configs, each for a reason:
 
@@ -269,6 +269,7 @@ These turn conventions from `components/CLAUDE.md` and `source/CLAUDE.md` into e
 | `no-hand-rolled-dialog` | error | A dialog built outside the `JRDialog` family: a full-screen translucent `Rectangle`, or an `appendChild` or `insertChild` onto the scene | [dialogs.md](dialogs.md), decision [`one-overlay-dialog-supersedes`](../decisions.md#decision-id-one-overlay-dialog-supersedes) |
 | `screen-lifecycle-entry` | error | A `callFunc` of a screen's `onScreenShown`, `onScreenHidden` or `hideCovered` outside `JRScreen.bs`, which skips its focus and dialog guards. `JRScene`'s swap may call `hideCovered`, and a screen may forward a hook to a nested screen from its own hook of the same name | [navigation.md](navigation.md#focus-management), the plugin file |
 | `callfunc-interface` | error | A `callFunc("x")` where `x` is defined in one of our codebehinds but declared in no component `<interface>`, a call that does nothing. `m.top.callFunc` is checked against its own component. Also runs in the test configs | The plugin file |
+| `test-suite-rules` | error | A `@suite` class that skips the shared setup or leaves state behind: the base class, `super` in a hook override, the registry setup, or a build in `setup()`. Test configs only | The plugin file |
 | `button-row-bracket` | error | A function that mutates an overflow-managed button row without calling both `unsplitButtons()` and `applyOverflow()` | Tech debt [`button-row-model`](tech-debt.md#button-row-model), which deletes it |
 | `field-observer-wiring` | error | Six ways an interface field's wiring goes wrong: wired by both XML `onChange` and `m.top.observeField()`; an unobserve that detaches nothing; an `onChange` in a component that has `onDestroy`; an `m.top` unobserve outside `onDestroy()`; an `m.top` observe outside `init()`; a screen writing its own `selectedTabId` outside `init()` and `JRScreen.switchTab()` | [ADR 0034](../adr/0034-component-observers-init-to-ondestroy.md) |
 | `register-once-observer` | error | A member observed once, in `init()`, then unobserved anywhere but `onDestroy()`. Nothing re-registers it, so its handler never runs again | [ADR 0034](../adr/0034-component-observers-init-to-ondestroy.md), decision [`register-once-observer-gate`](../decisions.md#decision-id-register-once-observer-gate) |

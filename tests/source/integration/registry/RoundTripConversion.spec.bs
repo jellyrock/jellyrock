@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("Type Conversion - Registry Round-Trip Tests")
-  @tags("registry")
   class RoundTripConversionTests extends tests.BaseTestSuite
 
     protected override sub setup()

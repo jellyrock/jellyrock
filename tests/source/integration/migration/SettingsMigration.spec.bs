@@ -2,7 +2,6 @@
 namespace tests
 
   @suite("Settings Migration - User Registry Migration")
-  @tags("migration")
   class SettingsMigrationTests extends tests.BaseTestSuite
 
     protected override sub setup()
