@@ -8,9 +8,10 @@ import "pkg:/source/syncplay/syncPlayTime.bs"
 namespace tests
 
   ' The fault half of the seeded runs against the simulated node and server (tests.syncPlaySim):
-  ' far landings, slow seeks, stalls and lost requests, over seeds 101 to 180. It runs in the
-  ' nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The
-  ' default builds leave it out for time.
+  ' far landings, slow seeks, stalls, lost requests, results that come after their try was called
+  ' failed, and catch-ups on a young transcode that fall back to the stream's start, over seeds 101
+  ' to 180. It runs in the nightly device run, in a PR that changes SyncPlay and with
+  ' `npm run test:unit:sweep`. The default builds leave it out for time.
   @tags("sweep")
   @suite("syncPlayConverge: seeded fault sweep on a simulated node and server")
   class SyncPlayConvergeSweepTests extends tests.BaseTestSuite
@@ -31,7 +32,7 @@ namespace tests
       failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed)
       m.assertEqual(failed.count(), 0, failed.join(" | "))
       ' A run that met no fault proves nothing about faults.
-      for each name in ["farLandings", "slowSeeks", "longSeeks", "slowResumes", "scrubs", "barCloses", "lostRequests", "stalls", "wedgedPauses", "silentCatchUps", "recoverSeeks", "catchUps", "holds", "whereAsks"]
+      for each name in ["farLandings", "slowSeeks", "longSeeks", "slowResumes", "scrubs", "barCloses", "lostRequests", "stalls", "wedgedPauses", "silentCatchUps", "recoverSeeks", "catchUps", "holds", "whereAsks", "fallBacks", "fellBackReloads", "playerReloads", "lateResults", "lateAfterRetry"]
         m.assertTrue(m.totals[name] > 0, "no run went through any " + name)
       end for
     end function
