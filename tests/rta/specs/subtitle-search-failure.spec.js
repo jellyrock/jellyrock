@@ -8,9 +8,9 @@
  *
  * FIXTURE-GATED, like the `subtitlePanel` screen registry entry: Manage Subtitles is offered only to a user
  * who may search subtitles, on a server with a subtitle provider (`manageSubtitlesOffered`).
- * The public demo is neither, so every case skips there. Run it against a local server with
- * the Open Subtitles plugin installed, with or without credentials: the plugin is needed only
- * to open the panel, and every search answer here comes from a rule, not from the provider.
+ * The public demo is neither, so every case skips there. The RTA test server has a provider,
+ * and any server with a subtitle provider plugin works: the provider is needed only to open
+ * the panel, and every search answer here comes from a rule, not from the provider.
  *
  *   RTA_SERVER_URL=http://<host>:<port> RTA_SERVER_USER=… RTA_SERVER_PASS=… \
  *     npm run test:rta -- tests/rta/specs/subtitle-search-failure.spec.js

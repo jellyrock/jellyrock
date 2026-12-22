@@ -16,7 +16,7 @@
  */
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { libraryIdFor, recentSearchTerms } from './jellyfin.js';
+import { libraryIdFor, movieWithBothSubtitles, recentSearchTerms } from './jellyfin.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -2087,35 +2087,80 @@ export async function navMovieDetails(ctx) {
 /**
  * Home -> Movies grid -> movie details -> the subtitle management panel (#750).
  *
- * FIXTURE-GATED. The button only exists when the server would let this user
- * search subtitles, which on 10.9+ means administrator OR
- * EnableSubtitleManagement, and the public demo's `demo` user is neither
- * (measured 2026-09-06). `screens.js` carries the `requires` probe that skips
- * this screen there rather than letting the walk below fail obscurely, so this
- * nav does not re-check: by the time it runs, its precondition is established.
+ * FIXTURE-GATED. The button exists only when the server lets this user search subtitles and has
+ * a subtitle provider (`manageSubtitlesOffered`), so a caller checks that first.
  *
- * The panel is a child of ItemDetails rather than a routed screen, so there is
- * no view to gate on: `#subtitlePanel` is present in the tree from mount and
- * only becomes VISIBLE when it opens. Gate on visibility plus the results
- * column having something in it, which is what "open and populated" means here.
+ * The panel is a child of ItemDetails rather than a routed screen, so there is no view to gate
+ * on: `#subtitlePanel` is in the tree from mount and becomes visible when it opens.
+ * `ItemDetails.openSubtitlePanel` sets that inside the button's own handler, before any network,
+ * so this returns whatever the search answers. `navSubtitleResults` waits for the results.
  */
 export async function navSubtitlePanel(ctx) {
   await navMovieDetails(ctx);
   await focusDetailButton('manageSubtitlesButton');
   await press(ecp.Key.Ok);
-
-  // Visibility is the open signal. `ItemDetails.openSubtitlePanel` sets it inside the
-  // button's own handler, before any network, so this proves the press landed and the
-  // panel mounted. It does not wait for search results, which depend on
-  // the server's subtitle provider rather than on the app.
-  //
-  // No paint settle follows, on purpose: nothing photographs this screen yet (it has
-  // no `capture` key), and a nav that only ever skips on the default fixture would
-  // spend a budgeted sleep on a wait that never runs. Add one with `capture`.
   await waitFor('#subtitlePanel.visible', (v) => v === true, {
     label: 'subtitle panel open',
     timeout: 10000,
   });
+}
+
+/** `extrasLayout.PANEL_OPEN_Y`: where the subtitle panel's slide ends. */
+const SUBTITLE_PANEL_OPEN_Y = 306;
+
+/**
+ * Home -> Movies grid -> the first movie with subtitle files and built-in tracks -> its subtitle
+ * panel, slid in and with its results listed. That movie fills both sections of "On this item",
+ * so the screen is worth a picture. The `SUBTITLE_RESULTS` gate in `screens.js` checks that the
+ * server has such a movie and finds subtitles for it.
+ */
+export async function navSubtitleResults(ctx) {
+  const moviesLibraryId = libraryIdFor(ctx.libraries, 'movies');
+  const film = await movieWithBothSubtitles(ctx.session, moviesLibraryId);
+  await navSubtitlePanel({ ...ctx, heroIndex: film.index, heroId: film.id });
+  await waitFor('#panelSurface.translation', (t) => t?.[1] === SUBTITLE_PANEL_OPEN_Y, {
+    label: 'subtitle panel slid in',
+    timeout: 5000,
+  });
+  await waitFor('#subtitlePanel.#resultsList.visible', (v) => v === true, {
+    label: 'subtitle search results',
+    timeout: 20000,
+  });
+}
+
+/** The same panel -> its language button -> the list of languages to search. */
+export async function navSubtitleLanguages(ctx) {
+  await navSubtitleResults(ctx);
+  await waitFocused((f) => f.node?.id === 'searchButton', {
+    label: 'Search button focused',
+    timeout: 5000,
+  });
+  await press(ecp.Key.Left);
+  await waitFocused((f) => f.node?.id === 'languageButton', {
+    label: 'language button focused',
+    timeout: 5000,
+  });
+  await press(ecp.Key.Ok);
+  await waitFocusInside('#languagePicker', { label: 'language list open', timeout: 5000 });
+}
+
+/** From the language list's keyboard, Right across its columns until focus is on the list. */
+export async function walkToSubtitleLanguageList() {
+  await waitFocusInside('#resultsList', {
+    label: 'focus on the language list',
+    timeout: 10000,
+    interval: 400,
+    action: walkFocusInto(ecp.Key.Right, '#resultsList'),
+  });
+}
+
+/**
+ * The same list with focus on its languages. While the keyboard has focus, Roku can draw its own
+ * "use your phone" banner over the corner of the screen. It clears once focus is on the list.
+ */
+export async function navSubtitleLanguageList(ctx) {
+  await navSubtitleLanguages(ctx);
+  await walkToSubtitleLanguageList();
 }
 
 /**

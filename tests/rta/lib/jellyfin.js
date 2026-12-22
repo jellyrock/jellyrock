@@ -1016,6 +1016,48 @@ export async function manageSubtitlesOffered(session) {
 }
 
 /**
+ * The first movie, in the order the Movies grid lists them, that has both subtitle files beside
+ * it and subtitle tracks inside it: `{ index, id, external, embedded }`, the last two counting
+ * each kind, or `null` when the server answered and no movie has both.
+ *
+ * `index` is a tile index only over the library the grid shows, so pass its id (see `findMovie`).
+ *
+ * @param {{serverUrl: string, userId: string, token: string}} session
+ * @param {string} moviesLibraryId
+ */
+export async function movieWithBothSubtitles(session, moviesLibraryId) {
+  const data = await getJson(
+    `${session.serverUrl}/Items?UserId=${session.userId}&ParentId=${moviesLibraryId}` +
+      '&IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&SortOrder=Ascending' +
+      '&Fields=MediaStreams',
+    tokenHeader(session.token),
+  );
+  const films = (data?.Items ?? []).map((item, index) => {
+    const subtitles = (item.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle');
+    const external = subtitles.filter((s) => s.IsExternal === true).length;
+    return { index, id: item.Id, external, embedded: subtitles.length - external };
+  });
+  return films.find((film) => film.external > 0 && film.embedded > 0) ?? null;
+}
+
+/**
+ * What the server's subtitle providers find for an item in `language`, the code the app sends
+ * (such as `pt-br`). The default is what the app searches for a user with no subtitle language.
+ *
+ * @param {{serverUrl: string, token: string}} session
+ * @param {string} itemId
+ * @param {string} [language]
+ * @returns {Promise<object[]>}
+ */
+export async function searchSubtitles(session, itemId, language = 'en') {
+  const found = await getJson(
+    `${session.serverUrl}/Items/${itemId}/RemoteSearch/Subtitles/${encodeURIComponent(language)}`,
+    tokenHeader(session.token),
+  );
+  return found ?? [];
+}
+
+/**
  * Does the server hold TRICKPLAY images for this item?
  *
  * `trickplay`'s nav reveals Roku's filmstrip by scrubbing, and the carousel only appears

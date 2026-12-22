@@ -66,12 +66,21 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'musicAlbumDetails',
     'musicArtistDetails',
     'audioDetails',
+    'subtitlePanel',
+    'subtitleLanguages',
   ].map((screen) => `screen "${screen}" loads`),
   'tests/rta/specs/search-programs.spec.js': [
     'lists only the guide programs that match the search',
   ],
   'tests/rta/specs/sign-in-waits.spec.js': [
     'Back during a user pick returns to the picker, and the late answer is dropped',
+  ],
+  'tests/rta/specs/subtitle-panel.spec.js': [
+    'both sections take focus and scroll, and Down and Up cross between them',
+    'a regional language picked by typing is the one searched, and its results show',
+    'Perfect Matches Only lists the hash matches, and off lists every result again',
+    'Perfect Matches Only turned off after a failed search still says the search failed',
+    'Perfect Matches Only turned on during a search draws nothing until the answer, filtered',
   ],
 });
 
