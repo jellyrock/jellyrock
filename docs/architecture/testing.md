@@ -15,7 +15,7 @@ last-reviewed: 2026-12-22
 
 # Testing
 
-How JellyRock's tests are organized and run: the Rooibos suites on a Roku, the `BaseTestSuite` they all extend, and what the runner does around a run. To write a test, see [`unit-tests.md`](../dev/unit-tests.md); to work test-first on one spec, [`unit-tests-tdd.md`](../dev/unit-tests-tdd.md). Logging is in [`logging.md`](logging.md), debug tooling in [`debug-tools.md`](debug-tools.md).
+How JellyRock's tests are organized and run: the Rooibos suites on a Roku, the `BaseTestSuite` they all extend, and what the runner does around a run. To write a test, see [`unit-tests.md`](../dev/unit-tests.md); to work test-first on one spec, [`unit-tests-tdd.md`](../dev/unit-tests-tdd.md). Logging is in [`logging.md`](logging.md), debug tooling in [`debug-tools.md`](debug-tools.md). What a change must ship with, and which suite tests what, is in the [definition of done](../dev/definition-of-done.md).
 
 ## Three test suites, two frameworks
 
