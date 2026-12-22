@@ -32,6 +32,12 @@ namespace tests
       return invalid
     end function
 
+    ' Whether this Roku decodes HEVC, asked the way getCodecProfiles() asks before it adds the
+    ' HEVC codec profile. Only 4K Rokus do.
+    private function decodesHevc() as boolean
+      return CreateObject("roDeviceInfo").CanDecodeVideo({ Codec: "hevc" }).Result = true
+    end function
+
     ' The lists a 4K Roku on a TV that shows Dolby Vision, HDR10, HDR10+ and HLG sends.
     private function dvProfiles() as object
       return [
@@ -120,19 +126,24 @@ namespace tests
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("in the PlaybackInfo request")
-    ' These use this Roku's own device profile, so they hold on any TV.
+    ' These use this Roku's own device profile, so they hold on any Roku and TV. On a Roku without
+    ' HEVC, the case checks that no HEVC range types are listed.
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
     @it("lists no Dolby Vision range type for HEVC for a dvh1 profile 8 MP4")
     function _()
       versions = { mediaSourcesData: { mediaSources: [{ Id: "dvh1", Container: "mp4", MediaStreams: [m.dv81("dvh1")] }] } }
       rangeTypes = hevcRangeTypesOfProfile(buildPlaybackInfoPostData("dvh1", -1, SubtitleSelection.NONE, 0&, versions).DeviceProfile)
-      m.assertTrue(isValidAndNotEmpty(rangeTypes), "the device profile needs HEVC range types")
+      if not m.decodesHevc()
+        m.assertFalse(isValidAndNotEmpty(rangeTypes), "a Roku without HEVC lists no HEVC range types")
+      else
+        m.assertTrue(isValidAndNotEmpty(rangeTypes), "the device profile needs HEVC range types")
 
-      if isValidAndNotEmpty(rangeTypes)
-        for each rangeType in rangeTypes.split("|")
-          m.assertNotEqual(LCase(rangeType.Left(4)), "dovi", "HEVC range types: " + rangeTypes)
-        end for
+        if isValidAndNotEmpty(rangeTypes)
+          for each rangeType in rangeTypes.split("|")
+            m.assertNotEqual(LCase(rangeType.Left(4)), "dovi", "HEVC range types: " + rangeTypes)
+          end for
+        end if
       end if
     end function
 
