@@ -46,7 +46,7 @@ vi.mock('roku-test-automation', () => ({
     // device state that explains an all-ODC-reads-failed record. `app` with no
     // `screensaver` is the ordinary case: the channel in the foreground.
     getActiveApp: async () => ({ app: { id: 'dev', title: 'JellyRock' } }),
-    Key: { Up: 'Up', Down: 'Down', Left: 'Left', Right: 'Right' },
+    Key: { Back: 'Back', Up: 'Up', Down: 'Down', Left: 'Left', Right: 'Right' },
   },
 }));
 
@@ -100,6 +100,7 @@ const {
   readinessCause,
   waitSettled,
   press,
+  stopPlayback,
 } = await import('./steps.js');
 // The closed set the failure records group by. Imported from its owning module
 // rather than through `diagnostics.js` so a test asserting a slug cannot agree
@@ -3047,5 +3048,60 @@ describe('waitSettled', () => {
     });
     await expect(waitHome({ rowsTimeout: 30, interval: 1 })).rejects.toThrow(/rows settled/);
     expect(lastRecord().kind).toBe(FAILURE_KINDS.SCREEN_SETTLE_TIMEOUT);
+  });
+});
+
+describe('stopPlayback — a player is open when the app shows a player view', () => {
+  // One view per read of the active view's subtype; the last one stays on screen.
+  const onScreen = (...views) => {
+    let reads = 0;
+    getValue.mockImplementation(async ({ keyPath }) => {
+      if (keyPath !== 'activeRoutedView.subtype()') return { found: false };
+      return { found: true, value: views[Math.min(reads++, views.length - 1)] };
+    });
+  };
+  const backPresses = () => sendKeypress.mock.calls.filter(([key]) => key === 'Back').length;
+
+  beforeEach(() => {
+    sendKeypress.mockReset();
+    getValue.mockReset();
+  });
+
+  // The media player answers `null` in this file's mock, which is what it looks like while a
+  // stream reloads with the player open.
+  it('presses Back once on a video player the media player does not report', async () => {
+    onScreen('PlayerHostView', 'ItemDetails');
+    await onFakeClock(() => stopPlayback());
+    expect(backPresses()).toBe(1);
+  });
+
+  it('presses Back once on the audio player', async () => {
+    onScreen('AudioPlayerView', 'Home');
+    await onFakeClock(() => stopPlayback());
+    expect(backPresses()).toBe(1);
+  });
+
+  it('presses nothing when no player view is on screen', async () => {
+    onScreen('ItemDetails');
+    await onFakeClock(() => stopPlayback());
+    expect(backPresses()).toBe(0);
+  });
+
+  it('presses nothing and resolves when the view cannot be read', async () => {
+    getValue.mockRejectedValue(new Error('odc timeout'));
+    await expect(onFakeClock(() => stopPlayback())).resolves.toBeUndefined();
+    expect(backPresses()).toBe(0);
+  });
+
+  it('presses again when an overlay takes the first Back', async () => {
+    onScreen('PlayerHostView', 'PlayerHostView', 'Home');
+    await onFakeClock(() => stopPlayback());
+    expect(backPresses()).toBe(2);
+  });
+
+  it('gives up without throwing when the player stays open', async () => {
+    onScreen('PlayerHostView');
+    await expect(onFakeClock(() => stopPlayback())).resolves.toBeUndefined();
+    expect(backPresses()).toBeGreaterThan(1);
   });
 });

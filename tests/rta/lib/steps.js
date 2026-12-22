@@ -1656,10 +1656,14 @@ export async function osdIsOpenAndFocused() {
 }
 
 /**
- * Stop playback so it cannot leak into whatever runs next. Back on the player stops
- * it (AudioPlayerView/VideoPlayerView onKeyEvent "back" then control "stop"), which is
- * necessary because audio keeps playing while you navigate away (correct music-app UX),
- * so a relaunch-to-Home alone won't silence it. Verify via media-player; retry Back.
+ * Close the player so playback cannot leak into whatever runs next. Back on a player view
+ * stops its stream (AudioPlayerView/VideoPlayerView onKeyEvent "back" then control "stop"),
+ * which is necessary because audio keeps playing while you navigate away (correct music-app
+ * UX), so a relaunch-to-Home alone won't silence it.
+ *
+ * A player is open when the app's active routed view is one of `PLAYER_VIEWS`. The Roku's
+ * media-player state is not asked: it reads `close` while a stream reloads with the player
+ * open, and can read `startup` after the player has closed.
  *
  * It does not throw when it gives up, on purpose: this is cleanup, and both callers
  * run it on their way out of a step that already succeeded or already failed. A
@@ -1668,11 +1672,7 @@ export async function osdIsOpenAndFocused() {
 export async function stopPlayback() {
   const start = Date.now();
   while (Date.now() - start < 10000) {
-    const mp = await ecp.getMediaPlayer().catch(() => null);
-    if (!mp || !PLAYING_STATES.includes(mp.state)) return;
-    // The OS can go on reporting `startup` once the player has closed, and a Back then walks out
-    // of the screens behind it, as far as Home's exit dialog.
-    if (mp.state === 'startup' && !PLAYER_VIEWS.includes(await getActiveVal('subtype()'))) return;
+    if (!PLAYER_VIEWS.includes(await getActiveVal('subtype()'))) return;
     await press(ecp.Key.Back);
     await sleep(1200);
   }
