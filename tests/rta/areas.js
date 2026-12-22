@@ -79,6 +79,7 @@ export const RTA_AREAS = [
       'playback-notifications',
       'playback-start',
       'still-watching',
+      'subtitle-panel',
       'subtitle-search-failure',
       ...syncPlay,
     ],

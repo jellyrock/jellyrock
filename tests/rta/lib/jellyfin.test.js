@@ -45,6 +45,8 @@ import {
   selectBitrateCapMovie,
   selectSeekTrack,
   markUnplayed,
+  movieWithBothSubtitles,
+  searchSubtitles,
   setPlaybackPosition,
   sessionDeviceId,
   subtitleSearchOffered,
@@ -770,6 +772,68 @@ describe('subtitleSearchOffered', () => {
         subtitleFetchers: undefined,
       }),
     ).toBe(false);
+  });
+});
+
+describe('movieWithBothSubtitles', () => {
+  const file = { Type: 'Subtitle', IsExternal: true };
+  const track = { Type: 'Subtitle', IsExternal: false };
+  const video = { Type: 'Video', IsExternal: false };
+
+  it('finds the first movie with subtitle files and built-in tracks, and counts each', async () => {
+    let asked;
+    routes['/Items'] = (req) => {
+      asked = new URL(req.url, base).searchParams;
+      return [
+        200,
+        {
+          Items: [
+            { Id: 'none' },
+            { Id: 'files', MediaStreams: [video, file] },
+            { Id: 'tracks', MediaStreams: [video, track] },
+            { Id: 'both', MediaStreams: [video, file, track, track, file, track] },
+            { Id: 'later', MediaStreams: [file, track] },
+          ],
+        },
+      ];
+    };
+    await expect(movieWithBothSubtitles(session(), 'lib1')).resolves.toEqual({
+      index: 3,
+      id: 'both',
+      external: 2,
+      embedded: 3,
+    });
+    // The tile index is only right over the list the grid shows.
+    expect(asked.get('ParentId')).toBe('lib1');
+    expect(asked.get('SortBy')).toBe('SortName');
+  });
+
+  it('is null when the server answered and no movie has both', async () => {
+    routes['/Items'] = [200, { Items: [{ Id: 'files', MediaStreams: [file] }] }];
+    await expect(movieWithBothSubtitles(session(), 'lib1')).resolves.toBeNull();
+  });
+
+  it('throws on a failed request instead of reading it as "no such movie"', async () => {
+    routes['/Items'] = [500, {}];
+    await expect(movieWithBothSubtitles(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('searchSubtitles', () => {
+  it('asks in the language given, and in English by default', async () => {
+    const asked = [];
+    routes['/Items/m1/RemoteSearch/Subtitles/'] = (req) => {
+      asked.push(req.url.split('/').pop());
+      return [200, [{ Id: 's1' }]];
+    };
+    await expect(searchSubtitles(session(), 'm1')).resolves.toEqual([{ Id: 's1' }]);
+    await searchSubtitles(session(), 'm1', 'pt-br');
+    expect(asked).toEqual(['en', 'pt-br']);
+  });
+
+  it('throws on a failed request instead of reading it as "no subtitles"', async () => {
+    routes['/Items/m1/RemoteSearch'] = [500, {}];
+    await expect(searchSubtitles(session(), 'm1')).rejects.toThrow(JellyfinRequestError);
   });
 });
 

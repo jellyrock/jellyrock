@@ -44,6 +44,8 @@ import {
   setPlaybackPosition,
   libraryHasNetworks,
   manageSubtitlesOffered,
+  movieWithBothSubtitles,
+  searchSubtitles,
   trickplayAvailable,
 } from './lib/jellyfin.js';
 import { readUserSelect } from './lib/user-select.js';
@@ -75,7 +77,8 @@ import {
   navCellSweepExtras,
   navCellSweepSearch,
   navGridScroll,
-  navSubtitlePanel,
+  navSubtitleLanguageList,
+  navSubtitleResults,
   navHomeGearMenu,
   navLibraryGearMenu,
   navLibraryChipMenu,
@@ -450,6 +453,23 @@ export const TV_NETWORK_PRESENT = {
   reason: 'the server\'s TV library has no network, so the Networks tab would only show "No Items"',
 };
 
+/** The app must offer Manage Subtitles to this user on this server. */
+export const SUBTITLES_OFFERED = {
+  probe: (ctx) => manageSubtitlesOffered(ctx.session),
+  reason: 'user cannot manage subtitles, or the server has no subtitle provider plugin',
+};
+
+/** A movie must fill both sections of the panel's "On this item", and a search must find results. */
+export const SUBTITLE_RESULTS = {
+  probe: async (ctx) => {
+    const film = await movieWithBothSubtitles(ctx.session, libraryIdFor(ctx.libraries, 'movies'));
+    return film !== null && (await searchSubtitles(ctx.session, film.id)).length > 0;
+  },
+  reason:
+    'no movie has both subtitle files and built-in subtitle tracks, ' +
+    'or the subtitle provider finds nothing for it',
+};
+
 /** The gate for a `view` screen: the server must hold a library of its collection type. */
 function libraryGate(screen) {
   return {
@@ -678,44 +698,27 @@ export const SCREENS = [
     capture: { eligible: true, group: 'getting-started', caption: 'Recent searches' },
   },
   {
-    // Subtitle management panel (#750). A child of ItemDetails, not a routed
-    // screen: it opens over the detail view rather than replacing it.
+    // Subtitle management panel (#750). A child of ItemDetails, not a routed screen: it opens
+    // over the detail view rather than replacing it.
     //
-    // Fixture-gated, and it skips on the default server. The Manage Subtitles
-    // button only exists when two things hold. The server must let this user
-    // search subtitles: from 10.9 that means administrator or
-    // EnableSubtitleManagement, and the public demo's `demo` user is neither
-    // (measured 2026-09-06 against 10.11.11). And the server must have a subtitle
-    // provider plugin installed: `/Libraries/AvailableOptions` must list at least
-    // one `SubtitleFetchers` entry, which the public demo did not on 12.0
-    // (2026-09-14, per `manageSubtitlesOffered` in `lib/jellyfin.js`). Either
-    // alone hides the button. So on `demo.jellyfin.org/stable` this reports a
-    // visible skip, exactly as a screen whose library the fixture lacks does.
-    // Point the suite at a server that grants both (`RTA_SERVER_*` in `.env`) and
-    // it runs.
-    //
-    // No `capture` key yet, on purpose. Screenshots must come from the demo
-    // stable server, and that server cannot render this panel, so there is no
-    // honest image to take today. Marking it `capture: { eligible: true }` would
-    // also list `subtitlePanel` in the generated `screenshots.json`, claiming a
-    // file that does not exist and would 404 wherever the docs render it.
-    // Everything else is wired, and enabling it is two changes: add
-    // `capture: { eligible: true }` here, and give `navSubtitlePanel` a paint
-    // settle before it returns (budgeted in rta-sleep-budgeted.js, the way
-    // `navMovieDetails` carries one). It has none today on purpose: a nav that
-    // only ever skips would spend a budgeted slot on a wait that never runs. The
-    // capability probe and both registry consumers already honor `requires`.
-    // Tracked as `subtitle-panel-rta-fixture-gated` in tech-debt.md.
+    // Fixture-gated: the RTA test server meets both gates and the public demo meets neither, so
+    // there both entries skip with a reason.
     name: 'subtitlePanel',
     state: 'home',
-    nav: navSubtitlePanel,
+    nav: navSubtitleResults,
     // Reaches the panel through the Movies grid, so it needs that library for
     // the same two reasons every library-dependent entry does.
     view: MOVIES_GRID,
-    requires: {
-      probe: (ctx) => manageSubtitlesOffered(ctx.session),
-      reason: 'user cannot manage subtitles, or the server has no subtitle provider plugin',
-    },
+    requires: [SUBTITLES_OFFERED, SUBTITLE_RESULTS],
+    capture: { eligible: true, group: 'item-details', caption: 'Subtitle search results' },
+  },
+  {
+    name: 'subtitleLanguages',
+    state: 'home',
+    nav: navSubtitleLanguageList,
+    view: MOVIES_GRID,
+    requires: [SUBTITLES_OFFERED, SUBTITLE_RESULTS],
+    capture: { eligible: true, group: 'item-details', caption: 'Subtitle search languages' },
   },
 
   // --- Measurement navs: `npm run measure -- --nav <name>` --------------------

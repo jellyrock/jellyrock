@@ -266,7 +266,11 @@
       "plugins": [
         "Open Subtitles"
       ],
-      "screenshots": [],
+      "screenshots": [
+        "movieDetails",
+        "subtitlePanel",
+        "subtitleLanguages"
+      ],
       "https": null,
       "page": "docs/user/features/manage-subtitles.md",
       "url": "https://docs.jellyrock.app/features/manage-subtitles/"

@@ -454,7 +454,8 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
   | Gate | Kind of gap | Skips when |
   | --- | --- | --- |
   | `view` library (every `vw(...)` screen) | The configured content is missing | The server has no library of that `collectionType` |
-  | `manageSubtitlesOffered()` (`subtitlePanel`) | User or server capability | The user can't search subtitles, or no provider plugin is installed |
+  | `SUBTITLES_OFFERED` (`subtitlePanel`, `subtitleLanguages`) | User or server capability | The user can't search subtitles, or no provider plugin is installed |
+  | `SUBTITLE_RESULTS` (`subtitlePanel`, `subtitleLanguages`) | The configured content is missing | No movie has both subtitle files and built-in subtitle tracks, or the provider finds nothing for it |
   | `HERO_PRESENT` (`osd`, `trickplay`) | The configured content is missing | `RTA_HERO_MOVIE` names a film this server doesn't have |
   | `trickplayAvailable()` (`trickplay`) | Data the server derives | The server extracted no trickplay images for that film |
 

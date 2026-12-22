@@ -155,10 +155,35 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // `SubtitlePanel.openPanel` sets it true again on open; the only write back to false
   // is `SubtitlePanel.onPanelAnimeStateChanged`, at the end of the close slide. So
   // `true` holds for as long as the panel is open: terminal until the user backs out,
-  // not a pulse. Read against the app source 2026-09-10, all three write sites. Its one
-  // gate is `navSubtitlePanel`, which only runs on a fixture whose user can manage
-  // subtitles (see `subtitlePanel` in tests/rta/screens.js).
+  // not a pulse. Read against the app source 2026-09-10, all three write sites.
   '#subtitlePanel.visible',
+  // `panelAnime`'s slide writes it, and `SubtitlePanel.openPanel` starts that toward
+  // `PANEL_OPEN_Y`. The slide ends there and only `closePanel` starts another, so the open
+  // position holds until the user backs out: terminal, not a pulse. Read against the app
+  // source 2026-12-22.
+  '#panelSurface.translation',
+  // `SubtitlePanel.renderResults` sets it true when a search found results, and only
+  // `clearResults` (the next search, or a reopen) or a render of no results sets it false.
+  // Terminal until the user acts. Read against the app source 2026-12-22.
+  '#subtitlePanel.#resultsList.visible',
+  // `SubtitlePanel.renderResults` builds each row with it, and only the next search replaces the
+  // rows. Terminal until the user acts. Read against the app source 2026-12-22.
+  '#subtitlePanel.#resultsList.content.0.threeLetterIsoLanguageName',
+  // True only while a search runs (`showResultsSpinner` to `hideResultsSpinner`), so a fast
+  // answer could end it between two polls. `subtitle-panel.spec.js` waits on it only behind a
+  // `slow` rule that holds the answer for seconds. Read against the app source 2026-12-22.
+  '#resultsSpinner.visible',
+  // `SubtitlePanel.togglePerfectMatch` is its only writer, once per press of OK on the button.
+  // Terminal until the next press. Read against the app source 2026-12-22.
+  '#perfectMatchButton.isButtonSelected',
+  // `SubtitlePanel.setSelectedLanguage` writes it when the user's preference resolves and on a
+  // pick from the language list. Terminal until the next pick. Read against the app source
+  // 2026-12-22.
+  '#languageButton.text',
+  // The panel's two "On this item" lists. A `MarkupList` moves `itemFocused` on each Up or Down
+  // it handles and holds it until the next. Terminal. Read against the app source 2026-12-22.
+  '#downloadedList.itemFocused',
+  '#embeddedList.itemFocused',
   // `ItemDetails.updateFavoriteButton` sets it from the item on content load, and
   // `ItemDetails.toggleFavorite` writes it once, after the server's answer (or reverts it on a
   // failure). Nothing else writes it, so each state holds until the next press: terminal, not a

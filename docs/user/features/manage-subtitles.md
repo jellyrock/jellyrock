@@ -3,6 +3,7 @@ pitch: Search your server's subtitle providers and download a subtitle onto a mo
 since: 2.29.0
 server: 10.7.0
 plugins: Open Subtitles
+screenshots: movieDetails, subtitlePanel, subtitleLanguages
 ---
 
 # Manage subtitles
