@@ -13,7 +13,11 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { changedFiles, workingTreeFiles } = require('../../../../scripts/lib/changed-files.cjs');
+const {
+  branchFiles,
+  changedFiles,
+  workingTreeFiles,
+} = require('../../../../scripts/lib/changed-files.cjs');
 
 function git(repoDir, ...args) {
   return execFileSync('git', args, { cwd: repoDir, encoding: 'utf8', env: gitSafeEnv() });
@@ -91,5 +95,36 @@ describe('changed-files / changedFiles', () => {
     // (well, `main` exists in our test repo, so origin/main fallback
     // succeeds and returns an empty diff). The point: no throw.
     expect(() => changedFiles('missing-base')).not.toThrow();
+  });
+});
+
+describe('changed-files / branchFiles', () => {
+  let repoDir;
+  let cwdBefore;
+
+  beforeEach(() => {
+    repoDir = initRepo();
+    cwdBefore = process.cwd();
+    process.chdir(repoDir);
+  });
+
+  afterEach(() => {
+    process.chdir(cwdBefore);
+    if (existsSync(repoDir)) rmSync(repoDir, { recursive: true, force: true });
+  });
+
+  it('returns only committed files, with the ref it used', () => {
+    git(repoDir, 'branch', 'base', 'HEAD');
+    writeFileSync(join(repoDir, 'committed.txt'), 'on top\n');
+    git(repoDir, 'add', 'committed.txt');
+    git(repoDir, 'commit', '--quiet', '-m', 'add committed');
+    writeFileSync(join(repoDir, 'fresh.txt'), 'new\n');
+
+    expect(branchFiles('base')).toEqual({ base: 'base', files: ['committed.txt'] });
+  });
+
+  it('returns null when no base ref resolves', () => {
+    git(repoDir, 'branch', '-m', 'work');
+    expect(branchFiles('missing-base')).toBeNull();
   });
 });

@@ -8,6 +8,8 @@
 
 ## Changes
 <!-- One bullet per logical change -->
+<!-- A feature also changes its entry in docs/dev/feature-catalog/. If no user sees it, or its entry is
+     already right, add a line here: "No catalog change: " and why. CI checks this. -->
 -
 
 ## Testing

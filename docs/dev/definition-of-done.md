@@ -7,6 +7,7 @@ related-files:
   - scripts/lib/app-surface.js
   - scripts/lib/feature-groups.js
   - scripts/lint/feature-catalog-check.js
+  - scripts/lint/pr-body-check.js
   - source/utils/dialogs.bs
   - docs/user/features
   - tests/rta/screens.js
@@ -26,7 +27,7 @@ Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/is
 
 | It ships with | How | What checks it |
 | --- | --- | --- |
-| **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form, that everything it names exists, and that every screen, dialog, setting and server-version branch is in an entry or exempt. A feature that adds none of these: not built yet |
+| **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form, that everything it names exists, and that every screen, dialog, setting and server-version branch is in an entry or exempt. The pull request check fails a feature that [changes no entry](#when-no-entry-changes) |
 | **Unit specs** for its logic, or a reason in the pull request why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. A feature with no spec: not built yet |
 | **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. A feature with no test: not built yet |
 | **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | A feature no screen shows: not built yet. Publishing the image is an [exception](#exceptions) |
@@ -88,6 +89,16 @@ When something is missing, write why in place of the value. `page`, `screens`, `
 Put the reason on its own line, as in the example: inside `{ }`, a comma would cut it in two.
 
 The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
+
+### When no entry changes
+
+A pull request that adds a feature must change a group's file. That is any title whose type is in the **Added** section of `CHANGELOG.md`, such as `feat`. Two cases have nothing to change: no user sees the feature yet, or its entry is already right. Say which on a line of its own in the description:
+
+```text
+No catalog change: Nothing shows until the player uses it
+```
+
+If the change is not a feature, such as a CI job, give the title the type that fits instead.
 
 ### Exempt something
 

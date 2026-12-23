@@ -9,7 +9,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCREENS } from '../../tests/rta/screens.js';
 import {
-  CATALOG_DIR,
   EXEMPT_FILE,
   appFacts,
   checkCatalog,
@@ -19,7 +18,7 @@ import {
   readExempt,
   readGroups,
 } from '../lib/feature-catalog.js';
-import { FEATURE_GROUPS } from '../lib/feature-groups.js';
+import { CATALOG_DIR, FEATURE_GROUPS } from '../lib/feature-groups.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => fs.readFileSync(path.join(root, CATALOG_DIR, file), 'utf8');
