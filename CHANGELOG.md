@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- (syncplay) Say when out of step, and show long messages in full ([#1702](https://github.com/jellyrock/jellyrock/pull/1702)) by [@cewert](https://github.com/cewert)
+
 ### Changed
 
 - (navigation) Route keys lost in a screen swap to the scene ([#1587](https://github.com/jellyrock/jellyrock/pull/1587)) by [@cewert](https://github.com/cewert)
