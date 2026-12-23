@@ -47,7 +47,7 @@
   sees: A song's lyrics on its page
   server: '10.9.0'
   page: music
-  fixture: [A song with lyrics]
+  fixture: [lyrics]
   api: [supportsLyrics]
   dialogs: [full-text]
   screens:
@@ -126,7 +126,7 @@
   sees: A playlist with songs and videos plays each in its own player, one after another
   page:
     owed: No page covers it
-  fixture: [A playlist with songs and videos]
+  fixture: [playlist-songs-and-videos]
   screens:
     none: Each player looks as it always does, so a picture shows nothing new
   unit:

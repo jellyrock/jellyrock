@@ -49,7 +49,7 @@
   sees: A tab of the collections in a movie or TV library
   server: '12.0.0'
   page: jellyfin-12
-  fixture: [A collection of movies, A collection of shows]
+  fixture: [movie-collection, show-collection]
   api: [collectionsView.supported]
   screens:
     owed: The movie and TV Collections tabs are wanted screens and not registered yet
@@ -87,7 +87,7 @@
 - id: collections-library
   sees: A library of collections, with a tab for the favorite ones
   page: browse-a-library
-  fixture: [A Collections library]
+  fixture: [collections-library]
   screens:
     owed: The Collections library is a wanted screen and not registered yet
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
@@ -96,7 +96,7 @@
 - id: playlists-library
   sees: A library of playlists, with a tab for the favorite ones
   page: browse-a-library
-  fixture: [A playlist]
+  fixture: [playlist]
   screens: [playlistsLibrary]
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
   rta: [tests/rta/specs/library-tabs.spec.js]
@@ -104,7 +104,7 @@
 - id: music-videos-library
   sees: Browse music videos by folder or all in one list
   page: browse-a-library
-  fixture: [A music video library]
+  fixture: [music-video-library]
   screens:
     owed: The music video tabs are wanted screens and not registered yet
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
@@ -114,7 +114,7 @@
   sees: Browse a home video or mixed library folder by folder
   page:
     owed: browse-a-library only gives its number of items per row
-  fixture: [A home video library with folders]
+  fixture: [home-video-folders]
   screens:
     owed: The home video library is a wanted screen and not registered yet
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
@@ -206,7 +206,7 @@
   sees: Filter a movie library by audio or subtitle language
   server: '12.0.0'
   page: jellyfin-12
-  fixture: [Movies with more than one audio language, Movies with more than one subtitle language]
+  fixture: [library-audio-languages, library-subtitle-languages]
   api: [languageFilters.supported]
   dialogs: [library-filter-menu, library-filter-checklist]
   screens:

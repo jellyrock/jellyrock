@@ -21,6 +21,10 @@
  *
  * The description becomes the commit message, so the reason stays in `git log`.
  *
+ * Its entries also must not newly owe what a feature ships with
+ * (scripts/lib/feature-gaps.js). That part reads YAML, so it needs the installed packages:
+ * the workflow runs `npm ci` first when `--adds-feature` says the title is a feature's.
+ *
  * ## Why this is a gate rather than a review habit
  *
  * The repo merges squash-only with `squash_merge_commit_message=PR_BODY`, so a PR
@@ -64,6 +68,9 @@
  *
  *   # Check a rendered body before posting it (by hand or a PR skill); same checks as CI.
  *   node scripts/lint/pr-body-check.js --pr-title "..." --body-file body.md
+ *
+ *   # Print `feature=true` when the title adds a feature, else `feature=false`.
+ *   node scripts/lint/pr-body-check.js --adds-feature --pr-title "..."
  *
  *   # List every issue reference with its resolved title (needs `gh`); body on stdin.
  *   node scripts/lint/pr-body-check.js --list-refs --pr-title "..." < body.md
@@ -382,24 +389,46 @@ export function changesCatalog(files) {
   return files.some((file) => groupFiles.has(file));
 }
 
+/** Print what the branch's entries newly owe. Returns whether they owe nothing. */
+async function checkNewGaps(base) {
+  const { branchGaps } = await import('../lib/feature-gaps.js');
+  const gaps = branchGaps(process.cwd(), base);
+  if (!gaps.length) {
+    console.log('pr-body-check: the feature catalog is updated — OK');
+    return true;
+  }
+  console.error('pr-body-check: this PR adds a feature, but its catalog entry still owes:\n');
+  for (const { file, id, field, reason } of gaps) {
+    console.error(`  ✗ ${file}: ${id} ${field} (${reason})`);
+  }
+  console.error(
+    '\nA feature ships with its unit specs, user page, RTA test and a screen that shows it\n' +
+      '(docs/dev/definition-of-done.md). For each line above, do the one that fits, then push:\n\n' +
+      '  - Add what is missing, and name it in the entry.\n' +
+      '  - It will never exist: change "owed" to "none", and say why.\n' +
+      '  - The RTA test or the screen needs something the test server lacks: list it in the\n' +
+      '    entry\'s "fixture", by its name in FIXTURE_NEEDS (tests/rta/lib/fixture-contract.js).\n' +
+      '    A need with "provedBy" is on the server already, so it is no reason to owe them.\n' +
+      '  - The entry is for an older feature: move it to a PR of its own, such as "docs:".\n',
+  );
+  return false;
+}
+
 /** Print the catalog check's result. Returns whether it passed. */
-function checkCatalogChange(prTitle, body, baseRef) {
+async function checkCatalogChange(prTitle, body, baseRef) {
   if (!addsFeature(prTitle)) return true;
+  const branch = branchFiles(baseRef);
+  if (branch && changesCatalog(branch.files)) return checkNewGaps(branch.base);
   if (hasNoCatalogReason(body)) {
     console.log('pr-body-check: the description says why the feature catalog has no change — OK');
     return true;
   }
-  const branch = branchFiles(baseRef);
   if (!branch) {
     console.error(
       `pr-body-check: cannot list this branch's changes, because git has no "${baseRef}" to\n` +
         `compare with. Fetch it (git fetch origin ${baseRef}) and run the check again.\n`,
     );
     return false;
-  }
-  if (changesCatalog(branch.files)) {
-    console.log('pr-body-check: the feature catalog is updated — OK');
-    return true;
   }
   console.error(
     'pr-body-check: this PR adds a feature, but no feature catalog entry changed.\n\n' +
@@ -428,9 +457,13 @@ function listRefsMain() {
   if (failed) process.exitCode = 1;
 }
 
-function main() {
+async function main() {
   if (process.argv.includes('--list-refs')) return listRefsMain();
   const prTitle = arg('pr-title');
+  if (process.argv.includes('--adds-feature')) {
+    console.log(`feature=${addsFeature(prTitle)}`);
+    return;
+  }
   const prAuthor = arg('pr-author');
   const prLabels = arg('pr-labels')
     .split(',')
@@ -466,7 +499,7 @@ function main() {
 
   const bodyFile = arg('body-file');
   const body = bodyFile ? readFileSync(bodyFile, 'utf8') : process.env.PR_BODY;
-  if (!checkCatalogChange(prTitle, body, arg('base') || 'main')) process.exitCode = 1;
+  if (!(await checkCatalogChange(prTitle, body, arg('base') || 'main'))) process.exitCode = 1;
 
   const skip = shouldSkip({ prTitle, prLabels, prAuthor });
   if (skip) {
@@ -492,4 +525,4 @@ function main() {
 }
 
 // Only run when invoked directly, so the unit tests can import the pure helpers.
-if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) await main();

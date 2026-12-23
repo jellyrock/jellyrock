@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import Ajv from 'ajv';
 import fg from 'fast-glob';
 import YAML from 'yaml';
+import { FIXTURE_NEEDS, REQUIRED_FIXTURE_CASES } from '../../tests/rta/lib/fixture-contract.js';
 import { appFiles, screenComponents, versionBranches } from './app-surface.js';
 import { CATALOG_DIR, groupFile } from './feature-groups.js';
 
@@ -15,6 +16,8 @@ const { featurePageFiles } = createRequire(import.meta.url)('./feature-facts.cjs
 
 const SETTINGS_FILE = 'settings/settings.json';
 const DIALOGS_FILE = 'source/utils/dialogs.bs';
+const PREFLIGHT_FILE = 'scripts/rta-preflight.js';
+const NEEDS_FILE = 'tests/rta/lib/fixture-contract.js';
 export const EXEMPT_FILE = 'exempt.yml';
 
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -51,6 +54,13 @@ export function dialogIds(source) {
   return names;
 }
 
+/** The names of the checks the RTA preflight runs on the test server. */
+export function preflightChecks(source) {
+  const names = new Set([...source.matchAll(/\bcheck\('([\w-]+)'/g)].map((match) => match[1]));
+  if (names.size === 0) throw new Error(`${PREFLIGHT_FILE}: found no checks`);
+  return names;
+}
+
 /** What the app has, for the names in an entry to be checked against. */
 export function appFacts(root, screens) {
   const { names, problems } = versionBranches(
@@ -64,6 +74,11 @@ export function appFacts(root, screens) {
     screens: new Set(screens.map((screen) => screen.name)),
     photographed: new Set(screens.filter((screen) => screen.capture).map((screen) => screen.name)),
     dialogs: dialogIds(read(root, DIALOGS_FILE)),
+    needs: FIXTURE_NEEDS,
+    proofs: new Set([
+      ...preflightChecks(read(root, PREFLIGHT_FILE)),
+      ...Object.keys(REQUIRED_FIXTURE_CASES),
+    ]),
     matches: (pattern) => fg.sync(pattern, { cwd: root }).length > 0,
     problems,
   };
@@ -148,6 +163,11 @@ export function checkCatalog(groups, schema, facts) {
           fail(`names dialog "${dialog}", which is not in DialogId (${DIALOGS_FILE})`);
         }
       }
+      for (const need of asList(entry.fixture)) {
+        if (!Object.hasOwn(facts.needs, need)) {
+          fail(`names need "${need}", which is not in FIXTURE_NEEDS (${NEEDS_FILE})`);
+        }
+      }
       for (const component of asList(entry.components)) {
         if (!facts.components.has(component)) {
           fail(`names component "${component}", which is not a screen or panel built on JRGroup`);
@@ -171,6 +191,20 @@ export function countGaps(entries) {
     }
   }
   return counts;
+}
+
+/** Each need no entry lists, and each `provedBy` that names nothing CI runs. */
+export function needProblems(entries, { needs, proofs }) {
+  const listed = new Set(entries.flatMap(({ fixture }) => asList(fixture)));
+  return Object.entries(needs).flatMap(([name, { provedBy = [] }]) => [
+    ...(listed.has(name) ? [] : [`${NEEDS_FILE}: need "${name}" is in no entry, so remove it`]),
+    ...provedBy
+      .filter((proof) => !proofs.has(proof))
+      .map(
+        (proof) =>
+          `${NEEDS_FILE}: need "${name}" is proved by "${proof}", which is not a check in ${PREFLIGHT_FILE} or a spec in REQUIRED_FIXTURE_CASES`,
+      ),
+  ]);
 }
 
 const COVERED = [

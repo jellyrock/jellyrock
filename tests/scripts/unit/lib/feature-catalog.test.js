@@ -11,6 +11,8 @@ import {
   coverageProblems,
   dialogIds,
   groupProblems,
+  needProblems,
+  preflightChecks,
   readExempt,
   settingNames,
 } from '../../../../scripts/lib/feature-catalog.js';
@@ -32,6 +34,8 @@ const facts = {
   photographed: new Set(['aScreen']),
   screens: new Set(['aScreen']),
   dialogs: new Set(['a-dialog']),
+  needs: { 'a-movie': { what: 'A movie' } },
+  proofs: new Set(['a-check']),
   matches: (pattern) => !pattern.includes('missing'),
 };
 
@@ -40,7 +44,7 @@ const full = {
   sees: 'Something the user can see',
   server: '12',
   page: 'a-page',
-  fixture: ['A movie'],
+  fixture: ['a-movie'],
   settings: { aSetting: ['aScreen'] },
   api: ['BuildAThing'],
   dialogs: ['a-dialog'],
@@ -93,6 +97,8 @@ describe('checkCatalog', () => {
     ['an unknown screen', { screens: ['noScreen'] }, /screen "noScreen"/],
     ['an unknown request', { api: ['BuildNothing'] }, /"BuildNothing"/],
     ['an unknown dialog', { dialogs: ['no-dialog'] }, /dialog "no-dialog"/],
+    ['an unknown need', { fixture: ['no-movie'] }, /need "no-movie"/],
+    ['a need named like a built-in', { fixture: ['toString'] }, /need "toString"/],
     ['an unknown component', { components: ['NoScreen'] }, /component "NoScreen"/],
     ['a pattern that matches no file', { unit: ['tests/source/missing.spec.bs'] }, /no file/],
   ])('names the entry for %s', (_mistake, changes, message) => {
@@ -123,6 +129,35 @@ describe('checkCatalog', () => {
     expect(check('- id: [').problems).toEqual([
       expect.stringMatching(/^group0\.yml: not valid YAML/),
     ]);
+  });
+});
+
+describe('needProblems', () => {
+  const needs = { 'a-movie': { what: 'A movie', provedBy: ['a-check'] } };
+
+  it('passes a need an entry lists, proved by a check that exists', () => {
+    expect(needProblems([full], { ...facts, needs })).toEqual([]);
+  });
+
+  it('names a need no entry lists', () => {
+    expect(needProblems([gaps], { ...facts, needs })).toEqual([
+      expect.stringMatching(/need "a-movie" is in no entry/),
+    ]);
+  });
+
+  it('names a proof CI does not run', () => {
+    const gone = { 'a-movie': { what: 'A movie', provedBy: ['a-check', 'gone'] } };
+    expect(needProblems([full], { ...facts, needs: gone })).toEqual([
+      expect.stringMatching(/"a-movie" is proved by "gone"/),
+    ]);
+  });
+});
+
+describe('preflightChecks', () => {
+  it('reads the real preflight, and fails when it finds none', () => {
+    const source = readFileSync(join(ROOT, 'scripts/rta-preflight.js'), 'utf8');
+    expect(preflightChecks(source)).toContain('hero-trickplay');
+    expect(() => preflightChecks('')).toThrow(/found no checks/);
   });
 });
 

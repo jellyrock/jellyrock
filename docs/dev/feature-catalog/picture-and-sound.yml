@@ -13,7 +13,7 @@
   sees: A video with several versions starts with the one that suits your Roku and TV best
   page:
     owed: No page says how the version is chosen
-  fixture: [A movie with two versions]
+  fixture: [two-versions]
   screens:
     owed: No registry screen shows the Video menu of a movie with two versions
   unit: [tests/source/unit/utils/videoSourceSelection.spec.bs]
@@ -70,7 +70,7 @@
 - id: text-subtitles-only
   sees: Only text subtitles are picked, so a picture subtitle never forces the video to be converted
   page: original-quality
-  fixture: [A video with picture subtitles]
+  fixture: [picture-subtitles]
   settings:
     playbackSubsOnlyText:
       owed: The player's subtitle list
@@ -87,7 +87,7 @@
 - id: mpeg-2-direct-play
   sees: MPEG-2 videos play without converting
   page: original-quality
-  fixture: [An MPEG-2 video]
+  fixture: [mpeg-2]
   settings:
     playbackMpeg2:
       none: It changes the stream and no screen
@@ -101,7 +101,7 @@
 - id: mpeg-4-direct-play
   sees: MPEG-4 videos play without converting
   page: original-quality
-  fixture: [An MPEG-4 Part 2 video]
+  fixture: [mpeg-4-part-2]
   settings:
     playbackMpeg4:
       none: It changes the stream and no screen
@@ -115,7 +115,7 @@
 - id: try-direct-play-over-level
   sees: Try to play H.264 or HEVC videos above the level your Roku says it supports
   page: original-quality
-  fixture: [A video above the Roku's supported level]
+  fixture: [above-supported-level]
   settings:
     playbackTryDirectH264ProfileLevel:
       none: It changes the stream and no screen
@@ -130,7 +130,7 @@
 - id: force-transcode-anamorphic
   sees: Have the server convert anamorphic videos, for a TV that shows them stretched
   page: original-quality
-  fixture: [An anamorphic video]
+  fixture: [anamorphic]
   settings:
     playbackForceTranscodeAnamorphic:
       owed: The player with an anamorphic video, whose picture shape changes
@@ -147,7 +147,7 @@
 - id: hdr-playback
   sees: HDR videos play in HDR when your Roku and TV support it
   page: hdr-dolby-vision
-  fixture: [An HDR video]
+  fixture: [hdr]
   screens:
     none: A screenshot cannot show HDR
   unit:
@@ -159,7 +159,7 @@
   sees: Dolby Vision is kept for MKV files, which Roku cannot play as Dolby Vision directly
   server: '10.9.0'
   page: hdr-dolby-vision
-  fixture: [A Dolby Vision MKV]
+  fixture: [dolby-vision-mkv]
   settings:
     playbackPreserveDovi:
       none: It changes the stream and no screen
@@ -173,7 +173,7 @@
 - id: dolby-vision-mp4-repackaged
   sees: Dolby Vision MP4 files that Roku refuses still play, still in Dolby Vision
   page: hdr-dolby-vision
-  fixture: [A Dolby Vision profile 8 MP4 tagged dvh1]
+  fixture: [dolby-vision-mp4-dvh1]
   screens:
     none: A screenshot cannot show Dolby Vision
   unit: [tests/source/unit/api/ItemsDoviDvh1.spec.bs]
@@ -183,7 +183,7 @@
 - id: out-of-spec-dolby-vision-as-hdr10
   sees: Videos with faulty Dolby Vision data play in HDR10 without converting
   page: hdr-dolby-vision
-  fixture: [A video with invalid Dolby Vision data]
+  fixture: [invalid-dolby-vision]
   screens:
     none: A screenshot cannot show HDR
   unit: [tests/source/unit/api/ItemsDoviInvalidHdr10.spec.bs]
@@ -193,7 +193,7 @@
 - id: surround-passthrough
   sees: Surround sound reaches your sound system in the formats it supports
   page: surround-sound
-  fixture: [Videos with surround audio]
+  fixture: [surround-audio]
   screens:
     none: Sound shows on no screen
   unit:
@@ -208,7 +208,7 @@
 - id: decode-multichannel-audio
   sees: Your Roku turns multichannel audio into stereo itself, so the server need not convert it
   page: surround-sound
-  fixture: [A video with multichannel AAC audio]
+  fixture: [multichannel-aac]
   settings:
     playbackDecodeMultichannelAudio:
       none: It changes the sound and no screen
@@ -225,7 +225,7 @@
 - id: preferred-surround-codec
   sees: Choose the surround format the server converts to
   page: surround-sound
-  fixture: [A video with surround audio the Roku cannot play]
+  fixture: [unsupported-surround]
   settings:
     playbackPreferredMultichannelCodec:
       none: It changes the sound and no screen
@@ -242,7 +242,7 @@
 - id: playable-track-before-truehd
   sees: When the default track is one your Roku cannot play, such as TrueHD, a matching track it can play is used
   page: surround-sound
-  fixture: [A video with a TrueHD default track and a Dolby Digital track in the same language]
+  fixture: [truehd-default-track]
   screens:
     none: It changes which track plays and no screen of its own
   unit: [tests/source/unit/utils/streamSelection.spec.bs]

@@ -63,7 +63,7 @@
 - id: cast-https
   sees: Casting works with a server that uses HTTPS
   page: cast-to-jellyrock
-  fixture: [An HTTPS server, The JellyRock Companion plugin]
+  fixture: [https-server, companion-plugin]
   screens:
     none: It looks the same as on an HTTP server
   unit: [tests/source/unit/remotecontrol/remoteProtocol.spec.bs]
@@ -73,7 +73,7 @@
 - id: cast-while-closed
   sees: Cast to your Roku while JellyRock is closed and it opens on what you picked
   page: cast-to-jellyrock
-  fixture: [The JellyRock Companion plugin]
+  fixture: [companion-plugin]
   screens:
     none: It opens screens that have entries of their own
   unit: [tests/source/unit/remotecontrol/remoteProtocol.spec.bs]
@@ -108,7 +108,7 @@
 - id: deep-link-trailer
   sees: A link plays an item's trailer
   page: deep-linking
-  fixture: [A movie with a trailer]
+  fixture: [local-trailer]
   screens:
     none: Playback looks the same as when started on the Roku
   unit: [tests/source/unit/replayRoute.spec.bs]
@@ -134,7 +134,7 @@
 - id: deep-link-switch-server
   sees: A link to something on another saved server asks before it switches
   page: deep-linking
-  fixture: [A second Jellyfin server]
+  fixture: [second-server]
   dialogs: [switch-server-confirm]
   screens:
     owed: No registry screen shows the question
@@ -191,7 +191,7 @@
 - id: syncplay-icon
   sees: A SyncPlay icon shows when a group exists, when you are in one and when it is unavailable
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   dialogs: [syncplay-unavailable]
   screens: [home]
   unit:
@@ -204,7 +204,7 @@
 - id: syncplay-join
   sees: Pick a group to join it and watch what it is watching
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   dialogs: [syncplay-groups-failed, syncplay-no-groups, syncplay-group-list]
   screens:
     owed: No registry screen shows the group list
@@ -267,7 +267,7 @@
 - id: syncplay-controls
   sees: Pause, seek or change item and the whole group follows, and you follow the others
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   screens:
     none: The player looks the same as outside a group
   unit:
@@ -281,7 +281,7 @@
 - id: syncplay-stay-in-step
   sees: Your Roku corrects itself when it runs ahead of or behind the group, and tells you when it can't
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   screens:
     none: The picture only holds or jumps for a moment, and the message is a toast
   unit:
@@ -297,7 +297,7 @@
 - id: syncplay-time-offset
   sees: Shift your playback to make up for a TV or speakers that lag behind the group
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   settings:
     playbackSyncPlayTimeOffsetMs:
       owed: The player's gear menu in a group with an offset set
@@ -315,7 +315,7 @@
 - id: syncplay-resume
   sees: Step out of the group's video and rejoin it later where the group is
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   dialogs: [syncplay-member-menu]
   screens:
     owed: No registry screen shows Resume with Group
@@ -329,7 +329,7 @@
 - id: syncplay-group-mark
   sees: A mark beside the player's clock shows whether you are following the group
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   screens:
     owed: osd in a group
   unit: [tests/source/unit/components/video/OSDGroupSteps.spec.bs]
@@ -338,7 +338,7 @@
 - id: syncplay-repeat-shuffle
   sees: Set repeat and shuffle for the whole group from the player's gear
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   dialogs: [player-settings-menu, player-setting-picker]
   screens:
     owed: osdGearMenu in a group
@@ -352,7 +352,7 @@
 - id: syncplay-member-notices
   sees: A message says when someone joins or leaves the group
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   screens:
     owed: No registry screen shows the message
   unit: [tests/source/unit/components/SyncPlayManager.spec.bs]
@@ -362,7 +362,7 @@
 - id: syncplay-rejoin
   sees: JellyRock puts you back in the group after a lost connection and says so
   page: syncplay
-  fixture: [A second Jellyfin session in a SyncPlay group]
+  fixture: [syncplay-session]
   screens:
     owed: No registry screen shows the reconnected message
   unit: [tests/source/unit/components/SyncPlayManager.spec.bs]

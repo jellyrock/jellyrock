@@ -28,6 +28,8 @@ describe('feature catalog check path filter', () => {
     'source/utils/mediaSegments.bs',
     'components/home/Home.xml',
     'tests/rta/screens.js',
+    'tests/rta/lib/fixture-contract.js',
+    'scripts/rta-preflight.js',
     'docs/user/features/media-segments.md',
     'docs/dev/feature-catalog/player.yml',
     'docs/dev/feature-catalog/schema.json',
