@@ -13,6 +13,7 @@ related-files:
   - docs/user/features
   - tests/rta/screens.js
   - tests/rta/lib/fixture-contract.js
+  - scripts/rta-preflight.js
   - .github/workflows/device-unit-tests.yml
   - .github/workflows/rta-functional-tests.yml
 last-reviewed: 2026-12-22
@@ -22,8 +23,6 @@ last-reviewed: 2026-12-22
 
 What a change ships with, in the same pull request, and what checks it. Why these and not others: [ADR 0073](../adr/0073-definition-of-done.md).
 
-Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/issues/1680) tracks them, and until then a reviewer looks for these by hand.
-
 ## A new or changed feature
 
 | It ships with | How | What checks it |
@@ -32,7 +31,7 @@ Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/is
 | **Unit specs** for its logic, or a reason in its entry why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. The pull request check fails a feature that [owes them](#what-a-feature-cannot-owe) |
 | **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. The pull request check fails a feature that [owes one](#what-a-feature-cannot-owe) |
 | **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | The pull request check fails a feature that [owes one](#what-a-feature-cannot-owe). Publishing the image is an [exception](#exceptions) |
-| **What CI's test server needs** to show it: content, plugins or permissions | Name them in the pull request, and the maintainer adds them. You never need access to that server | A test listed in `REQUIRED_FIXTURE_CASES` fails CI's RTA run when it is skipped. A need nobody listed: not built yet |
+| **What CI's test server needs** to show it: content, plugins or permissions | [Name what it needs](#name-what-the-test-server-needs), and the maintainer adds it. You never need access to that server | `npm run lint:feature-catalog` fails a need that is not on the list. CI's RTA run fails when the server loses one it is proved to have. A need nobody listed is an [exception](#exceptions) |
 | **Its user page** | [Document a feature](feature-pages.md) | `npm run lint:docs` checks the page's form. The pull request check fails a feature that [owes one](#what-a-feature-cannot-owe) |
 
 A new setting also goes in its entry's `settings`, with the screens captured with it changed, or the reason it changes no screen. The check fails a setting no entry names. [Add a setting](new-user-setting.md) has the steps for the setting itself.
@@ -56,7 +55,7 @@ One entry covers one thing at the size a user would name it, such as "a row of a
   sees: Dolby Vision is kept for MKV files, which Roku cannot play as Dolby Vision directly
   server: '10.9.0'
   page: hdr-dolby-vision
-  fixture: [A Dolby Vision MKV]
+  fixture: [dolby-vision-mkv]
   settings:
     playbackPreserveDovi:
       none: It changes the stream and no screen
@@ -73,7 +72,7 @@ One entry covers one thing at the size a user would name it, such as "a row of a
 | `sees` | yes | One sentence on what the user sees or can do |
 | `server` | no | The oldest Jellyfin version it needs, in quotes. Leave it out when every supported version works |
 | `page` | yes | Its user page: the file name in `docs/user/features/`, without `.md` |
-| `fixture` | no | What CI's test server must have to show it |
+| `fixture` | no | What CI's test server must have to show it, by [its name in the list](#name-what-the-test-server-needs) |
 | `settings` | no | Each setting it covers, with the screens captured with it changed |
 | `api` | no | The functions it uses that branch on the server's Jellyfin version, with their namespace (`languageFilters.supported`) |
 | `dialogs` | no | The dialogs it opens, by their `DialogId` in `source/utils/dialogs.bs` |
@@ -91,11 +90,27 @@ Put the reason on its own line, as in the example: inside `{ }`, a comma would c
 
 The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
 
+### Name what the test server needs
+
+`fixture` lists needs by name. The names are in `FIXTURE_NEEDS` in [`fixture-contract.js`](../../tests/rta/lib/fixture-contract.js), grouped by subject. If yours is not there, add it with one plain sentence:
+
+```js
+'dolby-vision-mkv': { what: 'A Dolby Vision MKV' },
+```
+
+Whoever adds the content to the server also adds `provedBy`, which names what fails CI's RTA run when the content is gone. That is a check in [`rta-preflight.js`](../../scripts/rta-preflight.js) or a spec in `REQUIRED_FIXTURE_CASES`:
+
+```js
+trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
+```
+
+The check fails a need no entry lists, and a `provedBy` that names neither.
+
 ### What a feature cannot owe
 
 A pull request that adds a feature cannot add an `owed` to `unit`, `page`, `rta` or `screens`. The check compares its entries with the base branch, so an `owed` that was already there can stay.
 
-- **The RTA test or the screen needs content CI's test server lacks:** list that content in `fixture`, and `rta` and `screens` may be `owed`.
+- **The RTA test or the screen needs something CI's test server lacks:** [name it in `fixture`](#name-what-the-test-server-needs), and `rta` and `screens` may be `owed`. A need with `provedBy` is on the server already, so it is no reason to owe them.
 - **It will never exist:** use `none`, with the reason.
 - **You found an older feature with no entry:** add it in a pull request of its own, where it may owe anything.
 
@@ -146,4 +161,6 @@ No check can hold these, so each is on you and your reviewer:
 - **A bug fix has its test.** Whether a test covers the bug needs reading.
 - **Each new test was seen failing once,** on something broken on purpose. A test that never failed may check nothing. Say in **Testing** what you broke.
 - **Run RTA before you open a pull request that changes navigation or a screen.** CI has one Roku for it and a full run takes about an hour, so it can't run on each pull request. Run `npm run test:rta`, or `npm run test:rta:affected` for the areas you changed ([how](rta-tests.md#run-tests-for-the-areas-you-changed)). Use your own Jellyfin server or the public demo ([how](rta-tests.md#choose-the-server)). With no Roku, say so in **Testing**.
+- **Every need of the test server is in `fixture`.** Only a person knows what a feature needs. An RTA test that skips in CI is the sign of a missing one.
+- **A new setting's screenshots.** They may be `owed`, because no RTA screen can change a setting yet. [#1680](https://github.com/jellyrock/jellyrock/issues/1680) tracks it.
 - **Publishing a screenshot.** The images live in another repository and are captured by hand ([how](rta-tests.md#screenshots)).

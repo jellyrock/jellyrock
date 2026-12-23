@@ -37,7 +37,7 @@
         }
       },
       "fixture": {
-        "description": "What CI's test server must have to show it.",
+        "description": "What CI's test server must have to show it: names in FIXTURE_NEEDS, in tests/rta/lib/fixture-contract.js.",
         "allOf": [
           {
             "$ref": "#/definitions/names"

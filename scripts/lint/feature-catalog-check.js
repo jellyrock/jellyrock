@@ -1,8 +1,8 @@
 /**
  * Gate for the feature catalog (docs/dev/feature-catalog/), both ways. Every entry has the fields
  * the schema asks for, and what it names exists. Every screen, dialog, setting and server-version
- * branch the app has is in an entry or exempt in exempt.yml. Every group has its file, and no
- * other file is there.
+ * branch the app has is in an entry or exempt in exempt.yml. Every need of the test server is in
+ * an entry, and what proves it exists. Every group has its file, and no other file is there.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +15,7 @@ import {
   countGaps,
   coverageProblems,
   groupProblems,
+  needProblems,
   readExempt,
   readGroups,
 } from '../lib/feature-catalog.js';
@@ -40,13 +41,18 @@ problems.push(
   ...exemptProblems,
 );
 // An entry that failed to load would report everything it names as missing.
-if (!problems.length) problems.push(...coverageProblems(entries, exempt, facts));
+if (!problems.length) {
+  problems.push(...coverageProblems(entries, exempt, facts), ...needProblems(entries, facts));
+}
 if (problems.length) {
   for (const problem of problems) console.error(problem);
   process.exit(1);
 }
 const { owed, none } = countGaps(entries);
 const exempted = Object.values(exempt).reduce((sum, names) => sum + Object.keys(names).length, 0);
+const needs = Object.values(facts.needs);
+const proved = needs.filter(({ provedBy }) => provedBy?.length).length;
 console.log(
-  `feature-catalog: ${entries.length} entries ok (${owed} owed, ${none} none), ${exempted} exempt`,
+  `feature-catalog: ${entries.length} entries ok (${owed} owed, ${none} none), ${exempted} exempt, ` +
+    `${needs.length} server needs (${proved} proved)`,
 );

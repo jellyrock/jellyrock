@@ -56,7 +56,7 @@
 - id: version-picker
   sees: Choose which version of a video to play from its Video menu
   page: item-details
-  fixture: [A movie with two versions]
+  fixture: [two-versions]
   screens:
     owed: No registry screen opens the Video menu
   unit:
@@ -72,7 +72,7 @@
 - id: audio-track-picker
   sees: Choose a video's audio track before it plays
   page: item-details
-  fixture: [A movie with several audio tracks]
+  fixture: [several-audio-tracks]
   screens:
     owed: movieDetails shows the menu closed, and no screen opens it
   unit:
@@ -87,7 +87,7 @@
 - id: subtitle-track-picker
   sees: Choose a video's subtitles, or none, before it plays
   page: item-details
-  fixture: [A movie with several subtitle tracks]
+  fixture: [several-subtitle-tracks]
   screens:
     owed: movieDetails shows the menu closed, and no screen opens it
   unit:
@@ -103,7 +103,7 @@
 - id: resume-button
   sees: Resume a video where you stopped, with your progress shown on the button
   page: item-details
-  fixture: [A movie partly watched]
+  fixture: [partly-watched-movie]
   screens: [movieDetails]
   unit:
     [
@@ -117,7 +117,7 @@
   sees: Resume a show at its next episode, named on the button
   page:
     owed: item-details names Resume but not that a show resumes its next episode
-  fixture: [A show with a next episode to watch]
+  fixture: [partly-watched-show]
   screens: [seriesDetails]
   unit:
     [
@@ -131,7 +131,7 @@
   sees: Each version of a video keeps its own resume point, and the page opens on the one in progress
   server: '12.0.0'
   page: jellyfin-12
-  fixture: [A movie with two versions and one of them partly watched]
+  fixture: [two-versions-one-partly-watched]
   api: [BuildGetItemUserDataRequest, versionResume.isPerVersionServer]
   screens:
     owed: No registry screen shows a video with two versions
@@ -198,7 +198,7 @@
 - id: trailer-button
   sees: Play a video's trailer from its page
   page: item-details
-  fixture: [A movie with a local trailer]
+  fixture: [local-trailer]
   api: [BuildGetLocalTrailersRequest]
   screens:
     owed: No registry screen is known to show the button
@@ -222,12 +222,7 @@
 - id: subtitle-panel
   sees: Search for subtitles online in any language, and see the subtitles a video already has
   page: manage-subtitles
-  fixture:
-    [
-      A subtitle provider plugin,
-      A movie with both subtitle files and built-in tracks,
-      Permission to manage subtitles,
-    ]
+  fixture: [subtitle-provider, subtitle-files-and-tracks, may-manage-subtitles]
   api: [remoteSubtitles.canSearchSubtitles]
   components: [SubtitlePanel]
   screens: [subtitlePanel, subtitleLanguages]
@@ -242,7 +237,7 @@
 - id: subtitle-download
   sees: Download a subtitle from the search results and have it added to the video
   page: manage-subtitles
-  fixture: [A subtitle provider plugin, Permission to manage subtitles]
+  fixture: [subtitle-provider, may-manage-subtitles]
   screens:
     owed: subtitlePanel shows the results but not a download
   unit: [tests/source/unit/utils/remoteSubtitlesStreams.spec.bs]
@@ -252,7 +247,7 @@
 - id: subtitle-delete
   sees: Delete a downloaded subtitle from a video, after a question
   page: manage-subtitles
-  fixture: [A movie with a subtitle file, An account that may delete the subtitle]
+  fixture: [subtitle-file, may-delete-subtitles]
   dialogs: [subtitle-delete-confirm]
   screens:
     owed: No registry screen shows the question
@@ -268,7 +263,7 @@
 - id: delete-item
   sees: Delete an item from the server from its page, after a question
   page: delete-media
-  fixture: [Permission to delete media]
+  fixture: [may-delete-media]
   dialogs: [delete-item-confirm]
   screens:
     owed: No registry screen shows the button or its question
@@ -288,7 +283,7 @@
 - id: more-menu
   sees: A More menu for the buttons that do not fit on an item's page
   page: item-details
-  fixture: [An item with more than 8 buttons]
+  fixture: [more-than-eight-buttons]
   dialogs: [details-more-menu]
   screens:
     owed: No registry screen opens the More menu
@@ -329,7 +324,7 @@
 - id: additional-parts-row
   sees: A row of the other parts of a movie split over several files
   page: item-details
-  fixture: [A movie in more than one part]
+  fixture: [several-parts]
   screens:
     owed: No registry screen shows the row
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
@@ -348,7 +343,7 @@
 - id: special-features-row
   sees: A row of a movie's special features on its details screen
   page: item-details
-  fixture: [A movie with a special feature]
+  fixture: [special-feature]
   api: [BuildGetSpecialFeaturesRequest]
   screens:
     owed: No registry screen shows the row
@@ -360,7 +355,7 @@
   sees: A row of the collections an item is in
   server: '12.0.0'
   page: jellyfin-12
-  fixture: [A movie in a collection]
+  fixture: [movie-collection]
   api: [extrasRows.supportsItemCollections]
   screens:
     owed: No registry screen shows the row
@@ -404,7 +399,7 @@
 - id: collection-page
   sees: A collection's page with everything in it
   page: item-details
-  fixture: [A collection of movies]
+  fixture: [movie-collection]
   screens:
     owed: No registry screen opens a collection
   unit:
@@ -418,7 +413,7 @@
 - id: playlist-page
   sees: A playlist's page with everything in it
   page: item-details
-  fixture: [A playlist]
+  fixture: [playlist]
   screens: [playlistDetails]
   unit:
     [

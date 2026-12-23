@@ -3,7 +3,7 @@
 - id: photo-library
   sees: Browse a photo library's albums and photos
   page: photos
-  fixture: [A photo library]
+  fixture: [photo-library]
   screens:
     owed: The photo library is a wanted screen and not registered yet
   unit:
@@ -14,7 +14,7 @@
 - id: photo-album-page
   sees: An album's page with a row of its photos
   page: photos
-  fixture: [A photo album]
+  fixture: [photo-album]
   screens:
     owed: No registry screen opens a photo album
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
@@ -25,7 +25,7 @@
   sees: A photo's page with its size, camera, year and album
   page:
     owed: photos does not mention the page
-  fixture: [A photo with camera details]
+  fixture: [photo-camera-details]
   screens:
     owed: No registry screen opens a photo's page
   unit:
@@ -36,7 +36,7 @@
 - id: photo-viewer
   sees: Look at a photo full screen, with Left and Right moving through an album's photos
   page: photos
-  fixture: [A photo library]
+  fixture: [photo-library]
   components: [PhotoDetails]
   screens:
     owed: No registry screen shows a photo full screen
@@ -46,7 +46,7 @@
 - id: photo-slideshow
   sees: Play an album's photos as a slideshow, and pause it with the Play key
   page: photos
-  fixture: [A photo album]
+  fixture: [photo-album]
   settings:
     photosSlideshow:
       none: It changes how photos advance and not how a screen looks
@@ -60,7 +60,7 @@
 - id: photo-random-order
   sees: Show an album's photos in random order
   page: photos
-  fixture: [A photo album]
+  fixture: [photo-album]
   settings:
     photosRandom:
       none: It changes the order of photos and not how a screen looks
