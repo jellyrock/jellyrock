@@ -235,7 +235,12 @@ The group model holds two facts that can disagree: the last command and the grou
 
 `syncPlayGroup.stateChanged()` then forgets the command. `wants()` answers "unknown", and the member asks where the group is with a `Ready`, which the server answers with the current command. While it waits for that answer in a group that plays, `noteStep()` counts it as out of step.
 
-A `Waiting` update is left out, because it says nothing about which command stands. A stop sends a `Stop` command and no state update, so it needs no rule here.
+The manager logs `group state forgot the command` when a state update does this, with the command, the new state and whether this member held the group.
+
+Two losses are not caught. [Known gaps](#known-gaps) says what each leaves behind:
+
+- A lost `Seek`. The `Waiting` update after it carries a `Reason` of `Seek`, which `syncPlayMessage` parses and no rule reads yet. The state alone does not say which command stands.
+- A lost `Stop`. The server sends no state update with it, so nothing contradicts the old command.
 
 Why both directions have one rule: decision `syncplay-state-contradicts-command` in [decisions.md](../decisions.md).
 
@@ -340,6 +345,8 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A load in a group that never reaches a first frame, cause unknown.
 - A previous step right after a transcoding item's `Ready`.
 - A join whose frame never arrived, seen once.
+- A member that missed a group `Seek` holds the whole group in `Waiting`. The server waits for its `Ready`, and the member keeps to its old command with no ask and no toast (reproduced in the simulator, 2026-12-23, not seen on a device). A server from 12.1 gives up on it after its wait limit. An older one waits until a member steps in. A rule on the update's `Reason` has to allow for servers up to 12.0, which accept a playing member's `Ready` from the wrong position.
+- A member that missed a group `Stop` plays on alone, because no state update comes with it (read from the code, not reproduced).
 - A member that missed a state update can stay out of step with no correction and no toast, because `wants()` does not say the group plays (`isWatched()`). Neither of these has been seen on a device:
   - A member that stalls, and gets neither the state updates of the wait it caused nor a command after it, plays on behind. Its own hold on the group (`heldByMe`) never ends (reproduced on the two models, 2026-12-23).
   - A socket that drops while the group resumes loses the `Unpause` and the state update both. When the server kept the membership, `onSocketReopened()` asks nothing about where the group is (read from the code, not reproduced).
