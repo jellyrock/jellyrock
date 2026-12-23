@@ -49,6 +49,12 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'Favorites: OK on People while the items load is still running does not send it again',
     'Favorites: the items load failing on a refresh keeps the rows',
   ],
+  'tests/rta/specs/playback-advance.spec.js': [
+    'an episode behind a Cinema Mode intro has no stale slot before it',
+  ],
+  'tests/rta/specs/quick-connect.spec.js': [
+    'shows a server-issued code, notices approval, and signs in',
+  ],
   'tests/rta/specs/screen-load-waits.spec.js': [
     'guide: Back mid-load leaves the library, and the spinner goes with it',
     'guide: the channels land and take the spinner with them',
@@ -82,6 +88,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'Perfect Matches Only turned off after a failed search still says the search failed',
     'Perfect Matches Only turned on during a search draws nothing until the answer, filtered',
   ],
+  'tests/rta/specs/syncplay-menu.spec.js': [
+    'OK on a group joins it and makes the icon active; the icon then offers Leave Group, which leaves',
+  ],
 });
 
 /**
@@ -90,16 +99,21 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
  *
  * `provedBy` names what fails CI's RTA run when the server lacks it: a check in
  * scripts/rta-preflight.js, or a spec in REQUIRED_FIXTURE_CASES. Add it when the content does.
- * From then on the need is no reason for a feature to owe its RTA test or its screen.
+ * From then on the need is no reason for a feature to owe its RTA test or its screen, so when a
+ * screen shows the feature, the screenshot user must have the content too: `checkContent()` in
+ * the preflight checks both accounts.
  */
 export const FIXTURE_NEEDS = Object.freeze({
   // Watched state and accounts
-  'partly-watched-movie': { what: 'A partly watched movie' },
+  'partly-watched-movie': { what: 'A partly watched movie', provedBy: ['partly-watched-movie'] },
   'partly-watched-show': { what: 'A show with some episodes watched and a next one to watch' },
   'show-watched-days-ago': { what: 'A show last watched some days ago' },
   'show-being-rewatched': { what: 'A fully watched show being watched again' },
   'custom-home-arrangement': { what: 'A user with a custom Home arrangement' },
-  'favorites-of-several-kinds': { what: 'Favorites of several kinds' },
+  'favorites-of-several-kinds': {
+    what: 'Items of several kinds to favorite',
+    provedBy: ['favorite-kinds'],
+  },
   'may-manage-subtitles': {
     what: 'Permission to manage subtitles',
     provedBy: ['subtitle-provider'],
@@ -113,26 +127,31 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A movie with two versions and one of them partly watched',
   },
   'show-with-two-versions': { what: 'A series whose episodes have two versions' },
-  'more-than-eight-buttons': { what: 'An item with more than 8 buttons' },
   'several-parts': { what: 'A movie in more than one part' },
   'special-feature': { what: 'A movie with a special feature' },
   'local-trailer': { what: 'A movie with a local trailer' },
-  'intro-video': { what: 'An intro video' },
-  chapters: { what: 'A video with chapters' },
+  'intro-video': {
+    what: 'An intro video',
+    provedBy: ['tests/rta/specs/playback-advance.spec.js'],
+  },
+  chapters: { what: 'A video with chapters', provedBy: ['movie-chapters'] },
   'marked-segments': { what: 'A video with marked segments' },
   trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
   'strm-link': { what: 'A .strm item that points to a stream' },
-  'no-picture': { what: 'Items with no picture' },
+  'no-picture': { what: 'Items with no picture', provedBy: ['album-without-picture'] },
   // Libraries, collections and playlists
   'movie-collection': { what: 'A collection that holds a movie' },
   'show-collection': { what: 'A collection of shows' },
   'collections-library': { what: 'A Collections library' },
-  playlist: { what: 'A playlist' },
+  playlist: { what: 'A playlist', provedBy: ['playlist'] },
   'playlist-songs-and-videos': { what: 'A playlist with songs and videos' },
   'music-video-library': { what: 'A music video library' },
   'home-video-folders': { what: 'A home video library with folders' },
-  'photo-library': { what: 'A photo library' },
-  'photo-album': { what: 'A photo album' },
+  'photo-library': {
+    what: 'A home videos and photos library with photos in it',
+    provedBy: ['photo-album'],
+  },
+  'photo-album': { what: 'A photo album', provedBy: ['photo-album'] },
   'photo-camera-details': { what: 'A photo with camera details' },
   lyrics: { what: 'A song with lyrics' },
   // Live TV
@@ -157,10 +176,19 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A movie with a subtitle file',
     provedBy: ['tests/rta/specs/subtitle-panel.spec.js'],
   },
-  'text-subtitle-file': { what: 'A video with an external text subtitle' },
+  'text-subtitle-file': {
+    what: 'A video with an external text subtitle',
+    provedBy: ['movie-subtitle-file'],
+  },
   'picture-subtitles': { what: 'A video with picture subtitles' },
-  'two-subtitle-languages': { what: 'A video with subtitles in two languages' },
-  'library-subtitle-languages': { what: 'Movies with more than one subtitle language' },
+  'two-subtitle-languages': {
+    what: 'A video with subtitles in two languages',
+    provedBy: ['movie-subtitle-languages'],
+  },
+  'library-subtitle-languages': {
+    what: 'Movies with more than one subtitle language',
+    provedBy: ['movie-subtitle-languages'],
+  },
   'fallback-font': { what: "A fallback font turned on in the server's settings" },
   // Audio
   'several-audio-tracks': { what: 'A movie with more than one audio track' },
@@ -189,10 +217,19 @@ export const FIXTURE_NEEDS = Object.freeze({
   'https-server': { what: 'An HTTPS server' },
   'companion-plugin': { what: 'The JellyRock Companion plugin' },
   'second-server': { what: 'A second Jellyfin server' },
-  'syncplay-session': { what: 'A second Jellyfin session in a SyncPlay group' },
+  'syncplay-session': {
+    what: 'A second Jellyfin session in a SyncPlay group',
+    provedBy: ['tests/rta/specs/syncplay-menu.spec.js'],
+  },
   'hidden-users': { what: 'A server that hides every user from the sign-in screen' },
-  'splash-screen': { what: "Splash screen turned on in the server's branding settings" },
-  'quick-connect': { what: 'Quick Connect turned on' },
+  'splash-screen': {
+    what: "Splash screen turned on in the server's branding settings",
+    provedBy: ['splash-screen'],
+  },
+  'quick-connect': {
+    what: 'Quick Connect turned on',
+    provedBy: ['tests/rta/specs/quick-connect.spec.js'],
+  },
 });
 
 export const resolveProgramsQuery = () => process.env.RTA_PROGRAMS_QUERY || 'eddie';

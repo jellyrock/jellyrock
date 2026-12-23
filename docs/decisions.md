@@ -3587,6 +3587,16 @@ A SyncPlay member that follows a playing group and has no measured reading insid
 
 Ruled out: a log line and a counter alone, which leave the viewer untold; a stream reload before the toast, because no run shows it helps where two catch-ups and an ask did not, and it freezes the picture and pauses the group; stopping the follow, which drops a member that may be half a second off; and a recorded no. The toast names pause and play because a group `Pause` makes every budget whole and the `Unpause` gives a new line. Four scripted simulator cases show that; no device run has started from a real give-up. The device test shortens the limit through `rtaSyncPlayOutOfStepLimitMs`, a field in RTA builds alone, to 1,500 ms: at 500 ms an ordinary resume raised the toast in 1 run of 10, and at 1,500 ms all 10 came from the forced correction (Streaming Stick 4K, 2026-12-23). Not covered: a group `Unpause` lost after a `Pause` that arrived leaves the member paused and not watched. Look again on a viewer report of the toast during ordinary play, or a soak that raises it.
 
+## decision-id: preflight-checks-both-accounts
+
+**date**: 2026-12-23
+**status**: accepted
+**related-files**: `scripts/rta-preflight.js`, `scripts/lib/rta-ci.js`, `tests/rta/lib/fixture-contract.js`
+
+The RTA preflight checks the test server's content as both of its accounts. One list of checks, `checkContent()` in `scripts/rta-preflight.js`, runs as the test user and then as the screenshot user, and CI stops when the screenshot account was not checked. Once a need in `FIXTURE_NEEDS` is proved, it no longer excuses a feature from its screenshot, and the screenshot user takes that picture, so a check of the test user alone would let CI ask for a picture the account cannot show.
+
+Ruled out: checking the test user alone, because the two accounts see different content and permissions. Cost accepted: a content gap in the screenshot account stops the whole night's run, the functional tests included, before the build.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

@@ -31,8 +31,6 @@ A button shows only when it applies to the item:
 - **Go to Series**, **Go to Album**, **Go to Artist**, or **Go to Channel**, to move up from an episode, a song, an album, or a program.
 - **Manage Subtitles**, **Delete**, and **Record**, when your account may use them. See [Manage subtitles](manage-subtitles.md), [Delete media](delete-media.md), and [Live TV and recordings](live-tv.md).
 
-When the row doesn't fit on screen, the last buttons move into a **More** menu.
-
 ## The rows below
 
 The rows depend on the item, and a row with nothing to show stays hidden. A movie can have **Chapters**, **Additional Parts**, **Cast & Crew**, **Special Features**, and **More Like This**. A show has its **Seasons**, a person their movies and episodes, and an artist their albums and songs.

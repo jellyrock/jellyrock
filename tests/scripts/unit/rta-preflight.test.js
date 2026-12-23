@@ -11,6 +11,10 @@ const ID = 'synthetic-user-id';
 const PICKER = 'synthetic-picker';
 const PICKER_ID = 'synthetic-picker-id';
 const PICKER_TOKEN = 'synthetic-picker-token';
+const SHOT = 'synthetic-screenshot';
+const SHOT_ID = 'synthetic-screenshot-id';
+const SHOT_PASS = 'synthetic-shot-password';
+const SHOT_TOKEN = 'synthetic-shot-token';
 const HERO = 'synthetic-hero';
 const QUERY = 'synthetic-query';
 const FLAC_TRACK = 'synthetic-flac-track';
@@ -46,6 +50,20 @@ const hero = (Trickplay) =>
     MediaSources: [item('synthetic-first-source'), item('synthetic-second-source')],
   });
 
+const subtitle = (Language, IsExternal) => ({
+  Type: 'Subtitle',
+  Language,
+  IsExternal,
+  IsTextSubtitleStream: true,
+});
+const contentMovie = item('content-movie', {
+  UserData: { PlaybackPositionTicks: 1 },
+  Chapters: [{}, {}],
+  MediaStreams: [subtitle('eng', true), subtitle('fra', false)],
+});
+const isContentMovies = (query) => query.fields === 'Chapters,MediaStreams';
+const VIEWS = ['movies', 'music', 'livetv', 'tvshows', 'homevideos'];
+
 async function fixture(run, override = () => false) {
   const calls = [];
   const server = createServer(async (req, res) => {
@@ -73,9 +91,10 @@ async function fixture(run, override = () => false) {
       case '/Sessions/Logout':
         return send(undefined, 204);
       case `/Users/${ID}/Views`:
-        return send(
-          list(['movies', 'music', 'livetv'].map((type) => item(type, { CollectionType: type }))),
-        );
+      case `/Users/${SHOT_ID}/Views`:
+        return send(list(VIEWS.map((type) => item(type, { CollectionType: type }))));
+      case '/Branding/Configuration':
+        return send({ SplashscreenEnabled: true });
       case '/LiveTv/Channels':
         return send(list(['a', 'b', 'c', 'd'].map((id) => item(id))));
       case '/LiveTv/Programs':
@@ -87,6 +106,13 @@ async function fixture(run, override = () => false) {
       case '/Videos/hero/Trickplay/640/1.jpg':
         return send(JPEG);
       case '/Items': {
+        if (isContentMovies(query)) return send(list([contentMovie]));
+        if (query.includeItemTypes === 'Playlist') return send(list([item('playlist')]));
+        if (query.parentId === 'playlist') return send(list([item('playlist-item')]));
+        if (query.includeItemTypes === 'PhotoAlbum') return send(list([item('album')]));
+        if (query.parentId === 'album') return send(list([item('photo-1'), item('photo-2')]));
+        if (query.includeItemTypes === 'Series')
+          return send(list([item('series', { Type: 'Series' })]));
         if (isFavoriteProbe(query)) {
           return send(list([item('a-movie', { Type: 'Movie' })]));
         }
@@ -137,6 +163,8 @@ async function fixture(run, override = () => false) {
     RTA_SERVER_USER: USER,
     RTA_SERVER_PASS: '',
     RTA_PICKER_USER: '',
+    RTA_SCREENSHOT_USER: '',
+    RTA_SCREENSHOT_PASS: '',
     RTA_HERO_MOVIE: HERO,
     RTA_SEEK_SECONDS: '8',
     RTA_AUDIO_FLAC_TRACK: FLAC_TRACK,
@@ -175,6 +203,10 @@ async function cli(env, args = ['--json'], timeoutMs) {
     PICKER,
     PICKER_ID,
     PICKER_TOKEN,
+    SHOT,
+    SHOT_ID,
+    SHOT_PASS,
+    SHOT_TOKEN,
     HERO,
     QUERY,
     FLAC_TRACK,
@@ -195,7 +227,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(22);
+      expect(Object.keys(outcomes(result))).toHaveLength(32);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -303,6 +335,152 @@ describe('RTA preflight on a loopback fixture', () => {
     },
   );
 
+  const CONTENT_CHECKS = [
+    'movies',
+    'partly-watched-movie',
+    'movie-chapters',
+    'movie-subtitle-file',
+    'movie-subtitle-languages',
+    'album-without-picture',
+    'playlist',
+    'photo-album',
+    'favorite-kinds',
+  ];
+  const asScreenshotUser = (env) => ({
+    ...env,
+    RTA_SCREENSHOT_USER: SHOT,
+    RTA_SCREENSHOT_PASS: SHOT_PASS,
+  });
+  /** Signs the screenshot user in, then hands every other call to `next`. */
+  const screenshotSignIn =
+    (next = () => false) =>
+    (call, send) => {
+      if (
+        call.path === '/Users/AuthenticateByName' &&
+        JSON.parse(call.requestBody).Username === SHOT
+      ) {
+        send({ AccessToken: SHOT_TOKEN, User: item(SHOT_ID) });
+        return true;
+      }
+      return next(call, send);
+    };
+
+  it('checks the content as the screenshot user too, under a session of its own', async () => {
+    await fixture(async ({ calls, env }) => {
+      const result = await cli(asScreenshotUser(env));
+      expect(result.code).toBe(0);
+      const names = Object.keys(outcomes(result));
+      expect(names.filter((name) => name.startsWith('screenshot-'))).toEqual(
+        ['sign-in', ...CONTENT_CHECKS, 'logout'].map((name) => `screenshot-${name}`),
+      );
+      const auth = calls.find(
+        ({ path, requestBody }) =>
+          path === '/Users/AuthenticateByName' && JSON.parse(requestBody).Username === SHOT,
+      );
+      expect(JSON.parse(auth.requestBody).Pw).toBe(SHOT_PASS);
+      expect(auth.authorization).toMatch(
+        /Client="JellyRock-rta-preflight-screenshot".*DeviceId="jellyrock-rta-preflight-screenshot-/,
+      );
+      const own = calls.filter(({ authorization }) => authorization?.includes(SHOT_TOKEN));
+      expect(own.at(-1).path).toBe('/Sessions/Logout');
+      const reads = own.filter(({ path }) => path === '/Items');
+      expect(reads.length).toBeGreaterThan(0);
+      for (const { query } of reads) expect(query.userId).toBe(SHOT_ID);
+    }, screenshotSignIn());
+  });
+
+  it('fails when only the screenshot user lacks the content', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(asScreenshotUser(env));
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({
+          'partly-watched-movie': 'pass',
+          'screenshot-partly-watched-movie': 'missing',
+          'screenshot-movie-chapters': 'pass',
+          'screenshot-logout': 'pass',
+        });
+      },
+      screenshotSignIn(({ query }, send) => {
+        if (!isContentMovies(query) || query.userId !== SHOT_ID) return false;
+        send(list([{ ...contentMovie, UserData: { PlaybackPositionTicks: 0 } }]));
+        return true;
+      }),
+    );
+  });
+
+  it('reports a screenshot user the server refuses, and checks nothing as them', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(asScreenshotUser(env));
+        expect(result.code).toBe(1);
+        expect(
+          Object.entries(outcomes(result)).filter(([name]) => name.startsWith('screenshot-')),
+        ).toEqual([['screenshot-sign-in', 'missing']]);
+      },
+      ({ path, requestBody }, send) => {
+        if (path !== '/Users/AuthenticateByName' || JSON.parse(requestBody).Username !== SHOT) {
+          return false;
+        }
+        send({}, 401);
+        return true;
+      },
+    );
+  });
+
+  const only = (fields) => list([{ ...contentMovie, ...fields }]);
+  it.each([
+    ['partly-watched-movie', isContentMovies, only({ UserData: {} })],
+    ['movie-chapters', isContentMovies, only({ Chapters: [{}] })],
+    ['movie-subtitle-file', isContentMovies, only({ MediaStreams: [subtitle('eng', false)] })],
+    [
+      'movie-subtitle-file',
+      isContentMovies,
+      only({ MediaStreams: [{ ...subtitle('eng', true), IsTextSubtitleStream: false }] }),
+    ],
+    [
+      'movie-subtitle-languages',
+      isContentMovies,
+      only({ MediaStreams: [subtitle('eng', true), subtitle('eng', false)] }),
+    ],
+    [
+      'album-without-picture',
+      (query) => query.includeItemTypes === 'MusicAlbum' && !query.limit,
+      list([item('covered', { ImageTags: { Primary: 'synthetic-tag' } })]),
+    ],
+    ['playlist', (query) => query.parentId === 'playlist', list([])],
+    ['photo-album', (query) => query.parentId === 'album', list([item('photo-1')])],
+    ['favorite-kinds', (query) => query.includeItemTypes === 'Series', list([])],
+  ])('reports %s missing when the server lacks it', async (name, matches, reply) => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ [name]: 'missing', movies: 'pass' });
+      },
+      ({ query }, send) => {
+        if (!matches(query)) return false;
+        send(reply);
+        return true;
+      },
+    );
+  });
+
+  it('reports splash-screen missing when the server has it turned off', async () => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ 'splash-screen': 'missing', logout: 'pass' });
+      },
+      ({ path }, send) => {
+        if (path !== '/Branding/Configuration') return false;
+        send({ SplashscreenEnabled: false });
+        return true;
+      },
+    );
+  });
+
   it.each([
     ['wrong title', [item('program', { Name: 'unrelated title' })], 'error'],
     ['blank title', [item('program', { Name: ' ' })], 'error'],
@@ -353,7 +531,7 @@ describe('RTA preflight on a loopback fixture', () => {
         });
       },
       ({ query }, send) => {
-        if (!isFavoriteProbe(query)) return false;
+        if (!isFavoriteProbe(query) && query.includeItemTypes !== 'Series') return false;
         send(list([]));
         return true;
       },

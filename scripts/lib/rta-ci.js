@@ -111,6 +111,8 @@ export const FIXTURE_ENV_KEYS = Object.freeze([
   'RTA_SERVER_USER',
   'RTA_SERVER_PASS',
   'RTA_PICKER_USER',
+  'RTA_SCREENSHOT_USER',
+  'RTA_SCREENSHOT_PASS',
   'RTA_HERO_MOVIE',
   'RTA_SEEK_SECONDS',
   'RTA_TRICKPLAY_MOVIE',
@@ -144,7 +146,9 @@ function loadEnv() {
   try {
     const { values, ignored } = parseFixtureEnv(fs.readFileSync(0, 'utf8'));
     if (!process.env.GITHUB_ENV) throw new Error('GITHUB_ENV is not set.');
-    if (values.RTA_SERVER_PASS) console.log(`::add-mask::${values.RTA_SERVER_PASS}`);
+    for (const secret of [values.RTA_SERVER_PASS, values.RTA_SCREENSHOT_PASS]) {
+      if (secret) console.log(`::add-mask::${secret}`);
+    }
     fs.appendFileSync(
       process.env.GITHUB_ENV,
       Object.entries(values)
@@ -186,9 +190,14 @@ export function fixtureProof(report) {
     Array.isArray(checks) &&
     checks.every((row) => typeof row?.check === 'string' && row.status === 'pass') &&
     new Set(checks.map(({ check }) => check)).size === checks.length &&
-    ['configuration', 'sign-in', 'passwordless-visible-user', 'logout'].every((name) =>
-      checks.some(({ check }) => check === name),
-    )
+    [
+      'configuration',
+      'sign-in',
+      'passwordless-visible-user',
+      'logout',
+      'screenshot-sign-in',
+      'screenshot-logout',
+    ].every((name) => checks.some(({ check }) => check === name))
   );
 }
 
