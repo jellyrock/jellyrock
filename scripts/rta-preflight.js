@@ -90,10 +90,12 @@ function trickplayTiles(metadata, seconds) {
 /**
  * What a feature needs and both accounts must see: the tests drive one, and the store capture
  * signs in as the other. `FIXTURE_NEEDS` in tests/rta/lib/fixture-contract.js names these checks.
+ *
+ * @returns {Promise<object[] | undefined>} the account's libraries, `undefined` when unread
  */
-async function checkContent({ check, list, userId, favoritePicks }) {
+async function checkContent({ check, get, list, userId, config, contract, jellyfin }) {
   const items = (params) => list('/Items', { userId, recursive: true, ...params });
-  let views, movies;
+  let views, movies, firstChannel, hero;
   const inLibraries = async (collectionType, params) => {
     const found = [];
     for (const library of views.filter((view) => view.CollectionType === collectionType)) {
@@ -108,8 +110,39 @@ async function checkContent({ check, list, userId, favoritePicks }) {
   const subtitles = (movie) =>
     (movie.MediaStreams ?? []).filter((stream) => stream.Type === 'Subtitle');
 
+  await check('live-tv-view', async () => {
+    const data = await list(`/Users/${encodeURIComponent(userId)}/Views`);
+    requireValid(
+      data.Items.every((item) => item.CollectionType === undefined || text(item.CollectionType)),
+    );
+    views = data.Items;
+    return views.some((view) => view.CollectionType === 'livetv');
+  });
+  await check('guide-channels', async () => {
+    const data = await list('/LiveTv/Channels', {
+      userId,
+      sortBy: 'SortName',
+      sortOrder: 'Ascending',
+      limit: contract.MIN_CHANNELS,
+      enableTotalRecordCount: true,
+    });
+    firstChannel = data.Items[0] ?? null;
+    return data.Items.length >= contract.MIN_CHANNELS;
+  });
+  await check('guide-airing-program', async () => {
+    requireValid(firstChannel !== undefined);
+    if (!firstChannel) return false;
+    const data = await list('/LiveTv/Programs', {
+      userId,
+      channelIds: firstChannel.Id,
+      isAiring: true,
+      limit: 1,
+      enableTotalRecordCount: true,
+    });
+    return data.Items.length > 0;
+  });
   await check('movies', async () => {
-    views = (await list(`/Users/${encodeURIComponent(userId)}/Views`)).Items;
+    requireValid(views);
     movies = await inLibraries('movies', {
       includeItemTypes: 'Movie',
       fields: 'Chapters,MediaStreams',
@@ -157,12 +190,89 @@ async function checkContent({ check, list, userId, favoritePicks }) {
   });
   await check('favorite-kinds', async () => {
     requireValid(views);
-    for (const { collectionType, type } of favoritePicks) {
+    for (const { collectionType, type } of jellyfin.FAVORITES_FIXTURE_PICKS) {
       const found = await inLibraries(collectionType, { includeItemTypes: type, limit: 1 });
       if (found.length === 0) return false;
     }
-    return favoritePicks.length > 1;
+    return jellyfin.FAVORITES_FIXTURE_PICKS.length > 1;
   });
+  await check('hero-movie', async () => {
+    requireValid(views);
+    hero = null;
+    const library = views.find((view) => view.CollectionType === 'movies');
+    if (!library) return false;
+    const data = await items({
+      parentId: library.Id,
+      includeItemTypes: 'Movie',
+      sortBy: 'SortName',
+      sortOrder: 'Ascending',
+      fields: 'Trickplay,MediaSources',
+    });
+    requireValid(data.Items.every((item) => text(item.Name)));
+    hero = data.Items.find((item) => item.Name === config.heroMovie) ?? null;
+    return Boolean(hero);
+  });
+  await check('hero-backdrop', async () => {
+    requireValid(hero !== undefined);
+    if (!hero || hero.BackdropImageTags == null) return false;
+    requireValid(Array.isArray(hero.BackdropImageTags) && hero.BackdropImageTags.every(text));
+    if (!hero.BackdropImageTags.length) return false;
+    const bytes = await get(
+      `/Items/${encodeURIComponent(hero.Id)}/Images/Backdrop/0`,
+      {},
+      {
+        format: 'bytes',
+        allow404: true,
+      },
+    );
+    if (bytes === null) return false;
+    requireValid(bytes.length > 0);
+    return true;
+  });
+  await check('hero-seek', () => {
+    requireValid(hero !== undefined);
+    if (!hero || hero.RunTimeTicks == null) return false;
+    requireValid(count(hero.RunTimeTicks));
+    return config.seekSeconds * 1e7 < hero.RunTimeTicks;
+  });
+  await check('hero-trickplay', async () => {
+    requireValid(hero !== undefined);
+    if (!hero || hero.RunTimeTicks == null) return false;
+    requireValid(count(hero.RunTimeTicks));
+    const tiles = trickplayTiles(hero.Trickplay, config.seekSeconds);
+    if (!tiles.length || config.seekSeconds * 1e7 >= hero.RunTimeTicks) return false;
+    let complete = true;
+    for (const { width, index } of tiles) {
+      const bytes = await get(
+        `/Videos/${encodeURIComponent(hero.Id)}/Trickplay/${width}/${index}.jpg`,
+        undefined,
+        { format: 'bytes', allow404: true },
+      );
+      if (bytes === null) complete = false;
+      else requireValid(isJpeg(bytes));
+    }
+    return complete;
+  });
+  await check('hero-video-sources', () => {
+    requireValid(hero !== undefined);
+    if (!hero || hero.MediaSources == null) return false;
+    requireValid(Array.isArray(hero.MediaSources));
+    return hero.MediaSources.length >= 2;
+  });
+  await check('subtitle-provider', async () => {
+    const info = await get('/System/Info/Public');
+    const user = await get(`/Users/${encodeURIComponent(userId)}`);
+    const options = await get('/Libraries/AvailableOptions');
+    requireValid(
+      text(info?.Version) && object(user?.Policy) && Array.isArray(options?.SubtitleFetchers),
+    );
+    return jellyfin.subtitleSearchOffered({
+      version: info.Version,
+      policy: user.Policy,
+      subtitleFetchers: options.SubtitleFetchers,
+    });
+  });
+  return views;
 }
 
 function isJpeg(bytes) {
@@ -304,9 +414,12 @@ async function inspectFixture(timeoutMs) {
   const contentAs = (account, checkAs) =>
     checkContent({
       check: checkAs,
+      get: getAs(account),
       list: listAs(account),
       userId: account.userId,
-      favoritePicks: jellyfin.FAVORITES_FIXTURE_PICKS,
+      config,
+      contract,
+      jellyfin,
     });
   const items = (params) =>
     list('/Items', {
@@ -315,7 +428,7 @@ async function inspectFixture(timeoutMs) {
       enableTotalRecordCount: true,
       ...params,
     });
-  let views, firstChannel, hero, audio;
+  let views, audio;
   const view = (type) => views.find((item) => item.CollectionType === type);
   const movies = (params) =>
     items({ parentId: view('movies').Id, includeItemTypes: 'Movie', ...params });
@@ -348,37 +461,7 @@ async function inspectFixture(timeoutMs) {
     });
     if (!signedIn) return rows;
 
-    await check('live-tv-view', async () => {
-      const data = await list(`/Users/${encodeURIComponent(session.userId)}/Views`);
-      requireValid(
-        data.Items.every((item) => item.CollectionType === undefined || text(item.CollectionType)),
-      );
-      views = data.Items;
-      return Boolean(view('livetv'));
-    });
-    await check('guide-channels', async () => {
-      const data = await list('/LiveTv/Channels', {
-        userId: session.userId,
-        sortBy: 'SortName',
-        sortOrder: 'Ascending',
-        limit: contract.MIN_CHANNELS,
-        enableTotalRecordCount: true,
-      });
-      firstChannel = data.Items[0] ?? null;
-      return data.Items.length >= contract.MIN_CHANNELS;
-    });
-    await check('guide-airing-program', async () => {
-      requireValid(firstChannel !== undefined);
-      if (!firstChannel) return false;
-      const data = await list('/LiveTv/Programs', {
-        userId: session.userId,
-        channelIds: firstChannel.Id,
-        isAiring: true,
-        limit: 1,
-        enableTotalRecordCount: true,
-      });
-      return data.Items.length > 0;
-    });
+    views = await contentAs(session, check);
     await check('program-search', async () => {
       const params = { includeItemTypes: 'LiveTvProgram' };
       const all = await items({ ...params, limit: 1 });
@@ -423,66 +506,6 @@ async function inspectFixture(timeoutMs) {
       const audio = await items({ parentId: music.Id, includeItemTypes: 'Audio', limit: 1 });
       const albums = await items({ parentId: music.Id, includeItemTypes: 'MusicAlbum', limit: 1 });
       return audio.Items.length > 0 && albums.Items.length > 0;
-    });
-    await check('hero-movie', async () => {
-      requireValid(views);
-      hero = null;
-      if (!view('movies')) return false;
-      const data = await movies({
-        sortBy: 'SortName',
-        sortOrder: 'Ascending',
-        fields: 'Trickplay,MediaSources',
-      });
-      requireValid(data.Items.every((item) => text(item.Name)));
-      hero = data.Items.find((item) => item.Name === config.heroMovie) ?? null;
-      return Boolean(hero);
-    });
-    await check('hero-backdrop', async () => {
-      requireValid(hero !== undefined);
-      if (!hero || hero.BackdropImageTags == null) return false;
-      requireValid(Array.isArray(hero.BackdropImageTags) && hero.BackdropImageTags.every(text));
-      if (!hero.BackdropImageTags.length) return false;
-      const bytes = await get(
-        `/Items/${encodeURIComponent(hero.Id)}/Images/Backdrop/0`,
-        {},
-        {
-          format: 'bytes',
-          allow404: true,
-        },
-      );
-      if (bytes === null) return false;
-      requireValid(bytes.length > 0);
-      return true;
-    });
-    await check('hero-seek', () => {
-      requireValid(hero !== undefined);
-      if (!hero || hero.RunTimeTicks == null) return false;
-      requireValid(count(hero.RunTimeTicks));
-      return config.seekSeconds * 1e7 < hero.RunTimeTicks;
-    });
-    await check('hero-trickplay', async () => {
-      requireValid(hero !== undefined);
-      if (!hero || hero.RunTimeTicks == null) return false;
-      requireValid(count(hero.RunTimeTicks));
-      const tiles = trickplayTiles(hero.Trickplay, config.seekSeconds);
-      if (!tiles.length || config.seekSeconds * 1e7 >= hero.RunTimeTicks) return false;
-      let complete = true;
-      for (const { width, index } of tiles) {
-        const bytes = await get(
-          `/Videos/${encodeURIComponent(hero.Id)}/Trickplay/${width}/${index}.jpg`,
-          undefined,
-          { format: 'bytes', allow404: true },
-        );
-        if (bytes === null) complete = false;
-        else requireValid(isJpeg(bytes));
-      }
-      return complete;
-    });
-    await check('hero-video-sources', () => {
-      requireValid(hero !== undefined);
-      if (!hero || hero.MediaSources == null) return false;
-      requireValid(Array.isArray(hero.MediaSources));
-      return hero.MediaSources.length >= 2;
     });
     await check('bitrate-cap-movie', async () => {
       requireValid(views);
@@ -533,25 +556,11 @@ async function inspectFixture(timeoutMs) {
       );
       return usable >= 1 && usable <= 5;
     });
-    await check('subtitle-provider', async () => {
-      const info = await get('/System/Info/Public');
-      const user = await get(`/Users/${encodeURIComponent(session.userId)}`);
-      const options = await get('/Libraries/AvailableOptions');
-      requireValid(
-        text(info?.Version) && object(user?.Policy) && Array.isArray(options?.SubtitleFetchers),
-      );
-      return jellyfin.subtitleSearchOffered({
-        version: info.Version,
-        policy: user.Policy,
-        subtitleFetchers: options.SubtitleFetchers,
-      });
-    });
     await check('splash-screen', async () => {
       const branding = await get('/Branding/Configuration');
       requireValid(object(branding));
       return branding.SplashscreenEnabled === true;
     });
-    await contentAs(session, check);
   } finally {
     if (session.token) await check('logout', () => logout(session.token));
   }

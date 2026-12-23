@@ -149,6 +149,8 @@ async function fixture(run, override = () => false) {
         return send({ Version: '12.4.0' });
       case `/Users/${ID}`:
         return send(item(ID, { Policy: { IsAdministrator: true } }));
+      case `/Users/${SHOT_ID}`:
+        return send(item(SHOT_ID, { Policy: { EnableSubtitleManagement: true } }));
       case '/Libraries/AvailableOptions':
         return send({ SubtitleFetchers: [{ Name: 'synthetic-provider' }] });
       default:
@@ -336,6 +338,9 @@ describe('RTA preflight on a loopback fixture', () => {
   );
 
   const CONTENT_CHECKS = [
+    'live-tv-view',
+    'guide-channels',
+    'guide-airing-program',
     'movies',
     'partly-watched-movie',
     'movie-chapters',
@@ -345,6 +350,12 @@ describe('RTA preflight on a loopback fixture', () => {
     'playlist',
     'photo-album',
     'favorite-kinds',
+    'hero-movie',
+    'hero-backdrop',
+    'hero-seek',
+    'hero-trickplay',
+    'hero-video-sources',
+    'subtitle-provider',
   ];
   const asScreenshotUser = (env) => ({
     ...env,
@@ -404,6 +415,37 @@ describe('RTA preflight on a loopback fixture', () => {
       screenshotSignIn(({ query }, send) => {
         if (!isContentMovies(query) || query.userId !== SHOT_ID) return false;
         send(list([{ ...contentMovie, UserData: { PlaybackPositionTicks: 0 } }]));
+        return true;
+      }),
+    );
+  });
+
+  const heroRead = ({ query }) => query.sortBy === 'SortName' && query.parentId === 'movies';
+  it.each([
+    ['live-tv-view', ({ path }) => path.endsWith('/Views'), list([item('movies')])],
+    ['guide-channels', ({ path }) => path === '/LiveTv/Channels', list([item('a')])],
+    ['guide-airing-program', ({ path }) => path === '/LiveTv/Programs', list([])],
+    ['hero-trickplay', heroRead, list([hero({})])],
+    ['hero-video-sources', heroRead, list([{ ...hero({}), MediaSources: [item('only')] }])],
+    [
+      'subtitle-provider',
+      ({ path }) => path === `/Users/${SHOT_ID}`,
+      item(SHOT_ID, { Policy: { EnableSubtitleManagement: false } }),
+    ],
+  ])('reports %s missing when only the screenshot user lacks it', async (name, matches, reply) => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(asScreenshotUser(env));
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({
+          [name]: 'pass',
+          [`screenshot-${name}`]: 'missing',
+          'screenshot-logout': 'pass',
+        });
+      },
+      screenshotSignIn((call, send) => {
+        if (!call.authorization?.includes(SHOT_TOKEN) || !matches(call)) return false;
+        send(reply);
         return true;
       }),
     );
