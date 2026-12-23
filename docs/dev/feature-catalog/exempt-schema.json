@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Feature catalog exemptions",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "settings": {
+      "$ref": "#/definitions/exemptions"
+    },
+    "dialogs": {
+      "$ref": "#/definitions/exemptions"
+    },
+    "components": {
+      "$ref": "#/definitions/exemptions"
+    },
+    "api": {
+      "$ref": "#/definitions/exemptions"
+    }
+  },
+  "definitions": {
+    "exemptions": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 10
+      }
+    }
+  }
+}

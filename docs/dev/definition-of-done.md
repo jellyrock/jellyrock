@@ -4,6 +4,7 @@ related-files:
   - docs/feature-catalog.json
   - docs/dev/feature-catalog
   - scripts/lib/feature-catalog.js
+  - scripts/lib/app-surface.js
   - scripts/lib/feature-groups.js
   - scripts/lint/feature-catalog-check.js
   - source/utils/dialogs.bs
@@ -25,14 +26,14 @@ Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/is
 
 | It ships with | How | What checks it |
 | --- | --- | --- |
-| **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form and that everything it names exists. A feature with no entry: not built yet |
+| **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form, that everything it names exists, and that every screen, dialog, setting and server-version branch is in an entry or exempt. A feature that adds none of these: not built yet |
 | **Unit specs** for its logic, or a reason in the pull request why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. A feature with no spec: not built yet |
 | **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. A feature with no test: not built yet |
 | **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | A feature no screen shows: not built yet. Publishing the image is an [exception](#exceptions) |
 | **What CI's test server needs** to show it: content, plugins or permissions | Name them in the pull request, and the maintainer adds them. You never need access to that server | A test listed in `REQUIRED_FIXTURE_CASES` fails CI's RTA run when it is skipped. A need nobody listed: not built yet |
 | **Its user page** | [Document a feature](feature-pages.md) | `npm run lint:docs` checks the page's form. A missing page: not built yet |
 
-A new setting also goes in its entry's `settings`, with the screens captured with it changed, or the reason it changes no screen. No check finds a setting no entry covers yet. [Add a setting](new-user-setting.md) has the steps for the setting itself.
+A new setting also goes in its entry's `settings`, with the screens captured with it changed, or the reason it changes no screen. The check fails a setting no entry names. [Add a setting](new-user-setting.md) has the steps for the setting itself.
 
 ## Write a catalog entry
 
@@ -44,7 +45,7 @@ The feature catalog lists everything a user can see or do, with the tests and sc
   3. Anything else: the group for the screen or task where the viewer uses it.
 - **A changed feature** updates its entry. If you find it has none, add one.
 
-A new dialog adds its `DialogId` in `source/utils/dialogs.bs` and names it in its feature's entry.
+A new dialog adds its `DialogId` in `source/utils/dialogs.bs` and names it in its feature's entry. A new screen or panel is named in its feature's entry, and so is a new function that branches on the server's version.
 
 One entry covers one thing at the size a user would name it, such as "a row of a movie's special features". This one is from `picture-and-sound.yml`:
 
@@ -72,8 +73,9 @@ One entry covers one thing at the size a user would name it, such as "a row of a
 | `page` | yes | Its user page: the file name in `docs/user/features/`, without `.md` |
 | `fixture` | no | What CI's test server must have to show it |
 | `settings` | no | Each setting it covers, with the screens captured with it changed |
-| `api` | no | Its functions in `source/api/ApiClient.bs` that choose a request by Jellyfin version |
+| `api` | no | The functions it uses that branch on the server's Jellyfin version, with their namespace (`languageFilters.supported`) |
 | `dialogs` | no | The dialogs it opens, by their `DialogId` in `source/utils/dialogs.bs` |
+| `components` | no | The screens and panels it is drawn on, by component name (`SearchScreen`) |
 | `screens` | yes | The screens in `tests/rta/screens.js` that show it |
 | `unit` | yes | Its Rooibos spec files. A `*` matches several |
 | `rta` | yes | The RTA spec files that test its main path. A `*` matches several |
@@ -86,6 +88,20 @@ When something is missing, write why in place of the value. `page`, `screens`, `
 Put the reason on its own line, as in the example: inside `{ }`, a comma would cut it in two.
 
 The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
+
+### Exempt something
+
+Exempt a screen, dialog, setting or version branch when no single feature owns it, or no user can reach it. Add its name and the reason to [`exempt.yml`](feature-catalog/exempt.yml), under the field it would be in:
+
+```yaml
+api:
+  resolveApiVersion: >-
+    Works out the API version that every other branch reads
+```
+
+The check fails an exemption whose name is gone from the app or is in an entry. Most new things need an entry, not an exemption.
+
+The check cannot see a panel built on plain `Group` rather than `JRGroup`.
 
 ## A bug fix
 

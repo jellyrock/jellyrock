@@ -77,6 +77,8 @@ Two optional keys:
 
 **An override of a web client setting** uses three options: `webclient` (the default: use the server's value), `enabled` and `disabled`.
 
+Name the setting in its feature's [catalog entry](definition-of-done.md#write-a-catalog-entry), because `npm run lint:feature-catalog` fails until you do.
+
 ## 2. Add the strings
 
 Add each new `titleKey` and `descriptionKey` to `locale/custom/en_US.json`. The rules for keys and their order are in [`translations.md`](translations.md), and the [`/translation-add`](../../.claude/skills/translation-add/SKILL.md) skill applies them. `npm run lint:translations` checks the keys `settings.json` uses.

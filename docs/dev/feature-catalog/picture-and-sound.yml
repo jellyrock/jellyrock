@@ -163,6 +163,7 @@
   settings:
     playbackPreserveDovi:
       none: It changes the stream and no screen
+  api: [isDoviRemuxCandidate]
   screens:
     none: A screenshot cannot show Dolby Vision
   unit: [tests/source/unit/api/ItemsDoviHandling.spec.bs]

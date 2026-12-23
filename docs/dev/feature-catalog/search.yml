@@ -33,6 +33,7 @@
 - id: search-results-rows
   sees: Results fill the screen with one row for each kind of item found
   page: search
+  components: [SearchScreen]
   screens: [search]
   unit: [tests/source/unit/utils/searchOutcome.spec.bs]
   rta: [tests/rta/specs/search-rows.spec.js, tests/rta/specs/search-navigation.spec.js]

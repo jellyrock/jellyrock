@@ -642,7 +642,7 @@ CI and local work never share a Roku: CI uses its own device, named by an org-le
 | `lint:skill-placeholders` | ✓ | ✓ | Pre-commit checks the staged skills; pre-push checks every skill |
 | `docs:dev-index:check` | | ✓ | Drift in a generated table |
 | `docs:features:check` | | ✓ | Drift in the feature catalog, the features index, the README list and the Troubleshooting page, all generated from the feature pages |
-| `lint:feature-catalog` | | ✓ | An entry can break when a spec, screen, setting or page it names is renamed |
+| `lint:feature-catalog` | | ✓ | An entry can break when a spec, screen, setting or page it names is renamed, or the app can gain a screen, dialog, setting or version branch that no entry names |
 | `update-translations` | | ✓ | Regenerates from `en_US.json` |
 | `lint:language-coverage` | | ✓ | Only when its inputs change |
 | `lint:issue-templates` | | ✓ | Only when the templates change |

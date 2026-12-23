@@ -9,19 +9,27 @@ import {
   CATALOG_DIR,
   checkCatalog,
   countGaps,
+  coverageProblems,
   dialogIds,
   groupProblems,
+  readExempt,
   settingNames,
-  versionedRequests,
 } from '../../../../scripts/lib/feature-catalog.js';
+import { screenComponents, versionBranches } from '../../../../scripts/lib/app-surface.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const schema = JSON.parse(readFileSync(join(ROOT, CATALOG_DIR, 'schema.json'), 'utf8'));
 
+const exemptSchema = JSON.parse(
+  readFileSync(join(ROOT, CATALOG_DIR, 'exempt-schema.json'), 'utf8'),
+);
+
 const facts = {
   pages: new Set(['a-page']),
   settings: new Set(['aSetting', 'otherSetting']),
-  requests: new Set(['BuildAThing']),
+  api: new Map([['BuildAThing', 'source/a.bs']]),
+  components: new Map([['AScreen', 'components/a.xml']]),
+  photographed: new Set(['aScreen']),
   screens: new Set(['aScreen']),
   dialogs: new Set(['a-dialog']),
   matches: (pattern) => !pattern.includes('missing'),
@@ -36,6 +44,7 @@ const full = {
   settings: { aSetting: ['aScreen'] },
   api: ['BuildAThing'],
   dialogs: ['a-dialog'],
+  components: ['AScreen'],
   screens: ['aScreen'],
   unit: ['tests/source/unit/a.spec.bs'],
   rta: ['tests/rta/specs/a.spec.js'],
@@ -84,6 +93,7 @@ describe('checkCatalog', () => {
     ['an unknown screen', { screens: ['noScreen'] }, /screen "noScreen"/],
     ['an unknown request', { api: ['BuildNothing'] }, /"BuildNothing"/],
     ['an unknown dialog', { dialogs: ['no-dialog'] }, /dialog "no-dialog"/],
+    ['an unknown component', { components: ['NoScreen'] }, /component "NoScreen"/],
     ['a pattern that matches no file', { unit: ['tests/source/missing.spec.bs'] }, /no file/],
   ])('names the entry for %s', (_mistake, changes, message) => {
     const problems = problemsWith(changes);
@@ -160,19 +170,136 @@ describe('dialogIds', () => {
   });
 });
 
-describe('versionedRequests', () => {
+describe('versionBranches', () => {
+  const file = (name, ...lines) => ({ file: name, text: lines.join('\n') });
+  const fn = (name, ...body) => [`function ${name}()`, ...body, 'end function'];
+  const namesIn = (...lines) => [...versionBranches([file('source/a.bs', ...lines)]).names.keys()];
+
   it('returns only the functions with a branch on the version', () => {
-    const source = [
-      'function Versioned()',
-      '  if m.getApiVersion() >= 2',
-      'end function',
-      'function Plain()',
-      '  return 1',
-      'end function',
-      'function Commented()',
-      "  ' if m.getApiVersion() >= 2",
-      'end function',
-    ].join('\n');
-    expect([...versionedRequests(source)]).toEqual(['Versioned']);
+    const lines = [
+      ...fn('Method', '  if m.getApiVersion() >= 2'),
+      ...fn('Variable', '  if apiVersion < 2 then'),
+      ...fn('Checker', '  return versionChecker(serverVersion, "10.9.0")'),
+      ...fn('Global', '  return versionChecker(m.global.server.version, "10.9.0")'),
+      ...fn('Plain', '  return 1'),
+      ...fn('Commented', "  ' if m.getApiVersion() >= 2"),
+      ...fn('Assigned', '  apiVersion = getApiVersionFromGlobal()'),
+    ];
+    expect(namesIn(...lines)).toEqual(['Method', 'Variable', 'Checker', 'Global']);
+  });
+
+  it('leaves out a function that only asks whether the version is known', () => {
+    expect(namesIn(...fn('Known', '  if m.global.server.apiVersion <> 0'))).toEqual([]);
+  });
+
+  it('names a function with its namespace', () => {
+    const lines = [
+      'namespace a.b',
+      ...fn('Inside', '  if apiVersion >= 2'),
+      'end namespace',
+      ...fn('Outside', '  if apiVersion >= 2'),
+    ];
+    expect(namesIn(...lines)).toEqual(['a.b.Inside', 'Outside']);
+  });
+
+  it("leaves out the app's own version", () => {
+    const lines = fn('Migrate', '  if versionChecker(usersLastRunVersion, "1.0.0")');
+    const { names, problems } = versionBranches([file('source/a.bs', ...lines)]);
+    expect([...names.keys()]).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  it('refuses a version it cannot tell apart', () => {
+    const lines = fn('Unclear', '  return versionChecker(version, "1.0.0")');
+    expect(versionBranches([file('source/a.bs', ...lines)]).problems).toEqual([
+      expect.stringMatching(/^source\/a\.bs: Unclear compares "version"/),
+    ]);
+  });
+
+  it('refuses two functions with one name', () => {
+    const lines = fn('Twice', '  if apiVersion >= 2');
+    const files = [file('source/a.bs', ...lines), file('source/b.bs', ...lines)];
+    expect(versionBranches(files).problems).toEqual([
+      'source/b.bs: Twice has the name of a function in source/a.bs',
+    ]);
+  });
+});
+
+describe('screenComponents', () => {
+  const component = (name, parent) => ({
+    file: `components/${name}.xml`,
+    text: `<component name="${name}" extends="${parent}">`,
+  });
+  const base = component('JRScreen', 'JRGroup');
+
+  it('finds a screen through its bases, whatever the case', () => {
+    const files = [component('Home', 'JRScreen'), base, component('Panel', 'jrgroup')];
+    expect([...screenComponents(files, '').keys()]).toEqual(['Home', 'Panel']);
+  });
+
+  it('leaves out the shared base, dialog components and plain groups', () => {
+    const files = [base, component('ADialog', 'JRGroup'), component('Widget', 'Group')];
+    const source = 'dialog = CreateObject("roSGNode", "ADialog")';
+    expect([...screenComponents(files, source).keys()]).toEqual([]);
+  });
+});
+
+describe('readExempt', () => {
+  const read = (text) => readExempt(text, exemptSchema);
+
+  it('returns each exemption', () => {
+    const exempt = { api: { BuildAThing: 'A general request' } };
+    expect(read(YAML.stringify(exempt))).toEqual({ exempt, problems: [] });
+  });
+
+  it.each([
+    ['a short reason', 'api:\n  BuildAThing: later\n', /api BuildAThing/],
+    ['an unknown section', 'screens:\n  aScreen: A long enough reason\n', /"screens"/],
+    ['text that is not YAML', 'api: [', /not valid YAML/],
+  ])('names %s', (_mistake, text, message) => {
+    expect(read(text).problems.join('\n')).toMatch(message);
+  });
+});
+
+describe('coverageProblems', () => {
+  // With `full`, these name everything in `facts`.
+  const all = [full, gaps];
+  const covered = (changes = {}, exempt = {}, entries = all) =>
+    coverageProblems(entries, exempt, { ...facts, ...changes });
+
+  it('passes when every name is in an entry or exempt', () => {
+    expect(covered()).toEqual([]);
+  });
+
+  it.each(['settings', 'dialogs', 'components', 'api'])(
+    'names what no entry has and nothing exempts: %s',
+    (field) => {
+      const added = new Map(
+        [...facts[field].keys()].map((name) => [name, facts[field].get?.(name)]),
+      );
+      added.set('newThing', 'source/new.bs');
+      expect(covered({ [field]: added })).toEqual([expect.stringContaining('"newThing"')]);
+      expect(covered({ [field]: added })[0]).toContain(`\`${field}\``);
+      expect(covered({ [field]: added }, { [field]: { newThing: 'A good reason' } })).toEqual([]);
+    },
+  );
+
+  it('names an exemption the app no longer has', () => {
+    expect(covered({}, { api: { BuildGone: 'A good reason' } })).toEqual([
+      expect.stringContaining('"BuildGone" is not in the app'),
+    ]);
+  });
+
+  it('names an exemption an entry also claims', () => {
+    expect(covered({}, { api: { BuildAThing: 'A good reason' } })).toEqual([
+      expect.stringContaining('"BuildAThing" is in the entry a-feature'),
+    ]);
+  });
+
+  it('names a screen with a screenshot that no entry shows', () => {
+    const photographed = new Set(['aScreen', 'newScreen']);
+    expect(covered({ photographed })).toEqual([expect.stringContaining('"newScreen"')]);
+    const setting = { ...gaps, settings: { otherSetting: ['newScreen'] } };
+    expect(covered({ photographed }, {}, [full, setting])).toEqual([]);
   });
 });

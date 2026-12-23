@@ -3,6 +3,7 @@
 - id: server-discovery
   sees: Jellyfin servers on your network are listed, ready to pick
   page: servers
+  components: [SetServerScreen]
   screens: [serverSelect]
   unit:
     owed: No spec covers the network scan or the merge with saved servers
@@ -54,6 +55,7 @@
   page:
     owed: The servers page only says to pick a user
   api: [GetUserImageURL]
+  components: [UserSelect]
   screens: [userSelect]
   unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]
   rta: [tests/rta/specs/sign-in-unreachable.spec.js]
@@ -98,6 +100,7 @@
   page:
     owed: No page describes the manual sign-in screen
   dialogs: [sign-in-field]
+  components: [LoginScene]
   screens:
     owed: No registry screen shows the manual sign-in form
   unit: [tests/source/integration/UserLoginCredentialPreservation.spec.bs]
@@ -107,7 +110,7 @@
   sees: Sign in by approving a short code on another device
   page: quick-connect
   fixture: [Quick Connect turned on]
-  api: [BuildInitiateQuickConnectRequest]
+  api: [BuildInitiateQuickConnectRequest, BuildAuthenticateWithQuickConnectRequest]
   dialogs: [quick-connect-code, quick-connect-save-confirm, quick-connect-failed]
   screens:
     owed: No registry screen shows the code dialog

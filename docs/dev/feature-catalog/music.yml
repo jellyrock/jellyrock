@@ -48,6 +48,7 @@
   server: '10.9.0'
   page: music
   fixture: [A song with lyrics]
+  api: [supportsLyrics]
   dialogs: [full-text]
   screens:
     owed: audioDetails is not set up with a song that has lyrics
@@ -58,6 +59,7 @@
 - id: now-playing
   sees: Play a song, album or artist on a screen with the album art, song, artist and progress
   page: music
+  components: [AudioPlayerView]
   screens:
     owed: No registry screen opens the music player
   unit:

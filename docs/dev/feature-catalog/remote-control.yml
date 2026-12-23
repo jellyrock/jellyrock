@@ -3,6 +3,7 @@
 - id: cast-play
   sees: Send something from another Jellyfin app and it plays on your TV
   page: cast-to-jellyrock
+  api: [remoteProtocol.buildSocketUrl, remoteProtocol.checksSocketSession]
   screens:
     none: Playback looks the same as when started on the Roku
   unit:

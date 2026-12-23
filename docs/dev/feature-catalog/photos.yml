@@ -37,6 +37,7 @@
   sees: Look at a photo full screen, with Left and Right moving through an album's photos
   page: photos
   fixture: [A photo library]
+  components: [PhotoDetails]
   screens:
     owed: No registry screen shows a photo full screen
   unit: [tests/source/integration/playbackStart.spec.bs]

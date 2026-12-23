@@ -32,7 +32,10 @@ describe('script test job path filter', () => {
     // A `*` in a git pathspec also crosses folders, so keep the root files only.
     ['bsconfig', tracked('bsconfig*.json').filter((file) => !file.includes('/'))],
     // feature-catalog.test.js reads it.
-    ['feature catalog schema', ['docs/dev/feature-catalog/schema.json']],
+    [
+      'feature catalog schema',
+      ['docs/dev/feature-catalog/schema.json', 'docs/dev/feature-catalog/exempt-schema.json'],
+    ],
   ])('matches every tracked %s file', (_kind, files) => {
     expect(files.length).toBeGreaterThan(0);
     expect(files.filter((file) => !pattern.test(file))).toEqual([]);
