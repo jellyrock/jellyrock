@@ -94,10 +94,13 @@ namespace tests.syncPlaySim
       '     (SyncPlayManager.onRequestResult), so no command follows.
       '   dropsCommands: no command reaches this member, and the state updates do. Frames of a
       '     join were lost once on a device (docs/architecture/syncplay.md, Known gaps).
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false },
-      ' The stretch out of step with a playing group now running: since when (invalid for none), and
-      ' whether the viewer was told since the member was last in step (noteStretch).
-      stretch: { startMs: invalid, wasTold: false },
+      '   dropsNextCommands: the next that many commands to this member are lost, and the state
+      '     updates still arrive.
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0 },
+      ' The stretch out of step with a playing group now running: since when (invalid for none),
+      ' the last look that found the member in step or not judged, and whether the viewer was told
+      ' since the member was last in step (noteStretch).
+      stretch: { startMs: invalid, okAtMs: 100000&, wasTold: false },
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
@@ -233,20 +236,27 @@ namespace tests.syncPlaySim
   ' Checks the engine's promise on the node and the server themselves, not on its models: a member
   ' out of step with a playing group past the limit was brought in or the viewer was told. A halted
   ' member and one the viewer scrubs are out of step on purpose. A group pause stops the count and
-  ' not the episode, as in syncPlayConverge.noteStep.
+  ' not the episode, as in syncPlayConverge.noteStep. A stretch is timed from when it began, the
+  ' last look that found nothing wrong or the group's start if later, and not from the look that
+  ' found it: a member with no event inside a stretch is looked at once, at the run's end.
   sub noteStretch(sim as object)
     stretch = sim.stretch
     isPlaying = sim.server.state = "Playing" and sim.now >= sim.server.activityMs
     if not isPlaying or not sim.following or sim.scrubbing or sim.barUp
       stretch.startMs = invalid
+      stretch.okAtMs = sim.now
       return
     end if
     if outOfStep(sim) = ""
       stretch.startMs = invalid
+      stretch.okAtMs = sim.now
       stretch.wasTold = false
       return
     end if
-    if not isValid(stretch.startMs) then stretch.startMs = sim.now
+    if not isValid(stretch.startMs)
+      stretch.startMs = stretch.okAtMs
+      if sim.server.activityMs > stretch.okAtMs then stretch.startMs = sim.server.activityMs
+    end if
     if stretch.wasTold or sim.now - syncPlayTime.asLong(stretch.startMs) <= sim.policy.outOfStepLimitMs + UNTOLD_SLACK_MS then return
     violate(sim, "out of step past the limit with nothing said")
     stretch.wasTold = true
@@ -675,6 +685,11 @@ namespace tests.syncPlaySim
 
   sub sendCommand(sim as object, name as string)
     if sim.script.dropsCommands
+      sim.counts.droppedCommands++
+      return
+    end if
+    if sim.script.dropsNextCommands > 0
+      sim.script.dropsNextCommands--
       sim.counts.droppedCommands++
       return
     end if

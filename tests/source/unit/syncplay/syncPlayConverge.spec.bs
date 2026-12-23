@@ -1203,6 +1203,24 @@ namespace tests
       m.assertEqual(quiet.wakeAtMs, 12200& + 3000&)
     end function
 
+    @it("a member the group paused, whose Unpause never came, asks where the group is and is timed as out of step")
+    function _()
+      player = m.pausedAt(m.at60s, "group")
+      group = m.pausedGroup()
+      syncPlayGroup.stateChanged(group, "Paused", "Playing", m.estimator(), 10000&)
+      where = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(where), "report")
+      if isValid(where.action)
+        m.assertEqual(where.action.what, "ready")
+        m.assertTrue(where.action.where)
+        m.assertFalse(where.action.isPlaying)
+      end if
+      context = m.ctx()
+      context.groupPlaying = true
+      syncPlayConverge.noteStep(player, group, context, syncPlayConverge.defaultPolicy(), 10000&)
+      m.assertEqual(group.outSinceMs, 10000&)
+    end function
+
     @it("nothing is asked with no clock estimate")
     function _()
       context = m.ctx()

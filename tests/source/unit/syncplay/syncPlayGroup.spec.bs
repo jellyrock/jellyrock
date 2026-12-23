@@ -219,6 +219,66 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a state update that contradicts the command")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' The group's one command stands, then its state moves.
+    private function groupMoved(command as object, previous as string, current as string) as object
+      group = m.groupOnItem()
+      syncPlayGroup.command(group, command)
+      syncPlayGroup.stateChanged(group, previous, current, m.estimator(), 7000&)
+      return group
+    end function
+
+    private sub assertForgotten(group as object)
+      m.assertInvalid(group.command)
+      m.assertEqual(syncPlayGroup.wants(group, m.estimator(), 7100&).mode, "unknown")
+    end sub
+
+    @it("a group that plays over a Pause forgets the Pause")
+    function _()
+      m.assertForgotten(m.groupMoved(m.cmd("Pause", 5000&, m.at60s), "Paused", "Playing"))
+    end function
+
+    @it("a group that plays over a Seek this member sent no Buffering for forgets the Seek")
+    function _()
+      m.assertForgotten(m.groupMoved(m.cmd("Seek", 5000&, m.at60s), "Waiting", "Playing"))
+    end function
+
+    @it("a group that pauses over an Unpause forgets the Unpause")
+    function _()
+      m.assertForgotten(m.groupMoved(m.cmd("Unpause", 6500&, m.at60s), "Playing", "Paused"))
+    end function
+
+    @it("a group that pauses over a Seek forgets the Seek")
+    function _()
+      m.assertForgotten(m.groupMoved(m.cmd("Seek", 5000&, m.at60s), "Waiting", "Paused"))
+    end function
+
+    @it("a group that plays after an Unpause keeps it")
+    function _()
+      group = m.groupMoved(m.cmd("Unpause", 6500&, m.at60s), "Paused", "Playing")
+      m.assertTrue(isValid(group.command))
+      m.assertEqual(syncPlayGroup.wants(group, m.estimator(), 7100&).mode, "playing")
+    end function
+
+    @it("a group that pauses after a Pause keeps it")
+    function _()
+      group = m.groupMoved(m.cmd("Pause", 5000&, m.at60s), "Playing", "Paused")
+      m.assertTrue(isValid(group.command))
+      want = syncPlayGroup.wants(group, m.estimator(), 7100&)
+      m.assertEqual(want.mode, "paused")
+      m.assertEqual(want.pointTicks, m.at60s)
+    end function
+
+    @it("a group that waits says nothing about the command, which stays")
+    function _()
+      group = m.groupMoved(m.cmd("Unpause", 6500&, m.at60s), "Playing", "Waiting")
+      m.assertFalse(group.heldByMe)
+      m.assertTrue(isValid(group.command))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("the viewer's asks and the budgets")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

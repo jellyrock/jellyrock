@@ -4,7 +4,8 @@
 ' It is fed:
 '   - command: a SyncPlayCommand accepted for the playing item (syncPlayState.acceptsCommand).
 '   - itemChanged: a queue update changed the playing item.
-'   - stateChanged: the group's state moved (Idle, Waiting, Paused, Playing).
+'   - stateChanged: the group's state moved (Idle, Waiting, Paused, Playing). A state that
+'     contradicts the last command forgets it.
 '   - viewerAsked: the viewer pressed pause, play or a seek, which the group is asked for.
 '   - requestSent, requestArrived, requestFailed: the life of each request this member makes.
 '
@@ -224,6 +225,14 @@ namespace syncPlayGroup
       group.heldFor = ""
       group.waitPointTicks = invalid
       group.command = invalid
+    end if
+    ' The server sends a command before the state update it causes, so a state the standing
+    ' command does not lead to means that command never arrived: a playing group needs an
+    ' Unpause, a paused one a Pause. Nothing says where the group is until this member asks.
+    cmd = group.command
+    if isValid(cmd)
+      isLost = (current = "Playing" and cmd.command <> "Unpause") or (current = "Paused" and cmd.command <> "Pause")
+      if isLost then group.command = invalid
     end if
   end sub
 

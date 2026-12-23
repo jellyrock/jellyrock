@@ -226,6 +226,19 @@ Nothing is written to the player at the limit. The toast names pause and play, b
 
 The rule trusts the group model, so a member whose model is wrong about the group is not told. [Known gaps](#known-gaps) lists the cases.
 
+### A state update that contradicts the command
+
+The group model holds two facts that can disagree: the last command and the group's state. The server sends a command before the state update it causes, so when the two disagree, the command never reached this member:
+
+- A `Playing` update over a command that is not an `Unpause`.
+- A `Paused` update over a command that is not a `Pause`.
+
+`syncPlayGroup.stateChanged()` then forgets the command. `wants()` answers "unknown", and the member asks where the group is with a `Ready`, which the server answers with the current command. While it waits for that answer in a group that plays, `noteStep()` counts it as out of step.
+
+A `Waiting` update is left out, because it says nothing about which command stands. A stop sends a `Stop` command and no state update, so it needs no rule here.
+
+Why both directions have one rule: decision `syncplay-state-contradicts-command` in [decisions.md](../decisions.md).
+
 ### Slow seeks and stuck seeks
 
 A seek has a landing budget (`syncPlayPlayback.SEEK_SETTLE_MS`, or the lead for a catch-up). Past it, two things can be true:
@@ -302,7 +315,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 - Pure unit specs, one per file of the pure layer, in `tests/source/unit/syncplay/`. `syncPlayConverge.spec.bs` holds a case for each rule. A rule change starts there.
 - A replay of recorded device traces (`syncPlayPlayerReplay.spec.bs`). It feeds the player model what a real node reported and compares the model's position with each reading.
 - The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and reloads in place. The fault runs add seeks that land far off, lost requests, results that arrive after their try was called failed, and, on a run that plays a transcode, a catch-up seek that falls back to its stream's start. Each run has to end in step. A write the real node would wedge on is a violation, and so is a stretch out of step past the limit with the viewer not told (`noteStretch()`, which reads the fake node and server and not the models). A failing seed replays.
-- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the states random orders hardly reach. One is a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place. The others are the ways the comparison gives up: catch-ups spent and the ask refused, holds spent, left ahead, and a playing group whose commands never arrive. Each of those has to tell the viewer once, and a pause and play has to bring the member in.
+- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the states random orders hardly reach. One is a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place. Others are the ways the comparison gives up: catch-ups spent and the ask refused, holds spent, left ahead, and a playing group whose commands never arrive. Each of those has to tell the viewer once, and a pause and play has to bring the member in. The last are a single command that never arrives while its state update does: an `Unpause` after a `Pause`, a `Pause`, and an `Unpause` after a `Seek`. In each the member has to find the group by itself.
 - A manager spec (`tests/source/unit/components/SyncPlayManager.spec.bs`) for the wiring around the loop.
 - Four RTA specs on a device: `syncplay-menu`, `syncplay-controls`, `syncplay-correction` and `syncplay-reload` in `tests/rta/specs/`. A second member of the same account drives the group over REST.
 - The mixed soak (`syncplay-stress.spec.js`, the `mix` case). It draws a seeded order of steps and checks after each that the member is at rest where the group is.
@@ -327,8 +340,7 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A load in a group that never reaches a first frame, cause unknown.
 - A previous step right after a transcoding item's `Ready`.
 - A join whose frame never arrived, seen once.
-- A member that missed a frame can stay out of step with no correction and no toast, because `wants()` does not say the group plays (`isWatched()`). None of these has been seen on a device:
-  - A group `Unpause` lost after a `Pause` that arrived leaves the member paused (reproduced in the simulator, 2026-12-23).
+- A member that missed a state update can stay out of step with no correction and no toast, because `wants()` does not say the group plays (`isWatched()`). Neither of these has been seen on a device:
   - A member that stalls, and gets neither the state updates of the wait it caused nor a command after it, plays on behind. Its own hold on the group (`heldByMe`) never ends (reproduced on the two models, 2026-12-23).
   - A socket that drops while the group resumes loses the `Unpause` and the state update both. When the server kept the membership, `onSocketReopened()` asks nothing about where the group is (read from the code, not reproduced).
 - A group's stream restart after a real playback error has not been captured.
