@@ -1,0 +1,64 @@
+import "pkg:/source/utils/toastLayout.bs"
+
+namespace tests
+
+  ' The toast's box from the measured text. The font size is the toast's own (32), at which one
+  ' line is 92 px tall: the icon and its padding, which are taller than the text.
+  @suite("toastLayout: the toast's box from its text")
+  class ToastLayoutTests extends tests.BaseTestSuite
+
+    private fontSize = 32
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("wraps")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("text wraps only once it is wider than the widest toast's text")
+    @params(100, false)
+    @params(916, false)
+    @params(917, true)
+    @params(1344, true)
+    function _(textWidth as float, expected as boolean)
+      m.assertEqual(toastLayout.wraps(textWidth), expected)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("boxFor")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("one line hugs its text")
+    function _()
+      bounds = toastLayout.boxFor(400, 0, m.fontSize)
+      m.assertEqual(bounds.labelWidth, 400.0)
+      m.assertEqual(bounds.width, 504.0)
+      m.assertEqual(bounds.height, 92.0)
+    end function
+
+    @it("text too wide for one line takes the widest box, and grows by its second line")
+    function _()
+      bounds = toastLayout.boxFor(1344, 40, m.fontSize)
+      m.assertEqual(bounds.labelWidth, 916.0)
+      m.assertEqual(bounds.width, 1020.0)
+      m.assertEqual(bounds.height, 132.0)
+    end function
+
+    @it("the box ends at the action safe corner, whatever its size")
+    @params(400, 0)
+    @params(1344, 40)
+    function _(textWidth as float, secondLineHeight as float)
+      bounds = toastLayout.boxFor(textWidth, secondLineHeight, m.fontSize)
+      m.assertEqual(bounds.translation[0] + bounds.width, 1824.0)
+      m.assertEqual(bounds.translation[1] + bounds.height, 984.0)
+    end function
+
+    @it("the icon is centered on the box's height")
+    @params(400, 0)
+    @params(1344, 40)
+    function _(textWidth as float, secondLineHeight as float)
+      bounds = toastLayout.boxFor(textWidth, secondLineHeight, m.fontSize)
+      m.assertEqual(bounds.iconY * 2 + 32, bounds.height)
+    end function
+
+  end class
+
+end namespace
