@@ -26,6 +26,8 @@ export const syncPlayMenu = Object.freeze({
   screenOpacity: () => getActiveVal('opacity'),
   overhangOpacity: () => getVal('#overhang.opacity'),
   toastMessage: () => getVal('#toast.message'),
+  // Read once the toast is drawn (`#toastContainer.opacity` at 1): its box is laid out by then.
+  toastIsCut: () => getVal('#toastMessage.isTextEllipsized'),
   spinnerVisible: () => getVal('#spinner.visible'),
   cancelCatchUp: () => sendKey(Key.Back),
   async resumeWithGroup() {

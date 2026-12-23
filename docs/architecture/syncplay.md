@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-12-22
+last-reviewed: 2026-12-23
 ---
 
 # SyncPlay: staying in step with a group
@@ -211,7 +211,7 @@ The ask is again a `Seek` request to its own position, marked `waitOnMe`. It goe
 
 ### A member that stays out of step is told to the viewer
 
-Every correction has a budget, so a member can be left out of step with nothing more to try: its catch-ups or its holds are spent, it was left ahead, or no command says where the group is. A refused ask counts as answered, so one refusal is enough. Whatever the reason, the viewer is told once, by a toast, when the member has been out of step for `outOfStepLimitMs` (`outOfStepAction()`, the last rule in `decide()`).
+Every correction has a budget, so a member can be left out of step with nothing more to try: its catch-ups or its holds are spent, it was left ahead, or no command says where the group is. A refused ask counts as answered, so one refusal is enough. The viewer is told once, by a toast, whichever of these it was, when the member has been out of step for `outOfStepLimitMs` (`outOfStepAction()`, the last rule in `decide()`).
 
 `noteStep()` keeps the time, in `group.outSinceMs`:
 
@@ -223,6 +223,8 @@ Every correction has a budget, so a member can be left out of step with nothing 
 It is a step of the loop beside the two `advance()` calls, not an action. An action for it would take a round of the loop on nearly every reading. A write inside `decide()` would make the answer depend on how often it was asked.
 
 Nothing is written to the player at the limit. The toast names pause and play, because a group `Pause` makes every budget whole again and the `Unpause` gives the member a new line to join.
+
+The rule trusts the group model, so a member whose model is wrong about the group is not told. [Known gaps](#known-gaps) lists the cases.
 
 ### Slow seeks and stuck seeks
 
@@ -325,6 +327,10 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A load in a group that never reaches a first frame, cause unknown.
 - A previous step right after a transcoding item's `Ready`.
 - A join whose frame never arrived, seen once.
+- A member that missed a frame can stay out of step with no correction and no toast, because `wants()` does not say the group plays (`isWatched()`). None of these has been seen on a device:
+  - A group `Unpause` lost after a `Pause` that arrived leaves the member paused (reproduced in the simulator, 2026-12-23).
+  - A member that stalls, and gets neither the state updates of the wait it caused nor a command after it, plays on behind. Its own hold on the group (`heldByMe`) never ends (reproduced on the two models, 2026-12-23).
+  - A socket that drops while the group resumes loses the `Unpause` and the state update both. When the server kept the membership, `onSocketReopened()` asks nothing about where the group is (read from the code, not reproduced).
 - A group's stream restart after a real playback error has not been captured.
 - No queue edits from the Roku, and voice fast-forward and rewind are unchecked.
 

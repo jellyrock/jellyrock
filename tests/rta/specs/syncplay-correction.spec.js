@@ -21,7 +21,7 @@ import { afterAll, afterEach, beforeAll, it, expect } from 'vitest';
 import { arrange } from '../lib/arrange.js';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, authenticateForPush, commandChannelAvailable } from '../lib/jellyfin.js';
-import { home, videoPlayer } from '../lib/screens/index.js';
+import { home, syncPlayMenu, videoPlayer } from '../lib/screens/index.js';
 import {
   listGroups,
   longMovieIds,
@@ -520,6 +520,12 @@ it('a member out of step past the limit tells the viewer once, and a correction 
       timeout: 15000,
       label: 'the toast that this member is out of step',
     });
+    // The end of the message says what to do, so a toast that cuts it off says nothing useful.
+    await see(
+      fieldIs('#toastContainer.opacity', (v) => v === 1, { from: 'scene' }),
+      { timeout: 3000, label: 'the toast drawn' },
+    );
+    expect(await syncPlayMenu.toastIsCut(), 'the message cut off').toBe(false);
     expect(await outOfStepNotices(), 'the viewer was told once').toBe(before + 1);
   } finally {
     await arrange('rtaSyncPlayOutOfStepLimitMs', 0, { from: 'global' });
