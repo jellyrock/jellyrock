@@ -12,7 +12,7 @@
 - id: continue-watching-row
   sees: A row of what you started and did not finish
   page: home
-  fixture: [A partly watched video]
+  fixture: [partly-watched-movie]
   api: [BuildGetResumeItemsRequest]
   screens: [home]
   unit: [tests/source/unit/home/homeSections.spec.bs]
@@ -22,7 +22,7 @@
 - id: next-up-row
   sees: A row with the next episode of each show you are watching
   page: home
-  fixture: [A partly watched show]
+  fixture: [partly-watched-show]
   api: [honorsDisableFirstEpisode, buildHomeNextUpParams]
   screens: [home]
   unit:
@@ -36,7 +36,7 @@
 - id: next-up-max-days
   sees: Choose how long a show stays in Next Up after you last watched it
   page: home
-  fixture: [A show last watched some days ago]
+  fixture: [show-watched-days-ago]
   settings:
     uiDetailsMaxDaysNextUp:
       owed: home with a limit that drops a show from Next Up
@@ -48,7 +48,7 @@
 - id: next-up-rewatching
   sees: Next Up can include shows you are watching again
   page: home
-  fixture: [A fully watched show being watched again]
+  fixture: [show-being-rewatched]
   settings:
     uiDetailsEnableRewatchingNextUp:
       owed: home with it on and a show being rewatched
@@ -83,7 +83,7 @@
 - id: home-web-arrangement
   sees: Home's rows follow the order you set in Jellyfin's web client
   page: home
-  fixture: [A user with a custom Home arrangement]
+  fixture: [custom-home-arrangement]
   settings:
     uiHomeUseWebArrangement:
       owed: home with it off for a user with a custom arrangement
@@ -111,7 +111,7 @@
 - id: home-episode-images
   sees: Choose the episode's or the show's picture in Continue Watching and Next Up
   page: home
-  fixture: [A partly watched show]
+  fixture: [partly-watched-show]
   settings:
     uiGeneralEpisodeImages:
       owed: home with an episode in Next Up and each choice
@@ -133,7 +133,7 @@
 - id: favorites-tab
   sees: A Favorites tab on Home with a row for each kind of favorite
   page: favorites
-  fixture: [Favorites of several kinds]
+  fixture: [favorites-of-several-kinds]
   screens: [homeFavorites]
   unit:
     owed: No spec covers which rows the tab builds

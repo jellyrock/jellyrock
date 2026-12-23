@@ -157,7 +157,7 @@
   sees: Use the server's own font so text in any script can be read
   page:
     owed: Only the settings page names it
-  fixture: [A fallback font turned on in the server's settings]
+  fixture: [fallback-font]
   settings:
     uiFontFallback:
       owed: home with it on
@@ -222,7 +222,7 @@
   sees: An item with no picture shows an icon for its type
   page:
     owed: No page covers it
-  fixture: [Items with no picture]
+  fixture: [no-picture]
   screens: [musicLibraryAlbumArtists]
   unit:
     [
@@ -326,7 +326,7 @@
   sees: A bar on the picture of a title you started shows how far you are
   page:
     owed: No page covers it
-  fixture: [A partly watched video]
+  fixture: [partly-watched-movie]
   screens: [home, homeFavorites]
   unit: [tests/source/unit/components/ui/JRPoster.spec.bs]
   rta:
@@ -336,7 +336,7 @@
   sees: A mark on a poster when the title has more than one version
   page:
     owed: No page covers it
-  fixture: [A movie with two versions]
+  fixture: [two-versions]
   screens: [moviesLibraryGrid, moviesLibraryDense]
   unit:
     owed: JRPoster.spec.bs tests only the watched badge

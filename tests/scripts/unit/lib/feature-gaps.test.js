@@ -14,7 +14,12 @@ const done = {
   rta: ['a.spec.js'],
   screens: ['home'],
 };
-const fields = (before, after) => newGaps(before, after).map(({ field }) => field);
+const needs = {
+  chapters: { what: 'A film with chapters' },
+  movie: { what: 'A movie', provedBy: ['a-check'] },
+  song: { what: 'A song', provedBy: [] },
+};
+const fields = (before, after) => newGaps(before, after, needs).map(({ field }) => field);
 
 describe('newGaps', () => {
   it('finds each part a new entry owes', () => {
@@ -29,9 +34,22 @@ describe('newGaps', () => {
     expect(fields([], [done, { ...done, id: 'b', rta: { none: 'It shows nothing' } }])).toEqual([]);
   });
 
-  it('lets only the RTA test and the screen wait for content the entry names', () => {
+  it('lets only the RTA test and the screen wait for a need nothing proves', () => {
     const entry = { ...done, unit: owed, page: owed, rta: owed, screens: owed };
-    expect(fields([], [{ ...entry, fixture: ['A film with chapters'] }])).toEqual(['unit', 'page']);
+    expect(fields([], [{ ...entry, fixture: ['chapters'] }])).toEqual(['unit', 'page']);
+    expect(fields([], [{ ...entry, fixture: ['movie', 'chapters'] }])).toEqual(['unit', 'page']);
+    expect(fields([], [{ ...entry, fixture: ['song'] }])).toEqual(['unit', 'page']);
+  });
+
+  it('fails them when the server is proved to have every need', () => {
+    const entry = { ...done, rta: owed, screens: owed, fixture: ['movie'] };
+    expect(fields([], [entry])).toEqual(['rta', 'screens']);
+  });
+
+  it('reads the real list by default', () => {
+    const entry = { ...done, rta: owed };
+    expect(newGaps([], [{ ...entry, fixture: ['trickplay'] }])).toHaveLength(1);
+    expect(newGaps([], [{ ...entry, fixture: ['second-server'] }])).toEqual([]);
   });
 
   it('passes a gap that was there, in another group or with another reason', () => {

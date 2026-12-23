@@ -27,7 +27,7 @@
   sees: Intros play before a movie or an episode
   page:
     owed: No page covers it
-  fixture: [An intro video]
+  fixture: [intro-video]
   settings:
     playbackCinemaMode:
       none: It changes what plays and no screen
@@ -88,7 +88,7 @@
   sees: Preview pictures of the video while you fast-forward or rewind
   server: '10.9.0'
   page: trickplay
-  fixture: [Trickplay images for a movie]
+  fixture: [trickplay]
   api: [injectApiParams]
   screens: [trickplay]
   unit: [tests/source/unit/utils/trickplay.spec.bs]
@@ -110,7 +110,7 @@
 - id: player-chapter-list
   sees: A list of chapters in the player, to jump to one
   page: player-controls
-  fixture: [A video with chapters]
+  fixture: [chapters]
   screens:
     owed: No registry screen shows the chapter list
   unit:
@@ -121,7 +121,7 @@
 - id: switch-version-in-player
   sees: Switch to another version of the video while it plays
   page: player-controls
-  fixture: [A movie with two versions]
+  fixture: [two-versions]
   dialogs: [player-version-picker]
   screens:
     owed: No registry screen shows the version list
@@ -137,7 +137,7 @@
   sees: The next videos in the queue play in the version you picked
   page:
     owed: No page says the pick carries over
-  fixture: [A series whose episodes have two versions]
+  fixture: [show-with-two-versions]
   screens:
     none: It changes which file plays and no screen of its own
   unit: [tests/source/unit/utils/versionPick.spec.bs, tests/source/integration/queueArrival.spec.bs]
@@ -147,7 +147,7 @@
 - id: switch-audio-track
   sees: Switch to another audio track while the video plays
   page: player-controls
-  fixture: [A video with two audio tracks]
+  fixture: [several-audio-tracks]
   dialogs: [player-audio-picker]
   screens:
     owed: No registry screen shows the audio list
@@ -163,7 +163,7 @@
 - id: switch-subtitles
   sees: Turn subtitles on or off, or pick another one, while the video plays
   page: player-controls
-  fixture: [A video with subtitles]
+  fixture: [several-subtitle-tracks]
   dialogs: [player-subtitle-picker]
   screens:
     owed: No registry screen shows the subtitle list
@@ -175,7 +175,7 @@
   sees: Subtitles drawn by the app with the server's font, for languages Roku's font lacks
   page:
     owed: No page describes the setting
-  fixture: [A video with an external text subtitle, A fallback font on the server]
+  fixture: [text-subtitle-file, fallback-font]
   settings:
     playbackSubsCustom:
       owed: The player with a subtitle on screen
@@ -194,7 +194,7 @@
   sees: Videos start in the audio language you prefer
   page:
     owed: The languages page only links to the setting
-  fixture: [A video with audio in two languages]
+  fixture: [two-audio-languages]
   settings:
     playbackAudioLanguagePreference:
       owed: movieDetails, whose Audio menu shows the chosen track
@@ -214,7 +214,7 @@
 - id: original-language-audio
   sees: Videos start in the language they were made in
   page: jellyfin-12
-  fixture: [A video with its original language set and audio in two languages]
+  fixture: [original-language-set]
   screens:
     owed: No screen is captured with this preference set
   unit:
@@ -230,7 +230,7 @@
   sees: Videos start with the file's default audio track, whatever its language
   page:
     owed: No page describes the setting
-  fixture: [A video with two audio tracks]
+  fixture: [several-audio-tracks]
   settings:
     playbackPlayDefaultAudioTrack:
       owed: movieDetails, whose Audio menu shows the chosen track
@@ -247,7 +247,7 @@
 - id: skip-commentary-track
   sees: A video never starts with a commentary track, or with audio description you did not ask for
   page: player-controls
-  fixture: [A video with a commentary track]
+  fixture: [commentary-track]
   screens:
     none: It changes which track plays and no screen of its own
   unit: [tests/source/unit/utils/streamSelection.spec.bs]
@@ -258,7 +258,7 @@
   sees: Videos start with subtitles in the language you prefer
   page:
     owed: The languages page only links to the setting
-  fixture: [A video with subtitles in two languages]
+  fixture: [two-subtitle-languages]
   settings:
     playbackSubtitleLanguagePreference:
       owed: movieDetails, whose Subtitles menu shows the chosen track
@@ -319,7 +319,7 @@
   sees: A button to skip an intro, credits, recap, preview or commercial, or the part skipped automatically
   server: '10.10.0'
   page: media-segments
-  fixture: [A video with marked segments]
+  fixture: [marked-segments]
   settings:
     playbackSegmentActionCommercial:
       owed: The player with the skip button
@@ -395,7 +395,7 @@
   sees: A video that is a link to a stream plays straight from its own address
   page:
     owed: No page covers it
-  fixture: [A .strm item that points to a stream]
+  fixture: [strm-link]
   screens:
     none: It looks like any other video
   unit:

@@ -63,7 +63,7 @@
 - id: user-picker-empty
   sees: A server that lists no users says so and offers Quick Connect and Manual Login
   page: quick-connect
-  fixture: [A server that hides every user from the sign-in screen]
+  fixture: [hidden-users]
   screens:
     owed: The user picker with no users
   unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]
@@ -73,7 +73,7 @@
   sees: The server's own splash image shows behind the user picker
   page:
     owed: Only the settings page names it
-  fixture: [Splash screen turned on in the server's branding settings]
+  fixture: [splash-screen]
   settings:
     globalSplashScreen:
       owed: userSelect with it disabled
@@ -109,7 +109,7 @@
 - id: quick-connect
   sees: Sign in by approving a short code on another device
   page: quick-connect
-  fixture: [Quick Connect turned on]
+  fixture: [quick-connect]
   api: [BuildInitiateQuickConnectRequest, BuildAuthenticateWithQuickConnectRequest]
   dialogs: [quick-connect-code, quick-connect-save-confirm, quick-connect-failed]
   screens:

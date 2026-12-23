@@ -4,14 +4,15 @@
  */
 import { createRequire } from 'node:module';
 import YAML from 'yaml';
+import { FIXTURE_NEEDS } from '../../tests/rta/lib/fixture-contract.js';
 import { CATALOG_DIR, FEATURE_GROUPS, groupFile } from './feature-groups.js';
 
 const { git } = createRequire(import.meta.url)('./git-safe.cjs');
 
 /** What a feature ships with. */
 const FIELDS = ['unit', 'page', 'rta', 'screens'];
-/** The fields that may wait for content the test server lacks, once `fixture` names it. */
-const NEED_CONTENT = new Set(['rta', 'screens']);
+/** The fields that may wait for the test server, while `fixture` lists a need nothing proves. */
+const WAIT_FOR_SERVER = new Set(['rta', 'screens']);
 
 /** Each group file's entries at a commit. A file that is not there has none. */
 function entriesAt(root, commit) {
@@ -30,14 +31,15 @@ function entriesAt(root, commit) {
  *
  * @returns {{file: string, id: string, field: string, reason: string}[]}
  */
-export function newGaps(before, after) {
+export function newGaps(before, after, needs = FIXTURE_NEEDS) {
   const old = new Map(before.map((entry) => [entry.id, entry]));
+  const waits = ({ fixture = [] }) => fixture.some((need) => !needs[need]?.provedBy?.length);
   return after.flatMap((entry) =>
     FIELDS.filter(
       (field) =>
         entry[field]?.owed &&
         !old.get(entry.id)?.[field]?.owed &&
-        !(NEED_CONTENT.has(field) && entry.fixture?.length),
+        !(WAIT_FOR_SERVER.has(field) && waits(entry)),
     ).map((field) => ({ file: entry.file, id: entry.id, field, reason: entry[field].owed })),
   );
 }

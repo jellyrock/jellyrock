@@ -406,8 +406,9 @@ async function checkNewGaps(base) {
       '(docs/dev/definition-of-done.md). For each line above, do the one that fits, then push:\n\n' +
       '  - Add what is missing, and name it in the entry.\n' +
       '  - It will never exist: change "owed" to "none", and say why.\n' +
-      '  - The RTA test or the screen needs content the test server lacks: list that content in\n' +
-      '    the entry\'s "fixture".\n' +
+      '  - The RTA test or the screen needs something the test server lacks: list it in the\n' +
+      '    entry\'s "fixture", by its name in FIXTURE_NEEDS (tests/rta/lib/fixture-contract.js).\n' +
+      '    A need with "provedBy" is on the server already, so it is no reason to owe them.\n' +
       '  - The entry is for an older feature: move it to a PR of its own, such as "docs:".\n',
   );
   return false;

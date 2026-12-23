@@ -84,6 +84,117 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   ],
 });
 
+/**
+ * What a feature can need from the test server beyond a plain library, by the name its catalog
+ * entry lists in `fixture`. docs/dev/definition-of-done.md says how to add one.
+ *
+ * `provedBy` names what fails CI's RTA run when the server lacks it: a check in
+ * scripts/rta-preflight.js, or a spec in REQUIRED_FIXTURE_CASES. Add it when the content does.
+ * From then on the need is no reason for a feature to owe its RTA test or its screen.
+ */
+export const FIXTURE_NEEDS = Object.freeze({
+  // Watched state and accounts
+  'partly-watched-movie': { what: 'A partly watched movie' },
+  'partly-watched-show': { what: 'A show with some episodes watched and a next one to watch' },
+  'show-watched-days-ago': { what: 'A show last watched some days ago' },
+  'show-being-rewatched': { what: 'A fully watched show being watched again' },
+  'custom-home-arrangement': { what: 'A user with a custom Home arrangement' },
+  'favorites-of-several-kinds': { what: 'Favorites of several kinds' },
+  'may-manage-subtitles': {
+    what: 'Permission to manage subtitles',
+    provedBy: ['subtitle-provider'],
+  },
+  'may-delete-subtitles': { what: 'An account that may delete the subtitle' },
+  'may-delete-media': { what: 'Permission to delete media' },
+  'may-manage-recordings': { what: 'Permission to manage Live TV recordings' },
+  // Movies and shows
+  'two-versions': { what: 'A movie with two versions', provedBy: ['hero-video-sources'] },
+  'two-versions-one-partly-watched': {
+    what: 'A movie with two versions and one of them partly watched',
+  },
+  'show-with-two-versions': { what: 'A series whose episodes have two versions' },
+  'more-than-eight-buttons': { what: 'An item with more than 8 buttons' },
+  'several-parts': { what: 'A movie in more than one part' },
+  'special-feature': { what: 'A movie with a special feature' },
+  'local-trailer': { what: 'A movie with a local trailer' },
+  'intro-video': { what: 'An intro video' },
+  chapters: { what: 'A video with chapters' },
+  'marked-segments': { what: 'A video with marked segments' },
+  trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
+  'strm-link': { what: 'A .strm item that points to a stream' },
+  'no-picture': { what: 'Items with no picture' },
+  // Libraries, collections and playlists
+  'movie-collection': { what: 'A collection that holds a movie' },
+  'show-collection': { what: 'A collection of shows' },
+  'collections-library': { what: 'A Collections library' },
+  playlist: { what: 'A playlist' },
+  'playlist-songs-and-videos': { what: 'A playlist with songs and videos' },
+  'music-video-library': { what: 'A music video library' },
+  'home-video-folders': { what: 'A home video library with folders' },
+  'photo-library': { what: 'A photo library' },
+  'photo-album': { what: 'A photo album' },
+  'photo-camera-details': { what: 'A photo with camera details' },
+  lyrics: { what: 'A song with lyrics' },
+  // Live TV
+  'live-tv-guide': {
+    what: 'A Live TV tuner or channel list with several channels and guide data',
+    provedBy: ['live-tv-view', 'guide-channels', 'guide-airing-program'],
+  },
+  'channel-that-stops': { what: 'A Live TV channel that stops sending video' },
+  'recording-in-progress': { what: 'A recording in progress' },
+  'finished-recording': { what: 'A finished recording' },
+  // Subtitles
+  'subtitle-provider': { what: 'A subtitle provider plugin', provedBy: ['subtitle-provider'] },
+  'several-subtitle-tracks': {
+    what: 'A movie with more than one subtitle track',
+    provedBy: ['tests/rta/specs/subtitle-panel.spec.js'],
+  },
+  'subtitle-files-and-tracks': {
+    what: 'A movie with both subtitle files and built-in tracks',
+    provedBy: ['tests/rta/specs/subtitle-panel.spec.js'],
+  },
+  'subtitle-file': {
+    what: 'A movie with a subtitle file',
+    provedBy: ['tests/rta/specs/subtitle-panel.spec.js'],
+  },
+  'text-subtitle-file': { what: 'A video with an external text subtitle' },
+  'picture-subtitles': { what: 'A video with picture subtitles' },
+  'two-subtitle-languages': { what: 'A video with subtitles in two languages' },
+  'library-subtitle-languages': { what: 'Movies with more than one subtitle language' },
+  'fallback-font': { what: "A fallback font turned on in the server's settings" },
+  // Audio
+  'several-audio-tracks': { what: 'A movie with more than one audio track' },
+  'two-audio-languages': { what: 'A video with audio in two languages' },
+  'library-audio-languages': { what: 'Movies with more than one audio language' },
+  'original-language-set': {
+    what: 'A video with its original language set and audio in two languages',
+  },
+  'commentary-track': { what: 'A video with a commentary track' },
+  'surround-audio': { what: 'Videos with surround audio' },
+  'multichannel-aac': { what: 'A video with multichannel AAC audio' },
+  'unsupported-surround': { what: 'A video with surround audio the Roku cannot play' },
+  'truehd-default-track': {
+    what: 'A video with a TrueHD default track and a Dolby Digital track in the same language',
+  },
+  // Video formats
+  'mpeg-2': { what: 'An MPEG-2 video' },
+  'mpeg-4-part-2': { what: 'An MPEG-4 Part 2 video' },
+  'above-supported-level': { what: "A video above the Roku's supported level" },
+  anamorphic: { what: 'An anamorphic video' },
+  hdr: { what: 'An HDR video' },
+  'dolby-vision-mkv': { what: 'A Dolby Vision MKV' },
+  'dolby-vision-mp4-dvh1': { what: 'A Dolby Vision profile 8 MP4 tagged dvh1' },
+  'invalid-dolby-vision': { what: 'A video with invalid Dolby Vision data' },
+  // The server and other devices
+  'https-server': { what: 'An HTTPS server' },
+  'companion-plugin': { what: 'The JellyRock Companion plugin' },
+  'second-server': { what: 'A second Jellyfin server' },
+  'syncplay-session': { what: 'A second Jellyfin session in a SyncPlay group' },
+  'hidden-users': { what: 'A server that hides every user from the sign-in screen' },
+  'splash-screen': { what: "Splash screen turned on in the server's branding settings" },
+  'quick-connect': { what: 'Quick Connect turned on' },
+});
+
 export const resolveProgramsQuery = () => process.env.RTA_PROGRAMS_QUERY || 'eddie';
 
 // People use a separate Favorites row.
