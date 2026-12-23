@@ -544,6 +544,30 @@ describe('pr-body-check CLI: the feature catalog', () => {
     expect(stdout).toContain('says why the feature catalog has no change');
   });
 
+  it('fails an entry that newly owes a part, and says what to do', () => {
+    repo.commit('work', { [ENTRY]: '- id: chapters\n  unit:\n    owed: No spec covers it\n' });
+    const { exitCode, stdout, stderr } = run();
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('home.yml: chapters unit (No spec covers it)');
+    expect(stderr).toContain('change "owed" to "none"');
+    expect(stdout).not.toContain('the feature catalog is updated');
+  });
+
+  it('fails a new gap even when the description gives a reason for no change', () => {
+    repo.commit('work', { [ENTRY]: '- id: chapters\n  unit:\n    owed: No spec covers it\n' });
+    expect(run({ body: `${FILLED}\nNo catalog change: Not shown yet\n` }).exitCode).toBe(1);
+  });
+
+  it('lets a PR that is not a feature add a gap, for an older feature', () => {
+    repo.commit('work', { [ENTRY]: '- id: chapters\n  unit:\n    owed: No spec covers it\n' });
+    expect(run({ title: 'docs: List chapters' }).exitCode).toBe(0);
+  });
+
+  it('--adds-feature says whether the title is a feature, for the workflow to install', () => {
+    expect(run({ args: ['--adds-feature'] }).stdout).toBe('feature=true\n');
+    expect(run({ title: 'fix: x', args: ['--adds-feature'] }).stdout).toBe('feature=false\n');
+  });
+
   it('leaves other types alone', () => {
     repo.commit('work', { 'app.bs': 'x\n' });
     expect(run({ title: 'fix: Keep the chapter' }).exitCode).toBe(0);

@@ -90,7 +90,7 @@ Five layers, fastest feedback first:
 
 The description check skips the PRs `shouldSkip()` in `pr-body-check.js` names: bot authors, the `dependencies`, `documentation`, `docs-only`, `ci`, `automated` and `chore-only` labels, and dependency-bump, Weblate translation and `chore(agents):` titles. The title check skips only bot PRs and release branches, because a `documentation` PR's title still reaches the changelog.
 
-**The same script holds features to the catalog.** A PR whose type lands in the **Added** section of `CHANGELOG.md` must change a group's file in `docs/dev/feature-catalog/`, or say why not on a `No catalog change:` line in its description ([definition of done](../dev/definition-of-done.md#when-no-entry-changes)). The reason is in the description because that becomes the commit message, so it stays in `git log`. It skips what the title check skips.
+**The same script holds features to the catalog.** A PR whose type lands in the **Added** section of `CHANGELOG.md` must change a group's file in `docs/dev/feature-catalog/`, or say why not on a `No catalog change:` line in its description ([definition of done](../dev/definition-of-done.md#when-no-entry-changes)). The reason is in the description because that becomes the commit message, so it stays in `git log`. The entry also can't newly owe what a feature ships with ([what it cannot owe](../dev/definition-of-done.md#what-a-feature-cannot-owe)). It skips what the title check skips.
 
 **The CI layer** runs, in order:
 
