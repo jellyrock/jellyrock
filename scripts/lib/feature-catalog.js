@@ -8,13 +8,14 @@ import { createRequire } from 'node:module';
 import Ajv from 'ajv';
 import fg from 'fast-glob';
 import YAML from 'yaml';
+import { appFiles, screenComponents, versionBranches } from './app-surface.js';
 
 const { featurePageFiles } = createRequire(import.meta.url)('./feature-facts.cjs');
 
 export const CATALOG_DIR = 'docs/dev/feature-catalog';
 const SETTINGS_FILE = 'settings/settings.json';
-const API_FILE = 'source/api/ApiClient.bs';
 const DIALOGS_FILE = 'source/utils/dialogs.bs';
+export const EXEMPT_FILE = 'exempt.yml';
 
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const asList = (value) => (Array.isArray(value) ? value : []);
@@ -24,20 +25,6 @@ export function settingNames(node, names = new Set()) {
   if (node && typeof node === 'object') {
     if (typeof node.settingName === 'string') names.add(node.settingName);
     for (const child of Object.values(node)) settingNames(child, names);
-  }
-  return names;
-}
-
-/** The ApiClient functions that choose a request by Jellyfin version. */
-export function versionedRequests(source) {
-  const names = new Set();
-  let current;
-  for (const line of source.split('\n')) {
-    const start = line.match(
-      /^\s*(?:(?:public|private|protected|override)\s+)*function\s+(\w+)\(/i,
-    );
-    if (start) current = start[1];
-    else if (current && /^\s*(?:else\s*)?if\b.*\bgetApiVersion\(\)/i.test(line)) names.add(current);
   }
   return names;
 }
@@ -65,14 +52,20 @@ export function dialogIds(source) {
 }
 
 /** What the app has, for the names in an entry to be checked against. */
-export function appFacts(root, screenNames) {
+export function appFacts(root, screens) {
+  const { names, problems } = versionBranches(
+    appFiles(root, ['source/**/*.bs', 'components/**/*.bs']),
+  );
   return {
     pages: new Set(featurePageFiles(root).map((file) => file.replace(/\.md$/, ''))),
     settings: settingNames(JSON.parse(read(root, SETTINGS_FILE))),
-    requests: versionedRequests(read(root, API_FILE)),
-    screens: new Set(screenNames),
+    api: names,
+    components: screenComponents(appFiles(root, 'components/**/*.xml'), read(root, DIALOGS_FILE)),
+    screens: new Set(screens.map((screen) => screen.name)),
+    photographed: new Set(screens.filter((screen) => screen.capture).map((screen) => screen.name)),
     dialogs: dialogIds(read(root, DIALOGS_FILE)),
     matches: (pattern) => fg.sync(pattern, { cwd: root }).length > 0,
+    problems,
   };
 }
 
@@ -81,7 +74,7 @@ export function readGroups(root) {
   const dir = path.join(root, CATALOG_DIR);
   return fs
     .readdirSync(dir)
-    .filter((file) => /\.ya?ml$/.test(file))
+    .filter((file) => /\.ya?ml$/.test(file) && file !== EXEMPT_FILE)
     .sort()
     .map((file) => ({ file, text: fs.readFileSync(path.join(dir, file), 'utf8') }));
 }
@@ -145,14 +138,19 @@ export function checkCatalog(groups, schema, facts) {
           fail(`names screen "${screen}", which is not in tests/rta/screens.js`);
         }
       }
-      for (const request of asList(entry.api)) {
-        if (!facts.requests.has(request)) {
-          fail(`names "${request}", which is not a function in ${API_FILE} that reads the version`);
+      for (const branch of asList(entry.api)) {
+        if (!facts.api.has(branch)) {
+          fail(`names "${branch}", which is not a function that branches on the server's version`);
         }
       }
       for (const dialog of asList(entry.dialogs)) {
         if (!facts.dialogs.has(dialog)) {
           fail(`names dialog "${dialog}", which is not in DialogId (${DIALOGS_FILE})`);
+        }
+      }
+      for (const component of asList(entry.components)) {
+        if (!facts.components.has(component)) {
+          fail(`names component "${component}", which is not a screen or panel built on JRGroup`);
         }
       }
       for (const pattern of [entry.unit, entry.rta].flatMap(asList)) {
@@ -173,4 +171,73 @@ export function countGaps(entries) {
     }
   }
   return counts;
+}
+
+const COVERED = [
+  { field: 'settings', noun: 'setting', file: SETTINGS_FILE },
+  { field: 'dialogs', noun: 'dialog', file: DIALOGS_FILE },
+  { field: 'components', noun: 'screen component' },
+  { field: 'api', noun: 'server-version branch' },
+];
+
+/** The exemptions in exempt.yml, and what is wrong with their form. */
+export function readExempt(text, schema) {
+  let exempt;
+  try {
+    exempt = YAML.parse(text);
+  } catch (error) {
+    return {
+      exempt: {},
+      problems: [`${EXEMPT_FILE}: not valid YAML (${error.message.split('\n')[0]})`],
+    };
+  }
+  const validate = new Ajv({ allErrors: true }).compile(schema);
+  if (validate(exempt)) return { exempt, problems: [] };
+  const problems = validate.errors.map(({ instancePath, message, params }) => {
+    const extra = params.additionalProperty ? ` ("${params.additionalProperty}")` : '';
+    const where = instancePath.split('/').filter(Boolean).join(' ') || 'the file';
+    return `${EXEMPT_FILE}: ${where} ${message}${extra}`;
+  });
+  return { exempt: {}, problems };
+}
+
+/** What the app has that no entry names and nothing exempts, and each exemption gone stale. */
+export function coverageProblems(entries, exempt, facts) {
+  const problems = [];
+  for (const { field, noun, file } of COVERED) {
+    const claimed = new Map();
+    for (const entry of entries) {
+      const names = field === 'settings' ? Object.keys(entry.settings ?? {}) : asList(entry[field]);
+      for (const name of names) claimed.set(name, entry.id);
+    }
+    const exempted = Object.keys(exempt[field] ?? {});
+    for (const name of facts[field].keys()) {
+      if (claimed.has(name) || exempted.includes(name)) continue;
+      problems.push(
+        `${noun} "${name}" (${file ?? facts[field].get(name)}) is in no entry: add it to its feature's \`${field}\`, or exempt it in ${EXEMPT_FILE} with the reason`,
+      );
+    }
+    for (const name of exempted) {
+      if (!facts[field].has(name)) {
+        problems.push(`${EXEMPT_FILE}: ${field} "${name}" is not in the app, so remove it`);
+      } else if (claimed.has(name)) {
+        problems.push(
+          `${EXEMPT_FILE}: ${field} "${name}" is in the entry ${claimed.get(name)}, so remove it here`,
+        );
+      }
+    }
+  }
+  const shown = new Set(
+    entries.flatMap(({ screens, settings = {} }) =>
+      [screens, ...Object.values(settings)].flatMap(asList),
+    ),
+  );
+  for (const name of facts.photographed) {
+    if (!shown.has(name)) {
+      problems.push(
+        `screen "${name}" (tests/rta/screens.js) takes a screenshot and is in no entry: add it to the \`screens\` of the feature it shows`,
+      );
+    }
+  }
+  return problems;
 }

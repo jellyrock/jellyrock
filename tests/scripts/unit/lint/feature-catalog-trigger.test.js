@@ -1,6 +1,6 @@
 // Gate: the docs lint job runs when a file the feature-catalog check reads changes.
 //
-// The check reads the settings, the API client, the screens, the user pages and the specs. A PR
+// The check reads the settings, the app's source, the screens, the user pages and the specs. A PR
 // that edits only one of those would skip it unless the job's path filter matches it.
 
 import { describe, it, expect } from 'vitest';
@@ -25,11 +25,16 @@ describe('feature catalog check path filter', () => {
     'settings/settings.json',
     'source/api/ApiClient.bs',
     'source/utils/dialogs.bs',
+    'source/utils/mediaSegments.bs',
+    'components/home/Home.xml',
     'tests/rta/screens.js',
     'docs/user/features/media-segments.md',
     'docs/dev/feature-catalog/player.yml',
     'docs/dev/feature-catalog/schema.json',
+    'docs/dev/feature-catalog/exempt.yml',
+    'docs/dev/feature-catalog/exempt-schema.json',
     'scripts/lib/feature-catalog.js',
+    'scripts/lib/app-surface.js',
     'scripts/lib/feature-groups.js',
     'scripts/lint/feature-catalog-check.js',
     'tests/source/unit/utils/mediaSegments-actions.spec.bs',

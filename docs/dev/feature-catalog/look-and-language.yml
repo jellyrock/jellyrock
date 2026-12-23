@@ -31,6 +31,7 @@
   page:
     owed: No feature page describes the Settings screen
   dialogs: [invalid-language-code]
+  components: [Settings]
   screens: [settings]
   unit:
     [

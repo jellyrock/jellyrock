@@ -12,6 +12,7 @@
 - id: details-facts-line
   sees: Lines of facts under the title, such as year, rating, length, end time and genres
   page: item-details
+  components: [ItemDetails]
   screens: [movieDetails, seriesDetails, seasonDetails, episodeDetails]
   unit:
     [
@@ -131,7 +132,7 @@
   server: '12.0.0'
   page: jellyfin-12
   fixture: [A movie with two versions and one of them partly watched]
-  api: [BuildGetItemUserDataRequest]
+  api: [BuildGetItemUserDataRequest, versionResume.isPerVersionServer]
   screens:
     owed: No registry screen shows a video with two versions
   unit:
@@ -227,6 +228,8 @@
       A movie with both subtitle files and built-in tracks,
       Permission to manage subtitles,
     ]
+  api: [remoteSubtitles.canSearchSubtitles]
+  components: [SubtitlePanel]
   screens: [subtitlePanel, subtitleLanguages]
   unit:
     [
@@ -336,6 +339,7 @@
 - id: cast-and-crew-row
   sees: A row of the people in a title, each opening their own page
   page: item-details
+  components: [ExtrasSlider]
   screens:
     owed: No registry screen shows the row
   unit: [tests/source/unit/extras/extrasRows.spec.bs, tests/source/unit/utils/people.spec.bs]
@@ -357,6 +361,7 @@
   server: '12.0.0'
   page: jellyfin-12
   fixture: [A movie in a collection]
+  api: [extrasRows.supportsItemCollections]
   screens:
     owed: No registry screen shows the row
   unit: [tests/source/unit/extras/extrasRows.spec.bs]

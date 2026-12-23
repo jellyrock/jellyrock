@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=exempt-schema.json
+
+# What the app has and no feature's entry names, each with the reason. How to add one:
+# docs/dev/definition-of-done.md.
+
+dialogs:
+  player-more-menu: >-
+    The row of player buttons fits 9 and a video has at most 7, so this menu cannot open in a
+    release
+
+api:
+  BuildGetItemRequest: >-
+    A general request for one item that many features share
+  BuildGetItemRawRequest: >-
+    A general request for one item that many features share
+  BuildGetItemsByQueryRequest: >-
+    A general request for a list of items that most screens share
+  getDeviceProfile: >-
+    Tells the server what this Roku can play, for every video and song
+  getCodecProfiles: >-
+    A part of what getDeviceProfile sends, for every video and song
+  resolveApiVersion: >-
+    Works out the API version that every other branch reads
+  user.ComputeServerDeviceName: >-
+    The name every request gives the server for this Roku

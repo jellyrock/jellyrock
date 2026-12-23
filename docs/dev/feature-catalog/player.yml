@@ -40,6 +40,7 @@
 - id: player-controls-bar
   sees: A bar of controls opens over the video and hides itself after a few seconds
   page: player-controls
+  components: [PlayerHostView, OSD]
   screens: [osd]
   unit:
     owed: No spec covers opening the bar or its hiding timer
@@ -88,6 +89,7 @@
   server: '10.9.0'
   page: trickplay
   fixture: [Trickplay images for a movie]
+  api: [injectApiParams]
   screens: [trickplay]
   unit: [tests/source/unit/utils/trickplay.spec.bs]
   rta: [tests/rta/specs/screens.spec.js]
@@ -331,6 +333,7 @@
       owed: The player with the skip button
     playbackSegmentActionUnknown:
       owed: The player with the skip button
+  api: [supportsMediaSegments]
   screens:
     owed: No registry screen shows the skip button
   unit: [tests/source/unit/utils/mediaSegments-*.spec.bs]

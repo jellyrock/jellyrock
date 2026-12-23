@@ -14,6 +14,7 @@ Roku SceneGraph components: an XML interface paired with a BrighterScript code-b
 - The root scene, one for the app's lifetime, is `JRScene`.
 - Every full-screen view extends `JRScreen`, which extends `JRGroup`, which extends the router's `sgrouter_View`.
 - Overlay panels and dialogs that need `JRGroup`'s fields extend it (`JRDialog`, `JRListDialog`, `OverviewDialog`, `QuickConnectDialog`, `SubtitlePanel`). Building blocks inside them extend `Group` (`JRDialogPanel`, the `ui/` widgets).
+- A new screen or panel is named in its feature's [catalog entry](../docs/dev/definition-of-done.md#write-a-catalog-entry).
 - [navigation.md](../docs/architecture/navigation.md) lists `JRGroup`'s fields (`lastFocus`, the overhang fields, `loadingWaits`). Don't copy that list anywhere else.
 
 ## Lifecycle hooks (`JRScreen` subclasses)

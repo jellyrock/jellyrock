@@ -185,7 +185,7 @@ The release tracker keeps the digest of a release above `newest` open, even when
 
 ### Add a guard
 
-When one endpoint or parameter changes, add a guard and a registry entry, as above.
+When one endpoint or parameter changes, add a guard and a registry entry, as above. Name the guard in its feature's [catalog entry](definition-of-done.md#write-a-catalog-entry) too. Call the version it takes `serverVersion`, which the catalog check looks for.
 
 ### Add an API tier
 

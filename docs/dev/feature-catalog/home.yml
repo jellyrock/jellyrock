@@ -4,6 +4,7 @@
   sees: A row of your libraries that open when picked
   page: home
   api: [BuildGetViewsRequest]
+  components: [Home]
   screens: [home]
   unit: [tests/source/unit/home/homeSections.spec.bs]
   rta: [tests/rta/specs/focus.spec.js, tests/rta/specs/home-failure.spec.js]
@@ -22,6 +23,7 @@
   sees: A row with the next episode of each show you are watching
   page: home
   fixture: [A partly watched show]
+  api: [honorsDisableFirstEpisode, buildHomeNextUpParams]
   screens: [home]
   unit:
     [

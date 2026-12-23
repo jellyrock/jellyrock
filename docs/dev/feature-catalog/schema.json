@@ -53,7 +53,7 @@
         }
       },
       "api": {
-        "description": "Its ApiClient functions that choose a request by Jellyfin version.",
+        "description": "Its functions that branch on the server's Jellyfin version, with their namespace.",
         "allOf": [
           {
             "$ref": "#/definitions/names"
@@ -62,6 +62,14 @@
       },
       "dialogs": {
         "description": "The dialogs it opens: DialogId values in source/utils/dialogs.bs.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/names"
+          }
+        ]
+      },
+      "components": {
+        "description": "The screens and panels it is drawn on: components built on JRGroup.",
         "allOf": [
           {
             "$ref": "#/definitions/names"

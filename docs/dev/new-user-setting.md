@@ -7,7 +7,7 @@ related-files:
   - components/settings/settings.bs
   - source/utils/config.bs
   - source/utils/session.bs
-last-reviewed: 2026-10-09
+last-reviewed: 2026-12-22
 ---
 
 # Add a setting
@@ -76,6 +76,8 @@ Two optional keys:
 - **`presetValues`**, on a radio option, holds values the app reads while that option is chosen. Each `uiTheme` option lists the theme's colors, and `applyThemeColorOverrides()` reads them from there; picking a theme saves only `uiTheme` and never writes the `uiThemeColor*` settings, so the Custom colors stay as the user set them.
 
 **An override of a web client setting** uses three options: `webclient` (the default: use the server's value), `enabled` and `disabled`.
+
+Name the setting in its feature's [catalog entry](definition-of-done.md#write-a-catalog-entry), because `npm run lint:feature-catalog` fails until you do.
 
 ## 2. Add the strings
 

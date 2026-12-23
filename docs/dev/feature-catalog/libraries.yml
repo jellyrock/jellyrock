@@ -3,6 +3,7 @@
 - id: library-tabs
   sees: Tabs across the top of a library switch between the ways to browse it
   page: browse-a-library
+  components: [BaseGridView]
   screens: [libraryGrid, moviesLibraryGrid, tvLibraryShows, playlistsLibrary]
   unit:
     [
@@ -49,6 +50,7 @@
   server: '12.0.0'
   page: jellyfin-12
   fixture: [A collection of movies, A collection of shows]
+  api: [collectionsView.supported]
   screens:
     owed: The movie and TV Collections tabs are wanted screens and not registered yet
   unit:
@@ -205,6 +207,7 @@
   server: '12.0.0'
   page: jellyfin-12
   fixture: [Movies with more than one audio language, Movies with more than one subtitle language]
+  api: [languageFilters.supported]
   dialogs: [library-filter-menu, library-filter-checklist]
   screens:
     owed: moviesLibraryFilterMenu does not open the language filters

@@ -13,6 +13,7 @@
   sees: A schedule of every channel's programs
   page: live-tv
   fixture: [A Live TV tuner or channel list with guide data]
+  components: [Schedule]
   screens:
     owed: The TV guide is a wanted screen and not registered yet
   unit:
@@ -31,6 +32,7 @@
   sees: A program's details under the guide, with buttons to open its channel or record it
   page: live-tv
   fixture: [A Live TV tuner or channel list with guide data]
+  components: [ProgramDetails]
   screens:
     owed: No registry screen shows the details
   unit:

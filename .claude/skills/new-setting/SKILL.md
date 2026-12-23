@@ -29,6 +29,8 @@ Follow [the guide's "Add the entry"](../../../docs/dev/new-user-setting.md#1-add
 
 The Settings screen (`components/settings/settings.bs`) builds its menu from this file, so a setting of an existing `type` needs no UI code. `visibleWhen` and `presetValues` cover showing an entry conditionally and setting several values at once.
 
+Name the setting in its feature's [catalog entry](../../../docs/dev/definition-of-done.md#write-a-catalog-entry), because `npm run lint:feature-catalog` fails until you do.
+
 ## Add the strings
 
 Add each new `titleKey` and `descriptionKey` (and each option's `titleKey`) to `locale/custom/en_US.json` through [`/translation-add`](../translation-add/SKILL.md). The `settings.json` entry is what uses these keys, so `update-translations` won't remove them as unused (the **Watch for:** line in `/translation-add` is about keys only code uses). `npm run lint:translations` checks the keys `settings.json` uses.
@@ -56,6 +58,7 @@ A plain on/off setting read in one place may need no unit test, only the on-devi
 ```bash
 npm run validate
 npm run lint:translations
+npm run lint:feature-catalog
 ```
 
 Then on hardware: `npm run device:check`, and when a device answers, `npm run test:tdd` with your spec listed, then the guide's on-device checks (the setting shows, survives a restart, changes the behavior, and the default applies to a user who never changed it). If the probe fails, say the probe failed; never claim "tested" without a green run.
