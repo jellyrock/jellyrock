@@ -1,4 +1,5 @@
-' The toast's box, pure: its size and place from the measured text (components/ui/toast/Toast.bs).
+' The toast's text and box, pure: its message as one paragraph, and the box's size and place from
+' the measured text (components/ui/toast/Toast.bs).
 namespace toastLayout
 
   ' Padding synced to TextButton.
@@ -12,6 +13,17 @@ namespace toastLayout
   ' 5% action safe zone: 1920 * 0.05 = 96px from each edge
   const RIGHT_EDGE = 1824
   const BOTTOM_EDGE = 984
+
+  ' A message with its line breaks turned into spaces, so it wraps like any other text. Measured
+  ' on one line, a label counts the text after a break in the same width, and would show only the
+  ' first line.
+  function asParagraph(message as string) as string
+    ' A run of breaks, with the spaces and tabs around it
+    breaks = "[ \t]*[\r\n][ \t\r\n]*"
+    ends = CreateObject("roRegex", "^" + breaks + "|" + breaks + "$", "")
+    inner = CreateObject("roRegex", breaks, "")
+    return inner.replaceAll(ends.replaceAll(message, ""), " ")
+  end function
 
   ' Whether a text needs its second line.
   ' @param textWidth - the text's width on one line

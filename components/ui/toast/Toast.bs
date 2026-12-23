@@ -48,7 +48,7 @@ sub onShouldShow()
   m.toastBackground.blendColor = constants.colorBackgroundSecondary
 
   ' Set message text
-  m.toastMessage.text = m.top.message
+  m.toastMessage.text = toastLayout.asParagraph(m.top.message)
 
   ' Stop any in-progress animations
   m.fadeOut.control = "stop"
