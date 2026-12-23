@@ -3597,6 +3597,18 @@ The RTA preflight checks the test server's content as both of its accounts. One 
 
 Ruled out: checking the test user alone, because the two accounts see different content and permissions. Cost accepted: a content gap in the screenshot account stops the whole night's run, the functional tests included, before the build.
 
+## decision-id: syncplay-state-contradicts-command
+
+**date**: 2026-12-23
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayGroup.bs`, `tests/source/shared/syncPlaySim.bs`, `tests/source/unit/syncplay/syncPlayConvergeScripted.spec.bs`
+
+A group state update that contradicts the standing command makes `syncPlayGroup.stateChanged()` forget that command: a `Playing` update needs an `Unpause`, a `Paused` update a `Pause`. The member then asks where the group is, as it does whenever it holds no command. Before this, a member that missed an `Unpause` after a `Pause` stayed paused while the group played, asked nothing, and was never told. A missed `Pause` was the mirror: it played on alone while its model said it was in step. Both were reproduced in the simulator on 2026-12-23. One rule covers both directions because the cause is one: the model trusted the command when the server's state said otherwise.
+
+The rule rests on the server sending a command before the state update it causes, read in the Jellyfin source at tags `v10.7.0` through `v12.4`. The companion plugin queues messages first in, first out, and the app applies frames in order. Whether the server's socket keeps two overlapping sends in order was not read. Measured in its place on 2026-12-23: 276 saved device consoles from 2026-11-01 on held 20,282 moves to `Playing` and 6,962 to `Paused`, and none came over a command that contradicts it. If the order did flip, the cost is one extra `Ready`, which the server answers with the current command.
+
+Ruled out: watching such a member so the viewer is told after 30 s, which reports the fault and leaves the member out; a rule for `Playing` alone, which leaves the same hole facing the other way; and a rule for a `Waiting` update, which is consistent with a `Pause`, a `Seek` or an old `Unpause` and so shows nothing. A stop sends no state update, so `Idle` needs none. Not covered: a member whose state updates are lost too. Reopen on a console that shows a state update before its command, or on asks for the group's place right after a resume on a healthy link.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
