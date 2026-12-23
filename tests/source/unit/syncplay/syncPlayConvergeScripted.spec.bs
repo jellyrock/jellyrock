@@ -12,7 +12,8 @@ namespace tests
   '   - the wait ahead of the group: slow seeks taught it a long lead, its catch-up then landed
   '     fast, and it stands paused seconds ahead;
   '   - each way the comparison gives up on bringing the member in step, where the viewer has to be
-  '     told.
+  '     told;
+  '   - a command that never arrives, while its state update does.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -215,6 +216,59 @@ namespace tests
       m.assertEqual(sim.counts.outOfStepNotices, 1, "notices past the limit")
       sim.script.dropsCommands = false
       m.assertMendedByPauseAndPlay(sim)
+    end function
+
+    ' The one command was lost, and the member asked where the group is and came in by itself.
+    ' @param asksBefore - the where-asks counted before the loss
+    private sub assertFoundTheGroup(sim as object, serverState as string, asksBefore as integer)
+      m.assertEqual(sim.counts.droppedCommands, 1, "droppedCommands")
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, serverState)
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertTrue(sim.counts.whereAsks > asksBefore, "whereAsks")
+      m.assertEqual(sim.counts.outOfStepNotices, 0, "outOfStepNotices")
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a command that never arrives, while its state update does")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a lost Unpause after a Pause: the member asks where the group is and plays with it")
+    function _()
+      sim = m.memberInStep(0)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      m.assertEqual(sim.node.state, "paused")
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextCommands = 1
+      m.otherAsks(sim, "unpause", 0&)
+      ' Longer than the limit for telling the viewer, so a member left paused is caught.
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertFoundTheGroup(sim, "Playing", asks)
+    end function
+
+    @it("a lost Pause: the member asks where the group is and pauses with it")
+    function _()
+      sim = m.memberInStep(0)
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextCommands = 1
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 10000)
+      m.assertFoundTheGroup(sim, "Paused", asks)
+    end function
+
+    @it("a lost Unpause after a Seek: the member asks where the group is and plays with it")
+    function _()
+      sim = m.memberInStep(0)
+      asks = sim.counts.whereAsks
+      sim.script.seekTookMs.push(2000)
+      m.otherAsks(sim, "seek", 200000&)
+      ' The Seek has arrived and the node is on its way: the next command is the Unpause.
+      tests.syncPlaySim.runUntil(sim, sim.now + 500)
+      m.assertEqual(sim.node.busy, "seek")
+      sim.script.dropsNextCommands = 1
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertFoundTheGroup(sim, "Playing", asks)
     end function
 
   end class
