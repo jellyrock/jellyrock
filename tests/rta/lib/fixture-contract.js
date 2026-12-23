@@ -127,9 +127,9 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A movie with two versions and one of them partly watched',
   },
   'show-with-two-versions': { what: 'A series whose episodes have two versions' },
-  'several-parts': { what: 'A movie in more than one part' },
-  'special-feature': { what: 'A movie with a special feature' },
-  'local-trailer': { what: 'A movie with a local trailer' },
+  'several-parts': { what: 'A movie in more than one part', provedBy: ['several-parts'] },
+  'special-feature': { what: 'A movie with a special feature', provedBy: ['special-feature'] },
+  'local-trailer': { what: 'A movie with a local trailer', provedBy: ['local-trailer'] },
   'intro-video': {
     what: 'An intro video',
     provedBy: ['tests/rta/specs/playback-advance.spec.js'],
@@ -140,11 +140,14 @@ export const FIXTURE_NEEDS = Object.freeze({
   'strm-link': { what: 'A .strm item that points to a stream' },
   'no-picture': { what: 'Items with no picture', provedBy: ['album-without-picture'] },
   // Libraries, collections and playlists
-  'movie-collection': { what: 'A collection that holds a movie' },
-  'show-collection': { what: 'A collection of shows' },
-  'collections-library': { what: 'A Collections library' },
+  'movie-collection': { what: 'A collection that holds a movie', provedBy: ['movie-collection'] },
+  'show-collection': { what: 'A collection of shows', provedBy: ['show-collection'] },
+  'collections-library': { what: 'A Collections library', provedBy: ['collections-library'] },
   playlist: { what: 'A playlist', provedBy: ['playlist'] },
-  'playlist-songs-and-videos': { what: 'A playlist with songs and videos' },
+  'playlist-songs-and-videos': {
+    what: 'A playlist with songs and videos',
+    provedBy: ['playlist-songs-and-videos'],
+  },
   'music-video-library': { what: 'A music video library' },
   'home-video-folders': { what: 'A home video library with folders' },
   'photo-library': {
@@ -191,13 +194,23 @@ export const FIXTURE_NEEDS = Object.freeze({
   },
   'fallback-font': { what: "A fallback font turned on in the server's settings" },
   // Audio
-  'several-audio-tracks': { what: 'A movie with more than one audio track' },
-  'two-audio-languages': { what: 'A video with audio in two languages' },
-  'library-audio-languages': { what: 'Movies with more than one audio language' },
+  'several-audio-tracks': {
+    what: 'A movie with more than one audio track',
+    provedBy: ['several-audio-tracks'],
+  },
+  'two-audio-languages': {
+    what: 'A video with audio in two languages',
+    provedBy: ['movie-audio-languages'],
+  },
+  'library-audio-languages': {
+    what: 'Movies with more than one audio language',
+    provedBy: ['movie-audio-languages'],
+  },
   'original-language-set': {
     what: 'A video with its original language set and audio in two languages',
+    provedBy: ['original-language-set'],
   },
-  'commentary-track': { what: 'A video with a commentary track' },
+  'commentary-track': { what: 'A video with a commentary track', provedBy: ['commentary-track'] },
   'surround-audio': { what: 'Videos with surround audio' },
   'multichannel-aac': { what: 'A video with multichannel AAC audio' },
   'unsupported-surround': { what: 'A video with surround audio the Roku cannot play' },
