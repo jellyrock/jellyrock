@@ -3577,6 +3577,16 @@ The feature catalog check goes both ways: what an entry names exists, and what t
 
 Ruled out: a comment beside each exempt item, because `settings.json` cannot hold comments and every other file type would need its own reader; a catalog entry marked `none` throughout, because it lists things that are not features and would inflate the features index built from the catalog later; and requiring an entry for every RTA spec, because most of the ones no entry names are benches, and an unnamed spec does not mean a missing feature.
 
+## decision-id: syncplay-out-of-step-told
+
+**date**: 2026-12-23
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `source/syncplay/syncPlayGroup.bs`, `source/syncplay/syncPlayPlayback.bs`, `components/syncplay/SyncPlayManager.bs`, `tests/source/shared/syncPlaySim.bs`, `tests/rta/specs/syncplay-correction.spec.js`
+
+A SyncPlay member that follows a playing group and has no measured reading inside the drift bars for `OUT_OF_STEP_LIMIT_MS` (30 s) is told to the viewer once, by a toast that names pause and play. Nothing is written to the player. Every correction has a budget, so a member could be left out of step with nothing said: catch-ups spent and its ask refused, holds spent, left ahead, or a group that plays with no command saying where. The limit sits above every healthy stretch found. A simulator sweep of 2,000 seeds on a Streaming Stick 4K on 2026-12-22 had its longest stretch out of step at 3.7 s on clean seeds and 10.2 s with faults. Device soak records from 2026-11-29 on, 4,844 steps on three devices, had a longest settle of 21.4 s. `syncPlayConverge.noteStep()` keeps the time as a step of the loop, so `decide()` stays pure. The give-up in `catchUp()` that logged nothing now logs once (`catchUpSpent`).
+
+Ruled out: a log line and a counter alone, which leave the viewer untold; a stream reload before the toast, because no run shows it helps where two catch-ups and an ask did not, and it freezes the picture and pauses the group; stopping the follow, which drops a member that may be half a second off; and a recorded no. The toast names pause and play because a group `Pause` makes every budget whole and the `Unpause` gives a new line. Four scripted simulator cases show that; no device run has started from a real give-up. The device test shortens the limit through `rtaSyncPlayOutOfStepLimitMs`, a field in RTA builds alone, to 1,500 ms: at 500 ms an ordinary resume raised the toast in 1 run of 10, and at 1,500 ms all 10 came from the forced correction (Streaming Stick 4K, 2026-12-23). Not covered: a group `Unpause` lost after a `Pause` that arrived leaves the member paused and not watched. Look again on a viewer report of the toast during ordinary play, or a soak that raises it.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
