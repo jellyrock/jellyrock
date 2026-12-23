@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update markdownlint-cli2 from v0.24.2 to v0.25.0 ([#1626](https://github.com/jellyrock/jellyrock/pull/1626)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update rimraf from v6.1.4 to v6.1.6 ([#1563](https://github.com/jellyrock/jellyrock/pull/1563), [#1675](https://github.com/jellyrock/jellyrock/pull/1675)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update lint-staged from v17.7.0 to v17.7.1 ([#1674](https://github.com/jellyrock/jellyrock/pull/1674)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update js-yaml from v5.5.1 to v5.6.1 ([#1533](https://github.com/jellyrock/jellyrock/pull/1533), [#1629](https://github.com/jellyrock/jellyrock/pull/1629)) by [@renovate[bot]](https://github.com/apps/renovate)
