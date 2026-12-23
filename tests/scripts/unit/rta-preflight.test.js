@@ -56,13 +56,23 @@ const subtitle = (Language, IsExternal) => ({
   IsExternal,
   IsTextSubtitleStream: true,
 });
+const audio = (Language, Title) => ({ Type: 'Audio', Language, Title });
 const contentMovie = item('content-movie', {
   UserData: { PlaybackPositionTicks: 1 },
   Chapters: [{}, {}],
-  MediaStreams: [subtitle('eng', true), subtitle('fra', false)],
+  MediaStreams: [
+    subtitle('eng', true),
+    subtitle('fra', false),
+    audio('fra', 'French'),
+    audio('eng', 'Director Commentary'),
+  ],
+  OriginalLanguage: 'en',
+  LocalTrailerCount: 1,
+  SpecialFeatureCount: 1,
+  PartCount: 2,
 });
-const isContentMovies = (query) => query.fields === 'Chapters,MediaStreams';
-const VIEWS = ['movies', 'music', 'livetv', 'tvshows', 'homevideos'];
+const isContentMovies = (query) => query.fields?.startsWith('Chapters,');
+const VIEWS = ['movies', 'music', 'livetv', 'tvshows', 'homevideos', 'boxsets'];
 
 async function fixture(run, override = () => false) {
   const calls = [];
@@ -108,7 +118,13 @@ async function fixture(run, override = () => false) {
       case '/Items': {
         if (isContentMovies(query)) return send(list([contentMovie]));
         if (query.includeItemTypes === 'Playlist') return send(list([item('playlist')]));
-        if (query.parentId === 'playlist') return send(list([item('playlist-item')]));
+        if (query.parentId === 'playlist') {
+          return send(
+            list([item('song', { MediaType: 'Audio' }), item('film', { MediaType: 'Video' })]),
+          );
+        }
+        if (query.includeItemTypes === 'BoxSet') return send(list([item('collection')]));
+        if (query.parentId === 'collection') return send(list([item('member')]));
         if (query.includeItemTypes === 'PhotoAlbum') return send(list([item('album')]));
         if (query.parentId === 'album') return send(list([item('photo-1'), item('photo-2')]));
         if (query.includeItemTypes === 'Series')
@@ -229,7 +245,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(32);
+      expect(Object.keys(outcomes(result))).toHaveLength(43);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -346,8 +362,19 @@ describe('RTA preflight on a loopback fixture', () => {
     'movie-chapters',
     'movie-subtitle-file',
     'movie-subtitle-languages',
+    'several-audio-tracks',
+    'movie-audio-languages',
+    'original-language-set',
+    'commentary-track',
+    'local-trailer',
+    'special-feature',
+    'several-parts',
+    'collections-library',
+    'movie-collection',
+    'show-collection',
     'album-without-picture',
     'playlist',
+    'playlist-songs-and-videos',
     'photo-album',
     'favorite-kinds',
     'hero-movie',
@@ -423,6 +450,11 @@ describe('RTA preflight on a loopback fixture', () => {
   const heroRead = ({ query }) => query.sortBy === 'SortName' && query.parentId === 'movies';
   it.each([
     ['live-tv-view', ({ path }) => path.endsWith('/Views'), list([item('movies')])],
+    [
+      'collections-library',
+      ({ path }) => path.endsWith('/Views'),
+      list([item('movies', { CollectionType: 'movies' })]),
+    ],
     ['guide-channels', ({ path }) => path === '/LiveTv/Channels', list([item('a')])],
     ['guide-airing-program', ({ path }) => path === '/LiveTv/Programs', list([])],
     ['hero-trickplay', heroRead, list([hero({})])],
@@ -490,7 +522,47 @@ describe('RTA preflight on a loopback fixture', () => {
       (query) => query.includeItemTypes === 'MusicAlbum' && !query.limit,
       list([item('covered', { ImageTags: { Primary: 'synthetic-tag' } })]),
     ],
+    ['several-audio-tracks', isContentMovies, only({ MediaStreams: [audio('eng', 'English')] })],
+    [
+      'movie-audio-languages',
+      isContentMovies,
+      only({ MediaStreams: [audio('eng', 'English'), audio('eng', 'Commentary')] }),
+    ],
+    [
+      'movie-audio-languages',
+      isContentMovies,
+      only({ MediaStreams: [audio('eng', 'English'), audio('und', 'Commentary')] }),
+    ],
+    ['original-language-set', isContentMovies, only({ OriginalLanguage: undefined })],
+    [
+      'original-language-set',
+      isContentMovies,
+      only({ MediaStreams: [audio('eng', 'English'), audio('eng', 'Commentary')] }),
+    ],
+    [
+      'commentary-track',
+      isContentMovies,
+      only({ MediaStreams: [audio('fra', 'French'), audio('eng')] }),
+    ],
+    ['local-trailer', isContentMovies, only({ LocalTrailerCount: 0 })],
+    ['special-feature', isContentMovies, only({ SpecialFeatureCount: 0 })],
+    ['several-parts', isContentMovies, only({ PartCount: 1 })],
+    [
+      'movie-collection',
+      (query) => query.parentId === 'collection' && query.includeItemTypes === 'Movie',
+      list([]),
+    ],
+    [
+      'show-collection',
+      (query) => query.parentId === 'collection' && query.includeItemTypes === 'Series',
+      list([]),
+    ],
     ['playlist', (query) => query.parentId === 'playlist', list([])],
+    [
+      'playlist-songs-and-videos',
+      (query) => query.parentId === 'playlist',
+      list([item('song', { MediaType: 'Audio' })]),
+    ],
     ['photo-album', (query) => query.parentId === 'album', list([item('photo-1')])],
     ['favorite-kinds', (query) => query.includeItemTypes === 'Series', list([])],
   ])('reports %s missing when the server lacks it', async (name, matches, reply) => {

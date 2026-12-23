@@ -95,7 +95,7 @@ function trickplayTiles(metadata, seconds) {
  */
 async function checkContent({ check, get, list, userId, config, contract, jellyfin }) {
   const items = (params) => list('/Items', { userId, recursive: true, ...params });
-  let views, movies, firstChannel, hero;
+  let views, movies, playlists, firstChannel, hero;
   const inLibraries = async (collectionType, params) => {
     const found = [];
     for (const library of views.filter((view) => view.CollectionType === collectionType)) {
@@ -107,8 +107,26 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     requireValid(movies);
     return movies.some(test);
   };
-  const subtitles = (movie) =>
-    (movie.MediaStreams ?? []).filter((stream) => stream.Type === 'Subtitle');
+  const tracks = (movie, type) =>
+    (movie.MediaStreams ?? []).filter((stream) => stream.Type === type);
+  const languages = (movie, type) =>
+    new Set(
+      tracks(movie, type)
+        .map((stream) => stream.Language)
+        .filter((language) => text(language) && language !== 'und'),
+    ).size;
+  const someCollectionHolds = async (type) => {
+    for (const { Id } of (await items({ includeItemTypes: 'BoxSet' })).Items) {
+      const members = await list('/Items', {
+        userId,
+        parentId: Id,
+        includeItemTypes: type,
+        limit: 1,
+      });
+      if (members.Items.length > 0) return true;
+    }
+    return false;
+  };
 
   await check('live-tv-view', async () => {
     const data = await list(`/Users/${encodeURIComponent(userId)}/Views`);
@@ -145,7 +163,7 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     requireValid(views);
     movies = await inLibraries('movies', {
       includeItemTypes: 'Movie',
-      fields: 'Chapters,MediaStreams',
+      fields: 'Chapters,LocalTrailerCount,MediaStreams,SpecialFeatureCount',
     });
     return movies.length > 0;
   });
@@ -155,30 +173,52 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
   await check('movie-chapters', () => someMovie((movie) => movie.Chapters?.length > 1));
   await check('movie-subtitle-file', () =>
     someMovie((movie) =>
-      subtitles(movie).some((stream) => stream.IsExternal && stream.IsTextSubtitleStream),
+      tracks(movie, 'Subtitle').some((stream) => stream.IsExternal && stream.IsTextSubtitleStream),
     ),
   );
   await check('movie-subtitle-languages', () =>
-    someMovie(
-      (movie) =>
-        new Set(
-          subtitles(movie)
-            .map((stream) => stream.Language)
-            .filter(text),
-        ).size > 1,
+    someMovie((movie) => languages(movie, 'Subtitle') > 1),
+  );
+  await check('several-audio-tracks', () =>
+    someMovie((movie) => tracks(movie, 'Audio').length > 1),
+  );
+  await check('movie-audio-languages', () => someMovie((movie) => languages(movie, 'Audio') > 1));
+  await check('original-language-set', () =>
+    someMovie((movie) => text(movie.OriginalLanguage) && languages(movie, 'Audio') > 1),
+  );
+  // The word isCommentaryAudioStream() in source/utils/streamSelection.bs looks for.
+  await check('commentary-track', () =>
+    someMovie((movie) =>
+      tracks(movie, 'Audio').some((stream) => /commentary/i.test(stream.Title ?? '')),
     ),
   );
+  await check('local-trailer', () => someMovie((movie) => positive(movie.LocalTrailerCount)));
+  await check('special-feature', () => someMovie((movie) => positive(movie.SpecialFeatureCount)));
+  await check('several-parts', () => someMovie((movie) => movie.PartCount > 1));
+  await check('collections-library', () => {
+    requireValid(views);
+    return views.some((view) => view.CollectionType === 'boxsets');
+  });
+  await check('movie-collection', () => someCollectionHolds('Movie'));
+  await check('show-collection', () => someCollectionHolds('Series'));
   await check('album-without-picture', async () => {
     requireValid(views);
     const albums = await inLibraries('music', { includeItemTypes: 'MusicAlbum' });
     return albums.some((album) => !album.ImageTags?.Primary);
   });
   await check('playlist', async () => {
-    const playlists = await items({ includeItemTypes: 'Playlist' });
-    for (const { Id } of playlists.Items) {
-      if ((await list('/Items', { userId, parentId: Id, limit: 1 })).Items.length > 0) return true;
+    const found = [];
+    for (const { Id } of (await items({ includeItemTypes: 'Playlist' })).Items) {
+      found.push((await list('/Items', { userId, parentId: Id })).Items);
     }
-    return false;
+    playlists = found;
+    return playlists.some((entries) => entries.length > 0);
+  });
+  await check('playlist-songs-and-videos', () => {
+    requireValid(playlists);
+    return playlists.some((entries) =>
+      ['Audio', 'Video'].every((kind) => entries.some((entry) => entry.MediaType === kind)),
+    );
   });
   await check('photo-album', async () => {
     requireValid(views);
