@@ -276,6 +276,42 @@ namespace tests
       m.assertEqual(group.landingAsks, 0)
     end function
 
+    ' A group whose member was found out of step, with the viewer and the log both told.
+    private function toldGroup() as object
+      group = m.groupOnItem()
+      group.outSinceMs = 5000&
+      group.toldOutOfStep = true
+      group.catchUpSpentTold = true
+      return group
+    end function
+
+    @it("a command or a time offset pick makes the catch-ups' end news again, and leaves the out of step episode as it is")
+    function _()
+      group = m.toldGroup()
+      syncPlayGroup.command(group, m.cmd("Pause", 6000&, m.at60s))
+      m.assertFalse(group.catchUpSpentTold)
+      m.assertTrue(group.toldOutOfStep)
+      group = m.toldGroup()
+      syncPlayGroup.offsetPicked(group)
+      m.assertFalse(group.catchUpSpentTold)
+      m.assertTrue(group.toldOutOfStep)
+    end function
+
+    @it("a new item, a follow again or a new group ends the out of step episode")
+    function _()
+      changed = m.toldGroup()
+      syncPlayGroup.itemChanged(changed, "p-2", 8000&)
+      followed = m.toldGroup()
+      syncPlayGroup.followedAgain(followed)
+      fresh = m.toldGroup()
+      syncPlayGroup.reset(fresh)
+      for each group in [changed, followed, fresh]
+        m.assertInvalid(group.outSinceMs)
+        m.assertFalse(group.toldOutOfStep)
+        m.assertFalse(group.catchUpSpentTold)
+      end for
+    end function
+
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("requests")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

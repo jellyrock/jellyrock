@@ -130,6 +130,11 @@ sub ensureReady()
   ' Times the viewer was told the group cannot be reached, for the specs: a soak step that tells
   ' them with no outage has found a request whose result was lost.
   m.unreachableNotices = 0
+  ' Times the comparison ran out of ways to bring this member in step and let it play on (holds or
+  ' catch-ups spent), for the specs: a soak that meets one has a case to look at.
+  m.giveUps = 0
+  ' Times the viewer was told this member stays out of step with the group, for the specs.
+  m.outOfStepNotices = 0
   ' Times the comparison recovered a seek stuck at a full buffer (the recovery seek, and the reload
   ' when that sticks too), for the specs: the player's fault, counted so a soak can report it.
   m.stuckSeeks = 0
@@ -1030,7 +1035,7 @@ end sub
 ' What the comparison is told beside the two models. The queue layer performs each load itself,
 ' as its item arrives, so no load is ever asked of the comparison (loadOwed).
 function comparisonCtx() as object
-  return { following: isFollowing(), estimator: m.estimator, loadOwed: false, loadPending: isValid(m.owedLoad), isLastItem: syncPlayQueue.isLastItem(m.state), durationSeconds: m.comparison.player.durationSeconds, isTranscoded: m.comparison.player.isTranscoded }
+  return { following: isFollowing(), estimator: m.estimator, loadOwed: false, loadPending: isValid(m.owedLoad), isLastItem: syncPlayQueue.isLastItem(m.state), durationSeconds: m.comparison.player.durationSeconds, isTranscoded: m.comparison.player.isTranscoded, groupPlaying: m.comparison.groupState = "Playing" }
 end function
 
 ' The player model takes what the player reported.
@@ -1067,6 +1072,14 @@ end sub
     syncPlayPlayer.setSeekBudget(player, syncPlayTime.asLong(budgetMs))
     m.global.rtaSyncPlaySeekBudgetMs = 0
     m.log.info("seek budget shortened for a spec", "budgetMs", budgetMs)
+  end sub
+
+  ' A spec asked for the viewer to be told sooner that this member stays out of step: the limit is
+  ' the field's while it is above 0, and the app's own again once the spec puts it back.
+  sub applyOutOfStepLimitHook()
+    limitMs = m.global.rtaSyncPlayOutOfStepLimitMs
+    if limitMs <= 0 then limitMs = syncPlayPlayback.OUT_OF_STEP_LIMIT_MS
+    m.comparison.policy.outOfStepLimitMs = limitMs
   end sub
 #end if
 
@@ -1218,6 +1231,8 @@ sub publish()
       groupSeeks: m.groupSeeks,
       readiesSent: m.readiesSent,
       unreachableNotices: m.unreachableNotices,
+      giveUps: m.giveUps,
+      outOfStepNotices: m.outOfStepNotices,
       stuckSeeks: m.stuckSeeks,
       slowSeeks: m.slowSeeks,
       socketReopens: m.socketReopens,
@@ -1356,6 +1371,13 @@ function publishedDriftMs() as dynamic
   return syncPlayTime.ticksToMs(syncPlayTime.asLong(want.positionTicks) - syncPlayTime.asLong(position))
 end function
 
+' That drift as the log prints it.
+function driftForLog() as string
+  drift = publishedDriftMs()
+  if not isValid(drift) then return "unknown"
+  return syncPlayTime.asLong(drift).toStr()
+end function
+
 ' Whether a correction of this member's own is under way: a catch-up's seek, or a hold.
 function correctionInFlight() as boolean
   player = m.comparison.player
@@ -1443,6 +1465,9 @@ end sub
 ' arrives while this runs (the player answers a write from inside the write) only marks that
 ' another round is owed, so the loop is never entered twice.
 sub converge()
+  #if ENABLE_RTA
+    applyOutOfStepLimitHook()
+  #end if
   if m.converging
     m.convergeAgain = true
     return
@@ -1465,13 +1490,15 @@ sub converge()
       m.log.warn("seek still buffering past its limit", "state", m.playerState, "bufferPercent", playerBufferPercent(), "isTranscoded", player.isTranscoded, "targetTicks", syncPlayTime.asLong(player.seekTargetTicks).toStr())
     end if
     syncPlayGroup.advance(group, syncPlayTime.asLong(policy.requestLimitMs), nowMs&)
+    ctx = comparisonCtx()
+    syncPlayConverge.noteStep(player, group, ctx, policy, nowMs&)
     ' A seek in flight: the player model is told when its buffer is first seen full, which is
     ' what a seek that never lands is told from (syncPlayConverge.seekIsStuck).
     if player.activity = "seeking" and not isValid(player.bufferFullAtMs) and m.playerState = "buffering"
       bufferPercent = playerBufferPercent()
       if isValid(bufferPercent) and bufferPercent >= 100 then syncPlayPlayer.bufferFull(player, nowMs&)
     end if
-    result = syncPlayConverge.decide(player, group, comparisonCtx(), policy, nowMs&)
+    result = syncPlayConverge.decide(player, group, ctx, policy, nowMs&)
     if isValid(result.action)
       hasActed = true
       carryOut(result.action)
@@ -1522,9 +1549,7 @@ sub carryOut(action as object)
   host = playerHost()
   if kind = "pause" or kind = "resume" or kind = "seek"
     ' The drift the comparison acted on, for the log: read before the write changes the models.
-    driftText = "unknown"
-    drift = publishedDriftMs()
-    if isValid(drift) then driftText = syncPlayTime.asLong(drift).toStr()
+    driftText = driftForLog()
     byPick = group.pickPending
     if action.stuck = true then m.stuckSeeks++
     if action.stuck = true then m.log.warn("seek stuck at a full buffer, writing it again", "targetTicks", syncPlayTime.asLong(action.targetTicks).toStr(), "isTranscoded", player.isTranscoded, "owner", action.owner)
@@ -1576,14 +1601,15 @@ sub carryOut(action as object)
   else if kind = "halt"
     haltFollowing(action.reason)
   else
-    ' "settled" changes only the models. A notice also tells the viewer, once per outage: the
-    ' requests keep going, and playback is left as it is.
+    ' "settled" changes only the models. A notice also tells the viewer, once per outage or per
+    ' time out of step: the requests keep going, and playback is left as it is.
     if kind = "settled"
       m.picksSettled++
       settledDrift = publishedDriftMs()
       if isValid(settledDrift) then m.log.info("time offset pick found the member in step", "driftMs", syncPlayTime.asLong(settledDrift).toStr())
     end if
     if kind = "holdsSpent"
+      m.giveUps++
       ' A member left to play on ahead was not held at all: nothing was left to try.
       if action.leftAhead = true
         m.log.warn("nothing could bring the member in step, it plays on ahead", "aheadMs", syncPlayTime.asLong(action.aheadMs).toStr(), "holds", group.holds, "resumeLagMs", syncPlayTime.asLong(player.resumeLagMs).toStr())
@@ -1591,8 +1617,16 @@ sub carryOut(action as object)
         m.log.warn("holds did not bring the member in step, it plays on ahead", "aheadMs", syncPlayTime.asLong(action.aheadMs).toStr(), "holds", group.holds, "resumeLagMs", syncPlayTime.asLong(player.resumeLagMs).toStr())
       end if
     end if
+    if kind = "catchUpSpent"
+      m.giveUps++
+      m.log.warn("catch-ups did not bring the member in step, it plays on behind", "catchUps", group.catchUps, "askedWait", group.askedWait, "ask", group.ask.state, "driftMs", driftForLog())
+    end if
     syncPlayConverge.applied(player, group, action, nowMs&)
-    if kind = "notice"
+    if kind = "notice" and action.what = "outOfStep"
+      m.log.warn("the member stays out of step with the group, telling the viewer", "driftMs", driftForLog(), "activity", player.activity, "catchUps", group.catchUps, "holds", group.holds)
+      m.outOfStepNotices++
+      notify("outOfStep", m.state.groupName, "")
+    else if kind = "notice"
       m.log.warn("the group cannot be reached", "report", group.report.what, "ask", group.ask.what)
       m.unreachableNotices++
       notify("unreachable", m.state.groupName, "")

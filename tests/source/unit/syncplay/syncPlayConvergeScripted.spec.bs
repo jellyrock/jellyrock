@@ -7,12 +7,15 @@ import "pkg:/source/syncplay/syncPlayTime.bs"
 
 namespace tests
 
-  ' Scripted runs of the simulated member (tests.syncPlaySim) through the one wait the seeded runs
-  ' hardly reach: slow seeks taught it a long lead, its catch-up then landed fast, and it stands
-  ' paused seconds ahead of the group. Each case sets how long its seeks take (sim.script) and
-  ' has no fault. The seeded runs are in syncPlayConvergeSim.spec.bs and
-  ' syncPlayConvergeSweep.spec.bs.
-  @suite("syncPlayConverge: scripted waits ahead of the group")
+  ' Scripted runs of the simulated member (tests.syncPlaySim) through what the seeded runs hardly
+  ' reach:
+  '   - the wait ahead of the group: slow seeks taught it a long lead, its catch-up then landed
+  '     fast, and it stands paused seconds ahead;
+  '   - each way the comparison gives up on bringing the member in step, where the viewer has to be
+  '     told.
+  ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
+  ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
+  @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
   class SyncPlayConvergeScriptedTests extends tests.BaseTestSuite
 
     ' Set true to print every event and action of a case to the console.
@@ -109,6 +112,109 @@ namespace tests
       m.assertEqual(wrote.seeks, 2, "seeks")
       m.assertEqual(sim.server.state, "Playing")
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    ' The member is out of step for good, and the viewer hears of it once: at the limit, and not
+    ' again. A pause and play then bring it in.
+    private sub assertToldOnceThenMended(sim as object)
+      m.assertEqual(sim.counts.outOfStepNotices, 0, "notices before the limit")
+      tests.syncPlaySim.runUntil(sim, sim.now + 40000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertNotEqual(tests.syncPlaySim.outOfStep(sim), "", "the member came in by itself")
+      m.assertEqual(sim.counts.outOfStepNotices, 1, "notices past the limit")
+      tests.syncPlaySim.runUntil(sim, sim.now + 40000)
+      m.assertEqual(sim.counts.outOfStepNotices, 1, "notices past the limit again")
+      m.assertMendedByPauseAndPlay(sim)
+    end sub
+
+    ' The pause and play the toast names, from the other member: the member comes in, the episode
+    ' ends, and nothing more is told.
+    private sub assertMendedByPauseAndPlay(sim as object)
+      m.assertTrue(sim.group.toldOutOfStep, "the told flag before the pause")
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 12000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertTrue(sim.following, "the member halted")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertFalse(sim.group.toldOutOfStep, "the told flag once in step")
+      m.assertEqual(sim.counts.outOfStepNotices, 1, "notices at the end")
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a member nothing brings in step")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("behind, its catch-ups land short and the group refuses to wait: the viewer is told once")
+    function _()
+      sim = m.memberInStep(40)
+      sim.script.refusesAsks = true
+      ' Each catch-up takes nearly its lead and lands 2 s short, so it ends behind.
+      sim.script.seekTookMs = [2500, 2500]
+      sim.script.seekLandsShortMs = [2000, 2000]
+      tests.syncPlaySim.push(sim, sim.now, { kind: "scrubStart", forMs: 3000, resumes: true })
+      tests.syncPlaySim.runUntil(sim, sim.now + 15000)
+      m.assertEqual(sim.counts.catchUps, 2, "catch-ups")
+      m.assertEqual(sim.counts.refusedAsks, 1, "refused asks")
+      m.assertEqual(sim.counts.catchUpSpent, 1, "the end of the catch-ups, said")
+      m.assertToldOnceThenMended(sim)
+      m.assertEqual(sim.counts.catchUpSpent, 1, "the end of the catch-ups, said once")
+    end function
+
+    @it("ahead, its holds do not take: the viewer is told once")
+    function _()
+      sim = m.memberInStep(40)
+      ' A resume sampled -616 ms on a test device (2026-12-22): the node ran on past its stop by
+      ' more than the lag learner takes in, so each hold is resumed as far ahead as the last.
+      sim.script.resumeLagMs = [-600, -600, -600, -600, -600]
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 2000)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 12000)
+      m.assertEqual(sim.counts.holds, sim.policy.holdLimit, "holds")
+      m.assertEqual(sim.counts.holdsSpent, 1, "the end of the holds, said")
+      m.assertToldOnceThenMended(sim)
+    end function
+
+    @it("left ahead past the longest wait: the viewer is told once")
+    function _()
+      sim = m.memberInStep(-380)
+      m.learnSlowSeeks(sim, 6000)
+      ' Seeks this slow are not tried: the member asks the group to wait, and is refused.
+      sim.script.refusesAsks = true
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 700 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 6000)
+      m.assertEqual(sim.counts.waitAsks, 1, "asks to wait")
+      ' The group seeks, and this node lands short of the point twice: it starts behind. Its two
+      ' catch-ups, with the lead the slow seeks taught, land past the longest wait.
+      sim.script.seekTookMs = [400, 400, 200, 200]
+      sim.script.seekLandsShortMs = [3000, 3000]
+      m.otherAsks(sim, "seek", 400000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 15000)
+      m.assertEqual(sim.counts.leftAheads, 1, "left ahead")
+      m.assertEqual(sim.counts.waitAsks, 1, "asks to wait, after the seek")
+      m.assertToldOnceThenMended(sim)
+    end function
+
+    @it("the group plays and no command reaches the member: the viewer is told once")
+    function _()
+      sim = tests.syncPlaySim.newSim(1, false)
+      sim.tracing = m.isTracing
+      sim.script.dropsCommands = true
+      tests.syncPlaySim.runUntil(sim, sim.now + 6000)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 5000)
+      m.assertEqual(sim.groupState, "Playing")
+      m.assertInvalid(sim.group.command)
+      ' It keeps asking where the group is, and each answer is lost too.
+      m.assertTrue(sim.counts.whereAsks > 0, "whereAsks")
+      m.assertEqual(sim.counts.outOfStepNotices, 0, "notices before the limit")
+      tests.syncPlaySim.runUntil(sim, sim.now + 80000)
+      m.assertEqual(sim.counts.outOfStepNotices, 1, "notices past the limit")
+      sim.script.dropsCommands = false
+      m.assertMendedByPauseAndPlay(sim)
     end function
 
   end class

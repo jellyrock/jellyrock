@@ -96,7 +96,7 @@ The manager keeps two models and asks one pure function what to do.
 `SyncPlayManager.converge()` is the loop:
 
 1. A fact arrives: a player event, a frame, a request's result or the timer. It updates a model and nothing else.
-2. `converge()` advances both models to now (`syncPlayPlayer.advance()`, `syncPlayGroup.advance()`) and calls `decide()`.
+2. `converge()` advances both models to now (`syncPlayPlayer.advance()`, `syncPlayGroup.advance()`), keeps how long the member has been out of step (`syncPlayConverge.noteStep()`) and calls `decide()`.
 3. `carryOut()` performs the action, and `syncPlayConverge.applied()` tells the models it was done.
 4. The loop asks again until `decide()` returns no action, then sets `convergeTimer` to `wakeAtMs`.
 
@@ -109,7 +109,7 @@ The loop holds a few guards:
 - Every node write goes through `tellPlayer()`, which marks the verb `fromGroup` and brackets it with `ownWrite`. Without the mark, the player would send a group's `Seek` back to the group as a new request.
 - Every `Buffering`, `Ready` and ask goes through `sendRequest()`. The group model has two slots, `report` and `ask`, so at most one of each is in flight.
 
-The actions are `pause`, `resume`, `seek`, `reload`, `stop`, `leave`, `report`, `ask`, `halt` and `notice`, plus three that change only the models (`settled`, `inStep`, `holdsSpent`). `decide()` can also return `load`, but the manager never asks for one: the queue layer performs each load itself (`SyncPlayManager.applyQueue()`), and `comparisonCtx()` passes `loadOwed: false`.
+The actions are `pause`, `resume`, `seek`, `reload`, `stop`, `leave`, `report`, `ask`, `halt` and `notice`, plus four that change only the models (`settled`, `inStep`, `holdsSpent`, `catchUpSpent`). A `notice` tells the viewer one of two things: the group cannot be reached (`unreachable`), or this member stays out of step (`outOfStep`). `decide()` can also return `load`, but the manager never asks for one: the queue layer performs each load itself (`SyncPlayManager.applyQueue()`), and `comparisonCtx()` passes `loadOwed: false`.
 
 ### Why it replaced the first engine
 
@@ -157,7 +157,7 @@ Each correction has a budget, so nothing is written for good to a node it does n
 
 - `holdLimit` holds in a row. After that the member plays on ahead, and the log says so once (`holdsSpent`).
 - A paused member ahead of the group waits for it, up to `aheadWaitMaxMs`, which is the largest lead a catch-up takes (`CATCH_UP_LEAD_MAX_MS`), so a member a catch-up lands ahead needs no second seek and no ask. After its own ask to the group it writes nothing until the group's command answers, the request fails or the request limit passes (`awaitsWaitAnswer()`). Past the wait it seeks back, or with nothing left to try resumes where it stands and is not held again (`leftAhead`) until a reading in step or a group command.
-- `catchUpLimit` catch-ups in a row. After that the member asks the group to wait (below).
+- `catchUpLimit` catch-ups in a row. After that the member asks the group to wait (below). When that ask brings no command either, it plays on behind, and the log says so once (`catchUpSpent`).
 - A reading in step makes both budgets whole again (`inStep`), and so does any group command.
 
 A catch-up seek the node did not take is not repeated. When it lands nearer its start than its target (`catchUpFellBack()`), the stream is reloaded once at the group's point. Decision `syncplay-catch-up-fell-back-reloads` has the case.
@@ -208,6 +208,21 @@ The member that is behind pays first. It asks the group to wait only when it can
 - its seeks as a rule need a longer lead than `leadMaxMs` (`seeksTooSlow()`, judged on the median so one slow seek does not say so).
 
 The ask is again a `Seek` request to its own position, marked `waitOnMe`. It goes once (`group.askedWait`) until the member is next in step, the group pauses, or the member stalls. A failed one goes again. Decision `syncplay-slow-seek-waits-on-member` has the case that started it.
+
+### A member that stays out of step is told to the viewer
+
+Every correction has a budget, so a member can be left out of step with nothing more to try: its catch-ups or its holds are spent, it was left ahead, or no command says where the group is. A refused ask counts as answered, so one refusal is enough. Whatever the reason, the viewer is told once, by a toast, when the member has been out of step for `outOfStepLimitMs` (`outOfStepAction()`, the last rule in `decide()`).
+
+`noteStep()` keeps the time, in `group.outSinceMs`:
+
+- It runs while the member follows, a video is on, the viewer is not scrubbing, and the group plays. A group whose state update says it plays counts even when `wants()` answers "unknown" (`ctx.groupPlaying`).
+- A measured reading inside the drift bars clears it, and ends the episode (`group.toldOutOfStep`). A member with no reading counts as out of step, because nothing says it is in.
+- A group `Pause`, a scrub or a halt clears it and leaves the episode open. A command does not say the member came in, so the viewer is not told twice for one problem.
+- A new item, a follow again or a new group ends the episode too.
+
+It is a step of the loop beside the two `advance()` calls, not an action. An action for it would take a round of the loop on nearly every reading. A write inside `decide()` would make the answer depend on how often it was asked.
+
+Nothing is written to the player at the limit. The toast names pause and play, because a group `Pause` makes every budget whole again and the `Unpause` gives the member a new line to join.
 
 ### Slow seeks and stuck seeks
 
@@ -264,6 +279,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 | A paused member's longest wait for the group | `aheadWaitMaxMs` | `defaultPolicy()` |
 | A stuck seek, and how often a seek is looked at | `stuckFullBufferMs`, `stuckPollMs` | `defaultPolicy()` |
 | A playing node with no reading | `silentPlayingMs` | `defaultPolicy()` |
+| How long a member is out of step before the viewer is told | `outOfStepLimitMs` | `defaultPolicy()`, from `OUT_OF_STEP_LIMIT_MS` in `syncPlayPlayback.bs` |
 | Pause writes before a recovery | `pauseWriteLimit` | `defaultPolicy()`, from `PAUSE_ATTEMPTS` |
 | Requests: time limit, tries, retry pace, the "where" ask | `requestLimitMs`, `requestTries`, `retryEveryMs`, `whereEveryMs` | `defaultPolicy()` |
 | A seek's landing budget, a stall, a pause's confirmation | `SEEK_SETTLE_MS`, `STALL_MS`, `PAUSE_CONFIRM_MS`, `PAUSE_LANDED_MS` | `syncPlayPlayback.bs` |
@@ -283,15 +299,15 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 
 - Pure unit specs, one per file of the pure layer, in `tests/source/unit/syncplay/`. `syncPlayConverge.spec.bs` holds a case for each rule. A rule change starts there.
 - A replay of recorded device traces (`syncPlayPlayerReplay.spec.bs`). It feeds the player model what a real node reported and compares the model's position with each reading.
-- The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and reloads in place. The fault runs add seeks that land far off, lost requests, results that arrive after their try was called failed, and, on a run that plays a transcode, a catch-up seek that falls back to its stream's start. Each run has to end in step, and a write the real node would wedge on is a violation. A failing seed replays.
-- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the state random orders hardly reach: a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place.
+- The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and reloads in place. The fault runs add seeks that land far off, lost requests, results that arrive after their try was called failed, and, on a run that plays a transcode, a catch-up seek that falls back to its stream's start. Each run has to end in step. A write the real node would wedge on is a violation, and so is a stretch out of step past the limit with the viewer not told (`noteStretch()`, which reads the fake node and server and not the models). A failing seed replays.
+- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the states random orders hardly reach. One is a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place. The others are the ways the comparison gives up: catch-ups spent and the ask refused, holds spent, left ahead, and a playing group whose commands never arrive. Each of those has to tell the viewer once, and a pause and play has to bring the member in.
 - A manager spec (`tests/source/unit/components/SyncPlayManager.spec.bs`) for the wiring around the loop.
 - Four RTA specs on a device: `syncplay-menu`, `syncplay-controls`, `syncplay-correction` and `syncplay-reload` in `tests/rta/specs/`. A second member of the same account drives the group over REST.
 - The mixed soak (`syncplay-stress.spec.js`, the `mix` case). It draws a seeded order of steps and checks after each that the member is at rest where the group is.
 
 The commands, the soak's records and how to read them are in [syncplay-soak.md](../dev/syncplay-soak.md).
 
-The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek.
+The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks`, `giveUps`, `outOfStepNotices` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek, and `rtaSyncPlayOutOfStepLimitMs` shortens the time before the viewer is told, so a spec need not leave a member out of step for the real limit.
 
 ### What the tests cannot show
 

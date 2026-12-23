@@ -188,6 +188,17 @@ namespace tests
       m.assertEqual(toast.toastType, "warning")
     end function
 
+    @it("a member that stays out of step is a warning toast that names the group and what lines everyone up")
+    function _()
+      toast = syncPlayMenu.toastFor({ kind: "outOfStep", groupName: "Movie night" })
+      m.assertTrue(isValid(toast), "no toast")
+      if isValid(toast)
+        m.assertEqual(toast.key, translationKeys.MessageSyncPlayOutOfStep)
+        m.assertEqual(toast.toastType, "warning")
+        m.assertEqual(toast.arg, "Movie night")
+      end if
+    end function
+
     @it("a time offset pick's correction is an info toast that the member is syncing")
     function _()
       toast = syncPlayMenu.toastFor({ kind: "syncing" })

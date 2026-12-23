@@ -7,6 +7,7 @@
  * - the viewer's Pause during a correction's seek or hold pauses the group and stays paused;
  * - another member's Pause during a hold brings up the OSD;
  * - a resume that seeks reports no stall to the group;
+ * - a member out of step past the limit tells the viewer once, and one inside it says nothing;
  * - a correction whose seek would run off the item is skipped, so the player does not jump back;
  * - the drift reads unknown once a group command or a leave has made it meaningless.
  * The **SyncPlay Time Offset** setting makes the drift on demand: the offset moves this member's
@@ -29,7 +30,7 @@ import {
   syncPlay,
   syncPlayManager,
 } from '../lib/syncPlayFixture.js';
-import { fieldFrom, fieldIs, Key, press, see } from '../lib/verbs.js';
+import { fieldFrom, fieldIs, Key, press, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const GROUP_NAME = `RTA correction party ${Date.now()}`;
@@ -121,6 +122,15 @@ const slowSeeks = async () => {
 const SHORT_SEEK_BUDGET_MS = 200;
 const armSlowSeek = () =>
   arrange('rtaSyncPlaySeekBudgetMs', SHORT_SEEK_BUDGET_MS, { from: 'global' });
+// `m.global.rtaSyncPlayOutOfStepLimitMs` (RTA builds only): how long this member may be out of step
+// before the viewer is told. Over the wait for an ordinary resume's first reading, which counts as out
+// of step, and under a forced correction, which lands a lead of 3 s ahead and waits for the group.
+const SHORT_OUT_OF_STEP_LIMIT_MS = 1500;
+const outOfStepNotices = async () => {
+  const count = await syncPlayManager.read('sync.outOfStepNotices');
+  expect(typeof count, 'the out of step notice count was read').toBe('number');
+  return count;
+};
 // The slow seeks a landed group Seek has answered (`landGroupSeek`). The count starts at zero with
 // the app, which `beforeAll` relaunches.
 let slowSeeksAnswered = 0;
@@ -494,6 +504,36 @@ it('a correction seek that outlasts its budget holds the group once, and the mem
   await waitGroup('Playing');
   await waitPlaying();
   await waitDriftInside();
+});
+
+// A member really out for the app's own limit cannot be made on demand, so the limit is shortened and
+// an ordinary correction outlasts it.
+it('a member out of step past the limit tells the viewer once, and a correction inside the limit says nothing', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  const before = await outOfStepNotices();
+  try {
+    await arrange('rtaSyncPlayOutOfStepLimitMs', SHORT_OUT_OF_STEP_LIMIT_MS, { from: 'global' });
+    await forceCorrectionSeek();
+    // The resumes on the way here told nobody, so the toast below is the correction's.
+    expect(await outOfStepNotices(), 'nothing told before the correction').toBe(before);
+    await see(toast(`Out of sync with ${GROUP_NAME}. Pause and play to line everyone up.`), {
+      timeout: 15000,
+      label: 'the toast that this member is out of step',
+    });
+    expect(await outOfStepNotices(), 'the viewer was told once').toBe(before + 1);
+  } finally {
+    await arrange('rtaSyncPlayOutOfStepLimitMs', 0, { from: 'global' });
+    await setOffset(0);
+  }
+  await waitGroup('Playing');
+  await waitPlaying();
+  await waitDriftInside();
+  // The same correction under the app's own limit: over long before it.
+  const told = await outOfStepNotices();
+  await forceCorrectionSeek();
+  await expectBackInStep();
+  expect(await outOfStepNotices(), 'nothing told inside the limit').toBe(told);
+  await setOffset(0);
 });
 
 it('a correction whose seek would run off the item is skipped, with no jump back', async (testCtx) => {

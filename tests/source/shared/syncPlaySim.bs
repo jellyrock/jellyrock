@@ -14,7 +14,8 @@
 ' stall, a request can be lost, and a request's result can come after its try was called failed. A
 ' write the real node would wedge on (anything written to a node with a write in flight, a resume
 ' to a node that is not paused) is recorded as a violation, and so is a late result that settles a
-' newer try. A spec can also script a run: sim.script gives the next seeks their times.
+' newer try. So is a stretch out of step with a playing group that outlasts the engine's limit with
+' the viewer not told. A spec can also script a run: sim.script says what the node and the server do.
 '
 ' The fake server follows the group states of the Jellyfin server (PlayingGroupState,
 ' PausedGroupState and WaitingGroupState, read at master 2026-11-10), with one other member that
@@ -54,6 +55,10 @@ namespace tests.syncPlaySim
   ' about three times the headroom: the most any seed took was 267, over seeds 1 to 1000 with no
   ' faults and 10001 to 11000 with them (Streaming Stick 4K, 2026-12-22).
   const EVENT_LIMIT = 800
+  ' How long past the engine's own limit (syncPlayConverge.defaultPolicy, outOfStepLimitMs) a member
+  ' may be out of step here with the viewer not told. It covers what this file sees before the
+  ' models do: a reading comes every 500 ms, and a frame or a landing takes longer to be known.
+  const UNTOLD_SLACK_MS = 5000
 
   function newSim(seed as integer, faults as boolean) as object
     estimator = syncPlayOffset.newEstimator()
@@ -79,8 +84,20 @@ namespace tests.syncPlaySim
       groupState: "Paused",
       ' The stream on the node: where its load landed and when it began to play (loadDone).
       stream: { startMs: 60000&, playingSinceMs: invalid },
-      ' Times a scenario gives the next seeks, in order, in place of the drawn ones (writeSeek).
-      script: { seekTookMs: [] },
+      ' What a scenario has the node and the server do. Each list is used up in order, one entry
+      ' per seek or resume, and what follows it is drawn as usual:
+      '   seekTookMs: how long the next seeks take (writeSeek).
+      '   seekLandsShortMs: how far before their targets the next seeks land, as on a device that
+      '     starts from the sync frame before the target (0.4 to 11 s, low-end Stick, 2026-11-13).
+      '   resumeLagMs: how late the next resumes take effect, in place of this run's own lag.
+      '   refusesAsks: the server refuses this member's asks, which the app takes as answered
+      '     (SyncPlayManager.onRequestResult), so no command follows.
+      '   dropsCommands: no command reaches this member, and the state updates do. Frames of a
+      '     join were lost once on a device (docs/architecture/syncplay.md, Known gaps).
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false },
+      ' The stretch out of step with a playing group now running: since when (invalid for none), and
+      ' whether the viewer was told since the member was last in step (noteStretch).
+      stretch: { startMs: invalid, wasTold: false },
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
@@ -98,7 +115,7 @@ namespace tests.syncPlaySim
       caughtUp: false,
       isAheadWaiting: false,
       ' What the run went through, so a spec can check its faults happened at all.
-      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, reloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0 }
+      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, reloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0 }
     }
     ' The group stands paused on one item, and this member's player mounts for it.
     syncPlayGroup.itemChanged(sim.group, "p-1", 99000&)
@@ -185,17 +202,20 @@ namespace tests.syncPlaySim
 
   ' What the comparison is told beside the two models, as SyncPlayManager.comparisonCtx() says it.
   function comparisonCtx(sim as object) as object
-    return { following: sim.following, estimator: sim.estimator, loadOwed: false, isLastItem: false, durationSeconds: sim.player.durationSeconds, isTranscoded: sim.player.isTranscoded }
+    return { following: sim.following, estimator: sim.estimator, loadOwed: false, isLastItem: false, durationSeconds: sim.player.durationSeconds, isTranscoded: sim.player.isTranscoded, groupPlaying: sim.groupState = "Playing" }
   end function
 
   ' One event at a time: move the models' time limits on, compare, carry the action out, and
   ' compare again until nothing is asked.
   sub settle(sim as object)
+    noteStretch(sim)
     dropWake(sim)
     for attempt = 1 to 12
       syncPlayPlayer.advance(sim.player, sim.now)
       syncPlayGroup.advance(sim.group, syncPlayTime.asLong(sim.policy.requestLimitMs), sim.now)
-      result = syncPlayConverge.decide(sim.player, sim.group, comparisonCtx(sim), sim.policy, sim.now)
+      ctx = comparisonCtx(sim)
+      syncPlayConverge.noteStep(sim.player, sim.group, ctx, sim.policy, sim.now)
+      result = syncPlayConverge.decide(sim.player, sim.group, ctx, sim.policy, sim.now)
       if not isValid(result.action)
         noteAheadWait(sim)
         if isValid(result.wakeAtMs)
@@ -208,6 +228,28 @@ namespace tests.syncPlaySim
       carryOut(sim, result.action)
     end for
     violate(sim, "the comparison did not settle")
+  end sub
+
+  ' Checks the engine's promise on the node and the server themselves, not on its models: a member
+  ' out of step with a playing group past the limit was brought in or the viewer was told. A halted
+  ' member and one the viewer scrubs are out of step on purpose. A group pause stops the count and
+  ' not the episode, as in syncPlayConverge.noteStep.
+  sub noteStretch(sim as object)
+    stretch = sim.stretch
+    isPlaying = sim.server.state = "Playing" and sim.now >= sim.server.activityMs
+    if not isPlaying or not sim.following or sim.scrubbing or sim.barUp
+      stretch.startMs = invalid
+      return
+    end if
+    if outOfStep(sim) = ""
+      stretch.startMs = invalid
+      stretch.wasTold = false
+      return
+    end if
+    if not isValid(stretch.startMs) then stretch.startMs = sim.now
+    if stretch.wasTold or sim.now - syncPlayTime.asLong(stretch.startMs) <= sim.policy.outOfStepLimitMs + UNTOLD_SLACK_MS then return
+    violate(sim, "out of step past the limit with nothing said")
+    stretch.wasTold = true
   end sub
 
   ' Takes the last look's wake off the queue. The app has one converge timer, which each look
@@ -255,8 +297,14 @@ namespace tests.syncPlaySim
       sendRequest(sim, "ask", action)
     else if kind = "notice"
       sim.notices++
+      if action.what = "outOfStep"
+        sim.counts.outOfStepNotices++
+        sim.stretch.wasTold = true
+      end if
     else if kind = "holdsSpent"
       sim.counts.holdsSpent++
+    else if kind = "catchUpSpent"
+      sim.counts.catchUpSpent++
     else if kind = "reload"
       sim.counts.reloads++
       if action.fellBack = true then sim.counts.fellBackReloads++
@@ -401,6 +449,7 @@ namespace tests.syncPlaySim
         sim.counts.slowSeeks++
       end if
     end if
+    if sim.script.seekLandsShortMs.count() > 0 then landMs& = targetMs - sim.script.seekLandsShortMs.shift()
     if landMs& < 0 then landMs& = 0&
     ' The position field reads the target before the node moves.
     push(sim, sim.now + 70, { kind: "staleNote", epoch: node.epoch, posMs: targetMs })
@@ -478,7 +527,9 @@ namespace tests.syncPlaySim
         return
       end if
       ' The picture moves a little after the node says it plays: this run's own resume lag.
-      startPlaying(sim, node.posMs - sim.resumeLagMs, nextInt(sim, 400, 500))
+      lagMs = sim.resumeLagMs
+      if sim.script.resumeLagMs.count() > 0 then lagMs = sim.script.resumeLagMs.shift()
+      startPlaying(sim, node.posMs - lagMs, nextInt(sim, 400, 500))
     else if kind = "note"
       if evt.noteEpoch <> node.noteEpoch or not node.moving then return
       if sim.barUp then syncPlayPlayer.scrub(sim.player, true)
@@ -525,7 +576,11 @@ namespace tests.syncPlaySim
     else if kind = "frame"
       deliverFrame(sim, evt)
     else if kind = "request"
-      serverHandle(sim, evt.request)
+      if sim.script.refusesAsks and evt.slot = "ask"
+        sim.counts.refusedAsks++
+      else
+        serverHandle(sim, evt.request)
+      end if
       if evt.late <> true then push(sim, sim.now + nextInt(sim, 10, 60), { kind: "result", slot: evt.slot, what: evt.request.what, id: evt.id, late: false })
     else if kind = "result"
       deliverResult(sim, evt)
@@ -619,6 +674,10 @@ namespace tests.syncPlaySim
   end sub
 
   sub sendCommand(sim as object, name as string)
+    if sim.script.dropsCommands
+      sim.counts.droppedCommands++
+      return
+    end if
     server = sim.server
     sendFrame(sim, { frame: "command", command: { kind: "syncplaycommand", command: name, whenMs: server.activityMs, emittedAtMs: sim.now, positionTicks: server.posMs * TICKS_PER_MS, playlistItemId: "p-1", groupId: "g-1" } })
   end sub

@@ -65,6 +65,10 @@ namespace syncPlayPlayback
   ' choice, not a measurement: it sits under the wait for a stuck seek
   ' (syncPlayConverge.defaultPolicy's stuckFullBufferMs).
   const CATCH_UP_LEAD_MAX_MS = 6000
+  ' How long a member that follows a playing group may be out of step with it before the viewer is
+  ' told. The viewer gets one toast that says what brings everyone in line; nothing is written to
+  ' the player, since the corrections that could help were tried before it.
+  const OUT_OF_STEP_LIMIT_MS = 30000
 
   ' --- positions ---
 

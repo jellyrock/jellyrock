@@ -70,6 +70,16 @@ namespace syncPlayGroup
       ' the budget ran out.
       holds: 0,
       holdsSpentTold: false,
+      ' Whether the log was told the catch-up budget ran out with nothing left to try, as
+      ' holdsSpentTold is for holds.
+      catchUpSpentTold: false,
+      ' When this member was first found out of step with a playing group, or invalid while it is
+      ' in step or is not judged (syncPlayConverge.noteStep).
+      outSinceMs: invalid,
+      ' Whether the viewer was told this member stays out of step, so it is said once per episode.
+      ' Only a reading in step, a new item or a new follow ends the episode: a group command alone
+      ' does not say the member came in.
+      toldOutOfStep: false,
       ' Whether a paused member ahead of the group, one that cannot seek, was resumed where it
       ' stood past the longest wait. It is then not held again, until a reading in step or a
       ' group command.
@@ -131,6 +141,7 @@ namespace syncPlayGroup
     group.catchUps = 0
     group.holds = 0
     group.holdsSpentTold = false
+    group.catchUpSpentTold = false
     group.leftAhead = false
     ' A group that plays on or stops has left the point. A Pause or a Seek naming the point
     ' again has not, and allows no second seek there.
@@ -171,6 +182,7 @@ namespace syncPlayGroup
     group.catchUps = 0
     group.holds = 0
     group.holdsSpentTold = false
+    group.catchUpSpentTold = false
     group.leftAhead = false
     group.pointSoughtTicks = invalid
     group.recoverSeeks = 0
@@ -181,6 +193,8 @@ namespace syncPlayGroup
     group.landingAsked = false
     group.landingAsks = 0
     group.askedWait = false
+    group.outSinceMs = invalid
+    group.toldOutOfStep = false
     group.owesReady = false
     if playingItemId <> "" then startWait(group)
     if isValid(group.command) and not commandIsCurrent(group, group.command) then group.command = invalid
@@ -236,6 +250,7 @@ namespace syncPlayGroup
     group.catchUps = 0
     group.holds = 0
     group.holdsSpentTold = false
+    group.catchUpSpentTold = false
     group.leftAhead = false
   end sub
 
@@ -328,6 +343,7 @@ namespace syncPlayGroup
     group.catchUps = 0
     group.holds = 0
     group.holdsSpentTold = false
+    group.catchUpSpentTold = false
     group.leftAhead = false
     group.pointSoughtTicks = invalid
     group.recoverSeeks = 0
@@ -338,6 +354,8 @@ namespace syncPlayGroup
     group.landingAsked = false
     group.landingAsks = 0
     group.askedWait = false
+    group.outSinceMs = invalid
+    group.toldOutOfStep = false
     group.whereAskedAtMs = invalid
     group.toldUnreachable = false
     group.report = newRequest()

@@ -21,6 +21,8 @@
 '      viewer is told once, and it keeps going at a slower pace.
 '   7. When nothing says where the group is, this member asks with a Ready, which the server
 '      answers to it alone with the group's current command.
+'   8. A member out of step with a playing group for too long, whatever the reason, is told to
+'      the viewer once, when no rule above gives an action at that look.
 '
 ' Every time is a LongInteger: epoch milliseconds or Jellyfin ticks.
 namespace syncPlayConverge
@@ -90,7 +92,9 @@ namespace syncPlayConverge
       ' How long a node the model calls playing may go without a position reading before it is
       ' taken as not moving. Notifications come every 500 ms of media, so this is six of them.
       ' Provisional: nothing has measured it.
-      silentPlayingMs: 3000
+      silentPlayingMs: 3000,
+      ' How long a member may stay out of step with a playing group before the viewer is told.
+      outOfStepLimitMs: syncPlayPlayback.OUT_OF_STEP_LIMIT_MS
     }
   end function
 
@@ -150,11 +154,12 @@ namespace syncPlayConverge
   ' @param player - the syncPlayPlayer model
   ' @param group - the syncPlayGroup model
   ' @param ctx - { following, estimator, loadOwed, loadPending, isLastItem, durationSeconds,
-  '   isTranscoded }: whether this member follows, the clock estimator, whether the queue layer
+  '   isTranscoded, groupPlaying }: whether this member follows, the clock estimator, whether the queue layer
   '   owes a load this comparison is to ask for, whether it owes one it performs itself and has
   '   not yet (the node, if any, is still on the item before), whether the playing item is the
   '   playlist's last, the item's length in seconds (0 while unknown), and whether the stream is
-  '   a transcode (invalid while nothing has said)
+  '   a transcode (invalid while nothing has said). `groupPlaying`, whether the group's last state
+  '   update said it plays, is read by noteStep
   ' @param policy - defaultPolicy, or a candidate
   ' @returns an AA with `action`, at most one (an AA with `kind`, or invalid), and `wakeAtMs`,
   '   the device-clock time to compare again when no event comes first (or invalid)
@@ -177,8 +182,41 @@ namespace syncPlayConverge
     action = nodeAction(player, group, want, ctx, policy, nowMs, result)
     if not isValid(action) then action = reportAction(player, group, want, ctx, policy, nowMs, result)
     if not isValid(action) then action = askAction(player, group, ctx, policy, nowMs, result)
+    if not isValid(action) then action = outOfStepAction(group, policy, nowMs, result)
     result.action = action
     return result
+  end function
+
+  ' Keeps how long this member has been out of step with a playing group: called with the models'
+  ' own time limits, before decide(), so decide() stays pure. The time runs while a following
+  ' member's video is on, the viewer is not scrubbing it and the group plays, and starts again at
+  ' each reading in step. A member with no reading counts as out: nothing says it is in.
+  ' @param ctx - what decide() is told; `following` and `groupPlaying` are read here
+  sub noteStep(player as object, group as object, ctx as object, policy as object, nowMs as longinteger)
+    if not isWatched(player, group, ctx, nowMs)
+      group.outSinceMs = invalid
+      return
+    end if
+    ahead = measuredAheadMs(player, group, ctx.estimator, nowMs)
+    isFresh = nowMs < syncPlayTime.asLong(player.clock.atMs) + policy.silentPlayingMs
+    if isFresh and isValid(ahead)
+      aheadMs& = syncPlayTime.asLong(ahead)
+      if aheadMs& <= policy.aheadBarMs and -aheadMs& <= policy.behindBarMs
+        group.outSinceMs = invalid
+        group.toldOutOfStep = false
+        return
+      end if
+    end if
+    if not isValid(group.outSinceMs) then group.outSinceMs = nowMs
+  end sub
+
+  ' Whether this member is to be in step with a playing group now. A group whose state says it
+  ' plays counts when no command says where it is: that is the member with nothing to correct by.
+  function isWatched(player as object, group as object, ctx as object, nowMs as longinteger) as boolean
+    if ctx.following <> true or player.scrubbing then return false
+    if player.activity = "none" or player.activity = "finished" then return false
+    mode = syncPlayGroup.wants(group, ctx.estimator, nowMs).mode
+    return mode = "playing" or (mode = "unknown" and ctx.groupPlaying = true)
   end function
 
   ' The models after an action was carried out: what the node was told, and what was sent.
@@ -235,19 +273,26 @@ namespace syncPlayConverge
         group.landingAskAtMs = nowMs
       end if
     else if kind = "notice"
-      group.toldUnreachable = true
+      if action.what = "outOfStep"
+        group.toldOutOfStep = true
+      else
+        group.toldUnreachable = true
+      end if
     else if kind = "settled"
       group.pickPending = false
     else if kind = "inStep"
       group.catchUps = 0
       group.holds = 0
       group.holdsSpentTold = false
+      group.catchUpSpentTold = false
       group.leftAhead = false
       group.catchUpReloads = 0
       ' In step again, so the ask to wait did its work: a later time behind may ask once more.
       group.askedWait = false
     else if kind = "holdsSpent"
       group.holdsSpentTold = true
+    else if kind = "catchUpSpent"
+      group.catchUpSpentTold = true
     else if kind = "reload"
       if action.fellBack = true
         group.catchUpReloads++
@@ -410,13 +455,9 @@ namespace syncPlayConverge
       return silent
     end if
     wake(result, silentAt&)
-    ' A drift is judged only on a position a notification measured.
-    if player.clock.kind <> "running" or player.clock.measured <> true then return invalid
-    position = syncPlayPlayer.positionAt(player, nowMs)
-    if not isValid(position) then return invalid
-    reachAt = syncPlayGroup.reachesAtMs(group, estimator, syncPlayTime.asLong(position))
-    if not isValid(reachAt) then return invalid
-    aheadMs& = syncPlayTime.asLong(reachAt) - nowMs
+    ahead = measuredAheadMs(player, group, estimator, nowMs)
+    if not isValid(ahead) then return invalid
+    aheadMs& = syncPlayTime.asLong(ahead)
     aheadBar = policy.aheadBarMs
     behindBar = policy.behindBarMs
     if group.pickPending
@@ -437,6 +478,18 @@ namespace syncPlayConverge
     ' long film.
     if group.catchUps > 0 or group.holds > 0 or group.askedWait or group.leftAhead then return { kind: "inStep" }
     return invalid
+  end function
+
+  ' How far a playing node is ahead of the group's line, in ms (below zero: behind), or invalid
+  ' when that is not known. A drift is judged only on a position a notification measured.
+  function measuredAheadMs(player as object, group as object, estimator as object, nowMs as longinteger) as dynamic
+    if player.activity <> "playing" then return invalid
+    if player.clock.kind <> "running" or player.clock.measured <> true then return invalid
+    position = syncPlayPlayer.positionAt(player, nowMs)
+    if not isValid(position) then return invalid
+    reachAt = syncPlayGroup.reachesAtMs(group, estimator, syncPlayTime.asLong(position))
+    if not isValid(reachAt) then return invalid
+    return syncPlayTime.asLong(reachAt) - nowMs
   end function
 
   ' The learned lag for a resume with no known stop behind it: never below zero. A lag below
@@ -492,6 +545,8 @@ namespace syncPlayConverge
       if not recover
         ' Nothing more can bring it in: it plays where it is, never left frozen.
         if player.activity = "paused" then return groupResume(player)
+        ' Said once, and only when no answer from the group can still bring it in.
+        if not group.catchUpSpentTold and group.ask.state <> "flight" and not awaitsWaitAnswer(group, policy, nowMs, result) then return { kind: "catchUpSpent" }
         return invalid
       end if
     end if
@@ -679,6 +734,19 @@ namespace syncPlayConverge
     if slot.state = "failed" and isValid(ask) and ask.kind = slot.what
       return { kind: "ask", what: slot.what, positionTicks: ask.positionTicks }
     end if
+    return invalid
+  end function
+
+  ' --- a member that stays out of step ---
+
+  ' Tells the viewer, once per episode, that this member has been out of step for the limit
+  ' (noteStep keeps since when). It writes nothing to the player: every correction that could
+  ' help is a rule above, and has been tried or is under way.
+  function outOfStepAction(group as object, policy as object, nowMs as longinteger, result as object) as dynamic
+    if not isValid(group.outSinceMs) or group.toldOutOfStep then return invalid
+    tellAt& = syncPlayTime.asLong(group.outSinceMs) + policy.outOfStepLimitMs
+    if nowMs >= tellAt& then return { kind: "notice", what: "outOfStep" }
+    wake(result, tellAt&)
     return invalid
   end function
 

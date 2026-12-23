@@ -36,6 +36,7 @@ export const RTA_HOOK_FIELDS = [
   'rtaSignInHoldMs',
   'rtaSignInUnreachable',
   'rtaSkeletonHoldMs',
+  'rtaSyncPlayOutOfStepLimitMs',
   'rtaSyncPlaySeekBudgetMs',
 ];
 
