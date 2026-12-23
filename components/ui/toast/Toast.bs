@@ -1,14 +1,5 @@
 import "pkg:/source/utils/misc.bs"
-
-' Layout constants: padding synced to TextButton (30px)
-const TOAST_PADDING = 30
-const TOAST_ICON_SIZE = 32
-const TOAST_ICON_GAP = 12
-const TOAST_MAX_WIDTH = 800
-' 5% action safe zone: 1920 * 0.05 = 96px from each edge
-const TOAST_ACTION_SAFE_MARGIN = 96
-const TOAST_RIGHT_EDGE = 1920 - TOAST_ACTION_SAFE_MARGIN
-const TOAST_BOTTOM_EDGE = 1080 - TOAST_ACTION_SAFE_MARGIN
+import "pkg:/source/utils/toastLayout.bs"
 
 sub init()
   m.container = m.top.findNode("toastContainer")
@@ -28,6 +19,7 @@ sub init()
 
   m.container.opacity = 0
   m.top.visible = false
+  m.isLaidOut = true ' No toast waits for its layout yet
 end sub
 
 sub onShouldShow()
@@ -56,26 +48,24 @@ sub onShouldShow()
   m.toastBackground.blendColor = constants.colorBackgroundSecondary
 
   ' Set message text
-  m.toastMessage.text = m.top.message
+  m.toastMessage.text = toastLayout.asParagraph(m.top.message)
 
   ' Stop any in-progress animations
   m.fadeOut.control = "stop"
   m.dismissTimer.control = "stop"
 
-  ' Show container so render tracking can measure the label
   m.top.visible = true
   m.container.opacity = 0
 
-  ' Size and position: if already rendered, do it now; otherwise wait for onRenderComplete
-  if m.top.renderTracking = "full"
-    sizeAndPosition()
-  end if
+  ' A label can be measured before it is drawn, so the toast never waits to be drawn in full: a
+  ' long text still in the last toast's place can reach past the screen's edge, and never is.
+  m.isLaidOut = false
+  sizeAndPosition()
 end sub
 
-' Called when the component has rendered and we can measure the label accurately
+' The label had no size when the toast was shown: measure it now that it is drawn
 sub onRenderComplete()
-  if m.top.renderTracking <> "full" then return
-  if not m.top.shouldShow then return
+  if m.isLaidOut or m.top.renderTracking = "none" then return
   sizeAndPosition()
 end sub
 
@@ -84,56 +74,34 @@ sub sizeAndPosition()
   if not isValid(m.toastMessage) then return
   if m.toastMessage.text.Len() = 0 then return
 
-  ' Reset label size to allow accurate measurement of text content
+  ' Measured on one line first, with no size of its own
+  m.toastMessage.wrap = false
   m.toastMessage.width = 0
   m.toastMessage.height = 0
+  oneLine = m.toastMessage.localBoundingRect()
 
-  ' Get accurate text dimensions from rendered label
-  boundingRect = m.toastMessage.localBoundingRect()
-  textWidth = boundingRect.width
+  ' Nothing to measure yet: onRenderComplete() tries again
+  if oneLine.width = 0 then return
 
-  ' If not rendered yet, wait for next onRenderComplete
-  if textWidth = 0 then return
-
-  ' Calculate toast width: padding + icon + gap + text + padding
-  contentWidth = TOAST_ICON_SIZE + TOAST_ICON_GAP + textWidth
-  toastWidth = contentWidth + (TOAST_PADDING * 2)
-
-  ' Clamp to max width
-  if toastWidth > TOAST_MAX_WIDTH
-    toastWidth = TOAST_MAX_WIDTH
+  textHeight = oneLine.height
+  if toastLayout.wraps(oneLine.width)
+    m.toastMessage.width = toastLayout.maxTextWidth()
+    m.toastMessage.wrap = true
+    textHeight = m.toastMessage.localBoundingRect().height
   end if
+  bounds = toastLayout.boxFor(oneLine.width, textHeight - oneLine.height, m.toastMessage.font.size)
 
-  ' Calculate height from font size (same approach as TextButton)
-  fontSize = m.toastMessage.font.size
-  visibleTextHeight = fontSize * 0.7
-  toastHeight = visibleTextHeight + (TOAST_PADDING * 2)
+  m.toastBackground.width = bounds.width
+  m.toastBackground.height = bounds.height
+  m.toastIcon.translation = [toastLayout.PADDING, bounds.iconY]
 
-  ' Ensure toast is at least as tall as icon + padding
-  minHeight = TOAST_ICON_SIZE + (TOAST_PADDING * 2)
-  if toastHeight < minHeight
-    toastHeight = minHeight
-  end if
+  ' The label is as tall as its text: a taller one draws more lines than maxLines
+  m.toastMessage.width = bounds.labelWidth
+  m.toastMessage.height = textHeight
+  m.toastMessage.translation = [toastLayout.textLeft(), (bounds.height - textHeight) / 2]
+  m.top.translation = bounds.translation
 
-  ' Size background
-  m.toastBackground.width = toastWidth
-  m.toastBackground.height = toastHeight
-
-  ' Position icon, vertically centered
-  iconY = (toastHeight - TOAST_ICON_SIZE) / 2
-  m.toastIcon.translation = [TOAST_PADDING, iconY]
-
-  ' Position label after icon + gap, vertically centered
-  labelX = TOAST_PADDING + TOAST_ICON_SIZE + TOAST_ICON_GAP
-  labelWidth = toastWidth - labelX - TOAST_PADDING
-  m.toastMessage.width = labelWidth
-  m.toastMessage.height = toastHeight
-  m.toastMessage.translation = [labelX, 0]
-
-  ' Anchor toast: right edge at action safe boundary, bottom at action safe boundary
-  toastX = TOAST_RIGHT_EDGE - toastWidth
-  toastY = TOAST_BOTTOM_EDGE - toastHeight
-  m.top.translation = [toastX, toastY]
+  m.isLaidOut = true
 
   ' Fade in and start dismiss timer
   m.fadeIn.control = "start"

@@ -111,12 +111,14 @@ sub setGlobalNodes()
   ' server's public list so the picker shows only the users saved for this server. rtaSyncPlaySeekBudgetMs:
   ' SyncPlayManager gives the member's next seek of its own this landing budget in
   ' milliseconds, once, then sets the field back to 0, so a spec can make that seek slow.
+  ' rtaSyncPlayOutOfStepLimitMs: when above 0, how many milliseconds a member may stay out of step
+  ' with its group before SyncPlayManager tells the viewer, so a spec need not wait out the real limit.
   ' rtaReadyLoad: the count of screen-readiness ledgers opened (`screenLoad.begin()`), stamped
   ' on each record a screen publishes as `rtaReady`, so a spec can tell a parent screen's load
   ' from its child's. rtaDroppedKeys: the count of keys JRScene dropped on purpose (dropKey()),
   ' so press re-sends exactly those.
   #if ENABLE_RTA
-    m.global.addFields({ rtaSkeletonHoldMs: 0, rtaFailRequests: [], rtaGridPageSize: 0, rtaHeldRequests: 0, rtaForceStillWatching: false, rtaSignInHoldMs: 0, rtaSignInHoldAt: "", rtaSignInCount: 0, rtaEmptyUserList: false, rtaPublicUsersEmpty: false, rtaSignInUnreachable: false, rtaSyncPlaySeekBudgetMs: 0, rtaReadyLoad: 0, rtaDroppedKeys: 0 })
+    m.global.addFields({ rtaSkeletonHoldMs: 0, rtaFailRequests: [], rtaGridPageSize: 0, rtaHeldRequests: 0, rtaForceStillWatching: false, rtaSignInHoldMs: 0, rtaSignInHoldAt: "", rtaSignInCount: 0, rtaEmptyUserList: false, rtaPublicUsersEmpty: false, rtaSignInUnreachable: false, rtaSyncPlaySeekBudgetMs: 0, rtaSyncPlayOutOfStepLimitMs: 0, rtaReadyLoad: 0, rtaDroppedKeys: 0 })
   #end if
 
   ' First, so it exists before any launch below could need it.

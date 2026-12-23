@@ -180,7 +180,7 @@ The web client sends an absolute `Seek` from its jump buttons, handled here as `
 
 ### `DisplayMessage`: toast or dialog
 
-The payload has no priority field, so `TimeoutMs` signals what the sender wants. Present means show it briefly, so JellyRock shows a one-line toast reading `Header`, a dash, then `Text`. Absent means leave it up until acknowledged, so JellyRock shows a dialog the user dismisses with OK.
+The payload has no priority field, so `TimeoutMs` signals what the sender wants. Present means show it briefly, so JellyRock shows a toast reading `Header`, a dash, then `Text`. Absent means leave it up until acknowledged, so JellyRock shows a dialog the user dismisses with OK.
 
 The dialog's title is supplied by JellyRock (`LabelCastMessage`, "Message from another device"), so a message reads as coming from another device, not as an app prompt. Jellyfin's own contract is `Header` as title and `Text` as body. The dialog keeps that role without giving away the title: `Header` shows as a bold subheading above `Text`. Putting sender text in the title would make any message from the network look like an app prompt. A `Header` with no `Text` becomes the body (`remoteDispatch.castMessageParts`).
 

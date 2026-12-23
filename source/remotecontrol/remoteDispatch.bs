@@ -65,7 +65,7 @@ namespace remoteDispatch
     if not isValidAndNotEmpty(header) and not isValidAndNotEmpty(text) then return
 
     if command.hasTimeout
-      ' Transient -> toast. Our toast is single-line, so combine title + body.
+      ' Transient -> toast. A toast has one text, so combine title + body.
       line = text
       if isValidAndNotEmpty(header)
         if isValidAndNotEmpty(text) then line = header + " — " + text else line = header

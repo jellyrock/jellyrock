@@ -727,6 +727,7 @@
   "MessageSyncPlayLibraryAccessDenied": "Access to this content is restricted.",
   "MessageSyncPlayLostGroup": "{0} ended while this Roku was disconnected.",
   "MessageSyncPlayNeedsPlugin": "SyncPlay on an HTTPS server needs the JellyRock plugin installed on that server.",
+  "MessageSyncPlayOutOfStep": "Out of sync with {0}. Pause and play to line everyone up.",
   "MessageSyncPlayPlayedToGroup": "Playing this for {0}.",
   "MessageSyncPlayQueuedNextMany": "Added {1} more videos up next for {0}.",
   "MessageSyncPlayQueuedNextOne": "Added 1 more video up next for {0}.",

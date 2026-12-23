@@ -145,6 +145,14 @@ namespace tests
       syncPlayConverge.applied(player, group, ask.action, nowMs)
     end sub
 
+    ' The catch-ups are over with nothing left to try, which is said once: the look that says so,
+    ' with its action applied.
+    private sub applyCatchUpSpent(player as object, group as object, nowMs as longinteger)
+      spent = m.decide(player, group, nowMs)
+      m.assertEqual(m.kindOf(spent), "catchUpSpent")
+      syncPlayConverge.applied(player, group, spent.action, nowMs)
+    end sub
+
     private function kindOf(result as object) as string
       if not isValid(result.action) then return ""
       return result.action.kind
@@ -1521,6 +1529,8 @@ namespace tests
       ' The viewer hears first, once.
       lookAt = sentAt + policy.requestLimitMs
       player = m.playingAt(m.at60s + (lookAt - 8000&) * m.oneMs, lookAt)
+      ' The log is told first that the catch-ups are over, once.
+      m.applyCatchUpSpent(player, group, lookAt)
       notice = m.decide(player, group, lookAt)
       m.assertEqual(m.kindOf(notice), "notice")
       syncPlayConverge.applied(player, group, notice.action, lookAt)
@@ -1605,6 +1615,7 @@ namespace tests
       player.lastSeekGaveUp = true
       group = m.playingLine()
       group.recoverSeeks = 1
+      m.applyCatchUpSpent(player, group, 13000&)
       m.assertEqual(m.kindOf(m.decide(player, group, 13000&)), "")
     end function
 
@@ -2050,6 +2061,188 @@ namespace tests
       m.assertTrue(player.scrubbing)
       m.assertEqual(player.pauseOwner, "scrub")
       m.assertEqual(m.kindOf(m.decide(player, m.playingLine(), 11000&)), "")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("out of step past the limit")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' Where the usual line is at a device-clock time.
+    private function lineAt(nowMs as longinteger) as longinteger
+      return m.at65s + (nowMs - 10000&) * m.oneMs
+    end function
+
+    ' One look as the manager's loop takes it: the clock is moved on, then the comparison is asked.
+    private function look(player as object, group as object, nowMs as longinteger) as object
+      return m.lookWith(player, group, m.ctx(), nowMs)
+    end function
+
+    private function lookWith(player as object, group as object, ctx as object, nowMs as longinteger) as object
+      policy = syncPlayConverge.defaultPolicy()
+      syncPlayConverge.noteStep(player, group, ctx, policy, nowMs)
+      return syncPlayConverge.decide(player, group, ctx, policy, nowMs)
+    end function
+
+    ' A look at a node whose reading, taken now, is offMs from the line, with its action applied.
+    ' @param offMs - below zero: behind the group
+    private function lookAndApply(group as object, offMs as integer, nowMs as longinteger) as object
+      player = m.playingAt(m.lineAt(nowMs) + offMs * m.oneMs, nowMs)
+      result = m.look(player, group, nowMs)
+      if isValid(result.action) then syncPlayConverge.applied(player, group, result.action, nowMs)
+      return result
+    end function
+
+    ' A playing group whose member has spent its catch-ups and had its one ask answered.
+    private function spentGroup() as object
+      group = m.playingLine()
+      group.catchUps = syncPlayConverge.defaultPolicy().catchUpLimit
+      group.askedWait = true
+      return group
+    end function
+
+    @it("a member behind with nothing left to try says so once, then tells the viewer once at the limit")
+    function _()
+      limit = syncPlayConverge.defaultPolicy().outOfStepLimitMs
+      group = m.spentGroup()
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000&)), "catchUpSpent")
+      m.assertTrue(group.catchUpSpentTold)
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000&)), "")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 25000&)), "")
+      told = m.lookAndApply(group, -2000, 10000& + limit)
+      m.assertEqual(m.kindOf(told), "notice")
+      if isValid(told.action) then m.assertEqual(told.action.what, "outOfStep")
+      m.assertTrue(group.toldOutOfStep)
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000& + limit)), "")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000& + 3 * limit)), "")
+    end function
+
+    @it("before the limit nothing is told, and the comparison looks again at the limit")
+    function _()
+      limit = syncPlayConverge.defaultPolicy().outOfStepLimitMs
+      group = m.spentGroup()
+      m.lookAndApply(group, -2000, 10000&)
+      result = m.lookAndApply(group, -2000, 10000& + limit - 1000)
+      m.assertEqual(m.kindOf(result), "")
+      m.assertEqual(result.wakeAtMs, 10000& + limit)
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000& + limit - 1)), "")
+    end function
+
+    @it("the end of the catch-ups is not said while the ask to wait is in flight or its answer is awaited")
+    function _()
+      requestLimit = syncPlayConverge.defaultPolicy().requestLimitMs
+      group = m.playingLine()
+      group.catchUps = syncPlayConverge.defaultPolicy().catchUpLimit
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000&)), "ask")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10100&)), "", "in flight")
+      syncPlayGroup.requestArrived(group, "ask", "seek", group.ask.id)
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10200&)), "", "answer awaited")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000& + requestLimit)), "catchUpSpent")
+    end function
+
+    @it("a member ahead whose holds are spent tells the viewer at the limit")
+    function _()
+      limit = syncPlayConverge.defaultPolicy().outOfStepLimitMs
+      group = m.playingLine()
+      group.holds = syncPlayConverge.defaultPolicy().holdLimit
+      m.assertEqual(m.kindOf(m.lookAndApply(group, 600, 10000&)), "holdsSpent")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, 600, 10000& + limit - 1)), "")
+      told = m.lookAndApply(group, 600, 10000& + limit)
+      m.assertEqual(m.kindOf(told), "notice")
+      if isValid(told.action) then m.assertEqual(told.action.what, "outOfStep")
+    end function
+
+    @it("a reading in step ends the episode, and a later one is told again")
+    function _()
+      limit = syncPlayConverge.defaultPolicy().outOfStepLimitMs
+      group = m.spentGroup()
+      m.lookAndApply(group, -2000, 10000&)
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 10000& + limit)), "notice")
+      m.lookAndApply(group, 0, 50000&)
+      m.assertInvalid(group.outSinceMs)
+      m.assertFalse(group.toldOutOfStep)
+      group.catchUps = syncPlayConverge.defaultPolicy().catchUpLimit
+      group.askedWait = true
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 60000&)), "catchUpSpent")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 60000& + limit - 1)), "")
+      m.assertEqual(m.kindOf(m.lookAndApply(group, -2000, 60000& + limit)), "notice")
+    end function
+
+    @it("a group Pause stops the clock, and the viewer stays told until a reading in step")
+    function _()
+      limit = syncPlayConverge.defaultPolicy().outOfStepLimitMs
+      group = m.spentGroup()
+      m.lookAndApply(group, -2000, 10000&)
+      m.assertTrue(isValid(group.outSinceMs))
+      m.lookAndApply(group, -2000, 10000& + limit)
+      syncPlayGroup.command(group, m.cmd("Pause", 42000&, m.at60s))
+      m.look(m.pausedAt(m.at60s, "group"), group, 42000&)
+      m.assertInvalid(group.outSinceMs)
+      m.assertTrue(group.toldOutOfStep)
+    end function
+
+    @it("a member the viewer is scrubbing is not judged")
+    function _()
+      group = m.playingLine()
+      group.outSinceMs = 9000&
+      player = m.playingAt(m.at65s - 2000 * m.oneMs, 10000&)
+      player.scrubbing = true
+      m.look(player, group, 10000&)
+      m.assertInvalid(group.outSinceMs)
+    end function
+
+    @it("a member that does not follow, or has no video on, is not judged")
+    function _()
+      group = m.playingLine()
+      group.outSinceMs = 9000&
+      halted = m.ctx()
+      halted.following = false
+      m.lookWith(m.playingAt(m.at65s - 2000 * m.oneMs, 10000&), group, halted, 10000&)
+      m.assertInvalid(group.outSinceMs)
+      for each activity in ["none", "finished"]
+        player = m.playingAt(m.at65s, 10000&)
+        player.activity = activity
+        group.outSinceMs = 9000&
+        m.look(player, group, 10000&)
+        m.assertInvalid(group.outSinceMs, activity)
+      end for
+    end function
+
+    @it("with no command that says where the group is, the clock runs only while the group plays")
+    function _()
+      context = m.ctx()
+      group = m.groupWith(invalid)
+      m.lookWith(m.pausedAt(m.at65s, "wait"), group, context, 10000&)
+      m.assertInvalid(group.outSinceMs, "nothing said the group plays")
+      context.groupPlaying = false
+      m.lookWith(m.pausedAt(m.at65s, "wait"), group, context, 10000&)
+      m.assertInvalid(group.outSinceMs, "the group does not play")
+      context.groupPlaying = true
+      m.lookWith(m.pausedAt(m.at65s, "wait"), group, context, 10000&)
+      m.assertEqual(group.outSinceMs, 10000&)
+    end function
+
+    @it("a playing node that sends no reading is out of step, however its last one stood")
+    function _()
+      group = m.playingLine()
+      player = m.playingAt(m.at65s, 10000&)
+      m.look(player, group, 10500&)
+      m.assertInvalid(group.outSinceMs)
+      silentAt = 10000& + syncPlayConverge.defaultPolicy().silentPlayingMs
+      m.look(player, group, silentAt)
+      m.assertEqual(group.outSinceMs, silentAt)
+    end function
+
+    @it("each notice marks what the viewer was told, and only that")
+    function _()
+      player = m.playingAt(m.at65s, 10000&)
+      group = m.playingLine()
+      syncPlayConverge.applied(player, group, { kind: "notice", what: "unreachable" }, 10000&)
+      m.assertTrue(group.toldUnreachable)
+      m.assertFalse(group.toldOutOfStep)
+      group = m.playingLine()
+      syncPlayConverge.applied(player, group, { kind: "notice", what: "outOfStep" }, 10000&)
+      m.assertFalse(group.toldUnreachable)
+      m.assertTrue(group.toldOutOfStep)
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

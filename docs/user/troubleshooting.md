@@ -98,6 +98,7 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 - [The SyncPlay icon is dim](features/syncplay.md#troubleshooting)
 - [Permission required to create a group](features/syncplay.md#troubleshooting)
 - [That group no longer exists](features/syncplay.md#troubleshooting)
+- [Your Roku stays out of sync with the group](features/syncplay.md#troubleshooting)
 - [Your Roku sounds a little behind everyone else, every time](features/syncplay.md#troubleshooting)
 - [A seek ends a few seconds before where you aimed](features/syncplay.md#troubleshooting)
 

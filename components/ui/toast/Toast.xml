@@ -3,7 +3,8 @@
   Toast: Non-interactive, auto-dismissing notification.
   Lives on JRScene. Shown via displayToast() global helper or scene.callFunc("showToast").
   Supports "error", "success", "warning", and "info" types with distinct icon colors.
-  Width auto-scales to message content. Right-anchored to 5% action safe edge.
+  Width auto-scales to message content, up to a limit; longer text takes a second line, and text
+  too long for two ends in an ellipsis. Right-anchored to 5% action safe edge.
 -->
 <component name="Toast" extends="Group">
   <children>
@@ -12,7 +13,7 @@
       <Poster id="toastIcon"
         loadWidth="32" loadHeight="32" width="32" height="32"
         loadDisplayMode="limitSize" />
-      <LabelPrimaryMedium id="toastMessage" vertAlign="center" />
+      <LabelPrimaryMedium id="toastMessage" vertAlign="center" maxLines="2" />
     </Group>
     <Animation id="fadeIn" duration="0.3" repeat="false" easeFunction="outCubic">
       <FloatFieldInterpolator key="[0, 1]" keyValue="[0, 1]" fieldToInterp="toastContainer.opacity" />

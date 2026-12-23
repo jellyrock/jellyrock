@@ -279,14 +279,16 @@
   rta: [tests/rta/specs/syncplay-controls.spec.js]
 
 - id: syncplay-stay-in-step
-  sees: Your Roku corrects itself when it runs ahead of or behind the group
+  sees: Your Roku corrects itself when it runs ahead of or behind the group, and tells you when it can't
   page: syncplay
   fixture: [syncplay-session]
   screens:
-    none: The picture only holds or jumps for a moment
+    none: The picture only holds or jumps for a moment, and the message is a toast
   unit:
     [
       tests/source/unit/syncplay/syncPlayConverge*.spec.bs,
+      tests/source/unit/syncplay/syncPlayGroup.spec.bs,
+      tests/source/unit/syncplay/syncPlayMenu.spec.bs,
       tests/source/unit/syncplay/syncPlayTime.spec.bs,
       tests/source/unit/syncplay/syncPlayPlayback.spec.bs,
     ]

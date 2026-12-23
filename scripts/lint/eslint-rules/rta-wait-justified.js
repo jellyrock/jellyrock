@@ -334,6 +334,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // leaves `message` holding the last text. Terminal, not a pulse. Read against the app
   // source 2026-09-25 (JRScene.showToast, Toast.onShouldShow).
   '#toast.message',
+  // `Toast.sizeAndPosition` starts the fade-in once the box is laid out, and the opacity then
+  // holds 1 until `dismissTimer` starts the fade-out seconds later, many polls away.
+  // `Toast.onShouldShow` writes 0 first, so a toast before this one cannot satisfy it. Read
+  // against the app source 2026-12-23, every opacity write.
+  '#toastContainer.opacity',
   // `SearchScreen.showSearchOutcome` sets it true when every read of a submitted search
   // failed, and `clearSearchOutcome` is the only write back to false, on the next query, a
   // retry or an emptied query. Both values hold until the viewer types or presses Try again:

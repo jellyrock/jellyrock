@@ -1,0 +1,65 @@
+' The toast's text and box, pure: its message as one paragraph, and the box's size and place from
+' the measured text (components/ui/toast/Toast.bs).
+namespace toastLayout
+
+  ' Padding synced to TextButton.
+  const PADDING = 30
+  const ICON_SIZE = 32
+  const ICON_GAP = 12
+  ' The widest a toast gets. Text that needs more goes on a second line, and only text too long
+  ' for two is cut. Wider covers more of the picture, and of the subtitles. A multiple of 3, so a
+  ' 720p device draws it on whole pixels.
+  const MAX_WIDTH = 1020
+  ' 5% action safe zone: 1920 * 0.05 = 96px from each edge
+  const RIGHT_EDGE = 1824
+  const BOTTOM_EDGE = 984
+
+  ' A message with its line breaks turned into spaces, so it wraps like any other text. Measured
+  ' on one line, a label counts the text after a break in the same width, and would show only the
+  ' first line.
+  function asParagraph(message as string) as string
+    ' A run of breaks, with the spaces and tabs around it
+    breaks = "[ \t]*[\r\n][ \t\r\n]*"
+    ends = CreateObject("roRegex", "^" + breaks + "|" + breaks + "$", "")
+    inner = CreateObject("roRegex", breaks, "")
+    return inner.replaceAll(ends.replaceAll(message, ""), " ")
+  end function
+
+  ' Whether a text needs its second line.
+  ' @param textWidth - the text's width on one line
+  function wraps(textWidth as float) as boolean
+    return textWidth > maxTextWidth()
+  end function
+
+  ' The widest a line of text gets.
+  function maxTextWidth() as float
+    return MAX_WIDTH - textLeft() - PADDING
+  end function
+
+  ' Where the text starts in the box: past the icon.
+  function textLeft() as integer
+    return PADDING + ICON_SIZE + ICON_GAP
+  end function
+
+  ' The box around a text. Its bottom right corner stays at the action safe zone's.
+  ' @param textWidth - the text's width on one line
+  ' @param secondLineHeight - what the second line adds to the text's height, 0 with one line
+  ' @returns an AA with width, height, labelWidth, iconY and translation
+  function boxFor(textWidth as float, secondLineHeight as float, fontSize as float) as object
+    labelWidth = textWidth
+    if wraps(textWidth) then labelWidth = maxTextWidth()
+    width = textLeft() + labelWidth + PADDING
+    ' Height from the font size (same approach as TextButton), and never under the icon's.
+    lineHeight = fontSize * 0.7
+    if lineHeight < ICON_SIZE then lineHeight = ICON_SIZE
+    height = lineHeight + secondLineHeight + PADDING * 2
+    return {
+      width: width,
+      height: height,
+      labelWidth: labelWidth,
+      iconY: (height - ICON_SIZE) / 2,
+      translation: [RIGHT_EDGE - width, BOTTOM_EDGE - height]
+    }
+  end function
+
+end namespace

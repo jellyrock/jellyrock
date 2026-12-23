@@ -116,6 +116,18 @@ namespace tests
       m.assertEqual(icon.loadDisplayMode, "limitsize")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("Message text")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("shows a message with a line break as one paragraph")
+    function _()
+      toast = CreateObject("roSGNode", "Toast")
+      toast.message = "Dinner is ready" + chr(10) + "Come downstairs"
+      toast.shouldShow = true
+      m.assertEqual(toast.findNode("toastMessage").text, "Dinner is ready Come downstairs")
+    end function
+
   end class
 
 end namespace
