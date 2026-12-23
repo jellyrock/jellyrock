@@ -5,6 +5,7 @@ related-files:
   - docs/dev/feature-catalog
   - scripts/lib/feature-catalog.js
   - scripts/lib/app-surface.js
+  - scripts/lib/feature-gaps.js
   - scripts/lib/feature-groups.js
   - scripts/lint/feature-catalog-check.js
   - scripts/lint/pr-body-check.js
@@ -28,11 +29,11 @@ Some checks are not built yet. [#1680](https://github.com/jellyrock/jellyrock/is
 | It ships with | How | What checks it |
 | --- | --- | --- |
 | **Its catalog entry** | [Write a catalog entry](#write-a-catalog-entry) | `npm run lint:feature-catalog` checks each entry's form, that everything it names exists, and that every screen, dialog, setting and server-version branch is in an entry or exempt. The pull request check fails a feature that [changes no entry](#when-no-entry-changes) |
-| **Unit specs** for its logic, or a reason in the pull request why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. A feature with no spec: not built yet |
-| **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. A feature with no test: not built yet |
-| **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | A feature no screen shows: not built yet. Publishing the image is an [exception](#exceptions) |
+| **Unit specs** for its logic, or a reason in its entry why none fits | [Unit tests](unit-tests.md) | CI runs every spec on a Roku for each pull request. The pull request check fails a feature that [owes them](#what-a-feature-cannot-owe) |
+| **An RTA test** of its main path, or the content CI's test server lacks for it | [Write a spec](rta-tests.md#write-a-spec-with-screens-and-verbs) | The suite runs every night. The pull request check fails a feature that [owes one](#what-a-feature-cannot-owe) |
+| **A screen that shows it** in a screenshot | [Adding a screen](rta-tests.md#adding-a-screen) | The pull request check fails a feature that [owes one](#what-a-feature-cannot-owe). Publishing the image is an [exception](#exceptions) |
 | **What CI's test server needs** to show it: content, plugins or permissions | Name them in the pull request, and the maintainer adds them. You never need access to that server | A test listed in `REQUIRED_FIXTURE_CASES` fails CI's RTA run when it is skipped. A need nobody listed: not built yet |
-| **Its user page** | [Document a feature](feature-pages.md) | `npm run lint:docs` checks the page's form. A missing page: not built yet |
+| **Its user page** | [Document a feature](feature-pages.md) | `npm run lint:docs` checks the page's form. The pull request check fails a feature that [owes one](#what-a-feature-cannot-owe) |
 
 A new setting also goes in its entry's `settings`, with the screens captured with it changed, or the reason it changes no screen. The check fails a setting no entry names. [Add a setting](new-user-setting.md) has the steps for the setting itself.
 
@@ -89,6 +90,14 @@ When something is missing, write why in place of the value. `page`, `screens`, `
 Put the reason on its own line, as in the example: inside `{ }`, a comma would cut it in two.
 
 The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
+
+### What a feature cannot owe
+
+A pull request that adds a feature cannot add an `owed` to `unit`, `page`, `rta` or `screens`. The check compares its entries with the base branch, so an `owed` that was already there can stay.
+
+- **The RTA test or the screen needs content CI's test server lacks:** list that content in `fixture`, and `rta` and `screens` may be `owed`.
+- **It will never exist:** use `none`, with the reason.
+- **You found an older feature with no entry:** add it in a pull request of its own, where it may owe anything.
 
 ### When no entry changes
 
