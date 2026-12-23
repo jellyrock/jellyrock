@@ -1,3 +1,6 @@
+/** Where the feature catalog lives. */
+export const CATALOG_DIR = 'docs/dev/feature-catalog';
+
 /**
  * The groups features are listed under, in reading order. Each is one file in
  * docs/dev/feature-catalog/, named for its id. docs/dev/definition-of-done.md says how to pick one.
@@ -16,3 +19,6 @@ export const FEATURE_GROUPS = [
   { id: 'remote-control', title: 'Casting, SyncPlay and remote control' },
   { id: 'look-and-language', title: 'Look and language' },
 ];
+
+/** The name of a group's file in CATALOG_DIR. */
+export const groupFile = ({ id }) => `${id}.yml`;

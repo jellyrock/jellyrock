@@ -15,7 +15,7 @@ related-files:
   - scripts/lint/session-start-nudge.cjs
   - .github/workflows/pr-checks.yml
   - .github/workflows/_lint-docs.yml
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-22
 ---
 
 # System shape
@@ -89,6 +89,8 @@ Five layers, fastest feedback first:
 **The PR check exists because the repo merges squash-only.** The PR title becomes the commit's first line and the description becomes its body. The title's type places the change in `CHANGELOG.md`: the types are defined once in [`scripts/lib/pr-title.js`](../../scripts/lib/pr-title.js), which `changelog-syncer.js` reads too. So `pr-body-check.js` fails a title with no known type, a description that is still the unfilled template, and a `repo#N` reference to another repo, which GitHub leaves unlinked. A bare `#N` always links to this repo, so text alone can't judge it; `--list-refs` resolves those for a person to confirm before posting. The workflow runs on `opened`, `edited`, `synchronize` and `reopened`. `edited` matters most: a title or description fixed in the GitHub UI re-runs the check with no new push.
 
 The description check skips the PRs `shouldSkip()` in `pr-body-check.js` names: bot authors, the `dependencies`, `documentation`, `docs-only`, `ci`, `automated` and `chore-only` labels, and dependency-bump, Weblate translation and `chore(agents):` titles. The title check skips only bot PRs and release branches, because a `documentation` PR's title still reaches the changelog.
+
+**The same script holds features to the catalog.** A PR whose type lands in the **Added** section of `CHANGELOG.md` must change a group's file in `docs/dev/feature-catalog/`, or say why not on a `No catalog change:` line in its description ([definition of done](../dev/definition-of-done.md#when-no-entry-changes)). The reason is in the description because that becomes the commit message, so it stays in `git log`. It skips what the title check skips.
 
 **The CI layer** runs, in order:
 

@@ -7,14 +7,17 @@
  * becomes decorative and nothing else in the repo would notice. That test reads the
  * REAL file rather than a fixture copy, so template edits are what break it.
  */
-import { describe, it, expect } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  addsFeature,
+  changesCatalog,
   checkIssueRefs,
   checkPrBody,
+  hasNoCatalogReason,
   isBotAuthor,
   issueRefs,
   listIssueRefs,
@@ -23,6 +26,7 @@ import {
   stripComments,
 } from '../../../../scripts/lint/pr-body-check.js';
 import { spawnScript } from '../_helpers/spawn-script.js';
+import { createGitFixture } from '../_helpers/temp-git-fixture.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = resolve(HERE, '../../../../.github/pull_request_template.md');
@@ -431,5 +435,145 @@ describe('isBotAuthor', () => {
 
   it('is false for a person', () => {
     expect(isBotAuthor('cewert')).toBe(false);
+  });
+});
+
+describe('addsFeature', () => {
+  it('is true for every type the changelog lists under Added', () => {
+    for (const type of ['feat', 'add', 'new', 'implement', 'create', 'Feat']) {
+      expect(addsFeature(`${type}: Show chapters`), type).toBe(true);
+    }
+    expect(addsFeature('feat(player)!: Show chapters')).toBe(true);
+  });
+
+  it('is false for any other type, and for a dependency scope', () => {
+    for (const title of ['fix: x', 'update: x', 'refactor: x', 'ci: x', 'feat(deps): x', 'x']) {
+      expect(addsFeature(title), title).toBe(false);
+    }
+  });
+});
+
+describe('hasNoCatalogReason', () => {
+  it('takes a line of its own or a bullet, in any case', () => {
+    expect(hasNoCatalogReason(`${FILLED}\nNo catalog change: Nothing shows yet\n`)).toBe(true);
+    expect(hasNoCatalogReason('- no catalog change: `foo()` is not called yet')).toBe(true);
+    expect(hasNoCatalogReason('# Overview\r\nNo catalog change: Not shown\r\n')).toBe(true);
+  });
+
+  it('refuses a missing reason, the example, a comment and a line inside a sentence', () => {
+    expect(hasNoCatalogReason(FILLED)).toBe(false);
+    expect(hasNoCatalogReason(undefined)).toBe(false);
+    expect(hasNoCatalogReason('No catalog change:\r\nNext line')).toBe(false);
+    expect(hasNoCatalogReason('No catalog change: <why>')).toBe(false);
+    expect(hasNoCatalogReason('<!--\nNo catalog change: Not shown yet\n-->')).toBe(false);
+    expect(hasNoCatalogReason('There is No catalog change: none')).toBe(false);
+  });
+
+  it('is false for the shipped template, whose hint names the line', () => {
+    const template = readFileSync(TEMPLATE, 'utf8');
+    expect(template).toContain('No catalog change:');
+    expect(hasNoCatalogReason(template)).toBe(false);
+  });
+});
+
+// The job that runs this file skips a PR none of whose files match its path filter.
+it('CI runs these tests for a PR that changes only the template', () => {
+  const workflow = readFileSync(
+    resolve(HERE, '../../../../.github/workflows/_test-scripts.yml'),
+    'utf8',
+  );
+  const pattern = new RegExp(workflow.match(/^\s*pattern:\s*'([^']+)'/m)[1]);
+  expect(pattern.test('.github/pull_request_template.md')).toBe(true);
+});
+
+describe('changesCatalog', () => {
+  it('counts a group file only', () => {
+    expect(changesCatalog(['source/main.bs', 'docs/dev/feature-catalog/home.yml'])).toBe(true);
+    for (const file of ['exempt.yml', 'schema.json', 'exempt-schema.json', 'unknown.yml']) {
+      expect(changesCatalog([`docs/dev/feature-catalog/${file}`]), file).toBe(false);
+    }
+    expect(changesCatalog([])).toBe(false);
+  });
+});
+
+describe('pr-body-check CLI: the feature catalog', () => {
+  const ENTRY = 'docs/dev/feature-catalog/home.yml';
+  let repo;
+
+  beforeEach(() => {
+    repo = createGitFixture();
+    mkdirSync(join(repo.dir, dirname(ENTRY)), { recursive: true });
+    repo.commit('start', { [ENTRY]: 'a\n' });
+    repo.git('switch', '--quiet', '-c', 'work');
+  });
+  afterEach(() => repo.cleanup());
+
+  const run = ({ title = 'feat: Show chapters', body = FILLED, args = [] } = {}) =>
+    spawnScript('scripts/lint/pr-body-check.js', ['--pr-title', title, ...args], {
+      cwd: repo.dir,
+      env: { PR_BODY: body },
+    });
+
+  it('fails a feature that changes no group file, and says what to do', () => {
+    repo.commit('work', { 'app.bs': 'x\n' });
+    const { exitCode, stdout, stderr } = run();
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('no feature catalog entry changed');
+    expect(stderr).toContain('No catalog change: <why>');
+    // The other checks still report, so one run shows everything to fix.
+    expect(stdout).toContain('PR description is filled in');
+  });
+
+  it('passes a feature that changes its group file', () => {
+    repo.commit('work', { [ENTRY]: 'b\n' });
+    const { exitCode, stdout } = run();
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('the feature catalog is updated');
+  });
+
+  it('ignores a catalog change that is not committed, which the PR would not have', () => {
+    repo.commit('work', { 'app.bs': 'x\n' });
+    writeFileSync(join(repo.dir, ENTRY), 'b\n');
+    expect(run().exitCode).toBe(1);
+  });
+
+  it('passes a feature whose description says why', () => {
+    repo.commit('work', { 'app.bs': 'x\n' });
+    const { exitCode, stdout } = run({ body: `${FILLED}\nNo catalog change: Not shown yet\n` });
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain('says why the feature catalog has no change');
+  });
+
+  it('leaves other types alone', () => {
+    repo.commit('work', { 'app.bs': 'x\n' });
+    expect(run({ title: 'fix: Keep the chapter' }).exitCode).toBe(0);
+  });
+
+  it('checks a feature whose label skips the description check', () => {
+    repo.commit('work', { 'app.bs': 'x\n' });
+    const { exitCode, stdout } = run({ args: ['--pr-labels', 'ci'] });
+    expect(exitCode).toBe(1);
+    expect(stdout).toContain('description check skipped');
+  });
+
+  it('compares with --base, for a PR into another branch', () => {
+    repo.commit('entry', { [ENTRY]: 'b\n' });
+    repo.branch('integration');
+    repo.commit('work', { 'app.bs': 'x\n' });
+    expect(run().exitCode).toBe(0);
+    expect(run({ args: ['--base', 'integration'] }).exitCode).toBe(1);
+  });
+
+  it('fails when git has nothing to compare with', () => {
+    repo.git('branch', '-D', 'main');
+    const { exitCode, stderr } = run();
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain('git fetch origin main');
+  });
+
+  it('skips a bot PR and a release branch', () => {
+    repo.commit('work', { 'app.bs': 'x\n' });
+    expect(run({ args: ['--pr-author', 'app/renovate'] }).exitCode).toBe(0);
+    expect(run({ args: ['--pr-head-ref', 'release-3.8.0'] }).exitCode).toBe(0);
   });
 });

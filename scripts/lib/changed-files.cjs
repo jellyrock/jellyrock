@@ -18,6 +18,7 @@
 'use strict';
 
 const { execSync } = require('child_process');
+const { git } = require('./git-safe.cjs');
 
 function safeDiff(cmd) {
   try {
@@ -30,21 +31,30 @@ function safeDiff(cmd) {
 }
 
 /**
+ * The files this branch's commits change, and the ref they were compared with.
+ *
  * @param {string} [baseRef='main'] base ref to diff against
- * @returns {string[]} unique repo-relative paths
+ * @returns {{base: string, files: string[]}|null} null when no base ref resolves, so a
+ *   gate can fail instead of reading it as "nothing changed"
  */
-function changedFiles(baseRef = 'main') {
-  const candidates = [`origin/${baseRef}`, baseRef, 'origin/main', 'main'];
-  let committed = [];
-  for (const base of candidates) {
+function branchFiles(baseRef = 'main') {
+  for (const base of [`origin/${baseRef}`, baseRef, 'origin/main', 'main']) {
     try {
-      execSync(`git rev-parse --verify ${base}`, { stdio: 'ignore' });
-      committed = safeDiff(`git diff ${base}...HEAD --name-only`);
-      break;
+      const out = git(process.cwd(), ['diff', '--name-only', `${base}...HEAD`]);
+      return { base, files: out.split(/\r?\n/).filter(Boolean) };
     } catch {
       // ref not resolvable: try next
     }
   }
+  return null;
+}
+
+/**
+ * @param {string} [baseRef='main'] base ref to diff against
+ * @returns {string[]} unique repo-relative paths
+ */
+function changedFiles(baseRef = 'main') {
+  const committed = branchFiles(baseRef)?.files ?? [];
   return Array.from(new Set([...committed, ...workingTreeFiles()]));
 }
 
@@ -61,4 +71,4 @@ function workingTreeFiles() {
   return Array.from(new Set([...uncommitted, ...untracked]));
 }
 
-module.exports = { changedFiles, workingTreeFiles };
+module.exports = { branchFiles, changedFiles, workingTreeFiles };

@@ -1,6 +1,6 @@
 /**
- * Fail a PR whose title has no changelog type, or whose description is still a blank
- * template.
+ * Fail a PR whose title has no changelog type, that adds a feature the feature catalog does
+ * not show, or whose description is still a blank template.
  *
  * ## The title
  *
@@ -10,6 +10,16 @@
  * the author can still retitle. This runs for every PR a person writes (a
  * `documentation`-labeled PR skips the description check below but its title still
  * reaches the changelog), and skips only bot PRs and generated release branches.
+ *
+ * ## The feature catalog
+ *
+ * A PR whose type lands in the changelog's Added section must change a group's file in
+ * the feature catalog (docs/dev/definition-of-done.md), or say why not in its
+ * description, on a line of its own:
+ *
+ *   No catalog change: Nothing shows until the player uses it
+ *
+ * The description becomes the commit message, so the reason stays in `git log`.
  *
  * ## Why this is a gate rather than a review habit
  *
@@ -50,7 +60,7 @@
  *
  * Usage:
  *   PR_BODY="$BODY" node scripts/lint/pr-body-check.js \
- *     --pr-title "..." --pr-author "..." --pr-labels "a,b" --pr-head-ref "..."
+ *     --pr-title "..." --pr-author "..." --pr-labels "a,b" --pr-head-ref "..." --base main
  *
  *   # Check a rendered body before posting it (by hand or a PR skill); same checks as CI.
  *   node scripts/lint/pr-body-check.js --pr-title "..." --body-file body.md
@@ -60,7 +70,11 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { describeTypes, titleProblems } from '../lib/pr-title.js';
+import { createRequire } from 'node:module';
+import { CATALOG_DIR, FEATURE_GROUPS, groupFile } from '../lib/feature-groups.js';
+import { changelogSection, describeTypes, titleProblems } from '../lib/pr-title.js';
+
+const { branchFiles } = createRequire(import.meta.url)('../lib/changed-files.cjs');
 
 /** Head branches whose body is generated rather than authored. */
 const SKIP_HEAD_REF_PATTERNS = [/^release[-/]/i, /^renovate\//i, /^dependabot\//i];
@@ -349,6 +363,58 @@ export function checkPrBody(body) {
   return problems;
 }
 
+// A line of its own, or a bullet. A reason that starts with `<` is the example, not an answer.
+const NO_CATALOG_CHANGE_RE = /^[ \t]*(?:[-*][ \t]+)?No catalog change:[ \t]*[^\s<]/im;
+
+/** Whether a PR with this title adds a feature: its type lands in the changelog's Added section. */
+export function addsFeature(prTitle) {
+  return changelogSection(prTitle) === 'Added';
+}
+
+/** Whether the description gives a reason for changing no catalog entry. */
+export function hasNoCatalogReason(body) {
+  return NO_CATALOG_CHANGE_RE.test(stripComments(body));
+}
+
+/** Whether `files` holds a group's file, where the catalog's entries are. */
+export function changesCatalog(files) {
+  const groupFiles = new Set(FEATURE_GROUPS.map((group) => `${CATALOG_DIR}/${groupFile(group)}`));
+  return files.some((file) => groupFiles.has(file));
+}
+
+/** Print the catalog check's result. Returns whether it passed. */
+function checkCatalogChange(prTitle, body, baseRef) {
+  if (!addsFeature(prTitle)) return true;
+  if (hasNoCatalogReason(body)) {
+    console.log('pr-body-check: the description says why the feature catalog has no change — OK');
+    return true;
+  }
+  const branch = branchFiles(baseRef);
+  if (!branch) {
+    console.error(
+      `pr-body-check: cannot list this branch's changes, because git has no "${baseRef}" to\n` +
+        `compare with. Fetch it (git fetch origin ${baseRef}) and run the check again.\n`,
+    );
+    return false;
+  }
+  if (changesCatalog(branch.files)) {
+    console.log('pr-body-check: the feature catalog is updated — OK');
+    return true;
+  }
+  console.error(
+    'pr-body-check: this PR adds a feature, but no feature catalog entry changed.\n\n' +
+      `  ✗ no group file in ${CATALOG_DIR}/ differs from ${branch.base}\n\n` +
+      'Do the one that fits:\n\n' +
+      '  - Users can see or use it: add or update its entry, then push. How:\n' +
+      '    docs/dev/definition-of-done.md, "Write a catalog entry"\n' +
+      '  - It is not a feature: change the type in the PR title, such as "ci:" or "refactor:".\n' +
+      '  - No user sees it, or its entry is already right: add this line to the description:\n\n' +
+      '      No catalog change: <why>\n\n' +
+      'The last two re-run the check when you edit the PR on GitHub, with no new push.\n',
+  );
+  return false;
+}
+
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i === -1 ? '' : (process.argv[i + 1] ?? '');
@@ -398,14 +464,16 @@ function main() {
     console.log('pr-body-check: PR title has a changelog type — OK');
   }
 
+  const bodyFile = arg('body-file');
+  const body = bodyFile ? readFileSync(bodyFile, 'utf8') : process.env.PR_BODY;
+  if (!checkCatalogChange(prTitle, body, arg('base') || 'main')) process.exitCode = 1;
+
   const skip = shouldSkip({ prTitle, prLabels, prAuthor });
   if (skip) {
     console.log(`pr-body-check: description check skipped — ${skip}`);
     return;
   }
 
-  const bodyFile = arg('body-file');
-  const body = bodyFile ? readFileSync(bodyFile, 'utf8') : process.env.PR_BODY;
   const problems = [...checkPrBody(body), ...checkIssueRefs(`${prTitle}\n${body ?? ''}`)];
   if (!problems.length) {
     console.log('pr-body-check: PR description is filled in — OK');

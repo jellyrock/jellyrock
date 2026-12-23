@@ -6,7 +6,6 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import {
-  CATALOG_DIR,
   checkCatalog,
   countGaps,
   coverageProblems,
@@ -15,6 +14,7 @@ import {
   readExempt,
   settingNames,
 } from '../../../../scripts/lib/feature-catalog.js';
+import { CATALOG_DIR } from '../../../../scripts/lib/feature-groups.js';
 import { screenComponents, versionBranches } from '../../../../scripts/lib/app-surface.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');

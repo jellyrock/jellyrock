@@ -9,10 +9,10 @@ import Ajv from 'ajv';
 import fg from 'fast-glob';
 import YAML from 'yaml';
 import { appFiles, screenComponents, versionBranches } from './app-surface.js';
+import { CATALOG_DIR, groupFile } from './feature-groups.js';
 
 const { featurePageFiles } = createRequire(import.meta.url)('./feature-facts.cjs');
 
-export const CATALOG_DIR = 'docs/dev/feature-catalog';
 const SETTINGS_FILE = 'settings/settings.json';
 const DIALOGS_FILE = 'source/utils/dialogs.bs';
 export const EXEMPT_FILE = 'exempt.yml';
@@ -81,7 +81,7 @@ export function readGroups(root) {
 
 /** The catalog files that name no group, and the groups with no file. */
 export function groupProblems(files, groups) {
-  const expected = groups.map(({ id }) => `${id}.yml`);
+  const expected = groups.map(groupFile);
   return [
     ...files
       .filter((file) => !expected.includes(file))
