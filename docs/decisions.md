@@ -3567,6 +3567,16 @@ Every dialog has a permanent name from one typed list, the `DialogId` enum in `s
 
 Ruled out: ids typed as plain text, because a call that leaves its id out can still compile; naming the function that opens the dialog, because one function opens three and a rename would change the name; and the list in its own file in `source/enums/`, because the build keeps the empty file an enum compiles to and every component that imports it would load it. The enum itself compiles to no code, so the list can grow without cost to the app.
 
+## decision-id: catalog-check-both-ways
+
+**date**: 2026-12-22
+**status**: accepted
+**related-files**: `docs/dev/feature-catalog/exempt.yml`, `scripts/lib/app-surface.js`, `scripts/lib/feature-catalog.js`, `docs/dev/definition-of-done.md`
+
+The feature catalog check goes both ways: what an entry names exists, and what the app has is in an entry. Every setting, dialog, screen or panel, and function that branches on the server's version is named by an entry or listed with a reason in one file, `exempt.yml`. An exemption fails once its name is gone from the app or in an entry. A screen or panel is a component built on `JRGroup`, the base the app's screens share, except the dialog components, which `DialogId` covers. A panel built on plain `Group` is not seen.
+
+Ruled out: a comment beside each exempt item, because `settings.json` cannot hold comments and every other file type would need its own reader; a catalog entry marked `none` throughout, because it lists things that are not features and would inflate the features index built from the catalog later; and requiring an entry for every RTA spec, because most of the ones no entry names are benches, and an unnamed spec does not mean a missing feature.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
