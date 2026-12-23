@@ -87,6 +87,8 @@ When something is missing, write why in place of the value. `page`, `screens`, `
 
 Put the reason on its own line, as in the example: inside `{ }`, a comma would cut it in two.
 
+The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
+
 ### Exempt something
 
 Exempt a screen, dialog, setting or version branch when no single feature owns it, or no user can reach it. Add its name and the reason to [`exempt.yml`](feature-catalog/exempt.yml), under the field it would be in:
@@ -100,8 +102,6 @@ api:
 The check fails an exemption whose name is gone from the app or is in an entry. Most new things need an entry, not an exemption.
 
 The check cannot see a panel built on plain `Group` rather than `JRGroup`.
-
-The check proves a spec file exists, not that it tests the feature. That part needs a reviewer.
 
 ## A bug fix
 

@@ -7,7 +7,7 @@ related-files:
   - components/settings/settings.bs
   - source/utils/config.bs
   - source/utils/session.bs
-last-reviewed: 2026-12-22
+last-reviewed: 2026-10-09
 ---
 
 # Add a setting
