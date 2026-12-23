@@ -104,6 +104,8 @@ Whoever adds the content to the server also adds `provedBy`, which names what fa
 trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
 ```
 
+When a screen shows the feature, the content must be there for the screenshot user too. Put its check in `checkContent()` in `rta-preflight.js`, which runs as both users.
+
 The check fails a need no entry lists, and a `provedBy` that names neither.
 
 ### What a feature cannot owe

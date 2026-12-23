@@ -5,6 +5,7 @@ const REQUEST_TIMEOUT_MS = 10000;
 const PROGRAM_SEARCH_LIMIT = 20;
 const ROLE = 'rta-preflight';
 const PICKER_ROLE = 'rta-preflight-picker';
+const SCREENSHOT_ROLE = 'rta-preflight-screenshot';
 const AUTH_REJECTED = Symbol('authentication rejected');
 const LIMITS =
   'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
@@ -86,6 +87,84 @@ function trickplayTiles(metadata, seconds) {
   });
 }
 
+/**
+ * What a feature needs and both accounts must see: the tests drive one, and the store capture
+ * signs in as the other. `FIXTURE_NEEDS` in tests/rta/lib/fixture-contract.js names these checks.
+ */
+async function checkContent({ check, list, userId, favoritePicks }) {
+  const items = (params) => list('/Items', { userId, recursive: true, ...params });
+  let views, movies;
+  const inLibraries = async (collectionType, params) => {
+    const found = [];
+    for (const library of views.filter((view) => view.CollectionType === collectionType)) {
+      found.push(...(await items({ parentId: library.Id, ...params })).Items);
+    }
+    return found;
+  };
+  const someMovie = (test) => {
+    requireValid(movies);
+    return movies.some(test);
+  };
+  const subtitles = (movie) =>
+    (movie.MediaStreams ?? []).filter((stream) => stream.Type === 'Subtitle');
+
+  await check('movies', async () => {
+    views = (await list(`/Users/${encodeURIComponent(userId)}/Views`)).Items;
+    movies = await inLibraries('movies', {
+      includeItemTypes: 'Movie',
+      fields: 'Chapters,MediaStreams',
+    });
+    return movies.length > 0;
+  });
+  await check('partly-watched-movie', () =>
+    someMovie((movie) => positive(movie.UserData?.PlaybackPositionTicks)),
+  );
+  await check('movie-chapters', () => someMovie((movie) => movie.Chapters?.length > 1));
+  await check('movie-subtitle-file', () =>
+    someMovie((movie) =>
+      subtitles(movie).some((stream) => stream.IsExternal && stream.IsTextSubtitleStream),
+    ),
+  );
+  await check('movie-subtitle-languages', () =>
+    someMovie(
+      (movie) =>
+        new Set(
+          subtitles(movie)
+            .map((stream) => stream.Language)
+            .filter(text),
+        ).size > 1,
+    ),
+  );
+  await check('album-without-picture', async () => {
+    requireValid(views);
+    const albums = await inLibraries('music', { includeItemTypes: 'MusicAlbum' });
+    return albums.some((album) => !album.ImageTags?.Primary);
+  });
+  await check('playlist', async () => {
+    const playlists = await items({ includeItemTypes: 'Playlist' });
+    for (const { Id } of playlists.Items) {
+      if ((await list('/Items', { userId, parentId: Id, limit: 1 })).Items.length > 0) return true;
+    }
+    return false;
+  });
+  await check('photo-album', async () => {
+    requireValid(views);
+    for (const { Id } of await inLibraries('homevideos', { includeItemTypes: 'PhotoAlbum' })) {
+      const photos = await items({ parentId: Id, includeItemTypes: 'Photo', limit: 2 });
+      if (photos.Items.length > 1) return true;
+    }
+    return false;
+  });
+  await check('favorite-kinds', async () => {
+    requireValid(views);
+    for (const { collectionType, type } of favoritePicks) {
+      const found = await inLibraries(collectionType, { includeItemTypes: type, limit: 1 });
+      if (found.length === 0) return false;
+    }
+    return favoritePicks.length > 1;
+  });
+}
+
 function isJpeg(bytes) {
   return (
     bytes.length > 4 &&
@@ -139,11 +218,12 @@ async function inspectFixture(timeoutMs) {
     }
   }
 
-  let config, server, contract, programsQuery, hints, request, jellyfin;
+  let config, server, screenshotUser, contract, programsQuery, hints, request, jellyfin;
   if (
     !(await check('configuration', async () => {
-      let ServerSettingError;
-      ({ RTA_CONFIG: config, ServerSettingError } = await import('../tests/rta/config.js'));
+      const { RTA_CONFIG, ServerSettingError, isPrivateServer } =
+        await import('../tests/rta/config.js');
+      config = RTA_CONFIG;
       try {
         server = config.server;
       } catch (error) {
@@ -151,6 +231,8 @@ async function inspectFixture(timeoutMs) {
         if (error instanceof ServerSettingError) return error.reason;
         throw error;
       }
+      // Its password never goes to the public demo.
+      screenshotUser = isPrivateServer(server) ? config.screenshotUser : null;
       contract = await import('../tests/rta/lib/fixture-contract.js');
       jellyfin = await import('../tests/rta/lib/jellyfin.js');
       const url = new URL(server.url);
@@ -214,9 +296,18 @@ async function inspectFixture(timeoutMs) {
     );
     return true;
   }
-  const get = (path, params, options) =>
-    request(path, { params, headers: jellyfin.tokenHeader(session.token), ...options });
-  const list = async (path, params) => itemList(await get(path, params));
+  const getAs = (account) => (path, params, options) =>
+    request(path, { params, headers: jellyfin.tokenHeader(account.token), ...options });
+  const listAs = (account) => async (path, params) => itemList(await getAs(account)(path, params));
+  const get = getAs(session);
+  const list = listAs(session);
+  const contentAs = (account, checkAs) =>
+    checkContent({
+      check: checkAs,
+      list: listAs(account),
+      userId: account.userId,
+      favoritePicks: jellyfin.FAVORITES_FIXTURE_PICKS,
+    });
   const items = (params) =>
     list('/Items', {
       userId: session.userId,
@@ -455,8 +546,30 @@ async function inspectFixture(timeoutMs) {
         subtitleFetchers: options.SubtitleFetchers,
       });
     });
+    await check('splash-screen', async () => {
+      const branding = await get('/Branding/Configuration');
+      requireValid(object(branding));
+      return branding.SplashscreenEnabled === true;
+    });
+    await contentAs(session, check);
   } finally {
     if (session.token) await check('logout', () => logout(session.token));
+  }
+  if (screenshotUser) {
+    const account = {};
+    const checkScreenshot = (name, inspect) => check(`screenshot-${name}`, inspect);
+    try {
+      const { username, password } = screenshotUser;
+      if (
+        await checkScreenshot('sign-in', () =>
+          signIn(account, username, password, SCREENSHOT_ROLE, true),
+        )
+      ) {
+        await contentAs(account, checkScreenshot);
+      }
+    } finally {
+      if (account.token) await checkScreenshot('logout', () => logout(account.token));
+    }
   }
   return rows;
 }

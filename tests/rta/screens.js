@@ -555,12 +555,12 @@ export const WANTED_SCREENS = [
   {
     name: 'photosLibrary',
     capture: { group: 'photos', caption: 'Photos library' },
-    needs: 'a photo library',
+    needs: 'a home videos and photos library with photos in it',
   },
   {
     name: 'homeVideosLibrary',
     capture: { group: 'home-videos', caption: 'Home videos library' },
-    needs: 'a home videos library',
+    needs: 'a home videos and photos library with folders of videos',
   },
   {
     name: 'liveTvChannels',

@@ -3577,6 +3577,16 @@ The feature catalog check goes both ways: what an entry names exists, and what t
 
 Ruled out: a comment beside each exempt item, because `settings.json` cannot hold comments and every other file type would need its own reader; a catalog entry marked `none` throughout, because it lists things that are not features and would inflate the features index built from the catalog later; and requiring an entry for every RTA spec, because most of the ones no entry names are benches, and an unnamed spec does not mean a missing feature.
 
+## decision-id: preflight-checks-both-accounts
+
+**date**: 2026-12-23
+**status**: accepted
+**related-files**: `scripts/rta-preflight.js`, `scripts/lib/rta-ci.js`, `tests/rta/lib/fixture-contract.js`
+
+The RTA preflight checks the test server's content as both of its accounts. One list of checks, `checkContent()` in `scripts/rta-preflight.js`, runs as the test user and then as the screenshot user, and CI stops when the screenshot account was not checked. Once a need in `FIXTURE_NEEDS` is proved, it no longer excuses a feature from its screenshot, and the screenshot user takes that picture, so a check of the test user alone would let CI ask for a picture the account cannot show.
+
+Ruled out: checking the test user alone, because the two accounts see different content and permissions. Cost accepted: a content gap in the screenshot account stops the whole night's run, the functional tests included, before the build.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
