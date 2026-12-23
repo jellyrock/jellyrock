@@ -178,13 +178,21 @@ it('refuses filters, watch, no-deploy, capture and bench flags', () => {
 
 it('requires a passing preflight report and fresh phase files before the suite', () => {
   const report = {
-    checks: ['configuration', 'sign-in', 'passwordless-visible-user', 'logout'].map((check) => ({
-      check,
-      status: 'pass',
-      extra: sentinel,
-    })),
+    checks: [
+      'configuration',
+      'sign-in',
+      'passwordless-visible-user',
+      'logout',
+      'screenshot-sign-in',
+      'screenshot-logout',
+    ].map((check) => ({ check, status: 'pass', extra: sentinel })),
   };
   expect(fixtureProof({ checks: [] })).toBe(false);
+  expect(fixtureProof(report)).toBe(true);
+  for (const { check: name } of report.checks) {
+    const checks = report.checks.filter(({ check }) => check !== name);
+    expect(fixtureProof({ checks }), `no ${name}`).toBe(false);
+  }
   for (const status of ['missing', 'error']) {
     const checks = [...report.checks, { check: 'library', status }];
     expect(fixtureProof({ checks })).toBe(false);
@@ -767,10 +775,10 @@ const seedValues = () =>
 const seedWithUrl = () =>
   seedText().replace("RTA_SERVER_URL='v-RTA_SERVER_URL'", "RTA_SERVER_URL='http://x.example.test'");
 
-it('parses a seed-shaped fixture env into its 13 values', () => {
+it('parses a seed-shaped fixture env into its values', () => {
   const { values, ignored } = parseFixtureEnv(seedWithUrl());
   expect(values).toEqual(seedValues());
-  expect(Object.keys(values)).toHaveLength(13);
+  expect(Object.keys(values)).toHaveLength(FIXTURE_ENV_KEYS.length);
   expect(ignored).toEqual([]);
 });
 
@@ -813,7 +821,7 @@ it('refuses a fixture env with no password', () => {
   expect(() => parseFixtureEnv(text)).toThrow();
 });
 
-it('load-env writes the values to GITHUB_ENV and masks the password', () => {
+it('load-env writes the values to GITHUB_ENV and masks both passwords', () => {
   const file = path.join(temp, 'github-env');
   const result = spawnSync(process.execPath, ['scripts/lib/rta-ci.js', 'load-env'], {
     cwd: repo,
@@ -823,9 +831,11 @@ it('load-env writes the values to GITHUB_ENV and masks the password', () => {
   });
   expect(result.status).toBe(0);
   const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
-  expect(lines).toHaveLength(13);
+  expect(lines).toHaveLength(FIXTURE_ENV_KEYS.length);
   expect(lines).toContain('RTA_SERVER_URL=http://x.example.test');
   expect(result.stdout.startsWith(`::add-mask::${sentinel}\n`)).toBe(true);
+  expect(result.stdout).toContain('::add-mask::v-RTA_SCREENSHOT_PASS\n');
+  expect(result.stdout.split('v-RTA_SCREENSHOT_PASS')).toHaveLength(2);
   expect(result.stdout.split(sentinel)).toHaveLength(2);
   expect(result.stderr).not.toContain(sentinel);
 });

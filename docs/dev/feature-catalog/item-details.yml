@@ -280,21 +280,6 @@
   unit: [tests/source/unit/components/ItemDetailsPlaylist.spec.bs]
   rta: [tests/rta/specs/in-screen-action-waits.spec.js]
 
-- id: more-menu
-  sees: A More menu for the buttons that do not fit on an item's page
-  page: item-details
-  fixture: [more-than-eight-buttons]
-  dialogs: [details-more-menu]
-  screens:
-    owed: No registry screen opens the More menu
-  unit:
-    [
-      tests/source/unit/components/ItemDetailsButtonOverflow.spec.bs,
-      tests/source/unit/utils/buttonOverflow.spec.bs,
-    ]
-  rta:
-    owed: No test is made to open the More menu
-
 - id: seasons-row
   sees: A row of a show's seasons on its page
   page: item-details

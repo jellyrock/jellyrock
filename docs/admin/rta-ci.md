@@ -5,7 +5,7 @@ related-files:
   - scripts/ci/systemd/rta-nightly.service
   - scripts/ci/systemd/rta-nightly.timer
   - scripts/lib/rta-nightly-watch.js
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-23
 ---
 
 # RTA in CI
@@ -26,7 +26,7 @@ Three guards keep it from running on a push that can't change what it tests:
 | Release bot push | The release workflow pushes its version bump to the same branch as the bot. A manual dispatch on that branch still runs the suite |
 | `concurrency` with `cancel-in-progress: false` | Concurrency is decided before any job runs, so with `true` a docs push would cancel a run started by an earlier code push and then skip itself, leaving that code untested. A skipped run costs seconds |
 
-CI starts a fresh test server on the runner's host for each run and reads the server's URL, logins and fixture values from the host when the server starts, so no fixture value is kept in GitHub. It needs three repository secrets: `RTA_TEST_SERVER_SSH_KEY` (the private key of the host's restricted account), `RTA_TEST_SERVER_KNOWN_HOSTS` (the host's `known_hosts` line) and `RTA_TEST_SERVER_SSH_TARGET` (`user@address`). Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. The preflight verifies the fixture before the build and device deployment.
+CI starts a fresh test server on the runner's host for each run and reads the server's URL, logins and fixture values from the host when the server starts, so no fixture value is kept in GitHub. It needs three repository secrets: `RTA_TEST_SERVER_SSH_KEY` (the private key of the host's restricted account), `RTA_TEST_SERVER_KNOWN_HOSTS` (the host's `known_hosts` line) and `RTA_TEST_SERVER_SSH_TARGET` (`user@address`). Set the `RTA_CI_PASSWORDLESS` Actions variable to `true` only when the main account is meant to have an empty password. The preflight verifies the fixture before the build and device deployment. It checks the content as the screenshot user too, so the host must also send that login, and a gap in that account stops the run.
 
 Each self-hosted job starts with a fresh `.git` (the RTA job) or an empty workspace (the device job), because the runner's work folder persists between jobs.
 

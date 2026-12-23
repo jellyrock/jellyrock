@@ -4,6 +4,9 @@
 # docs/dev/definition-of-done.md.
 
 dialogs:
+  details-more-menu: >-
+    The row of buttons on an item's page fits 8 and an item has at most 8, so this menu cannot open
+    in a release
   player-more-menu: >-
     The row of player buttons fits 9 and a video has at most 7, so this menu cannot open in a
     release

@@ -36,8 +36,6 @@ Move along the row with **Left** and **Right**, and press **OK** to select. A bu
 - **Chapters:** open the video's chapter list.
 - **LIVE:** on a live channel, go back to the live broadcast. See [Live TV and recordings](live-tv.md).
 
-When the row doesn't fit on screen, the last buttons move into a **More** menu.
-
 Two more buttons sit at the right of the bar. The gear lowers the quality for this video and sets **Repeat**, and the info button opens **Playback Info**. See [Watch in original quality](original-quality.md).
 
 ## Repeat
