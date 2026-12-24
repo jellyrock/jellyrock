@@ -206,6 +206,31 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     const albums = await inLibraries('music', { includeItemTypes: 'MusicAlbum' });
     return albums.some((album) => !album.ImageTags?.Primary);
   });
+  await check('song-lyrics', async () => {
+    requireValid(views);
+    const songs = await inLibraries('music', { includeItemTypes: 'Audio' });
+    return songs.some((song) => song.HasLyrics === true);
+  });
+  await check('music-videos', async () => {
+    requireValid(views);
+    return (await inLibraries('musicvideos', { includeItemTypes: 'MusicVideo' })).length > 0;
+  });
+  // The version picked for one episode carries to the next, so every episode needs a choice.
+  await check('show-versions', async () => {
+    requireValid(views);
+    const shows = new Map();
+    const episodes = await inLibraries('tvshows', {
+      includeItemTypes: 'Episode',
+      fields: 'MediaSourceCount',
+    });
+    for (const { SeriesId, MediaSourceCount } of episodes) {
+      requireValid(text(SeriesId));
+      shows.set(SeriesId, [...(shows.get(SeriesId) ?? []), MediaSourceCount]);
+    }
+    return [...shows.values()].some(
+      (counts) => counts.length > 1 && counts.every((versions) => versions > 1),
+    );
+  });
   await check('playlist', async () => {
     const found = [];
     for (const { Id } of (await items({ includeItemTypes: 'Playlist' })).Items) {
@@ -225,6 +250,14 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     for (const { Id } of await inLibraries('homevideos', { includeItemTypes: 'PhotoAlbum' })) {
       const photos = await items({ parentId: Id, includeItemTypes: 'Photo', limit: 2 });
       if (photos.Items.length > 1) return true;
+    }
+    return false;
+  });
+  await check('home-video-folder', async () => {
+    requireValid(views);
+    for (const { Id } of await inLibraries('homevideos', { includeItemTypes: 'Folder' })) {
+      const videos = await items({ parentId: Id, includeItemTypes: 'Video', limit: 1 });
+      if (videos.Items.length > 0) return true;
     }
     return false;
   });
@@ -553,6 +586,14 @@ async function inspectFixture(timeoutMs) {
       const data = await movies({ fields: 'MediaSources' });
       requireValid(Array.isArray(data.Items));
       return jellyfin.selectBitrateCapMovie(data.Items) !== null;
+    });
+    await check('mpeg-2-video', async () => {
+      const videos = await items({ includeItemTypes: 'Video', fields: 'MediaStreams' });
+      return videos.Items.some((video) =>
+        (video.MediaStreams ?? []).some(
+          ({ Type, Codec }) => Type === 'Video' && Codec === 'mpeg2video',
+        ),
+      );
     });
     const tracks = async () => {
       if (audio) return audio;
