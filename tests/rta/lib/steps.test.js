@@ -1289,6 +1289,33 @@ describe('scrollFocus', () => {
     }));
   };
 
+  // A device whose index shows up some time after each press: `latencyMs` for every key,
+  // or `latencies[n]` for the n-th key sent. Up from index 0 leaves the list, as Up from
+  // Home's row 0 releases focus to the overhang, and the index keeps its last value.
+  // On the fake clock, because the walk's decisions are about elapsed time and the
+  // delays that matter are device-sized (around a second).
+  function slowDevice({ latencyMs, latencies = [], dropPress = 0, start = 0 }) {
+    const device = { index: start, sent: [], escaped: false };
+    sendKeypress.mockImplementation(async (key) => {
+      device.sent.push(key);
+      const n = device.sent.length;
+      if (n === dropPress) return; // the swallowed key
+      setTimeout(
+        () => {
+          if (key === 'Up' && device.index === 0) device.escaped = true;
+          else device.index += key === 'Down' ? 1 : -1;
+        },
+        latencies[n - 1] ?? latencyMs,
+      );
+    });
+    getValue.mockImplementation(async () => ({ found: true, value: device.index }));
+    getFocusedNode.mockImplementation(async () => ({
+      node: { subtype: 'MarkupGrid' },
+      keyPath: device.escaped ? '#overhang' : '#scene.#g',
+    }));
+    return device;
+  }
+
   beforeEach(() => {
     getValue.mockReset();
     sendKeypress.mockReset().mockResolvedValue(undefined);
@@ -1374,6 +1401,7 @@ describe('scrollFocus', () => {
       forwardKey: 'Right',
       keyIntervalMs: 0,
       interval: 1,
+      dropWaitMs: 20,
     });
 
     expect(walk).toMatchObject({ from: 0, to: 3, pressed: 3, recovered: 1 });
@@ -1385,9 +1413,9 @@ describe('scrollFocus', () => {
     // THE regression this locks down. The zero-latency device above cannot see it: its
     // correction lands before the next read, so the guard is never asked to hold twice.
     // Model a device where a press takes three polls to apply, and drop exactly one key.
-    // Before the `lastSeen` reset, the tick after a correction still read the pre-press
-    // index, scored it as "stuck and short", and pressed AGAIN: two corrections for one
-    // lost key. The walk then returned reporting the target while a fifth press was still
+    // Before the wait started again on each correction, the tick after one still read the
+    // pre-press index, scored it as "stuck and short", and pressed AGAIN: two corrections for
+    // one lost key. The walk then returned reporting the target while a fifth press was still
     // in flight, and the list settled one PAST it: a denominator that moved after
     // `scrollFocus` said it had not, which is the whole defect the scripted workload exists
     // to remove.
@@ -1415,6 +1443,7 @@ describe('scrollFocus', () => {
       backKey: 'Left',
       keyIntervalMs: 0,
       interval: 1,
+      dropWaitMs: 20,
     });
 
     expect(walk).toMatchObject({ from: 0, to: 3, pressed: 3, recovered: 1 });
@@ -1424,34 +1453,34 @@ describe('scrollFocus', () => {
     expect(index).toBe(3);
   });
 
-  describe('stepped', () => {
-    // A device whose index shows up some time after each press: `latencyMs` for every key,
-    // or `latencies[n]` for the n-th key sent. Up from index 0 leaves the list, as Up from
-    // Home's row 0 releases focus to the overhang, and the index keeps its last value.
-    // On the fake clock, because the walk's decisions are about elapsed time and the
-    // delays that matter are device-sized (around a second).
-    function slowDevice({ latencyMs, latencies = [], dropPress = 0, start = 0 }) {
-      const device = { index: start, sent: [], escaped: false };
-      sendKeypress.mockImplementation(async (key) => {
-        device.sent.push(key);
-        const n = device.sent.length;
-        if (n === dropPress) return; // the swallowed key
-        setTimeout(
-          () => {
-            if (key === 'Up' && device.index === 0) device.escaped = true;
-            else device.index += key === 'Down' ? 1 : -1;
-          },
-          latencies[n - 1] ?? latencyMs,
-        );
-      });
-      getValue.mockImplementation(async () => ({ found: true, value: device.index }));
-      getFocusedNode.mockImplementation(async () => ({
-        node: { subtype: 'MarkupGrid' },
-        keyPath: device.escaped ? '#overhang' : '#scene.#g',
-      }));
-      return device;
-    }
+  describe('a burst on a device slower than its poll', () => {
+    const burstTo = (opts) =>
+      onFakeClock(() =>
+        scrollFocus({ keyPath: '#g.itemFocused', forwardKey: 'Down', backKey: 'Up', ...opts }),
+      );
 
+    it('waits for a late key instead of sending it again', async () => {
+      // The second key takes 900 ms, so the index stands still for two polls while it is on the
+      // way. A walk that called that a drop sent it again, returned on the first copy, and the
+      // second left the index one past the target: OK then opened the tile next to it.
+      const device = slowDevice({ latencyMs: 300, latencies: [300, 900] });
+      const walk = await burstTo({ target: 2 });
+      expect(walk).toEqual({ from: 0, to: 2, pressed: 2, recovered: 0 });
+      expect(device.sent).toEqual(['Down', 'Down']);
+      expect(device.index).toBe(2);
+    });
+
+    it('waits out a re-sent key that was only late, and walks back when it lands', async () => {
+      // Past the drop wait, a late key cannot be told from a lost one, so both copies land.
+      const device = slowDevice({ latencyMs: 100, latencies: [100, 2100] });
+      const walk = await burstTo({ target: 2 });
+      expect(device.sent).toEqual(['Down', 'Down', 'Down', 'Up']);
+      expect(walk).toEqual({ from: 0, to: 2, pressed: 2, recovered: 2 });
+      expect(device.index).toBe(2);
+    });
+  });
+
+  describe('stepped', () => {
     const stepTo = (opts) =>
       onFakeClock(() =>
         scrollFocus({

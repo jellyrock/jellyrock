@@ -1231,9 +1231,9 @@ async function walkHomeRowsTo(list, { row, col }, collectionType) {
   // library: the gate read the right cell, and the press landed on the next one.
   //
   // `scrollFocus` sends the exact distance as one burst and re-presses only for a key it
-  // can prove was dropped (the index unchanged across a whole tick), so it cannot stack a
-  // press on an in-flight one. The rule is in `tests/rta/lib/CLAUDE.md` ("A walk presses
-  // through `scrollFocus`").
+  // takes as dropped (the index still for `STEPPED_DROP_WAIT_MS`), and it waits out a re-sent
+  // key's late copy, so it does not end past the tile. The rule is in
+  // `tests/rta/lib/CLAUDE.md` ("A walk presses through `scrollFocus`").
   //
   // `recovered` is returned so the fix stays measurable: it counts keys this walk had to
   // re-send, which is the number that should now be the only source of drift here.

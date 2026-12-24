@@ -1692,11 +1692,11 @@ export async function stopPlayback() {
 export const SCROLL_KEY_INTERVAL_MS = 150;
 
 /**
- * How long a stepped walk waits for the index to leave its pre-press value before it
- * concludes the key was dropped and sends it again.
+ * How long a walk waits for the index to move before it concludes the key was dropped and
+ * sends it again. One rule for both of `scrollFocus`'s modes, the burst and the stepped walk.
  *
  * A Limit: it has to clear the device's slowest honest answer, or a slow key reads as a
- * dropped one and the re-press is the overshoot the stepped mode exists to prevent.
+ * dropped one and the re-press overshoots.
  * Measured 2026-12-13 on Roku OS 16.0.4 with a probe that times one key from its ECP send
  * to the first read showing the index changed, 24 presses per device and axis, idle,
  * against the local test server. Home's `rowItemFocused` (Down, Up) took at most 393 ms on
@@ -1705,10 +1705,11 @@ export const SCROLL_KEY_INTERVAL_MS = 150;
  * 429 ms. 1000 ms is more than twice the slowest. The 2026-10-08 measurement on `.177`
  * (Roku OS 15.3.4, at most 444 ms) agrees.
  *
- * A dropped key costs this long once. A late key that it misreads as dropped is
- * caught by the walk's settle and focus check (see `steppedWalk`), and a device slower than
- * this on every key fails the walk with a message naming this constant. That device is a
- * fact to re-measure, not a number to raise quietly.
+ * A dropped key costs this long to notice, and as long again to settle after the re-press. A
+ * late key that it misreads as dropped is caught by that settle, and in a stepped walk by its
+ * focus check too (see `steppedWalk`). A device slower than this on every key fails a stepped
+ * walk with a message naming this constant. That device is a fact to re-measure, not a number
+ * to raise quietly.
  */
 export const STEPPED_DROP_WAIT_MS = 1000;
 
@@ -1725,26 +1726,24 @@ export const STEPPED_DROP_WAIT_MS = 1000;
  * between runs cannot be compared, which is what retired the hand-driven method this
  * replaces). A burst alone is fast and inexact (a dropped key silently shortens the trip); a
  * per-poll walk is exact and slow. Bursting and then reconciling gets both: the common case
- * costs `steps * interval` ms and lands exactly, and only the dropped keys pay a poll.
+ * costs `steps * interval` ms and lands exactly, and only a dropped key pays the drop wait.
  *
  * ## Why the reconciliation waits for the index to STOP moving
  *
  * The device is still working through the burst when the gate opens, so an index short of
  * `target` does not mean a key was lost; it usually means the queue has not drained. A
  * corrective press there is sent on top of one already in flight and overshoots, after which
- * the correction reverses and oscillates. So a press is only sent once the index has been
- * observed UNCHANGED across a tick: still-moving means wait, stuck-and-short means a key
- * really was dropped. It sits out its first tick for the same reason.
+ * the correction reverses and oscillates. So a press is only sent once the index has stood
+ * still for `dropWaitMs`: still-moving means wait, stuck-and-short means a key was dropped.
  *
- * **That rule has to be re-armed after every corrective press, not only the first.** A
- * correction is itself a key in flight, so the tick after one fires sees the index still
- * unchanged, and treating that as "stuck and short" presses again on top of it, which is
- * the overshoot this whole gate exists to avoid, one step later. Clearing `lastSeen`
- * makes the next tick re-establish an unchanged observation before it may press again, so
- * each correction gets a full poll interval to land. Modelled in the unit tests by a device
- * that applies presses with LATENCY: without the reset, one dropped key out of three drew
- * two corrections and left the list one index past the target, with `scrollFocus` reporting
- * the target it had asked for: a denominator that moved after the walk said it had not.
+ * **That wait starts again after every corrective press.** A correction is itself a key in
+ * flight, so the tick after one fires sees the index still unchanged, and pressing again then
+ * overshoots one step later. The unit tests model it with a device that applies presses with
+ * LATENCY.
+ *
+ * **A walk that re-sent a key settles before it returns:** the index must stand on the target
+ * for one more `dropWaitMs`. A key can be later than the drop wait, and then both copies land
+ * and the second one moves the index off the target after the first has reached it.
  *
  * Returns what it actually did, because the caller has to be able to say so: a workload is
  * only "fixed" if the run can report the distance it traveled. `to` is the index READ at
@@ -1759,16 +1758,13 @@ export const STEPPED_DROP_WAIT_MS = 1000;
  * reads keeps RETAINING its last value after that, so a wrong press can leave the screen
  * without anything reading as wrong. A stepped walk presses ONE key, then waits for the
  * index to leave its pre-press value before it decides anything, so a press is never sent
- * while an earlier one is still unseen. It re-presses only when the index has stayed put for
- * `dropWaitMs`, well beyond the device's measured delay (see `STEPPED_DROP_WAIT_MS`), and
- * counts that in `recovered`. The cost is one round trip of waiting per index unit instead
- * of `keyIntervalMs`, which is why it is opt-in: a scripted scroll that must run fast stays
- * on the burst.
+ * while an earlier one is still unseen. It re-presses by the burst's rule, after `dropWaitMs`
+ * with no movement (see `STEPPED_DROP_WAIT_MS`), and counts that in `recovered`. The cost is
+ * one round trip of waiting per index unit instead of `keyIntervalMs`, which is why it is
+ * opt-in: a scripted scroll that must run fast stays on the burst.
  *
  * A stepped walk must name `within`, the list it may not leave, and it ends by checking that
- * focus is still there: an index that keeps its last value cannot show that a key left. A
- * walk that re-sent a key also settles for one quiet `dropWaitMs` before it returns, in case
- * the key was late rather than dropped and its copy is still on the way.
+ * focus is still there: an index that keeps its last value cannot show that a key left.
  *
  * ## `stride`: one press is not always one index
  *
@@ -1794,8 +1790,8 @@ export const STEPPED_DROP_WAIT_MS = 1000;
  * @param {boolean} [opts.stepped]   press ONE key at a time instead of a burst; see below
  * @param {string} [opts.within]     stepped only, and required there: the id of the list
  *                                   focus must still be inside when the walk ends
- * @param {number} [opts.dropWaitMs] stepped only: how long an unmoved index is taken as a
- *                                   dropped key; defaults to `STEPPED_DROP_WAIT_MS`
+ * @param {number} [opts.dropWaitMs] how long an unmoved index is taken as a dropped key;
+ *                                   defaults to `STEPPED_DROP_WAIT_MS`
  * @param {number} [opts.keyIntervalMs] burst cadence; defaults to `SCROLL_KEY_INTERVAL_MS`
  * @param {number} [opts.timeout]    burst: budget for the reconciliation, once the burst is
  *                                   sent. Stepped: budget for the whole walk.
@@ -1881,25 +1877,29 @@ export async function scrollFocus({
 
   let recovered = 0;
   let lastSeen = null;
-  const landed = await waitFor(keyPath, (v) => select(v) === target, {
+  let quietSince = 0;
+  const quiet = () => Date.now() - quietSince >= dropWaitMs;
+  // Once a key was re-sent, reaching the target is not the end: its first copy may still land.
+  const arrived = (v) => select(v) === target && (!recovered || (lastSeen === target && quiet()));
+  const landed = await waitFor(keyPath, arrived, {
     read,
     timeout,
     interval,
     label: `${name}: index settled at ${target}`,
     action: async () => {
       const cur = select(await read(keyPath));
-      if (typeof cur !== 'number' || cur === target) return;
-      // Still draining the burst: do not press on top of a key already in flight.
+      if (typeof cur !== 'number') return;
       if (cur !== lastSeen) {
         lastSeen = cur;
+        quietSince = Date.now();
         return;
       }
+      // Still draining the burst, or settling: do not press on top of a key in flight.
+      if (cur === target || !quiet()) return;
       recovered++;
       await press(cur < target ? forwardKey : backKey);
-      // Re-arm the "unchanged across a tick" rule: the press sent a moment ago is now itself
-      // in flight, and the next tick will still read the pre-press index. Without this the
-      // guard decays into "press every tick until it moves" (see the docblock).
-      lastSeen = null;
+      // That press is now in flight itself, so it gets the whole wait too.
+      quietSince = Date.now();
     },
   });
   return { from, to: select(landed), pressed: Math.abs(delta) / stride, recovered };
