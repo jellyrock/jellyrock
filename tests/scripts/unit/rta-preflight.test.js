@@ -72,7 +72,9 @@ const contentMovie = item('content-movie', {
   PartCount: 2,
 });
 const isContentMovies = (query) => query.fields?.startsWith('Chapters,');
-const VIEWS = ['movies', 'music', 'livetv', 'tvshows', 'homevideos', 'boxsets'];
+const VIEWS = ['movies', 'music', 'musicvideos', 'livetv', 'tvshows', 'homevideos', 'boxsets'];
+const episode = (Id, SeriesId, MediaSourceCount) => item(Id, { SeriesId, MediaSourceCount });
+const isLyricsRead = (query) => query.parentId === 'music' && query.includeItemTypes === 'Audio';
 
 async function fixture(run, override = () => false) {
   const calls = [];
@@ -125,6 +127,17 @@ async function fixture(run, override = () => false) {
         }
         if (query.includeItemTypes === 'BoxSet') return send(list([item('collection')]));
         if (query.parentId === 'collection') return send(list([item('member')]));
+        if (query.includeItemTypes === 'MusicVideo') return send(list([item('music-video')]));
+        if (query.includeItemTypes === 'Episode') {
+          return send(list([episode('one', 'show', 2), episode('two', 'show', 2)]));
+        }
+        if (query.includeItemTypes === 'Folder') return send(list([item('folder')]));
+        if (query.includeItemTypes === 'Video') {
+          return send(
+            list([item('video', { MediaStreams: [{ Type: 'Video', Codec: 'mpeg2video' }] })]),
+          );
+        }
+        if (isLyricsRead(query)) return send(list([item('song', { HasLyrics: true })]));
         if (query.includeItemTypes === 'PhotoAlbum') return send(list([item('album')]));
         if (query.parentId === 'album') return send(list([item('photo-1'), item('photo-2')]));
         if (query.includeItemTypes === 'Series')
@@ -245,7 +258,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(43);
+      expect(Object.keys(outcomes(result))).toHaveLength(48);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -373,9 +386,13 @@ describe('RTA preflight on a loopback fixture', () => {
     'movie-collection',
     'show-collection',
     'album-without-picture',
+    'song-lyrics',
+    'music-videos',
+    'show-versions',
     'playlist',
     'playlist-songs-and-videos',
     'photo-album',
+    'home-video-folder',
     'favorite-kinds',
     'hero-movie',
     'hero-backdrop',
@@ -564,6 +581,25 @@ describe('RTA preflight on a loopback fixture', () => {
       list([item('song', { MediaType: 'Audio' })]),
     ],
     ['photo-album', (query) => query.parentId === 'album', list([item('photo-1')])],
+    ['song-lyrics', isLyricsRead, list([item('song', { HasLyrics: false })])],
+    ['music-videos', (query) => query.includeItemTypes === 'MusicVideo', list([])],
+    [
+      'show-versions',
+      (query) => query.includeItemTypes === 'Episode',
+      list([episode('one', 'show', 2), episode('two', 'show', 1)]),
+    ],
+    [
+      'show-versions',
+      (query) => query.includeItemTypes === 'Episode',
+      list([episode('one', 'show', 2), episode('one', 'other-show', 2)]),
+    ],
+    ['home-video-folder', (query) => query.includeItemTypes === 'Folder', list([])],
+    ['home-video-folder', (query) => query.parentId === 'folder', list([])],
+    [
+      'mpeg-2-video',
+      (query) => query.includeItemTypes === 'Video' && query.fields === 'MediaStreams',
+      list([item('video', { MediaStreams: [{ Type: 'Video', Codec: 'h264' }] })]),
+    ],
     ['favorite-kinds', (query) => query.includeItemTypes === 'Series', list([])],
   ])('reports %s missing when the server lacks it', async (name, matches, reply) => {
     await fixture(

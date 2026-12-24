@@ -126,7 +126,10 @@ export const FIXTURE_NEEDS = Object.freeze({
   'two-versions-one-partly-watched': {
     what: 'A movie with two versions and one of them partly watched',
   },
-  'show-with-two-versions': { what: 'A series whose episodes have two versions' },
+  'show-with-two-versions': {
+    what: 'A series whose episodes have two versions',
+    provedBy: ['show-versions'],
+  },
   'several-parts': { what: 'A movie in more than one part', provedBy: ['several-parts'] },
   'special-feature': { what: 'A movie with a special feature', provedBy: ['special-feature'] },
   'local-trailer': { what: 'A movie with a local trailer', provedBy: ['local-trailer'] },
@@ -148,15 +151,18 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A playlist with songs and videos',
     provedBy: ['playlist-songs-and-videos'],
   },
-  'music-video-library': { what: 'A music video library' },
-  'home-video-folders': { what: 'A home video library with folders' },
+  'music-video-library': { what: 'A music video library', provedBy: ['music-videos'] },
+  'home-video-folders': {
+    what: 'A home video library with folders',
+    provedBy: ['home-video-folder'],
+  },
   'photo-library': {
     what: 'A home videos and photos library with photos in it',
     provedBy: ['photo-album'],
   },
   'photo-album': { what: 'A photo album', provedBy: ['photo-album'] },
   'photo-camera-details': { what: 'A photo with camera details' },
-  lyrics: { what: 'A song with lyrics' },
+  lyrics: { what: 'A song with lyrics', provedBy: ['song-lyrics'] },
   // Live TV
   'live-tv-guide': {
     what: 'A Live TV tuner or channel list with several channels and guide data',
@@ -218,7 +224,7 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A video with a TrueHD default track and a Dolby Digital track in the same language',
   },
   // Video formats
-  'mpeg-2': { what: 'An MPEG-2 video' },
+  'mpeg-2': { what: 'An MPEG-2 video', provedBy: ['mpeg-2-video'] },
   'mpeg-4-part-2': { what: 'An MPEG-4 Part 2 video' },
   'above-supported-level': { what: "A video above the Roku's supported level" },
   anamorphic: { what: 'An anamorphic video' },
