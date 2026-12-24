@@ -16,6 +16,7 @@ import {
 } from './jellyfin.js';
 
 const ROLE = 'viewer';
+const SUFFIX = /^-[0-9a-f]{8}$/;
 
 /** Why a case skips when `canMakeViewer()` answers false. */
 export const NEEDS_ADMIN = 'makes an account of its own, and this user is not an administrator';
@@ -30,26 +31,44 @@ export async function canMakeViewer(session) {
 }
 
 /**
- * Delete this Roku's test account when the server has it. The name holds the Roku's own key, so
- * two Rokus on one server never delete each other's.
+ * This Roku's test accounts: the whole name is the Roku's own key, alone or followed by a hyphen
+ * and 8 hex digits, so two Rokus on one server never touch each other's, or a person's.
  */
-export async function removeViewer(admin) {
+async function viewersOf(admin) {
   const users = await getJson(`${admin.serverUrl}/Users`, tokenHeader(admin.token));
   const name = sessionDeviceId(ROLE);
-  for (const { Id } of users.filter((user) => user.Name === name)) {
-    await deleteRequest(admin, `/Users/${Id}`);
+  return users.filter(
+    ({ Name }) => Name === name || (Name.startsWith(name) && SUFFIX.test(Name.slice(name.length))),
+  );
+}
+
+/**
+ * Switch off this Roku's test account, so nobody can sign in to it. It is not deleted: see
+ * `newViewer()`, which deletes it once the next one exists.
+ */
+export async function retireViewer(admin) {
+  const headers = { ...tokenHeader(admin.token), 'Content-Type': 'application/json' };
+  for (const { Id, Policy } of await viewersOf(admin)) {
+    if (Policy.IsDisabled) continue;
+    await postJson(`${admin.serverUrl}/Users/${Id}/Policy`, headers, {
+      ...Policy,
+      IsDisabled: true,
+    });
   }
 }
 
 /**
  * A new account, hidden from the sign-in screen, and its session. It replaces the one an earlier
- * case or a killed run left. Call `removeViewer()` when the spec ends. `rights` are fields of
+ * case or a killed run left. Call `retireViewer()` when the spec ends. `rights` are fields of
  * Jellyfin's user policy to set on it, such as `{ EnableContentDeletion: true }`.
+ *
+ * The older account is deleted only after the new one exists. Jellyfin gives a deleted newest
+ * account's number, and the watch history kept under it, to the next account
+ * (jellyfin/jellyfin#18698), so the newest is never deleted.
  */
 export async function newViewer(admin, rights = {}) {
-  await removeViewer(admin);
   const headers = { ...tokenHeader(admin.token), 'Content-Type': 'application/json' };
-  const username = sessionDeviceId(ROLE);
+  const username = `${sessionDeviceId(ROLE)}-${crypto.randomBytes(4).toString('hex')}`;
   const password = crypto.randomBytes(18).toString('base64url');
   const user = await postJson(`${admin.serverUrl}/Users/New`, headers, {
     Name: username,
@@ -60,6 +79,9 @@ export async function newViewer(admin, rights = {}) {
     ...rights,
     IsHidden: true,
   });
+  for (const { Id } of await viewersOf(admin)) {
+    if (Id !== user.Id) await deleteRequest(admin, `/Users/${Id}`);
+  }
   return authenticate({ url: admin.serverUrl, username, password }, { role: ROLE });
 }
 

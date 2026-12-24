@@ -17,7 +17,8 @@
  *           state back. A killed run does not: on the demo, the hourly reset does.
  *  - viewer: optional rights, fields of Jellyfin's user policy. The screen is then drawn as an
  *           account made for it, which sees what the consumer's own account sees plus those
- *           rights, and is removed after the screen, so no right is left on a shared account.
+ *           rights, and is switched off after the screen and replaced by the next one, so no right is
+ *           left on a shared account.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -51,7 +52,7 @@ import {
   searchSubtitles,
   trickplayAvailable,
 } from './lib/jellyfin.js';
-import { canMakeViewer, NEEDS_ADMIN, newViewerLike, removeViewer } from './lib/viewer.js';
+import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
 import {
@@ -378,11 +379,11 @@ export const PLAYBACK_FIXTURE = {
 
 /**
  * Run `body` between a screen's `setup` and `teardown` (see the header). A screen with a `viewer`
- * gets its account first and loses it last, and `setup`, `body` and `teardown` are all passed the
- * context holding that account's session. The teardown and the removal run even when an earlier
- * step fails, so a half-made change is put back. The first error is the one thrown, since it
- * names what went wrong with the screen, and a later one is printed. Both registry consumers call
- * this.
+ * gets its account first and has it switched off last, and `setup`, `body` and `teardown` are all
+ * passed the context holding that account's session. The teardown and the switch-off run even
+ * when an earlier step fails, so a half-made change is put back. The first error is the one thrown,
+ * since it names what went wrong with the screen, and a later one is printed. Both registry
+ * consumers call this.
  */
 export async function withScreenState(screen, ctx, body) {
   let at = ctx;
@@ -399,7 +400,7 @@ export async function withScreenState(screen, ctx, body) {
     failed = true;
     failure = e;
   }
-  const undo = [screen.teardown, screen.viewer && ((at) => removeViewer(at.admin))];
+  const undo = [screen.teardown, screen.viewer && ((at) => retireViewer(at.admin))];
   for (const step of undo.filter(Boolean)) {
     try {
       await step(at);

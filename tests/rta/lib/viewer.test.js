@@ -1,11 +1,11 @@
 /**
- * Hardware-free gate on the account a test makes for itself: it deletes accounts, so what it may
- * delete is checked against a real local HTTP server.
+ * Hardware-free gate on the account a test makes for itself: it deletes and switches off accounts, so
+ * which ones is checked against a real local HTTP server.
  */
 import http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sessionDeviceId } from './jellyfin.js';
-import { canMakeViewer, newViewer, newViewerLike, removeViewer } from './viewer.js';
+import { canMakeViewer, newViewer, newViewerLike, retireViewer } from './viewer.js';
 
 const MINE = sessionDeviceId('viewer');
 const ANOTHER_ROKUS = sessionDeviceId('viewer', 'another-roku');
@@ -14,6 +14,8 @@ let server;
 let admin;
 let users;
 let nextId;
+/** Watch data by the account's number, as Jellyfin keeps it. */
+let history;
 
 /** The parts of Jellyfin's user API the helper calls, over the `users` list. */
 function answer(method, path, body) {
@@ -23,7 +25,9 @@ function answer(method, path, body) {
   if (path === '/Users') return [200, users];
   if (path === '/Users/New') {
     const made = { Id: `new${nextId++}`, Policy: { IsHidden: false, EnableAllFolders: true } };
-    users.push({ ...made, Name: body.Name, password: body.Password });
+    // Jellyfin numbers a new account one above the highest in use.
+    const number = Math.max(...users.map((u) => u.number)) + 1;
+    users.push({ ...made, number, Name: body.Name, password: body.Password });
     return [200, { ...made, Name: body.Name }];
   }
   if (path === '/Users/AuthenticateByName') {
@@ -58,19 +62,24 @@ afterAll(() => new Promise((r) => server.close(r)));
 
 beforeEach(() => {
   nextId = 1;
+  history = new Map();
   users = [
-    { Id: 'admin', Name: 'admin', Policy: { IsAdministrator: true } },
-    { Id: 'person', Name: 'viewer', Policy: { IsAdministrator: false } },
-    { Id: 'other', Name: ANOTHER_ROKUS, Policy: {} },
+    { Id: 'admin', number: 1, Name: 'admin', Policy: { IsAdministrator: true } },
+    { Id: 'person', number: 2, Name: 'viewer', Policy: { IsAdministrator: false } },
+    { Id: 'other', number: 3, Name: ANOTHER_ROKUS, Policy: {} },
   ];
 });
 
 const ids = () => users.map((u) => u.Id);
+const byId = (id) => users.find((u) => u.Id === id);
+const historyOf = (id) => history.get(byId(id).number) ?? [];
+const NAMED = new RegExp(`^${MINE}-[0-9a-f]{8}$`);
 
 describe('a test account', () => {
   it('is made hidden, keeps the rest of its policy, and is signed in', async () => {
     const viewer = await newViewer(admin);
-    expect(viewer).toMatchObject({ userId: 'new1', username: MINE, token: 'viewer-token' });
+    expect(viewer).toMatchObject({ userId: 'new1', token: 'viewer-token' });
+    expect(viewer.username).toMatch(NAMED);
     expect(viewer.serverUrl).toBe(admin.serverUrl);
     expect(users.find((u) => u.Id === 'new1').Policy).toEqual({
       IsHidden: true,
@@ -87,19 +96,37 @@ describe('a test account', () => {
     });
   });
 
-  it('replaces the one an earlier case left, so it starts with no history', async () => {
+  it('starts with no history, although the one before it had one', async () => {
+    const first = await newViewer(admin);
+    history.set(byId(first.userId).number, ['a film']);
+    const second = await newViewer(admin);
+    expect(historyOf(second.userId)).toEqual([]);
+  });
+
+  it('replaces the one an earlier case left', async () => {
     await newViewer(admin);
     const second = await newViewer(admin);
     expect(second.userId).toBe('new2');
     expect(ids()).toEqual(['admin', 'person', 'other', 'new2']);
   });
 
-  it("is the only account removed: not a person's, nor another Roku's", async () => {
+  it('replaces one that has the Roku key alone as its name', async () => {
+    users.push({ Id: 'earlier', number: 4, Name: MINE, Policy: {} });
     await newViewer(admin);
-    await removeViewer(admin);
-    expect(ids()).toEqual(['admin', 'person', 'other']);
-    await removeViewer(admin);
-    expect(ids()).toEqual(['admin', 'person', 'other']);
+    expect(ids()).toEqual(['admin', 'person', 'other', 'new1']);
+  });
+
+  it("is the only account switched off, and none is deleted: not a person's, nor another Roku's", async () => {
+    users.push({ Id: 'lookalike', number: 4, Name: `${MINE}-by-hand`, Policy: {} });
+    const { userId } = await newViewer(admin);
+    await retireViewer(admin);
+    expect(ids()).toEqual(['admin', 'person', 'other', 'lookalike', userId]);
+    expect(users.filter((u) => u.Policy.IsDisabled).map((u) => u.Id)).toEqual([userId]);
+    expect(byId(userId).Policy).toEqual({
+      IsHidden: true,
+      EnableAllFolders: true,
+      IsDisabled: true,
+    });
   });
 
   it("copies the access of the session's account, adds the rights, and is hidden", async () => {

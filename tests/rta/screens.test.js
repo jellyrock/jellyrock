@@ -27,14 +27,14 @@ import {
 } from './screens.js';
 import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
-import { canMakeViewer, newViewerLike, removeViewer } from './lib/viewer.js';
+import { canMakeViewer, newViewerLike, retireViewer } from './lib/viewer.js';
 
 // The account helpers have their own gate (`lib/viewer.test.js`); here only the calls matter.
 vi.mock('./lib/viewer.js', () => ({
   NEEDS_ADMIN: 'not an administrator',
   canMakeViewer: vi.fn(),
   newViewerLike: vi.fn(),
-  removeViewer: vi.fn(),
+  retireViewer: vi.fn(),
 }));
 
 const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${label} unmet` });
@@ -549,37 +549,37 @@ describe('withScreenState', () => {
     beforeEach(() => {
       order = [];
       vi.mocked(newViewerLike).mockReset().mockResolvedValue(made);
-      vi.mocked(removeViewer)
+      vi.mocked(retireViewer)
         .mockReset()
-        .mockImplementation(async () => order.push('remove'));
+        .mockImplementation(async () => order.push('retire'));
     });
 
-    it("gives setup, the body and teardown the made account's session, then removes it", async () => {
+    it("gives setup, the body and teardown the made account's session, then switches it off", async () => {
       const step = (name) => async (at) => order.push(`${name} ${at.session.userId}`);
       await withScreenState(
         screen({ viewer: rights, setup: step('setup'), teardown: step('teardown') }),
         ctx,
         step('body'),
       );
-      expect(order).toEqual(['setup made', 'body made', 'teardown made', 'remove']);
+      expect(order).toEqual(['setup made', 'body made', 'teardown made', 'retire']);
       expect(newViewerLike).toHaveBeenCalledWith(ctx.admin, own, rights);
-      expect(removeViewer).toHaveBeenCalledWith(ctx.admin);
+      expect(retireViewer).toHaveBeenCalledWith(ctx.admin);
       expect(ctx.session).toBe(own);
     });
 
-    it("removes the account when the body fails, and keeps the body's error", async () => {
+    it("switches the account off when the body fails, and keeps the body's error", async () => {
       await expect(
         withScreenState(screen({ viewer: rights }), ctx, async () => {
           throw new Error('nav failed');
         }),
       ).rejects.toThrow('nav failed');
-      expect(order).toEqual(['remove']);
+      expect(order).toEqual(['retire']);
     });
 
     it('is not needed by a screen without one, which gets the context unchanged', async () => {
       expect(await withScreenState(screen(), ctx, async (at) => at)).toBe(ctx);
       expect(newViewerLike).not.toHaveBeenCalled();
-      expect(removeViewer).not.toHaveBeenCalled();
+      expect(retireViewer).not.toHaveBeenCalled();
     });
   });
 });
