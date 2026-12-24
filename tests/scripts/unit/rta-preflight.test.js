@@ -57,12 +57,14 @@ const subtitle = (Language, IsExternal) => ({
   IsTextSubtitleStream: true,
 });
 const audio = (Language, Title) => ({ Type: 'Audio', Language, Title });
+const pictureSubtitle = { ...subtitle('eng', true), IsTextSubtitleStream: false };
 const contentMovie = item('content-movie', {
   UserData: { PlaybackPositionTicks: 1 },
   Chapters: [{}, {}],
   MediaStreams: [
     subtitle('eng', true),
     subtitle('fra', false),
+    pictureSubtitle,
     audio('fra', 'French'),
     audio('eng', 'Director Commentary'),
   ],
@@ -74,6 +76,37 @@ const contentMovie = item('content-movie', {
 const isContentMovies = (query) => query.fields?.startsWith('Chapters,');
 const VIEWS = ['movies', 'music', 'musicvideos', 'livetv', 'tvshows', 'homevideos', 'boxsets'];
 const episode = (Id, SeriesId, MediaSourceCount) => item(Id, { SeriesId, MediaSourceCount });
+const SEGMENT_TYPES = ['Commercial', 'Intro', 'Outro', 'Preview', 'Recap', 'Unknown'];
+const segments = (types) => list(types.map((Type) => item(`segment-${Type}`, { Type })));
+const isVideoRead = (query) =>
+  query.includeItemTypes === 'Video' && query.fields === 'MediaStreams';
+const video = (picture, ...sound) => ({
+  MediaStreams: [
+    { Type: 'Video', ...picture },
+    ...sound.map((stream) => ({ Type: 'Audio', Channels: 6, ...stream })),
+  ],
+});
+const VIDEOS = {
+  mpeg2: video({ Codec: 'mpeg2video' }),
+  mpeg4: video({ Codec: 'mpeg4' }),
+  h264Level: video({ Codec: 'h264', Level: 62 }),
+  hevcLevel: video({ Codec: 'hevc', Level: 186 }),
+  anamorphic: video({ Codec: 'h264', IsAnamorphic: true }),
+  hdr: video({ Codec: 'hevc', VideoRange: 'HDR' }),
+  ac3: video({}, { Codec: 'ac3' }),
+  eac3: video({}, { Codec: 'eac3' }),
+  dts: video({}, { Codec: 'dts' }),
+  flac: video({}, { Codec: 'flac' }),
+  truehd: video({}, { Codec: 'truehd', IsDefault: true }),
+  truehdFirst: video(
+    {},
+    { Codec: 'truehd', Language: 'eng', IsDefault: true },
+    { Codec: 'ac3', Language: 'eng' },
+  ),
+};
+/** Every video, with `changed` in place of the ones it names. */
+const videos = (changed = {}) =>
+  list(Object.entries({ ...VIDEOS, ...changed }).map(([id, fields]) => item(id, fields)));
 const isLyricsRead = (query) => query.parentId === 'music' && query.includeItemTypes === 'Audio';
 
 async function fixture(run, override = () => false) {
@@ -132,10 +165,10 @@ async function fixture(run, override = () => false) {
           return send(list([episode('one', 'show', 2), episode('two', 'show', 2)]));
         }
         if (query.includeItemTypes === 'Folder') return send(list([item('folder')]));
-        if (query.includeItemTypes === 'Video') {
-          return send(
-            list([item('video', { MediaStreams: [{ Type: 'Video', Codec: 'mpeg2video' }] })]),
-          );
+        if (isVideoRead(query)) return send(videos());
+        if (query.includeItemTypes === 'Video') return send(list([item('home-video')]));
+        if (query.includeItemTypes === 'Photo' && query.parentId === 'homevideos') {
+          return send(list([item('photo-1', { CameraMake: 'Make', CameraModel: 'Model' })]));
         }
         if (isLyricsRead(query)) return send(list([item('song', { HasLyrics: true })]));
         if (query.includeItemTypes === 'PhotoAlbum') return send(list([item('album')]));
@@ -177,9 +210,21 @@ async function fixture(run, override = () => false) {
       case '/System/Info/Public':
         return send({ Version: '12.4.0' });
       case `/Users/${ID}`:
-        return send(item(ID, { Policy: { IsAdministrator: true } }));
+        return send(item(ID, { Policy: { IsAdministrator: true, EnableLiveTvManagement: true } }));
       case `/Users/${SHOT_ID}`:
-        return send(item(SHOT_ID, { Policy: { EnableSubtitleManagement: true } }));
+        return send(
+          item(SHOT_ID, {
+            Policy: { EnableSubtitleManagement: true, EnableLiveTvManagement: true },
+          }),
+        );
+      case '/MediaSegments/one':
+        return send(segments(['Intro']));
+      case '/MediaSegments/two':
+        return send(segments(SEGMENT_TYPES));
+      case '/System/Configuration/encoding':
+        return send({ EnableFallbackFont: true });
+      case '/FallbackFont/Fonts':
+        return send([{ Name: 'synthetic-font' }]);
       case '/Libraries/AvailableOptions':
         return send({ SubtitleFetchers: [{ Name: 'synthetic-provider' }] });
       default:
@@ -258,7 +303,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(48);
+      expect(Object.keys(outcomes(result))).toHaveLength(61);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -375,6 +420,7 @@ describe('RTA preflight on a loopback fixture', () => {
     'movie-chapters',
     'movie-subtitle-file',
     'movie-subtitle-languages',
+    'movie-picture-subtitles',
     'several-audio-tracks',
     'movie-audio-languages',
     'original-language-set',
@@ -389,9 +435,11 @@ describe('RTA preflight on a loopback fixture', () => {
     'song-lyrics',
     'music-videos',
     'show-versions',
+    'marked-segments',
     'playlist',
     'playlist-songs-and-videos',
     'photo-album',
+    'photo-camera-details',
     'home-video-folder',
     'favorite-kinds',
     'hero-movie',
@@ -400,6 +448,8 @@ describe('RTA preflight on a loopback fixture', () => {
     'hero-trickplay',
     'hero-video-sources',
     'subtitle-provider',
+    'recording-management',
+    'fallback-font',
   ];
   const asScreenshotUser = (env) => ({
     ...env,
@@ -481,6 +531,18 @@ describe('RTA preflight on a loopback fixture', () => {
       ({ path }) => path === `/Users/${SHOT_ID}`,
       item(SHOT_ID, { Policy: { EnableSubtitleManagement: false } }),
     ],
+    [
+      'recording-management',
+      ({ path }) => path === `/Users/${SHOT_ID}`,
+      item(SHOT_ID, { Policy: { EnableSubtitleManagement: true, EnableLiveTvManagement: false } }),
+    ],
+    ['marked-segments', ({ path }) => path === '/MediaSegments/two', segments(['Intro', 'Outro'])],
+    [
+      'fallback-font',
+      ({ path }) => path === '/System/Configuration/encoding',
+      { EnableFallbackFont: false },
+    ],
+    ['fallback-font', ({ path }) => path === '/FallbackFont/Fonts', []],
   ])('reports %s missing when only the screenshot user lacks it', async (name, matches, reply) => {
     await fixture(
       async ({ env }) => {
@@ -596,9 +658,52 @@ describe('RTA preflight on a loopback fixture', () => {
     ['home-video-folder', (query) => query.includeItemTypes === 'Folder', list([])],
     ['home-video-folder', (query) => query.parentId === 'folder', list([])],
     [
-      'mpeg-2-video',
-      (query) => query.includeItemTypes === 'Video' && query.fields === 'MediaStreams',
-      list([item('video', { MediaStreams: [{ Type: 'Video', Codec: 'h264' }] })]),
+      'movie-picture-subtitles',
+      isContentMovies,
+      only({ MediaStreams: [subtitle('eng', true), subtitle('fra', false)] }),
+    ],
+    [
+      'photo-camera-details',
+      (query) => query.includeItemTypes === 'Photo' && query.parentId === 'homevideos',
+      list([item('photo-1', { CameraMake: 'Make' })]),
+    ],
+    ['mpeg-2-video', isVideoRead, videos({ mpeg2: {} })],
+    ['mpeg-4-video', isVideoRead, videos({ mpeg4: {} })],
+    [
+      'above-supported-level-videos',
+      isVideoRead,
+      videos({ h264Level: video({ Codec: 'h264', Level: 42 }) }),
+    ],
+    [
+      'above-supported-level-videos',
+      isVideoRead,
+      videos({ hevcLevel: video({ Codec: 'hevc', Level: 153 }) }),
+    ],
+    ['anamorphic-video', isVideoRead, videos({ anamorphic: {} })],
+    ['hdr-video', isVideoRead, videos({ hdr: video({ Codec: 'hevc', VideoRange: 'SDR' }) })],
+    [
+      'surround-videos',
+      isVideoRead,
+      videos({ ac3: video({}, { Codec: 'ac3', Channels: 2 }), truehdFirst: {} }),
+    ],
+    ['surround-videos', isVideoRead, videos({ eac3: {} })],
+    ['surround-videos', isVideoRead, videos({ dts: {} })],
+    [
+      'multichannel-flac-video',
+      isVideoRead,
+      videos({ flac: video({}, { Codec: 'flac', Channels: 2 }) }),
+    ],
+    ['unsupported-surround-video', isVideoRead, videos({ truehd: {} })],
+    [
+      'truehd-default-video',
+      isVideoRead,
+      videos({
+        truehdFirst: video(
+          {},
+          { Codec: 'truehd', Language: 'eng', IsDefault: true },
+          { Codec: 'ac3', Language: 'fra' },
+        ),
+      }),
     ],
     ['favorite-kinds', (query) => query.includeItemTypes === 'Series', list([])],
   ])('reports %s missing when the server lacks it', async (name, matches, reply) => {

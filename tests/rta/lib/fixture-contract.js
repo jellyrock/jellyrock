@@ -27,6 +27,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'when the server stream for a seek fails, the seek is refused and the song plays on',
     'an MP3 seek stays in the stream that is playing',
   ],
+  'tests/rta/specs/deeplink.spec.js': [
+    'a film opened by a link offers its trailer, and its page finishes loading',
+  ],
   'tests/rta/specs/dialogs.spec.js': [
     'a user-capped bitrate transcodes, and the report says which setting did it',
   ],
@@ -49,6 +52,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'Favorites: People failing alone shows its failed tile while the other rows load',
     'Favorites: OK on People while the items load is still running does not send it again',
     'Favorites: the items load failing on a refresh keeps the rows',
+  ],
+  'tests/rta/specs/library-tabs.spec.js': [
+    'a tvshows genre opened from its View All tile is titled with the genre alone',
   ],
   'tests/rta/specs/playback-advance.spec.js': [
     'an episode behind a Cinema Mode intro has no stale slot before it',
@@ -78,6 +84,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   ].map((screen) => `screen "${screen}" loads`),
   'tests/rta/specs/search-programs.spec.js': [
     'lists only the guide programs that match the search',
+  ],
+  'tests/rta/specs/search-rows.spec.js': [
+    'fills a row to the read limit when its type has more matches',
   ],
   'tests/rta/specs/sign-in-waits.spec.js': [
     'Back during a user pick returns to the picker, and the late answer is dropped',
@@ -124,7 +133,10 @@ export const FIXTURE_NEEDS = Object.freeze({
   },
   'may-delete-subtitles': { what: 'An account that may delete the subtitle' },
   'may-delete-media': { what: 'Permission to delete media' },
-  'may-manage-recordings': { what: 'Permission to manage Live TV recordings' },
+  'may-manage-recordings': {
+    what: 'Permission to manage Live TV recordings',
+    provedBy: ['recording-management'],
+  },
   // Movies and shows
   'two-versions': { what: 'A movie with two versions', provedBy: ['hero-video-sources'] },
   'show-with-two-versions': {
@@ -139,7 +151,7 @@ export const FIXTURE_NEEDS = Object.freeze({
     provedBy: ['tests/rta/specs/playback-advance.spec.js'],
   },
   chapters: { what: 'A video with chapters', provedBy: ['movie-chapters'] },
-  'marked-segments': { what: 'A video with marked segments' },
+  'marked-segments': { what: 'A video with marked segments', provedBy: ['marked-segments'] },
   trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
   'strm-link': { what: 'A .strm item that points to a stream' },
   'no-picture': { what: 'Items with no picture', provedBy: ['album-without-picture'] },
@@ -162,7 +174,10 @@ export const FIXTURE_NEEDS = Object.freeze({
     provedBy: ['photo-album'],
   },
   'photo-album': { what: 'A photo album', provedBy: ['photo-album'] },
-  'photo-camera-details': { what: 'A photo with camera details' },
+  'photo-camera-details': {
+    what: 'A photo with camera details',
+    provedBy: ['photo-camera-details'],
+  },
   lyrics: { what: 'A song with lyrics', provedBy: ['song-lyrics'] },
   // Live TV
   'live-tv-guide': {
@@ -190,7 +205,10 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A video with an external text subtitle',
     provedBy: ['movie-subtitle-file'],
   },
-  'picture-subtitles': { what: 'A video with picture subtitles' },
+  'picture-subtitles': {
+    what: 'A video with picture subtitles',
+    provedBy: ['movie-picture-subtitles'],
+  },
   'two-subtitle-languages': {
     what: 'A video with subtitles in two languages',
     provedBy: ['movie-subtitle-languages'],
@@ -199,7 +217,10 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'Movies with more than one subtitle language',
     provedBy: ['movie-subtitle-languages'],
   },
-  'fallback-font': { what: "A fallback font turned on in the server's settings" },
+  'fallback-font': {
+    what: "A fallback font turned on in the server's settings",
+    provedBy: ['fallback-font'],
+  },
   // Audio
   'several-audio-tracks': {
     what: 'A movie with more than one audio track',
@@ -218,18 +239,29 @@ export const FIXTURE_NEEDS = Object.freeze({
     provedBy: ['original-language-set'],
   },
   'commentary-track': { what: 'A video with a commentary track', provedBy: ['commentary-track'] },
-  'surround-audio': { what: 'Videos with surround audio' },
-  'multichannel-aac': { what: 'A video with multichannel AAC audio' },
-  'unsupported-surround': { what: 'A video with surround audio the Roku cannot play' },
+  'surround-audio': { what: 'Videos with surround audio', provedBy: ['surround-videos'] },
+  // A Roku decodes AAC in stereo only, so FLAC is what shows the Decode Multichannel Audio setting.
+  'multichannel-flac': {
+    what: 'A video with multichannel FLAC audio',
+    provedBy: ['multichannel-flac-video'],
+  },
+  'unsupported-surround': {
+    what: 'A video with surround audio the Roku cannot play',
+    provedBy: ['unsupported-surround-video'],
+  },
   'truehd-default-track': {
     what: 'A video with a TrueHD default track and a Dolby Digital track in the same language',
+    provedBy: ['truehd-default-video'],
   },
   // Video formats
   'mpeg-2': { what: 'An MPEG-2 video', provedBy: ['mpeg-2-video'] },
-  'mpeg-4-part-2': { what: 'An MPEG-4 Part 2 video' },
-  'above-supported-level': { what: "A video above the Roku's supported level" },
-  anamorphic: { what: 'An anamorphic video' },
-  hdr: { what: 'An HDR video' },
+  'mpeg-4-part-2': { what: 'An MPEG-4 Part 2 video', provedBy: ['mpeg-4-video'] },
+  'above-supported-level': {
+    what: "Videos above the Roku's supported level",
+    provedBy: ['above-supported-level-videos'],
+  },
+  anamorphic: { what: 'An anamorphic video', provedBy: ['anamorphic-video'] },
+  hdr: { what: 'An HDR video', provedBy: ['hdr-video'] },
   'dolby-vision-mkv': { what: 'A Dolby Vision MKV' },
   'dolby-vision-mp4-dvh1': { what: 'A Dolby Vision profile 8 MP4 tagged dvh1' },
   'invalid-dolby-vision': { what: 'A video with invalid Dolby Vision data' },

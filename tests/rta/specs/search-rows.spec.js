@@ -6,14 +6,12 @@
  * one-letter search came back as 99 episodes and 1 movie, so the Movies and Shows rows
  * vanished. Each library type now has a read of its own (`searchOutcome.LIBRARY_TYPES`).
  *
- * Both checks only mean something on a library where one type has more matches than a read's
- * limit, which the demo server does not: there the first passes without proving much and the
- * second skips. Run it against a large local library (RTA_SERVER_URL / RTA_SERVER_USER /
- * RTA_SERVER_PASS).
+ * Both checks only mean something on a server where one type has more matches than a read's
+ * limit. CI's test server has one, so the second check must run there. On a smaller library the
+ * first passes without proving much and the second skips.
  *
  * A recording comes back as a Movie or Episode and moves to the Recordings row, so a server
- * whose only matches of one of those types are recordings would fail here wrongly. The demo
- * server has no recordings.
+ * whose only matches of one of those types are recordings would fail here wrongly.
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
