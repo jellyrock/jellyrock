@@ -123,7 +123,7 @@ Bring the theater experience straight to your living room with the ability to pl
 
 <a href="#playback">Playback</a> › <a href="#playbackSubsCustom">Custom Subtitles</a>
 
-Use custom subtitle rendering for external VTT subtitle files. Enables fallback fonts from the server and removes some formatting tags from misformatted subtitles. Note: May not fully support all Roku caption preferences.
+Let JellyRock draw subtitles that come in a separate text file, such as SRT or VTT, instead of your Roku. It uses the server's fallback font when there is one, and removes some stray formatting tags. Some Roku caption preferences may not apply.
 
 | Property | Value |
 | --- | --- |
@@ -135,7 +135,7 @@ Use custom subtitle rendering for external VTT subtitle files. Enables fallback 
 
 <a href="#playback">Playback</a> › <a href="#playbackDecodeMultichannelAudio">Decode Multichannel Audio</a>
 
-When enabled (default), Roku decodes multichannel audio itself (Opus, AAC, FLAC, ALAC, PCM, Vorbis). Disable to make the server transcode instead — try this if surround audio sounds garbled or distorted, or to force surround passthrough (EAC3/AC3/DTS).
+When on, your Roku decodes surround FLAC, ALAC, Opus, Vorbis and AAC when it can. If surround sounds garbled, turn this off: the server then converts them to Dolby Digital Plus or Dolby Digital, or to stereo for music or if your system can't play those.
 
 | Property | Value |
 | --- | --- |
@@ -147,7 +147,7 @@ When enabled (default), Roku decodes multichannel audio itself (Opus, AAC, FLAC,
 
 <a href="#playback">Playback</a> › <a href="#playbackResolutionMax">Maximum Resolution</a>
 
-Configure the maximum resolution when transcoding video files to this device.
+The highest resolution to play. The server converts anything higher, even when your Roku could play the file as it is. Auto follows your Roku's display type and never goes below 1080p. Off sets no limit, but H.264 above 1080p is still converted.
 
 | Property | Value |
 | --- | --- |
@@ -160,7 +160,7 @@ Configure the maximum resolution when transcoding video files to this device.
 
 <a href="#playback">Playback</a> › <a href="#playbackInstantReplaySeconds">Instant Replay Duration</a>
 
-How many seconds the instant replay button (and the "replay" voice command) jumps backward during video playback.
+How many seconds the "replay" voice command goes back in a video or music. The Replay button on your remote uses this only in a SyncPlay group. Otherwise your Roku sets how far it goes back.
 
 | Property | Value |
 | --- | --- |
@@ -210,7 +210,7 @@ When finished playing a single episode, play the next one automatically.
 
 <a href="#playback">Playback</a> › <a href="#playbackPreferredMultichannelCodec">Preferred Surround Audio Codec</a>
 
-When transcoding multichannel audio, prefer this codec. EAC3 supports up to 7.1 channels with better compression. AC3 is more widely compatible. DTS is an alternative for systems that prefer it. This only affects 6 and 8 channel transcoding profiles.
+The format the server converts surround sound to when your system can't play the original. Dolby Digital Plus (EAC3) has better compression. Dolby Digital (AC3) works with more receivers. Both carry up to 5.1. DTS currently gives you Dolby Digital Plus.
 
 | Property | Value |
 | --- | --- |
@@ -223,7 +223,7 @@ When transcoding multichannel audio, prefer this codec. EAC3 supports up to 7.1 
 
 <a href="#playback">Playback</a> › <a href="#playbackPreserveDovi">Preserve DoVi</a>
 
-Preserve Dolby Vision content when possible by forcing remux instead of direct playback when using MKV container files. This ensures proper Dolby Vision playback on supported devices.
+Have the server repackage Dolby Vision MKV files, without converting the picture, so they can play in Dolby Vision on a Roku and TV that support it. Needs Jellyfin 10.9 or later. Does not apply to AV1 video.
 
 | Property | Value |
 | --- | --- |
@@ -261,7 +261,7 @@ How many milliseconds ahead of the group this Roku plays while in a SyncPlay gro
 
 <a href="#playback">Playback</a> › <a href="#playbackSubsOnlyText">Text Subtitles Only</a>
 
-Only display text subtitles to minimize transcoding.
+Leave picture-based subtitles out of automatic selection and the player's subtitle list, because the server must transcode the video to show them. You can still pick one on an item's details screen.
 
 | Property | Value |
 | --- | --- |
@@ -309,7 +309,7 @@ Override the web client's audio and subtitle language preferences for this devic
 
 <a href="#playback">Playback</a> › <a href="#playback-language-preferences">Language Preferences</a> › <a href="#playbackAudioLanguagePreference">Audio Language Preference</a>
 
-Override the web client's audio language preference. Controls which language audio track is preferred during playback.
+Choose which audio language to prefer, instead of the web client's choice. While Play Default Audio Track is on, a file's default track still comes first. Set it to Disabled to go by language.
 
 | Property | Value |
 | --- | --- |
@@ -566,7 +566,7 @@ Settings relating to the appearance of the app in general.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-general">General</a> › <a href="#translationLocale">Display Language</a>
 
-Choose the language for all app text. 'Automatic' uses your Jellyfin server or Roku device language. Changes take effect after leaving Settings.
+Choose the app's language once you are signed in. 'Automatic' uses your Jellyfin language, or your Roku's if none is set. Changes take effect after leaving Settings, but switching to Automatic uses your Roku's language until the next time you open JellyRock.
 
 | Property | Value |
 | --- | --- |
@@ -603,7 +603,7 @@ Replace Roku's system font with the fallback font provided by the Jellyfin serve
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-general">General</a> › <a href="#uiDesignHideClock">Hide Clock</a>
 
-Hide all clocks in JellyRock. JellyRock will need to be closed and reopened for changes to take effect.
+Hide the clock on every screen and in the player, along with the time a video ends. Takes effect after leaving Settings.
 
 | Property | Value |
 | --- | --- |
@@ -615,7 +615,7 @@ Hide all clocks in JellyRock. JellyRock will need to be closed and reopened for 
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-general">General</a> › <a href="#uiTheme">Theme</a>
 
-Select a color theme. Choose 'Custom' to manually set individual colors.
+Select a color theme, or choose 'Custom' to set each color yourself. Custom uses the colors you last set there, not the colors of the theme you had.
 
 | Property | Value |
 | --- | --- |
@@ -634,7 +634,7 @@ Manually set individual theme colors.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-general">General</a> › <a href="#user-interface-general-custom-theme-colors">Custom Theme Colors</a> › <a href="#uiThemeColorBackgroundPrimary">Background - Primary</a>
 
-The app's main background behind all content.
+The app's main background behind all content, and the background of popups.
 
 | Property | Value |
 | --- | --- |
@@ -646,7 +646,7 @@ The app's main background behind all content.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-general">General</a> › <a href="#user-interface-general-custom-theme-colors">Custom Theme Colors</a> › <a href="#uiThemeColorBackgroundSecondary">Background - Secondary</a>
 
-Background for cards, panels, buttons, and popups.
+Background for cards, panels, buttons, and dropdown menus.
 
 | Property | Value |
 | --- | --- |
@@ -883,7 +883,7 @@ Settings for viewing photos.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-libraries">Libraries</a> › <a href="#user-interface-libraries-photos">Photos</a> › <a href="#photosSlideshow">Slideshow</a>
 
-Advance to the next photo automatically.
+Has no effect at the moment. To play an album as a slideshow, open the album and press Slideshow.
 
 | Property | Value |
 | --- | --- |
@@ -895,7 +895,7 @@ Advance to the next photo automatically.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-libraries">Libraries</a> › <a href="#user-interface-libraries-photos">Photos</a> › <a href="#photosRandom">Random Order</a>
 
-Advance to a random photo automatically. Has no effect while Slideshow is on.
+Has no effect at the moment. To see an album's photos in random order, open the album and press Shuffle.
 
 | Property | Value |
 | --- | --- |
@@ -913,7 +913,7 @@ Settings relating to the appearance of pages in TV Libraries.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-libraries">Libraries</a> › <a href="#user-interface-libraries-tv-shows">TV Shows</a> › <a href="#uiTvShowsBlurUnwatched">Blur Unwatched Episodes</a>
 
-Blur images of unwatched episodes.
+Blur images of unwatched episodes in rows, such as on Home. An episode's own details screen and library grids still show its image.
 
 | Property | Value |
 | --- | --- |
@@ -925,7 +925,7 @@ Blur images of unwatched episodes.
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-libraries">Libraries</a> › <a href="#user-interface-libraries-tv-shows">TV Shows</a> › <a href="#uiTvShowsDisableCommunityRating">Disable Community Rating for Episodes</a>
 
-Hide the community and critic ratings of episodes, on their details screens and in the player, so a rating cannot spoil an upcoming episode.
+Hide the community and critic ratings of episodes, on their details screens and in the player, so a rating cannot spoil an upcoming episode. The details screens of Live TV programs and recordings still show ratings.
 
 | Property | Value |
 | --- | --- |
@@ -937,7 +937,7 @@ Hide the community and critic ratings of episodes, on their details screens and 
 
 <a href="#user-interface">User Interface</a> › <a href="#user-interface-libraries">Libraries</a> › <a href="#user-interface-libraries-tv-shows">TV Shows</a> › <a href="#uiTvShowsDisableUnwatchedCount">Disable Unwatched Episode Count</a>
 
-If enabled, the number of unwatched episodes in a series/season will be removed.
+Hide the number of unwatched episodes on posters, and the checkmark on everything you have watched, movies included.
 
 | Property | Value |
 | --- | --- |

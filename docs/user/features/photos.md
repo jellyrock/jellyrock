@@ -15,12 +15,12 @@ Show the photos on your Jellyfin server on your TV: browse an album one photo at
 
 ## Look through your photos
 
-Open your photo library from Home. Select an album to open its page, or a photo to open it full screen.
+Open your photo library from Home. Select an album or a photo to open its page.
 
-- **On an album's page**, press **Slideshow** to show its photos one after another, a few seconds each, or **Shuffle** to show them in random order.
-- **For a photo you open from the library**, go to **Settings → User Interface → Libraries → Photos**. Turn on **Slideshow** to have the photo start a slideshow from there, or **Random Order** to have it show random photos. With both off, a photo opens on its own. When both are on, the slideshow goes in order.
+- **On an album's page**, press **Slideshow** or **Shuffle** to show its photos one after another, a few seconds each. Both currently show them in random order.
+- **On a photo's page**, press **View** to see that photo full screen, on its own. The **Slideshow** and **Random Order** settings under **Settings → User Interface → Libraries → Photos** have no effect at the moment.
 
-While a photo is open, press **Left** or **Right** for the previous or next one; during a slideshow, that stops it. Press **Play** to pause a slideshow (JellyRock shows **Slideshow Paused**) and **Play** again to go on, which also starts a slideshow from a single photo. Press **Back** to leave the photos.
+During a slideshow, press **Left** or **Right** for the previous or next photo, which stops the slideshow. Press **Play** to pause it (JellyRock shows **Slideshow Paused**) and **Play** again to go on. Press **Back** to leave the photos.
 
 ## Troubleshooting
 
