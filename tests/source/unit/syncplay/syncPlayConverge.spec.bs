@@ -1369,6 +1369,33 @@ namespace tests
       end if
     end function
 
+    ' The answer to that ask is a command, and a command ends the viewer's own ask.
+    @it("after frames that may be lost, a press the server may not have heard goes before the ask")
+    @params("flight")
+    @params("failed")
+    function _(askState as string)
+      comparison = syncPlayConverge.newComparison()
+      group = m.playingLine()
+      comparison.group = group
+      player = m.pausedAt(m.at65s, "viewer")
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 9900&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 9900&)
+      if askState = "failed" then syncPlayGroup.requestFailed(group, "ask", "pause", group.ask.id)
+      syncPlayConverge.framesLost(comparison)
+      pressed = m.decide(player, group, 10000&)
+      if askState = "failed"
+        m.assertEqual(m.kindOf(pressed), "ask")
+        syncPlayConverge.applied(player, group, pressed.action, 10000&)
+      else
+        m.assertEqual(m.kindOf(pressed), "")
+      end if
+      ' The server took the press and answered nothing yet: now the ask goes.
+      syncPlayGroup.requestArrived(group, "ask", "pause", group.ask.id)
+      where = m.decide(player, group, 10100&)
+      m.assertEqual(m.kindOf(where), "report")
+      if isValid(where.action) then m.assertTrue(where.action.where)
+    end function
+
     @it("nothing is asked with no clock estimate")
     function _()
       context = m.ctx()

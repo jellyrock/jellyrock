@@ -14,7 +14,8 @@ namespace tests
   '   - each way the comparison gives up on bringing the member in step, where the viewer has to be
   '     told;
   '   - a command that never arrives, while its state update does;
-  '   - a command and its state update both lost, and the app told that frames may be.
+  '   - a command and its state update both lost, and the app told that frames may be;
+  '   - a press of the viewer's the server never got, and then a reconnect.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -416,6 +417,55 @@ namespace tests
       m.tellFramesLost(sim)
       m.assertCameIn(sim, "Playing", asks)
       m.assertGroupPlaysNow(sim)
+    end function
+
+    ' The link is down for offMs, the viewer presses early in it, and the server keeps the
+    ' membership. Each length leaves the press in another state as the socket reopens: in flight
+    ' on its first try, in flight on its last, and out of tries.
+    @it("a press the server never got, then a reconnect: the group does what the viewer asked")
+    @params("pause", "Paused", 2000)
+    @params("pause", "Paused", 7000)
+    @params("pause", "Paused", 15500)
+    @params("unpause", "Playing", 2000)
+    @params("unpause", "Playing", 7000)
+    @params("unpause", "Playing", 15500)
+    function _(press as string, serverState as string, offMs as integer)
+      sim = m.memberInStep(0)
+      if press = "unpause"
+        m.otherAsks(sim, "pause", 0&)
+        tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      end if
+      sim.script.losesRequests = true
+      tests.syncPlaySim.runUntil(sim, sim.now + 500)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "viewer", what: press })
+      tests.syncPlaySim.runUntil(sim, sim.now + offMs - 500)
+      m.assertTrue(sim.counts.lostRequests > 0, "lostRequests")
+      sim.script.losesRequests = false
+      m.tellFramesLost(sim)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, serverState)
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertInvalid(sim.group.viewerAsk)
+    end function
+
+    ' The answer to the ask brings a command and no state update, so the state this member keeps
+    ' is still the one from before the loss.
+    @it("a Pause lost after such a recovery is noticed, though its update names the state last heard")
+    function _()
+      sim = m.memberInStep(0)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      sim.script.dropsNextFrames = 2
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 1000)
+      m.tellFramesLost(sim)
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(sim.groupState, "Paused")
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextCommands = 1
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 10000)
+      m.assertFoundTheGroup(sim, "Paused", asks)
     end function
 
   end class

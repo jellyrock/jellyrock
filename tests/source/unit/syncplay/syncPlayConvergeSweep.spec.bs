@@ -11,8 +11,8 @@ namespace tests
   ' far landings, slow seeks, stalls, lost requests, results that come after their try was called
   ' failed, and catch-ups on a young transcode that fall back to the stream's start, over seeds 101
   ' to 180. The same seeds run again with some of the group's Seek commands lost, against both ways a
-  ' server checks a Ready, and again with runs of frames lost and the app told after each. It runs in the nightly device run, in a PR that changes SyncPlay and with
-  ' `npm run test:unit:sweep`. The default builds leave it out for time.
+  ' server checks a Ready, and again with runs of frames lost and the app told after each. It runs in
+  ' the nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The default builds leave it out for time.
   @tags("sweep")
   @suite("syncPlayConverge: seeded fault sweep on a simulated node and server")
   class SyncPlayConvergeSweepTests extends tests.BaseTestSuite

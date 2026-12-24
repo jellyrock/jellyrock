@@ -22,6 +22,7 @@
 '   7. When nothing says where the group is, this member asks with a Ready, which the server
 '      answers to it alone with the group's current command. While a command may have been
 '      missed (group.commandMissed) the Ready says the node is not playing, whatever it does.
+'      A press of the viewer's the server may not have heard goes before that ask.
 '   8. A member out of step for too long, with a group its model says plays, is told to
 '      the viewer once, when no rule above gives an action at that look.
 '
@@ -136,8 +137,10 @@ namespace syncPlayConverge
   sub groupStateChanged(comparison as object, current as string, estimator as object, nowMs as longinteger, reason = "" as string)
     previous = comparison.groupState
     comparison.groupState = current
-    if previous <> current then syncPlayGroup.stateChanged(comparison.group, previous, current, estimator, nowMs)
-    ' A second Seek leaves a waiting group waiting, so this one is told of every update.
+    ' Both are told of every update, moved or not. The state kept here can be behind the group's: the
+    ' answer to a Ready that asks where the group is brings a command and no state update. And a
+    ' second Seek leaves a waiting group waiting.
+    syncPlayGroup.stateChanged(comparison.group, previous, current, estimator, nowMs)
     syncPlayGroup.stateUpdated(comparison.group, current, reason)
   end sub
 
@@ -669,7 +672,9 @@ namespace syncPlayConverge
 
     ' A member that may have missed a command asks whatever the mode: a pause of the viewer's own
     ' is a mode too, and a waiting server answers that with no command.
-    asksWhere = want.mode = "unknown" or group.commandMissed
+    ' A press of the viewer's the server may not have heard goes first: the answer to this ask is a
+    ' command, which ends their ask, and the press would be lost.
+    asksWhere = (want.mode = "unknown" or group.commandMissed) and not isViewerAskUndelivered(group)
     if asksWhere and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
       ' The server answers a Ready from a member it is not waiting on with the group's current
       ' command, to that member alone. While a command may have been missed it may wait on
@@ -771,6 +776,12 @@ namespace syncPlayConverge
   end function
 
   ' --- helpers ---
+
+  ' Whether the server may not have heard the viewer's own ask: it is in flight, or its last try failed.
+  function isViewerAskUndelivered(group as object) as boolean
+    if not isValid(group.viewerAsk) or group.ask.what <> group.viewerAsk.kind then return false
+    return group.ask.state = "flight" or group.ask.state = "failed"
+  end function
 
   ' Whether a request has failed as many times in a row as it is tried before the viewer hears.
   function outOfTries(slot as object, policy as object) as boolean

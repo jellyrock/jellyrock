@@ -105,9 +105,10 @@ namespace tests.syncPlaySim
       '     starts none in the quiet stretch).
       '   losesSeekPercent: each Seek command to this member is lost with this chance, and its state
       '     update still arrives (runSeed ends it before the quiet stretch).
+      '   losesRequests: no request of this member reaches the server, as while its link is down.
       '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
       '     position of a Ready only when the Ready says not playing (WaitingGroupState, v12.0).
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, oldServerReady: false },
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, oldServerReady: false },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
@@ -600,7 +601,7 @@ namespace tests.syncPlaySim
       deliverFrame(sim, evt)
     else if kind = "framesLost"
       ' The app saw its session socket reopen, or a gap in the inbox's numbers.
-      syncPlayGroup.framesLost(sim.group)
+      syncPlayConverge.framesLost(sim)
     else if kind = "request"
       if sim.script.refusesAsks and evt.slot = "ask"
         sim.counts.refusedAsks++
@@ -641,10 +642,8 @@ namespace tests.syncPlaySim
 
   sub deliverFrame(sim as object, evt as object)
     if evt.frame = "state"
-      previous = sim.groupState
-      sim.groupState = evt.current
-      syncPlayGroup.stateChanged(sim.group, previous, evt.current, sim.estimator, sim.now)
-      syncPlayGroup.stateUpdated(sim.group, evt.current, evt.reason)
+      ' The app's own function, which reads and keeps `group` and `groupState` on what it is given.
+      syncPlayConverge.groupStateChanged(sim, evt.current, sim.estimator, sim.now, evt.reason)
     else
       syncPlayGroup.command(sim.group, evt.command)
     end if
@@ -667,7 +666,7 @@ namespace tests.syncPlaySim
 
   sub sendRequest(sim as object, slot as string, action as object)
     ' A lost request draws no result: the model's own limit calls it failed.
-    if sim.faults and chance(sim, 5)
+    if sim.script.losesRequests or (sim.faults and chance(sim, 5))
       sim.counts.lostRequests++
       return
     end if
