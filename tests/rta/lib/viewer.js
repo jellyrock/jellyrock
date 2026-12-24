@@ -1,7 +1,7 @@
 /**
  * A Jellyfin account a test makes for itself, for a case that needs a viewing history or a Home
  * arrangement. The account starts with neither, so the case knows all there is on Home, and
- * nothing it sets reaches the account the other specs use.
+ * nothing it sets reaches the account the other specs use. A registry screen can ask for one too.
  *
  * Making one takes an administrator. The test server's main user is one, the public demo's is not.
  */
@@ -61,4 +61,22 @@ export async function newViewer(admin, rights = {}) {
     IsHidden: true,
   });
   return authenticate({ url: admin.serverUrl, username, password }, { role: ROLE });
+}
+
+/**
+ * A new account that sees what the session's own account sees, plus `rights`, for a screen that
+ * shows something that account may not do. It copies the account's policy, so media kept from the
+ * account stays hidden, and it is never an administrator.
+ */
+export async function newViewerLike(admin, session, rights) {
+  const { Policy } = await getJson(
+    `${admin.serverUrl}/Users/${session.userId}`,
+    tokenHeader(admin.token),
+  );
+  if (!Policy) {
+    throw new Error(
+      'newViewerLike(): the server gave no policy to copy, so nothing says what to hide',
+    );
+  }
+  return newViewer(admin, { ...Policy, IsAdministrator: false, ...rights });
 }

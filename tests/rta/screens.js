@@ -15,6 +15,9 @@
  *           requirement check and before seeding, and `teardown` after the rest of the
  *           screen even when it fails (`withScreenState()`), so a failed nav still puts the
  *           state back. A killed run does not: on the demo, the hourly reset does.
+ *  - viewer: optional rights, fields of Jellyfin's user policy. The screen is then drawn as an
+ *           account made for it, which sees what the consumer's own account sees plus those
+ *           rights, and is removed after the screen, so no right is left on a shared account.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -48,6 +51,7 @@ import {
   searchSubtitles,
   trickplayAvailable,
 } from './lib/jellyfin.js';
+import { canMakeViewer, NEEDS_ADMIN, newViewerLike, removeViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
 import {
@@ -63,6 +67,8 @@ import {
   navMusicDetail,
   navPlaylistDetails,
   navPersonDetails,
+  navDeleteButton,
+  navDeleteQuestion,
   navSeasonDetails,
   navEpisodeDetails,
   navAudioDetails,
@@ -371,28 +377,39 @@ export const PLAYBACK_FIXTURE = {
 };
 
 /**
- * Run `body` between a screen's `setup` and `teardown` (see the header). The teardown runs
- * even when setup or the body fails, so a half-made change is put back. When both the body
- * and the teardown fail, the body's error is the one thrown, since it names what went wrong
- * with the screen, and the teardown's is printed. Both registry consumers call this.
+ * Run `body` between a screen's `setup` and `teardown` (see the header). A screen with a `viewer`
+ * gets its account first and loses it last, and `setup`, `body` and `teardown` are all passed the
+ * context holding that account's session. The teardown and the removal run even when an earlier
+ * step fails, so a half-made change is put back. The first error is the one thrown, since it
+ * names what went wrong with the screen, and a later one is printed. Both registry consumers call
+ * this.
  */
 export async function withScreenState(screen, ctx, body) {
+  let at = ctx;
   let result;
   let failed = false;
   let failure;
   try {
-    if (screen.setup) await screen.setup(ctx);
-    result = await body();
+    if (screen.viewer) {
+      at = { ...ctx, session: await newViewerLike(ctx.admin, ctx.session, screen.viewer) };
+    }
+    if (screen.setup) await screen.setup(at);
+    result = await body(at);
   } catch (e) {
     failed = true;
     failure = e;
   }
-  if (screen.teardown) {
+  const undo = [screen.teardown, screen.viewer && ((at) => removeViewer(at.admin))];
+  for (const step of undo.filter(Boolean)) {
     try {
-      await screen.teardown(ctx);
+      await step(at);
     } catch (e) {
-      if (!failed) throw e;
-      console.warn(`  ⚠ ${screen.name}: putting back its server state failed too: ${e.message}`);
+      if (failed) {
+        console.warn(`  ⚠ ${screen.name}: putting back its server state failed too: ${e.message}`);
+      } else {
+        failed = true;
+        failure = e;
+      }
     }
   }
   if (failed) throw failure;
@@ -470,6 +487,12 @@ export const SUBTITLE_RESULTS = {
     'or the subtitle provider finds nothing for it',
 };
 
+/** A screen with a `viewer` needs an administrator to make its account. */
+export const MAY_MAKE_VIEWER = {
+  probe: (ctx) => canMakeViewer(ctx.admin),
+  reason: NEEDS_ADMIN,
+};
+
 /** The gate for a `view` screen: the server must hold a library of its collection type. */
 function libraryGate(screen) {
   return {
@@ -494,12 +517,14 @@ function libraryGate(screen) {
  *
  * A screen with a `view` also needs its library on the server. That gate is checked before
  * the screen's own, so a later gate never runs against a library that is not there.
+ * A screen with a `viewer` needs `MAY_MAKE_VIEWER`, checked between the two.
  *
  * @returns {Promise<{probe: Function, reason: string} | null>}
  */
 export async function firstUnmetRequirement(screen, ctx) {
   const gates = [
     ...(screen.view ? [libraryGate(screen)] : []),
+    ...(screen.viewer ? [MAY_MAKE_VIEWER] : []),
     ...(screen.requires ? [screen.requires].flat() : []),
   ];
   for (const gate of gates) {
@@ -719,6 +744,21 @@ export const SCREENS = [
     view: MOVIES_GRID,
     requires: [SUBTITLES_OFFERED, SUBTITLE_RESULTS],
     capture: { eligible: true, group: 'item-details', caption: 'Subtitle search languages' },
+  },
+  // Both navs stop at the question and never choose Delete, because the film is a real one.
+  {
+    name: 'movieDeleteButton',
+    state: 'home',
+    nav: navDeleteButton,
+    viewer: { EnableContentDeletion: true },
+    capture: { eligible: true, group: 'item-details', caption: 'Delete button on a movie' },
+  },
+  {
+    name: 'movieDeleteQuestion',
+    state: 'home',
+    nav: navDeleteQuestion,
+    viewer: { EnableContentDeletion: true },
+    capture: { eligible: true, group: 'item-details', caption: 'Delete confirmation' },
   },
 
   // --- Measurement navs: `npm run measure -- --nav <name>` --------------------

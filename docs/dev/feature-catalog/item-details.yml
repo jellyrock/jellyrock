@@ -261,8 +261,7 @@
   page: delete-media
   fixture: [may-delete-media]
   dialogs: [delete-item-confirm]
-  screens:
-    owed: No registry screen shows the button or its question
+  screens: [movieDeleteButton, movieDeleteQuestion]
   unit:
     [
       tests/source/unit/components/ItemDetailsDelete.spec.bs,

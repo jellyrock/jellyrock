@@ -2085,6 +2085,29 @@ export async function navMovieDetails(ctx) {
 }
 
 /**
+ * Home -> Movies grid -> movie details, with the focus on the Delete button, which only an
+ * account that may delete media has. Nothing is pressed on it.
+ */
+export async function navDeleteButton(ctx) {
+  await navMovieDetails(ctx);
+  await focusDetailButton('deleteButton');
+}
+
+/**
+ * The Delete button's question, open with the focus on Cancel. Nothing is pressed after it opens:
+ * choosing Delete would remove a real film.
+ */
+export async function navDeleteQuestion(ctx) {
+  await navDeleteButton(ctx);
+  await press(ecp.Key.Ok);
+  await waitFor('#jrDialog.dialogId', (id) => id === 'delete-item-confirm', {
+    label: 'delete question open',
+    timeout: 10000,
+  });
+  await waitFocusInside('#buttonRow', { label: 'delete question focused', timeout: 5000 });
+}
+
+/**
  * Home -> Movies grid -> movie details -> the subtitle management panel (#750).
  *
  * FIXTURE-GATED. The button exists only when the server lets this user search subtitles and has

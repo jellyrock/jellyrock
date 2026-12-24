@@ -5,7 +5,7 @@
 import http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sessionDeviceId } from './jellyfin.js';
-import { canMakeViewer, newViewer, removeViewer } from './viewer.js';
+import { canMakeViewer, newViewer, newViewerLike, removeViewer } from './viewer.js';
 
 const MINE = sessionDeviceId('viewer');
 const ANOTHER_ROKUS = sessionDeviceId('viewer', 'another-roku');
@@ -99,6 +99,34 @@ describe('a test account', () => {
     await removeViewer(admin);
     expect(ids()).toEqual(['admin', 'person', 'other']);
     await removeViewer(admin);
+    expect(ids()).toEqual(['admin', 'person', 'other']);
+  });
+
+  it("copies the access of the session's account, adds the rights, and is hidden", async () => {
+    const access = { EnabledFolders: ['films'], BlockedTags: ['uncleared'] };
+    users.find((u) => u.Id === 'person').Policy = { IsAdministrator: false, ...access };
+    const { userId } = await newViewerLike(
+      admin,
+      { userId: 'person' },
+      { EnableContentDeletion: true },
+    );
+    expect(users.find((u) => u.Id === userId).Policy).toEqual({
+      ...access,
+      IsAdministrator: false,
+      IsHidden: true,
+      EnableAllFolders: true,
+      EnableContentDeletion: true,
+    });
+  });
+
+  it('is not an administrator when copied from one', async () => {
+    const { userId } = await newViewerLike(admin, { userId: 'admin' }, {});
+    expect(users.find((u) => u.Id === userId).Policy.IsAdministrator).toBe(false);
+  });
+
+  it('is not made when the server gives no policy to copy', async () => {
+    delete users.find((u) => u.Id === 'person').Policy;
+    await expect(newViewerLike(admin, { userId: 'person' }, {})).rejects.toThrow('no policy');
     expect(ids()).toEqual(['admin', 'person', 'other']);
   });
 
