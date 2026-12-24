@@ -133,9 +133,9 @@
   fixture: [anamorphic]
   settings:
     playbackForceTranscodeAnamorphic:
-      owed: The player with an anamorphic video, whose picture shape changes
+      none: A screenshot cannot show the video itself
   screens:
-    owed: No registry screen plays an anamorphic video
+    none: A screenshot cannot show the video itself
   unit:
     [
       tests/source/unit/utils/DeviceCapabilities.spec.bs,
@@ -208,7 +208,7 @@
 - id: decode-multichannel-audio
   sees: Your Roku turns multichannel audio into stereo itself, so the server need not convert it
   page: surround-sound
-  fixture: [multichannel-aac]
+  fixture: [multichannel-flac]
   settings:
     playbackDecodeMultichannelAudio:
       none: It changes the sound and no screen

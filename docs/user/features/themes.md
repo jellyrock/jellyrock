@@ -24,8 +24,8 @@ The themes are **JellyRock**, **JellyRock (Black)**, **Emerald**, **Ember**, **R
 
 Pick **Custom**, then open **Custom Theme Colors** below **Theme**. Each color is a six-digit hex code, like `8B5CF6`:
 
-- **Background - Primary**: the main background behind everything.
-- **Background - Secondary**: cards, panels, buttons, and popups.
+- **Background - Primary**: the main background behind everything, and the background of popups.
+- **Background - Secondary**: cards, panels, buttons, and dropdown menus.
 - **Primary**: the focus border and highlights that show where you are.
 - **Secondary**: selected tabs, progress bars, and other accents.
 - **Text - Primary**, **Text - Secondary**, and **Text - Disabled**: the main text, smaller hints, and items you can't select.

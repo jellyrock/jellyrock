@@ -24,6 +24,8 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 ## Delete media
 
 - [There is no Delete button](features/delete-media.md#troubleshooting)
+- [An item won't delete](features/delete-media.md#troubleshooting)
+- [You can't tell whether an item was deleted](features/delete-media.md#troubleshooting)
 
 ## HDR and Dolby Vision
 

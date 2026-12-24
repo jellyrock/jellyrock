@@ -25,8 +25,10 @@ JellyRock shows **Delete** only on items your server says your account may delet
 2. Select **Delete**.
 3. JellyRock asks "Are you sure you want to delete this item? This action cannot be undone." Select **Delete** to delete it, or **Cancel** to keep it.
 
-Once it's deleted, JellyRock goes back to the screen you came from, and that library loads again without the item.
+JellyRock waits while your server deletes the item. Then it goes back to the screen you came from, and that library loads again without the item. A large item can take a while. You can press **Back** to stop waiting, and your server still finishes the delete.
 
 ## Troubleshooting
 
 - **There is no Delete button.** Your account may not delete this item. Ask your server's admin to let your account delete media, for every library or for this item's library, then open the item again.
+- **An item won't delete.** JellyRock says "Failed to delete item". Your server turned the delete down or couldn't finish it. Your account may no longer be allowed to delete the item, or the server may not be able to delete its files. Ask your server's admin to check.
+- **You can't tell whether an item was deleted.** JellyRock says "The server didn't answer. The item may still be deleted." It lost the connection or stopped waiting, so it doesn't know how the delete ended. Go back to the library: it loads again and shows whether the item is gone.

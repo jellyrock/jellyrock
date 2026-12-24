@@ -17,7 +17,7 @@ JellyRock has its own translations, so its language doesn't depend on the langua
 1. Open **Settings**, then **User Interface**, then **General**, then **Display Language**.
 2. Search for your language and pick it. The change takes effect when you leave Settings.
 
-Leave it on **Automatic** to follow your Jellyfin language preference. With none set, JellyRock uses your Roku's language.
+Leave it on **Automatic** to follow your Jellyfin language preference. With none set, JellyRock uses your Roku's language. When you switch back to **Automatic**, your Jellyfin language takes effect the next time you open JellyRock.
 
 ## The sign-in screens
 

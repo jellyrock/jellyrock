@@ -260,8 +260,8 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 #### `rta-jellyfin-raw-request-copies`
 
-- **area**: [`tests/rta/lib/jellyfin.js`](../../tests/rta/lib/jellyfin.js) (`setFavorite`, `markUnplayed`, `postJsonUntimed`, `getJsonUntimed`, `getBufferUntimed`)
-- **issue**: The module has no shared request helper, so each call repeats the `http`/`https` choice, `mod.request`, the success-status check and the `JellyfinRequestError` mapping. `markUnplayed()` copies the DELETE branch of `setFavorite()` almost word for word. A fix to error mapping or timeouts has to be made in all five places, and the copies can drift.
+- **area**: [`tests/rta/lib/jellyfin.js`](../../tests/rta/lib/jellyfin.js) (`setFavorite`, `deleteRequest`, `postJsonUntimed`, `getJsonUntimed`, `getBufferUntimed`)
+- **issue**: The module has no shared request helper, so each call repeats the `http`/`https` choice, `mod.request`, the success-status check and the `JellyfinRequestError` mapping. `deleteRequest()` copies the DELETE branch of `setFavorite()` almost word for word. A fix to error mapping or timeouts has to be made in all five places, and the copies can drift.
 - **direction**: Add one private `sendRequest(method, urlStr, headers, body)` that returns the response body, and have the five callers use it, keeping `getJson` and `postJson` as thin wrappers. Do it the next time one of these functions needs a change.
 
 #### `audio-player-overhang-title-stopgap`
@@ -423,7 +423,7 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 #### `api-timeout-single-value`
 
 - **area**: `source/constants/timeouts.bs`, `source/api/apiTimeout.bs`
-- **issue**: A request can carry its own limit (`timeoutMs`, read by `apiTimeout.bs` and honored by the HTTP call, `fetchRes` and `fetchAsync`), but only three callers set one: a library grid page (`GRID_PAGE_MS`), a quick-play library, person or artist read (`QUICKPLAY_LIBRARY_MS`), and a live item's `PlaybackInfo` request (`LIVE_OPEN_MS`). Every other call gets the shared `HTTP_MS` and `API_WAIT_MS`, so a long search and a quick favorite toggle have the same patience. Giving another slow endpoint its own limit is safe only with what the grid page got: a stop when its caller goes, and on a screen, text saying it is still loading. A render-thread request is not stopped (only a waiting Task is watched), so it holds a pool slot for its full limit. A request inside an `apiPipeline` run is also bounded by the run's `budgetMs`, which would need raising too.
+- **issue**: A request can carry its own limit (`timeoutMs`, read by `apiTimeout.bs` and honored by the HTTP call, `fetchRes` and `fetchAsync`), but only callers known to be slow set one, such as a library grid page (`GRID_PAGE_MS`), a live item's `PlaybackInfo` request (`LIVE_OPEN_MS`) and an item delete (`ITEM_DELETE_MS`). Every other call gets the shared `HTTP_MS` and `API_WAIT_MS`, so a long search and a quick favorite toggle have the same patience. Giving another slow endpoint its own limit is safe only with what the grid page got: a stop when its caller goes, and on a screen, text saying it is still loading. A render-thread request is not stopped (only a waiting Task is watched), so it holds a pool slot for its full limit. A request inside an `apiPipeline` run is also bounded by the run's `budgetMs`, which would need raising too.
 
 #### `per-method-v1-v2-routing`
 

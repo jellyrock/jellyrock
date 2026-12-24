@@ -3687,6 +3687,16 @@ A member that recovers from a stall keeps playing and reports `Ready` as it play
 
 Ruled out: the member remembers a state update that says the group will pause, heard during the wait its stall caused, then pauses on recovery and reports `Ready` paused. It removes the play-on only when that update arrived, on a link that is already losing messages. It adds state to the group model, and a wrong or stale one would freeze a member in a group that plays until the next command. Cost accepted: on such a link the viewer can see about 5 s of film play, then a jump back and a pause. A second way in was seen on a 12.4.0 test server (2026-12-24, two scripted members): the server takes a `Ready` within 500 ms of the point and sends no command while another member still buffers and the group is due to pause, so that member plays on until the other is ready (4 s in that run). Not measured: a real Roku in either case. Reopen on a viewer report of a rewind after buffering, or a console that shows a `Ready` refused after a stall.
 
+## decision-id: rta-viewer-account-per-case
+
+**date**: 2026-12-24
+**status**: accepted
+**related-files**: `tests/rta/lib/viewer.js`, `tests/rta/specs/viewing-history.spec.js`
+
+A device test that needs a viewing history or a Home order makes its own Jellyfin account with `newViewer()`, and the spec deletes it. Saving and restoring the main test account was ruled out because a Home order cannot be removed once set: on Jellyfin 12.4, measured 2026-12-24, posting the preferences without a Home slot keeps it, and posting it blank stores Jellyfin's default. Two Roku devices on one server would also disturb each other. Keeping the history on the test server was ruled out because its saved dates go stale.
+
+The cost is that making an account needs an administrator, so these cases skip on the public demo server.
+
 ## decision-id: syncplay-skip-to-sync-setting-retired
 
 **date**: 2026-12-24

@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (details) Wait for a delete to finish, and say when it fails ([#1721](https://github.com/jellyrock/jellyrock/pull/1721)) by [@cewert](https://github.com/cewert)
+- (settings) Correct what the setting descriptions say ([#1720](https://github.com/jellyrock/jellyrock/pull/1720)) by [@cewert](https://github.com/cewert)
+- (details) Offer the trailer on a film opened by a link ([#1718](https://github.com/jellyrock/jellyrock/pull/1718)) by [@cewert](https://github.com/cewert)
 - (syncplay) Keep a pause pressed while the group waits on a member ([#1715](https://github.com/jellyrock/jellyrock/pull/1715)) by [@cewert](https://github.com/cewert)
 - (playback) Show the right play method in Playback Info ([#1714](https://github.com/jellyrock/jellyrock/pull/1714)) by [@cewert](https://github.com/cewert)
 - (syncplay) Free a group stuck waiting after a lost correction ([#1712](https://github.com/jellyrock/jellyrock/pull/1712)) by [@cewert](https://github.com/cewert)
@@ -30,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update awalsh128/cache-apt-pkgs-action action to v2.1.0 ([#1678](https://github.com/jellyrock/jellyrock/pull/1678)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update markdownlint-cli2 from v0.24.2 to v0.25.0 ([#1626](https://github.com/jellyrock/jellyrock/pull/1626)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update rimraf from v6.1.4 to v6.1.6 ([#1563](https://github.com/jellyrock/jellyrock/pull/1563), [#1675](https://github.com/jellyrock/jellyrock/pull/1675)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update lint-staged from v17.7.0 to v17.7.1 ([#1674](https://github.com/jellyrock/jellyrock/pull/1674)) by [@renovate[bot]](https://github.com/apps/renovate)

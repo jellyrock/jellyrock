@@ -34,6 +34,12 @@ namespace timeouts
   ' play's Task, which gives its pool slot up at once.
   const QUICKPLAY_LIBRARY_MS = 60000
 
+  ' HTTP limit for deleting an item (JRScene.deleteItem), set as the request's own `timeoutMs`.
+  ' The server answers only once the item's files are gone, and a show or an album has many, so
+  ' HTTP_MS could give up on a delete that is working. It must stay under ACTION_WAIT_LIMIT_MS
+  ' with room to spare, or the wait ends as a bug before the delete's own answer does.
+  const ITEM_DELETE_MS = 45000
+
   ' Whole-run budget for one apiPipeline run (source/api/apiPipeline.bs).
   ' ONE budget across every request in the run, not a fresh one per request:
   ' a per-request wait lets N slow requests stack into N * API_WAIT_MS, so a
@@ -110,8 +116,8 @@ namespace timeouts
 
   ' Time limit on a pressed action's app wait (LoadingKind.ACTION). A safety net, like
   ' PLAYBACK_START_LIMIT_MS: every action ends its wait (its answer, a failure, Back). It must
-  ' outlast the longest action still going: a details Refresh, one default-limit request
-  ' (API_WAIT_MS) behind whatever else holds the pool.
+  ' outlast the longest action still going: deleting an item (ITEM_DELETE_MS plus
+  ' apiTimeout's margin).
   const ACTION_WAIT_LIMIT_MS = 60000
 
   ' Fallback-font scale measurement wait (main.bs calculateFontScaleFactor).

@@ -31,6 +31,7 @@ import {
   commandChannelAvailable,
   findEpisodeWithNext,
   findMovie,
+  filmWithTrailer,
   findVideo,
   firstMovie,
   getBuffer,
@@ -49,7 +50,9 @@ import {
   markUnplayed,
   movieWithBothSubtitles,
   searchSubtitles,
+  setHomeSections,
   setPlaybackPosition,
+  setServerLanding,
   sessionDeviceId,
   subtitleSearchOffered,
 } from './jellyfin.js';
@@ -241,6 +244,16 @@ describe('a failed request is never an empty result', () => {
   it('findVideo does not match a name that only contains the asked name', async () => {
     routes['/Items'] = [200, { Items: [{ Name: 'Test Film 2', Id: 'v2', RunTimeTicks: 42 }] }];
     await expect(findVideo(session(), 'Test Film')).resolves.toEqual({ id: '', runTimeTicks: 0 });
+  });
+
+  it('filmWithTrailer returns the first film with a trailer, or an empty id', async () => {
+    routes['/Items'] = [200, { Items: [{ Id: 'f1', LocalTrailerCount: 0 }, { Id: 'f2' }] }];
+    await expect(filmWithTrailer(session())).resolves.toBe('');
+    routes['/Items'][1].Items.push(
+      { Id: 'f3', LocalTrailerCount: 1 },
+      { Id: 'f4', LocalTrailerCount: 2 },
+    );
+    await expect(filmWithTrailer(session())).resolves.toBe('f3');
   });
 
   it('firstMovie skips the collections a grouping library lists in place of its movies', async () => {
@@ -774,6 +787,43 @@ describe('watch state helpers', () => {
 
     routes['/UserPlayedItems/m1'] = [500, {}];
     await expect(markUnplayed(session(), 'm1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('web client preferences', () => {
+  let stored;
+  beforeEach(() => {
+    stored = { Id: 'usersettings', CustomPrefs: { 'landing-lib1': 'genres', tvhome: 'x' } };
+    routes['/DisplayPreferences/usersettings'] = (req) => {
+      if (req.method === 'GET') return [200, stored];
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => (stored = JSON.parse(body)));
+      return [204, ''];
+    };
+  });
+
+  it('sets a library tab, returns the one it replaced and leaves the rest', async () => {
+    expect(await setServerLanding(session(), 'lib1', 'movies')).toBe('genres');
+    await vi.waitFor(() =>
+      expect(stored).toEqual({
+        Id: 'usersettings',
+        CustomPrefs: { 'landing-lib1': 'movies', tvhome: 'x' },
+      }),
+    );
+    expect(await setServerLanding(session(), 'lib2', 'shows')).toBeUndefined();
+  });
+
+  it('writes one Home slot for each section, in order, and leaves the rest', async () => {
+    await setHomeSections(session(), ['nextup', 'resume']);
+    await vi.waitFor(() =>
+      expect(stored.CustomPrefs).toEqual({
+        'landing-lib1': 'genres',
+        tvhome: 'x',
+        homesection0: 'nextup',
+        homesection1: 'resume',
+      }),
+    );
   });
 });
 

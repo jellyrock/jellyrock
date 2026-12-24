@@ -50,7 +50,7 @@
          pre-login flow is routed and driven by the same unified event loop). -->
     <field id="userMenuAction" type="string" value="" alwaysNotify="true" />
     <!-- Content-freshness token. Bumped when a view mutates server content that browse grids
-         display (currently: an item delete in ItemDetails). Browse grids (BaseGridView)
+         display (currently: an item delete, once the server has answered). Browse grids (BaseGridView)
          record the value they last loaded at and re-fetch on resume when it differs, so a
          deleted item can't linger in a library suspended beneath the detail that deleted
          it. (A library the user fully backed out of is destroyed, so it reloads anyway;
@@ -70,6 +70,8 @@
     <function name="setBackgroundImage" />
     <function name="refreshBackdropSetting" />
     <function name="showToast" />
+    <!-- ItemDetails: delete an item the viewer confirmed and end their wait with the answer -->
+    <function name="deleteItem" />
     <!-- sgRouter host hooks (called from main.bs / loginRouter on the main thread) -->
     <function name="routerNavigate" />
     <function name="resolveDeepLink" />

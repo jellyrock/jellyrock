@@ -31,6 +31,7 @@ export const RTA_AREAS = [
     specs: [
       'cell-load',
       'default-tab',
+      'delete-item',
       'focus',
       'genre-skeleton',
       'grid-paging',
@@ -53,6 +54,7 @@ export const RTA_AREAS = [
       'library-tabs',
       'overhang-cluster',
       'leaks',
+      'viewing-history',
     ],
   },
   {

@@ -117,21 +117,18 @@
   sees: Resume a show at its next episode, named on the button
   page:
     owed: item-details names Resume but not that a show resumes its next episode
-  fixture: [partly-watched-show]
   screens: [seriesDetails]
   unit:
     [
       tests/source/unit/components/ItemDetailsSeriesResume.spec.bs,
       tests/source/unit/components/ItemDetailsNextUpEpisode.spec.bs,
     ]
-  rta:
-    owed: The only test covers a show whose next episode fails to load
+  rta: [tests/rta/specs/viewing-history.spec.js]
 
 - id: version-resume
   sees: Each version of a video keeps its own resume point, and the page opens on the one in progress
   server: '12.0.0'
   page: jellyfin-12
-  fixture: [two-versions-one-partly-watched]
   api: [BuildGetItemUserDataRequest, versionResume.isPerVersionServer]
   screens:
     owed: No registry screen shows a video with two versions
@@ -141,8 +138,7 @@
       tests/source/unit/utils/versionResume*.spec.bs,
       tests/source/unit/utils/versionChooseResumeSource.spec.bs,
     ]
-  rta:
-    owed: No test resumes one of two versions
+  rta: [tests/rta/specs/viewing-history.spec.js]
 
 - id: play-button
   sees: Play a movie, an episode or another single video from its page
@@ -268,9 +264,11 @@
   screens:
     owed: No registry screen shows the button or its question
   unit:
-    owed: Specs cover the question and none covers the delete
-  rta:
-    owed: No test deletes an item
+    [
+      tests/source/unit/components/ItemDetailsDelete.spec.bs,
+      tests/source/unit/utils/itemDelete.spec.bs,
+    ]
+  rta: [tests/rta/specs/delete-item.spec.js]
 
 - id: refresh-details
   sees: Load an item's page again to see changes made on the server
