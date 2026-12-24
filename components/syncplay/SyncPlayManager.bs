@@ -1120,9 +1120,12 @@ sub tellGroupModel(updateType as string, startsItem as boolean, reason = "" as s
     group = m.comparison.group
     standing = group.command
     wasHeldByMe = group.heldByMe
+    waits = group.waitCount
     syncPlayConverge.groupStateChanged(m.comparison, m.state.groupState, m.estimator, syncPlayTime.nowMs(), reason)
-    ' The Ready that then asks where the group is logs as any other does, so the reason is said here.
+    ' The Ready that then asks where the group is, or goes again, logs as any other does, so the
+    ' reason is said here.
     if isValid(standing) and not isValid(group.command) then m.log.info("group state forgot the command", "command", standing.command, "state", m.state.groupState, "heldByMe", wasHeldByMe, "reason", reason)
+    if reason = "Ready" and group.waitCount > waits then m.log.info("group may have refused this member's ready: it goes again", "state", m.state.groupState, "reason", reason)
   else if updateType = "PlayQueue"
     syncPlayConverge.itemChanged(m.comparison, m.state.playingItemId, m.state.playbackQueueAtMs, startsItem)
   end if

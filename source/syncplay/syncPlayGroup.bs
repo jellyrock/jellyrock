@@ -124,6 +124,11 @@ namespace syncPlayGroup
       ' is Ready to everyone. With this set, that update may be this member's refusal with its Seek
       ' lost, so it owes a Ready again (stateUpdated).
       readySinceCommand: false,
+      ' The Ready now owed is one more that such an update asked for, and not the one a load, a Seek
+      ' or a stall owes. Only this kind is paced (syncPlayConverge.resendIsHeld).
+      resendsReady: false,
+      ' When the last Ready of that kind went out since the last command or item change, or invalid.
+      readyResentAtMs: invalid,
       ' When this member last asked where the group is, so it does not ask on every event.
       whereAskedAtMs: invalid,
       ' The two requests in flight at most: a report (Buffering or Ready) and an ask (Pause,
@@ -148,7 +153,7 @@ namespace syncPlayGroup
   sub command(group as object, cmd as object)
     group.command = cmd
     group.commandMissed = false
-    group.readySinceCommand = false
+    forgetSentReady(group)
     if cmd.command = "Seek" then group.seekHeard = true
     group.heldByMe = false
     group.waitPointTicks = invalid
@@ -207,7 +212,7 @@ namespace syncPlayGroup
     group.queueChangedAtMs = changedAtMs
     group.seekHeard = false
     group.commandMissed = false
-    group.readySinceCommand = false
+    forgetSentReady(group)
     group.heldByMe = false
     group.heldFor = ""
     group.saidBuffering = false
@@ -274,13 +279,19 @@ namespace syncPlayGroup
   '
   ' A Waiting update whose reason is Ready means the server refused some member's Ready, and it
   ' does not say whose. After a Ready of this member's own it starts a new wait, so one more Ready
-  ' goes out and the result of one still in flight settles only the old wait.
+  ' goes out and the result of one still in flight settles only the old wait. A Ready that a load or
+  ' a stall owes and that has not gone yet stays that one, so it is not held to the pace of the rest.
   ' @param reason - the request that caused the update, as the server names it
   sub stateUpdated(group as object, current as string, reason as string)
     if current = "Waiting" and reason = "Seek" and not group.seekHeard
       framesLost(group)
     end if
-    if current = "Waiting" and reason = "Ready" and group.readySinceCommand then startWait(group)
+    if current = "Waiting" and reason = "Ready" and group.readySinceCommand
+      isSent = group.report.what = "ready" and group.report.waitCount = group.waitCount
+      owesOwnReady = group.owesReady and not group.resendsReady and not isSent
+      startWait(group)
+      group.resendsReady = not owesOwnReady
+    end if
     group.seekHeard = false
   end sub
 
@@ -362,13 +373,25 @@ namespace syncPlayGroup
     if request.what <> what or request.state <> "flight" or request.id <> id then return
     request.state = "idle"
     request.tries = 0
-    if slot = "report" and what = "ready" and request.waitCount = group.waitCount then group.owesReady = false
+    if slot = "report" and what = "ready" and request.waitCount = group.waitCount
+      group.owesReady = false
+      group.resendsReady = false
+    end if
   end sub
 
   ' The server now waits for this member's Ready, in a wait of its own.
   sub startWait(group as object)
     group.owesReady = true
+    group.resendsReady = false
     group.waitCount++
+  end sub
+
+  ' No Ready of this member's stands for the server to refuse, so the next one refused goes again
+  ' at once.
+  sub forgetSentReady(group as object)
+    group.readySinceCommand = false
+    group.resendsReady = false
+    group.readyResentAtMs = invalid
   end sub
 
   ' The request failed: no answer in time, or an error.
@@ -405,7 +428,7 @@ namespace syncPlayGroup
   ' does anything the viewer asked then.
   sub followedAgain(group as object)
     group.owesReady = false
-    group.readySinceCommand = false
+    forgetSentReady(group)
     group.heldByMe = false
     group.heldFor = ""
     group.saidBuffering = false

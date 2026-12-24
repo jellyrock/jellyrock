@@ -621,6 +621,47 @@ namespace tests
       m.assertEqual(onNewItem.waitCount, waits)
     end function
 
+    ' A group whose Ready went again after an update said it may have been refused, and that may
+    ' have been refused once more.
+    private function refusedAgain() as object
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.resendsReady)
+      group.readyResentAtMs = 5500&
+      return group
+    end function
+
+    @it("the pace of the Readys that go again ends with a command, a new item and a new follow")
+    function _()
+      byCommand = m.refusedAgain()
+      syncPlayGroup.command(byCommand, m.cmd("Pause", 6000&, m.at60s))
+      byItem = m.refusedAgain()
+      syncPlayGroup.itemChanged(byItem, "p-2", 8000&)
+      byFollow = m.refusedAgain()
+      syncPlayGroup.followedAgain(byFollow)
+      for each group in [byCommand, byItem, byFollow]
+        m.assertFalse(group.resendsReady)
+        m.assertInvalid(group.readyResentAtMs)
+      end for
+    end function
+
+    @it("a stall's own Ready is not one that goes again, even when an update for a Ready comes before it")
+    function _()
+      group = m.refusedAgain()
+      syncPlayGroup.requestSent(group, "report", "buffering", 6000&)
+      syncPlayGroup.requestArrived(group, "report", "buffering", group.report.id)
+      m.assertFalse(group.resendsReady)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.owesReady)
+      m.assertFalse(group.resendsReady)
+      ' Once it has gone, the next such update may be about it.
+      syncPlayGroup.requestSent(group, "report", "ready", 7000&)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.resendsReady)
+    end function
+
     @it("a Ready's result that arrives after a Seek started a new wait does not settle that wait")
     function _()
       group = m.groupOnItem()
