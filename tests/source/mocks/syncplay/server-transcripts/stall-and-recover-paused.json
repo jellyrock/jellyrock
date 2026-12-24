@@ -1,0 +1,82 @@
+{
+  "name": "stall-and-recover-paused",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "match",
+  "why": "",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3757
+  },
+  "steps": [
+    {
+      "atMs": 8878,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64102,
+      "isPlaying": false,
+      "whenMs": 8859,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65121,
+            "whenMs": 8878
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 12499,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 65121,
+      "isPlaying": false,
+      "whenMs": 12482,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65121,
+            "whenMs": 12999
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65121,
+            "whenMs": 12999
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}

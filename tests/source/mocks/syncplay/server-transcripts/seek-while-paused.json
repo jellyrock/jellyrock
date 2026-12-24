@@ -1,0 +1,98 @@
+{
+  "name": "seek-while-paused",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "match",
+  "why": "",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Paused",
+    "positionMs": 65123,
+    "activityMs": 8875
+  },
+  "steps": [
+    {
+      "atMs": 10497,
+      "from": "b",
+      "request": "Seek",
+      "positionMs": 120000,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Seek",
+            "positionMs": 120000,
+            "whenMs": 10497
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Seek"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Seek",
+            "positionMs": 120000,
+            "whenMs": 10497
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Seek"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 11099,
+      "from": "b",
+      "request": "Ready",
+      "positionMs": 120000,
+      "isPlaying": false,
+      "whenMs": 11099,
+      "frames": {
+        "a": [],
+        "b": []
+      }
+    },
+    {
+      "atMs": 11737,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 120000,
+      "isPlaying": false,
+      "whenMs": 11718,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 120000,
+            "whenMs": 10497
+          },
+          {
+            "kind": "state",
+            "state": "Paused",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 120000,
+            "whenMs": 10497
+          },
+          {
+            "kind": "state",
+            "state": "Paused",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}

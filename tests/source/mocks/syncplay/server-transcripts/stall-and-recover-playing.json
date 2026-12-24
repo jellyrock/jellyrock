@@ -1,0 +1,76 @@
+{
+  "name": "stall-and-recover-playing",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "match",
+  "why": "",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3749
+  },
+  "steps": [
+    {
+      "atMs": 8872,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64103,
+      "isPlaying": false,
+      "whenMs": 8852,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65123,
+            "whenMs": 8872
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 12512,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 64823,
+      "isPlaying": true,
+      "whenMs": 12474,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65123,
+            "whenMs": 12773
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}
