@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Rejoin the group after a missed seek command ([#1706](https://github.com/jellyrock/jellyrock/pull/1706)) by [@cewert](https://github.com/cewert)
 - (syncplay) Rejoin the group after a missed pause or play command ([#1704](https://github.com/jellyrock/jellyrock/pull/1704)) by [@cewert](https://github.com/cewert)
 - (syncplay) Keep a relaunch from playing the group's video alone ([#1688](https://github.com/jellyrock/jellyrock/pull/1688)) by [@cewert](https://github.com/cewert)
 - (dialogs) Keep a dialog's late layout from taking focus back ([#1672](https://github.com/jellyrock/jellyrock/pull/1672)) by [@cewert](https://github.com/cewert)
