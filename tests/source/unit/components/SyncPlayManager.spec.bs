@@ -1739,5 +1739,32 @@ namespace tests
       m.assertTrue(m.manager.callFunc("viewerPause"))
     end function
 
+    ' The Ready this member owes says whether it plays, so the one sent again after a missed Seek
+    ' shows that the update's reason reached the group model.
+    @it("a state update's reason reaches the group model: after a missed Seek the Ready says not playing")
+    function _()
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      m.answerQueueFetch()
+      m.manager.callFunc("playerEvent", { kind: "mounted" })
+      m.answer(m.pendingRequest("/SyncPlay/Buffering"), 204, invalid)
+      m.manager.callFunc("playerEvent", { kind: "state", state: "playing", position: 0 })
+      m.manager.callFunc("playerEvent", { kind: "state", state: "paused", position: 0 })
+      m.answer(m.pendingRequest("/SyncPlay/Ready"), 204, invalid)
+      m.manager.callFunc("playerEvent", { kind: "state", state: "playing", position: 0 })
+      m.manager.callFunc("playerEvent", { kind: "position", position: 1 })
+      syncPlayFrames.send(m.manager, m.command("Seek"))
+      asked = m.pendingRequest("/SyncPlay/Ready")
+      m.assertTrue(isValid(asked), "the Seek's Ready went out")
+      m.assertTrue(ParseJson(asked.request.body).IsPlaying)
+      ' The Seek's own update, then one for a Seek that never came.
+      syncPlayFrames.send(m.manager, m.update("StateUpdate", { State: "Waiting", Reason: "Seek" }))
+      syncPlayFrames.send(m.manager, m.update("StateUpdate", { State: "Waiting", Reason: "Seek" }))
+      m.answer(asked, 500, invalid)
+      again = m.pendingRequest("/SyncPlay/Ready")
+      m.assertTrue(isValid(again), "the Ready goes again")
+      m.assertFalse(ParseJson(again.request.body).IsPlaying)
+    end function
+
   end class
 end namespace

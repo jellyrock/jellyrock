@@ -653,10 +653,15 @@ namespace syncPlayConverge
         position = syncPlayPlayer.positionAt(player, nowMs)
         if isValid(position) then return { kind: "report", what: "ready", positionTicks: syncPlayTime.asLong(position), isPlaying: not group.seekMissed }
       end if
-      return invalid
+      ' A node with no known position owes a Ready it cannot give. After a missed Seek it asks below
+      ' all the same: no command stands, so no rule above frees a node that stopped moving.
+      if not group.seekMissed then return invalid
     end if
 
-    if want.mode = "unknown" and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
+    ' A missed Seek asks whatever the mode: a pause of the viewer's own is a mode too, and a waiting
+    ' server answers that with no command.
+    asksWhere = want.mode = "unknown" or group.seekMissed
+    if asksWhere and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
       ' The server answers a Ready from a member it is not waiting on with the group's current
       ' command, to that member alone. After a missed Seek it waits on this member too, and servers
       ' up to 12.0 check the position only of a node that is not playing, so the Ready says so.

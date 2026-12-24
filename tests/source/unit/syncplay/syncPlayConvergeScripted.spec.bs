@@ -328,6 +328,31 @@ namespace tests
       m.assertGroupPlaysNow(sim)
     end function
 
+    ' The server answers that pause with a state update and no command, so nothing but the member's
+    ' own ask can end the wait.
+    @it("a Seek lost as the viewer presses pause: the member still asks, and the group pauses")
+    @params(false, 1)
+    @params(true, 1)
+    @params(false, 2)
+    @params(true, 2)
+    function _(oldServerReady as boolean, lostCommands as integer)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      asks = sim.counts.whereAsks
+      ' With two lost, the server's first answer to the ask is lost as well.
+      sim.script.dropsNextCommands = lostCommands
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.push(sim, sim.now + 5, { kind: "viewer", what: "pause" })
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertEqual(sim.counts.droppedCommands, lostCommands, "droppedCommands")
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertTrue(sim.counts.whereAsks > asks, "whereAsks")
+      offMs& = Abs(tests.syncPlaySim.driftMs(sim))
+      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+    end function
+
   end class
 
 end namespace
