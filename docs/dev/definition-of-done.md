@@ -108,6 +108,8 @@ When a screen shows the feature, the content must be there for the screenshot us
 
 The check fails a need no entry lists, and a `provedBy` that names neither.
 
+A watch history or a Home arrangement is not a need: a test sets it, so its dates never go stale. `newViewer()` in [`viewer.js`](../../tests/rta/lib/viewer.js) makes an account for one test, and [`viewing-history.spec.js`](../../tests/rta/specs/viewing-history.spec.js) shows how to use it.
+
 ### What a feature cannot owe
 
 A pull request that adds a feature cannot add an `owed` to `unit`, `page`, `rta` or `screens`. The check compares its entries with the base branch, so an `owed` that was already there can stay.

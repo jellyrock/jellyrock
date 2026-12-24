@@ -22,7 +22,6 @@
 - id: next-up-row
   sees: A row with the next episode of each show you are watching
   page: home
-  fixture: [partly-watched-show]
   api: [honorsDisableFirstEpisode, buildHomeNextUpParams]
   screens: [home]
   unit:
@@ -30,33 +29,29 @@
       tests/source/unit/api/items-nextUp*.spec.bs,
       tests/source/unit/api/items-hasWatchedRegularEpisode.spec.bs,
     ]
-  rta:
-    owed: No test checks what the row holds
+  rta: [tests/rta/specs/viewing-history.spec.js]
 
 - id: next-up-max-days
   sees: Choose how long a show stays in Next Up after you last watched it
   page: home
-  fixture: [show-watched-days-ago]
   settings:
     uiDetailsMaxDaysNextUp:
       owed: home with a limit that drops a show from Next Up
   screens:
     owed: home with the setting changed
   unit: [tests/source/unit/api/items-nextUpParams.spec.bs]
-  rta: [tests/rta/specs/home-page-settings.spec.js]
+  rta: [tests/rta/specs/home-page-settings.spec.js, tests/rta/specs/viewing-history.spec.js]
 
 - id: next-up-rewatching
   sees: Next Up can include shows you are watching again
   page: home
-  fixture: [show-being-rewatched]
   settings:
     uiDetailsEnableRewatchingNextUp:
       owed: home with it on and a show being rewatched
   screens:
     owed: home with the setting on
   unit: [tests/source/unit/api/items-nextUpParams.spec.bs]
-  rta:
-    owed: home-page-settings lists its choices but does not change it
+  rta: [tests/rta/specs/viewing-history.spec.js]
 
 - id: recently-added-rows
   sees: A row of the newest items for each library
@@ -83,15 +78,13 @@
 - id: home-web-arrangement
   sees: Home's rows follow the order you set in Jellyfin's web client
   page: home
-  fixture: [custom-home-arrangement]
   settings:
     uiHomeUseWebArrangement:
       owed: home with it off for a user with a custom arrangement
   screens:
     owed: home for a user with a custom arrangement
   unit: [tests/source/unit/utils/homeSlots.spec.bs, tests/source/unit/home/homeSections.spec.bs]
-  rta:
-    owed: No test compares the rows with the web client's order
+  rta: [tests/rta/specs/viewing-history.spec.js]
 
 - id: home-row-layout
   sees: Choose rows that run to the screen's edges or the original inset rows
@@ -111,7 +104,6 @@
 - id: home-episode-images
   sees: Choose the episode's or the show's picture in Continue Watching and Next Up
   page: home
-  fixture: [partly-watched-show]
   settings:
     uiGeneralEpisodeImages:
       owed: home with an episode in Next Up and each choice
