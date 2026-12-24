@@ -2085,20 +2085,13 @@ export async function navMovieDetails(ctx) {
 }
 
 /**
- * Home -> Movies grid -> movie details, with the focus on the Delete button, which only an
- * account that may delete media has. Nothing is pressed on it.
- */
-export async function navDeleteButton(ctx) {
-  await navMovieDetails(ctx);
-  await focusDetailButton('deleteButton');
-}
-
-/**
- * The Delete button's question, open with the focus on Cancel. Nothing is pressed after it opens:
- * choosing Delete would remove a real film.
+ * Home -> Movies grid -> movie details -> the Delete button's question, open with the focus on
+ * Cancel. Only an account that may delete media has the button. Nothing is pressed after the
+ * question opens: choosing Delete would remove a real film.
  */
 export async function navDeleteQuestion(ctx) {
-  await navDeleteButton(ctx);
+  await navMovieDetails(ctx);
+  await focusDetailButton('deleteButton');
   await press(ecp.Key.Ok);
   await waitFor('#jrDialog.dialogId', (id) => id === 'delete-item-confirm', {
     label: 'delete question open',

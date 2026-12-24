@@ -119,7 +119,10 @@
       "sinceDate": "2026-02-09",
       "server": "10.7.0",
       "plugins": [],
-      "screenshots": [],
+      "screenshots": [
+        "movieDetails",
+        "movieDeleteQuestion"
+      ],
       "https": null,
       "page": "docs/user/features/delete-media.md",
       "url": "https://docs.jellyrock.app/features/delete-media/"

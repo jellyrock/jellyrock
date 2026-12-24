@@ -261,7 +261,7 @@
   page: delete-media
   fixture: [may-delete-media]
   dialogs: [delete-item-confirm]
-  screens: [movieDeleteButton, movieDeleteQuestion]
+  screens: [movieDetails, movieDeleteQuestion]
   unit:
     [
       tests/source/unit/components/ItemDetailsDelete.spec.bs,

@@ -77,6 +77,11 @@ describe('firstUnmetRequirement', () => {
       expect(gate.probe).not.toHaveBeenCalled();
     });
 
+    it('is met without an administrator when the account is optional', async () => {
+      vi.mocked(canMakeViewer).mockResolvedValueOnce(false);
+      expect(await firstUnmetRequirement(screen({ viewerOptional: true }), ctx)).toBeNull();
+    });
+
     it('is met with one', async () => {
       vi.mocked(canMakeViewer).mockResolvedValueOnce(true);
       expect(await firstUnmetRequirement(screen(), ctx)).toBeNull();
@@ -177,6 +182,12 @@ describe('the screen registry', () => {
 
   it("starts with serverSelect, the gallery's first screen", () => {
     expect(SCREENS[0].name).toBe('serverSelect');
+  });
+
+  it('draws movieDetails in the store set where no account can be made', () => {
+    const movieDetails = SCREENS.find((s) => s.name === 'movieDetails');
+    expect(movieDetails.viewerOptional).toBe(true);
+    expect(movieDetails.capture.store).toBe(true);
   });
 
   it('puts exactly 6 screens in the store set', () => {
@@ -540,6 +551,10 @@ describe('withScreenState', () => {
   });
 
   describe('a screen with a `viewer`', () => {
+    beforeEach(() => {
+      vi.mocked(canMakeViewer).mockReset().mockResolvedValue(true);
+    });
+
     const own = { userId: 'own' };
     const made = { userId: 'made' };
     const ctx = { session: own, admin: { userId: 'admin' } };
@@ -574,6 +589,29 @@ describe('withScreenState', () => {
         }),
       ).rejects.toThrow('nav failed');
       expect(order).toEqual(['retire']);
+    });
+
+    it('draws an optional one as itself where no account can be made', async () => {
+      vi.mocked(canMakeViewer).mockResolvedValue(false);
+      const optional = screen({ viewer: rights, viewerOptional: true });
+      expect(await withScreenState(optional, ctx, async (at) => at)).toBe(ctx);
+      expect(canMakeViewer).toHaveBeenCalledWith(ctx.admin);
+      expect(newViewerLike).not.toHaveBeenCalled();
+      expect(retireViewer).not.toHaveBeenCalled();
+    });
+
+    it('makes and switches off an optional one as a required one, where it can', async () => {
+      for (const viewerOptional of [false, true]) {
+        order = [];
+        const at = await withScreenState(
+          screen({ viewer: rights, viewerOptional }),
+          ctx,
+          async (seen) => seen,
+        );
+        expect(at).toEqual({ ...ctx, session: made, viewer: rights });
+        expect(order).toEqual(['retire']);
+      }
+      expect(newViewerLike).toHaveBeenCalledTimes(2);
     });
 
     it('is not needed by a screen without one, which gets the context unchanged', async () => {

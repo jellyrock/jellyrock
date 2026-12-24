@@ -19,6 +19,9 @@
  *           account made for it, which sees what the consumer's own account sees plus those
  *           rights, and is switched off after the screen and replaced by the next one, so no right is
  *           left on a shared account.
+ *  - viewerOptional: true beside `viewer` for a screen that is also worth drawing without it.
+ *           Where no account can be made, the screen is drawn as the consumer's own account
+ *           in place of being skipped.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -68,7 +71,6 @@ import {
   navMusicDetail,
   navPlaylistDetails,
   navPersonDetails,
-  navDeleteButton,
   navDeleteQuestion,
   navSeasonDetails,
   navEpisodeDetails,
@@ -122,6 +124,21 @@ async function assertResumeButton(ctx) {
     timeout: 15000,
     read: getActiveVal,
   });
+}
+
+/**
+ * `movieDetails`: the Resume button, and the Delete button too when the screen is drawn as an
+ * account made for it, which may delete. Focus stays where the nav left it.
+ */
+async function assertMovieDetails(ctx) {
+  await assertResumeButton(ctx);
+  if (!ctx?.viewer) return;
+  const id = await getActiveVal('#deleteButton.id');
+  if (id !== 'deleteButton') {
+    // A plain throw: it names its own cause, with no wait that timed out.
+    // eslint-disable-next-line no-restricted-syntax
+    throw new Error(`movie details: no Delete button for an account that may delete (read ${id})`);
+  }
 }
 
 /** Server-select screen is ready once the server picker has rendered its servers. */
@@ -380,19 +397,23 @@ export const PLAYBACK_FIXTURE = {
 /**
  * Run `body` between a screen's `setup` and `teardown` (see the header). A screen with a `viewer`
  * gets its account first and has it switched off last, and `setup`, `body` and `teardown` are all
- * passed the context holding that account's session. The teardown and the switch-off run even
- * when an earlier step fails, so a half-made change is put back. The first error is the one thrown,
- * since it names what went wrong with the screen, and a later one is printed. Both registry
- * consumers call this.
+ * passed the context holding that account's session and the `viewer` rights. A `viewerOptional`
+ * screen gets no account where none can be made, and the context unchanged. The teardown and the
+ * switch-off run even when an earlier step fails, so a half-made change is put back. The first
+ * error is the one thrown, since it names what went wrong with the screen, and a later one is
+ * printed. Both registry consumers call this.
  */
 export async function withScreenState(screen, ctx, body) {
   let at = ctx;
   let result;
   let failed = false;
   let failure;
+  let madeAccount = false; // set before the account is made, so a half-made one is switched off
   try {
-    if (screen.viewer) {
-      at = { ...ctx, session: await newViewerLike(ctx.admin, ctx.session, screen.viewer) };
+    if (screen.viewer && (!screen.viewerOptional || (await canMakeViewer(ctx.admin)))) {
+      madeAccount = true;
+      const session = await newViewerLike(ctx.admin, ctx.session, screen.viewer);
+      at = { ...ctx, session, viewer: screen.viewer };
     }
     if (screen.setup) await screen.setup(at);
     result = await body(at);
@@ -400,7 +421,7 @@ export async function withScreenState(screen, ctx, body) {
     failed = true;
     failure = e;
   }
-  const undo = [screen.teardown, screen.viewer && ((at) => retireViewer(at.admin))];
+  const undo = [screen.teardown, madeAccount && ((at) => retireViewer(at.admin))];
   for (const step of undo.filter(Boolean)) {
     try {
       await step(at);
@@ -518,14 +539,15 @@ function libraryGate(screen) {
  *
  * A screen with a `view` also needs its library on the server. That gate is checked before
  * the screen's own, so a later gate never runs against a library that is not there.
- * A screen with a `viewer` needs `MAY_MAKE_VIEWER`, checked between the two.
+ * A screen with a `viewer` needs `MAY_MAKE_VIEWER`, checked between the two, unless it is
+ * `viewerOptional`.
  *
  * @returns {Promise<{probe: Function, reason: string} | null>}
  */
 export async function firstUnmetRequirement(screen, ctx) {
   const gates = [
     ...(screen.view ? [libraryGate(screen)] : []),
-    ...(screen.viewer ? [MAY_MAKE_VIEWER] : []),
+    ...(screen.viewer && !screen.viewerOptional ? [MAY_MAKE_VIEWER] : []),
     ...(screen.requires ? [screen.requires].flat() : []),
   ];
   for (const gate of gates) {
@@ -646,7 +668,9 @@ export const SCREENS = [
     state: 'home',
     nav: navMovieDetails,
     ...RESUME_FIXTURE,
-    assert: assertResumeButton,
+    assert: assertMovieDetails,
+    viewer: { EnableContentDeletion: true },
+    viewerOptional: true,
     capture: { eligible: true, store: true, group: 'item-details', caption: 'Movie details' },
   },
   {
@@ -746,14 +770,7 @@ export const SCREENS = [
     requires: [SUBTITLES_OFFERED, SUBTITLE_RESULTS],
     capture: { eligible: true, group: 'item-details', caption: 'Subtitle search languages' },
   },
-  // Both navs stop at the question and never choose Delete, because the film is a real one.
-  {
-    name: 'movieDeleteButton',
-    state: 'home',
-    nav: navDeleteButton,
-    viewer: { EnableContentDeletion: true },
-    capture: { eligible: true, group: 'item-details', caption: 'Delete button on a movie' },
-  },
+  // The nav stops at the question and never chooses Delete, because the film is a real one.
   {
     name: 'movieDeleteQuestion',
     state: 'home',

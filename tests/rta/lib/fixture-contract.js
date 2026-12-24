@@ -86,7 +86,6 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'audioDetails',
     'subtitlePanel',
     'subtitleLanguages',
-    'movieDeleteButton',
     'movieDeleteQuestion',
   ].map((screen) => `screen "${screen}" loads`),
   'tests/rta/specs/search-programs.spec.js': [
