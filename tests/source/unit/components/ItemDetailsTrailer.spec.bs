@@ -1,0 +1,70 @@
+namespace tests
+
+  ' Whether the page uses the server's answer about an item's local trailers.
+  '
+  ' Component specs cannot stub fetchAsync, and a unit run has no server, so the only answer is
+  ' a failed request, which means no trailer. Each test starts with a trailer shown, so an
+  ' answer the page uses takes the button away and one it drops leaves it.
+  @suite("ItemDetails - trailer check")
+  class ItemDetailsTrailerTests extends tests.BaseTestSuite
+
+    private itemDetails as object
+
+    private function makeMovie(id as string) as object
+      item = CreateObject("roSGNode", "JellyfinBaseItem")
+      item.id = id
+      item.type = "Movie"
+      item.name = "Movie " + id
+      return item
+    end function
+
+    ' @return true when the answer took the trailer away within timeoutMs
+    private function waitForNoTrailer(timeoutMs as integer) as boolean
+      clock = CreateObject("roTimespan")
+      while m.itemDetails.trailerAvailable
+        if clock.totalMilliseconds() >= timeoutMs then return false
+        sleep(20)
+      end while
+      return true
+    end function
+
+    ' beforeEach, not setup: every test loads content into the node (tests/CLAUDE.md).
+    protected override function beforeEach()
+      super.beforeEach()
+      if not m.global.doesExist("sceneManager")
+        m.global.addField("sceneManager", "node", false)
+        m.global.sceneManager = CreateObject("roSGNode", "ContentNode")
+      end if
+      m.itemDetails = CreateObject("roSGNode", "ItemDetails")
+      m.itemDetails.trailerAvailable = true
+    end function
+
+    protected override function afterEach()
+      m.itemDetails = invalid
+      super.afterEach()
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("when the answer arrives")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("uses it on a page opened by a link, whose content comes before its id")
+    function _()
+      m.itemDetails.itemContent = m.makeMovie("movie-1")
+      m.itemDetails.itemId = "movie-1"
+
+      m.assertTrue(m.waitForNoTrailer(5000), "the page used the answer")
+      m.assertInvalid(m.itemDetails.findNode("trailerButton"))
+    end function
+
+    @it("goes by the item the page shows, not by the id in its route")
+    ' The route's id is empty here. It differs in the app when a link spells the id with dashes.
+    function _()
+      m.itemDetails.itemContent = m.makeMovie("movie-1")
+
+      m.assertTrue(m.waitForNoTrailer(5000), "the page used the answer")
+    end function
+
+  end class
+
+end namespace

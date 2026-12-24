@@ -278,8 +278,13 @@ export async function setPlaybackPosition(
  * @param {string} itemId
  */
 export function markUnplayed(session, itemId) {
+  return deleteRequest(session, `/UserPlayedItems/${itemId}?userId=${session.userId}`);
+}
+
+/** Send a DELETE as the session's user. Throws on a failed request (`JellyfinRequestError`). */
+export function deleteRequest(session, pathAndQuery) {
   return timed('server', () => {
-    const urlStr = `${session.serverUrl}/UserPlayedItems/${itemId}?userId=${session.userId}`;
+    const urlStr = `${session.serverUrl}${pathAndQuery}`;
     const url = new URL(urlStr);
     const mod = url.protocol === 'http:' ? http : https;
     return new Promise((resolve, reject) => {
@@ -703,20 +708,41 @@ export async function findVideo(session, name) {
  * your own (`isPrivateServer` in `config.js`), never the shared public demo.
  */
 export async function setServerLanding(session, key, value) {
+  const prefKey = `landing-${key}`;
+  const before = await changeCustomPrefs(session, { [prefKey]: value });
+  return before[prefKey];
+}
+
+/**
+ * Change some of the web client's `usersettings` preferences (client `emby`) and leave the rest
+ * as they are. Returns the ones there before.
+ */
+async function changeCustomPrefs(session, changes) {
   const query = new URLSearchParams({ userId: session.userId, client: 'emby' });
   const urlStr = `${session.serverUrl}/DisplayPreferences/usersettings?${query}`;
   const headers = tokenHeader(session.token);
   const prefs = await getJson(urlStr, headers);
-  const prefKey = `landing-${key}`;
-  const customPrefs = { ...(prefs?.CustomPrefs ?? {}) };
-  const previous = customPrefs[prefKey];
-  customPrefs[prefKey] = value;
+  const before = prefs?.CustomPrefs ?? {};
   await postJson(
     urlStr,
     { ...headers, 'Content-Type': 'application/json' },
-    { ...prefs, CustomPrefs: customPrefs },
+    { ...prefs, CustomPrefs: { ...before, ...changes } },
   );
-  return previous;
+  return before;
+}
+
+/**
+ * Arrange Home as the web client's Home settings do: `sections` are section names, first row
+ * first. The app reads them at sign-in.
+ *
+ * Only for an account the test made (`newViewer` in `viewer.js`): Jellyfin keeps every slot
+ * once it is set, so an account that had none cannot go back to none.
+ */
+export async function setHomeSections(session, sections) {
+  await changeCustomPrefs(
+    session,
+    Object.fromEntries(sections.map((section, slot) => [`homesection${slot}`, section])),
+  );
 }
 
 /**
@@ -946,6 +972,18 @@ export async function firstItemId(session, includeItemTypes) {
   // this test", which is only true when the server actually said so.
   const data = await getJson(url, tokenHeader(session.token));
   return data?.Items?.[0]?.Id || '';
+}
+
+/**
+ * The id of the first film with a local trailer, or '' when the server has none. Throws on a
+ * failed request.
+ */
+export async function filmWithTrailer(session) {
+  const url =
+    `${session.serverUrl}/Items?userId=${session.userId}` +
+    `&includeItemTypes=Movie&recursive=true&sortBy=SortName&fields=LocalTrailerCount`;
+  const data = await getJson(url, tokenHeader(session.token));
+  return data?.Items?.find((film) => film.LocalTrailerCount > 0)?.Id ?? '';
 }
 
 /**

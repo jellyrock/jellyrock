@@ -92,6 +92,13 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   'tests/rta/specs/syncplay-menu.spec.js': [
     'OK on a group joins it and makes the icon active; the icon then offers Leave Group, which leaves',
   ],
+  'tests/rta/specs/viewing-history.spec.js': [
+    'Next Up holds the next episode of a show in progress, and its page resumes there',
+    'Max Days Next Up drops a show last watched before the limit, and brings it back',
+    'Rewatching Next Up adds the next episode of a show being watched again',
+    "Home follows the web client's order, and the app's own with the setting off",
+    'a film with two versions opens on the one in progress, at its position',
+  ],
 });
 
 /**
@@ -107,10 +114,6 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
 export const FIXTURE_NEEDS = Object.freeze({
   // Watched state and accounts
   'partly-watched-movie': { what: 'A partly watched movie', provedBy: ['partly-watched-movie'] },
-  'partly-watched-show': { what: 'A show with some episodes watched and a next one to watch' },
-  'show-watched-days-ago': { what: 'A show last watched some days ago' },
-  'show-being-rewatched': { what: 'A fully watched show being watched again' },
-  'custom-home-arrangement': { what: 'A user with a custom Home arrangement' },
   'favorites-of-several-kinds': {
     what: 'Items of several kinds to favorite',
     provedBy: ['favorite-kinds'],
@@ -124,9 +127,6 @@ export const FIXTURE_NEEDS = Object.freeze({
   'may-manage-recordings': { what: 'Permission to manage Live TV recordings' },
   // Movies and shows
   'two-versions': { what: 'A movie with two versions', provedBy: ['hero-video-sources'] },
-  'two-versions-one-partly-watched': {
-    what: 'A movie with two versions and one of them partly watched',
-  },
   'show-with-two-versions': {
     what: 'A series whose episodes have two versions',
     provedBy: ['show-versions'],

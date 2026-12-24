@@ -58,7 +58,7 @@ end sub).catch(sub(err as object, ctx as object)
 end sub)
 ```
 
-The context is also how a callback drops a stale answer. `ItemDetails.checkTrailerAvailability()` passes the item id it asked about and returns early when `ctx.itemId` no longer matches `m.top.itemId`.
+The context is also how a callback drops a stale answer. `ItemDetails.checkTrailerAvailability()` passes the item id it asked about and returns early when the page no longer shows that item.
 
 ## What lands where
 
