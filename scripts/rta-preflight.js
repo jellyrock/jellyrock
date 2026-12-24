@@ -7,6 +7,8 @@ const ROLE = 'rta-preflight';
 const PICKER_ROLE = 'rta-preflight-picker';
 const SCREENSHOT_ROLE = 'rta-preflight-screenshot';
 const AUTH_REJECTED = Symbol('authentication rejected');
+// The segment types with a setting of their own in settings/settings.json.
+const SEGMENT_TYPES = ['Commercial', 'Intro', 'Outro', 'Preview', 'Recap', 'Unknown'];
 const LIMITS =
   'Server readiness does not verify service-user media-file reads, populated Home retry rows, or Roku cases.';
 const HELP = `Usage: npm run rta:preflight -- [--json | --help]\n${LIMITS}`;
@@ -179,6 +181,11 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
   await check('movie-subtitle-languages', () =>
     someMovie((movie) => languages(movie, 'Subtitle') > 1),
   );
+  await check('movie-picture-subtitles', () =>
+    someMovie((movie) =>
+      tracks(movie, 'Subtitle').some((stream) => stream.IsTextSubtitleStream === false),
+    ),
+  );
   await check('several-audio-tracks', () =>
     someMovie((movie) => tracks(movie, 'Audio').length > 1),
   );
@@ -231,6 +238,15 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
       (counts) => counts.length > 1 && counts.every((versions) => versions > 1),
     );
   });
+  await check('marked-segments', async () => {
+    requireValid(views);
+    for (const { Id } of await inLibraries('tvshows', { includeItemTypes: 'Episode' })) {
+      const segments = await list(`/MediaSegments/${encodeURIComponent(Id)}`);
+      const types = segments.Items.map((segment) => segment.Type);
+      if (SEGMENT_TYPES.every((type) => types.includes(type))) return true;
+    }
+    return false;
+  });
   await check('playlist', async () => {
     const found = [];
     for (const { Id } of (await items({ includeItemTypes: 'Playlist' })).Items) {
@@ -252,6 +268,11 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
       if (photos.Items.length > 1) return true;
     }
     return false;
+  });
+  await check('photo-camera-details', async () => {
+    requireValid(views);
+    const photos = await inLibraries('homevideos', { includeItemTypes: 'Photo' });
+    return photos.some((photo) => text(photo.CameraMake) && text(photo.CameraModel));
   });
   await check('home-video-folder', async () => {
     requireValid(views);
@@ -344,6 +365,17 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
       policy: user.Policy,
       subtitleFetchers: options.SubtitleFetchers,
     });
+  });
+  await check('recording-management', async () => {
+    const user = await get(`/Users/${encodeURIComponent(userId)}`);
+    requireValid(object(user?.Policy));
+    return user.Policy.EnableLiveTvManagement === true;
+  });
+  await check('fallback-font', async () => {
+    const encoding = await get('/System/Configuration/encoding');
+    const fonts = await get('/FallbackFont/Fonts');
+    requireValid(object(encoding) && Array.isArray(fonts));
+    return encoding.EnableFallbackFont === true && fonts.length > 0;
   });
   return views;
 }
@@ -587,14 +619,52 @@ async function inspectFixture(timeoutMs) {
       requireValid(Array.isArray(data.Items));
       return jellyfin.selectBitrateCapMovie(data.Items) !== null;
     });
-    await check('mpeg-2-video', async () => {
-      const videos = await items({ includeItemTypes: 'Video', fields: 'MediaStreams' });
-      return videos.Items.some((video) =>
-        (video.MediaStreams ?? []).some(
-          ({ Type, Codec }) => Type === 'Video' && Codec === 'mpeg2video',
-        ),
+    // Videos the screenshot user cannot see: no picture shows how a video is played.
+    let videos;
+    const someVideo = async (test) => {
+      videos ??= (await items({ includeItemTypes: 'Video', fields: 'MediaStreams' })).Items.map(
+        ({ MediaStreams = [] }) => ({
+          picture: MediaStreams.find((stream) => stream.Type === 'Video') ?? {},
+          audio: MediaStreams.filter((stream) => stream.Type === 'Audio'),
+        }),
       );
+      return videos.some(test);
+    };
+    const surround = (codec) => (stream) => stream.Codec === codec && stream.Channels > 2;
+    await check('mpeg-2-video', () => someVideo(({ picture }) => picture.Codec === 'mpeg2video'));
+    await check('mpeg-4-video', () => someVideo(({ picture }) => picture.Codec === 'mpeg4'));
+    // Above H.264 level 4.2 and HEVC level 5.1, which the server reports as 42 and 153.
+    await check('above-supported-level-videos', async () => {
+      const h264 = await someVideo(({ picture }) => picture.Codec === 'h264' && picture.Level > 42);
+      return h264 && someVideo(({ picture }) => picture.Codec === 'hevc' && picture.Level > 153);
     });
+    await check('anamorphic-video', () =>
+      someVideo(({ picture }) => picture.IsAnamorphic === true),
+    );
+    await check('hdr-video', () => someVideo(({ picture }) => picture.VideoRange === 'HDR'));
+    await check('surround-videos', async () => {
+      for (const codec of ['ac3', 'eac3', 'dts']) {
+        if (!(await someVideo(({ audio }) => audio.some(surround(codec))))) return false;
+      }
+      return true;
+    });
+    await check('multichannel-flac-video', () =>
+      someVideo(({ audio }) => audio.some(surround('flac'))),
+    );
+    // Alone: with a second track, the app could pick one the Roku plays.
+    await check('unsupported-surround-video', () =>
+      someVideo(({ audio }) => audio.length === 1 && surround('truehd')(audio[0])),
+    );
+    await check('truehd-default-video', () =>
+      someVideo(({ audio }) => {
+        const first = audio.find((stream) => stream.IsDefault);
+        return (
+          first?.Codec === 'truehd' &&
+          text(first.Language) &&
+          audio.some((stream) => stream.Codec === 'ac3' && stream.Language === first.Language)
+        );
+      }),
+    );
     const tracks = async () => {
       if (audio) return audio;
       const data = await items({ includeItemTypes: 'Audio', fields: 'MediaSources' });
