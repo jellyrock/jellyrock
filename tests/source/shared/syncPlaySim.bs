@@ -116,7 +116,7 @@ namespace tests.syncPlaySim
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
       stretch: { startMs: invalid, okAtMs: 100000&, wasTold: false },
-      node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", epoch: 0, noteEpoch: 0, wedged: false },
+      node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", seekTargetMs: 0&, epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
       server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: true, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: "Paused", movedMs: 0& },
@@ -417,7 +417,8 @@ namespace tests.syncPlaySim
   end sub
 
   ' Where a reload starts, as SyncPlayManager.reloadStart() answers: the group's position, else the
-  ' node's own when the member does not follow or nothing says where the group is.
+  ' node's own when the member does not follow or nothing says where the group is. The app reads its
+  ' own from the node's position field, which names a seek's target while the seek is under way.
   function reloadStartMs(sim as object) as longinteger
     if sim.following
       want = syncPlayGroup.wants(sim.group, sim.estimator, sim.now)
@@ -425,6 +426,7 @@ namespace tests.syncPlaySim
       if want.mode = "playing" then groupTicks = want.positionTicks
       if isValid(groupTicks) then return syncPlayTime.ticksToMs(syncPlayTime.asLong(groupTicks))
     end if
+    if sim.node.busy = "seek" then return sim.node.seekTargetMs
     return nodePosMs(sim)
   end function
 
@@ -458,6 +460,7 @@ namespace tests.syncPlaySim
       sim.counts.barCloses++
     end if
     node.busy = "seek"
+    node.seekTargetMs = targetMs
     node.epoch++
     landMs& = targetMs + nextInt(sim, 1, 38)
     tookMs = seekTookMs(sim, targetMs)
