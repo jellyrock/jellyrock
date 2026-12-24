@@ -3635,6 +3635,16 @@ Checked on 2026-12-23 in the simulator, which gained a switch for the older chec
 
 Reopen on `group state forgot the command` with reason `Seek` in a console where the `Seek` command had arrived, on a server version that reads `IsPlaying` in a `Ready` for more than the position check and the elapsed time, or on a viewer report of a pause or jump right after another member's seek.
 
+## decision-id: syncplay-lost-frames-ask-where
+
+**date**: 2026-12-23
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayGroup.bs`, `source/syncplay/syncPlayConverge.bs`, `components/syncplay/SyncPlayManager.bs`, `tests/source/shared/syncPlaySim.bs`
+
+A reopened session socket, or a gap in the inbox's numbers, makes the group model forget the standing command and this member's own hold (`syncPlayGroup.framesLost()`), and the member asks where the group is. Before this, a command lost together with its state update left a member out of step with no correction and no toast. Neither transport loses one frame alone, so a loss is a run of frames around one of those two events, and the app already saw both. One `Ready` recovers any command: the server answers it by the group's state (read in the Jellyfin source at tags `v10.7.0`, `v10.11.0` and `v12.4`). One flag, `commandMissed` (renamed from `seekMissed`), serves a missed `Seek` and both events, because all three need the same thing: ask until a command comes, and say the node is not playing, as decision `syncplay-missed-seek-asks-paused` explains. While the flag stands and no command names a place, a node that takes no pause makes the member ask before it may halt, since the recovery seek has no target until the answer.
+
+Ruled out: a time limit on `heldByMe`, which guards a loss with no known path and would run in every wait this member causes; a second flag with the same effect; and a per-message rule for each lost frame. Checked on 2026-12-23 in the simulator on a Streaming Stick 4K: 1,000 fault seeds with runs of frames lost, against each server behavior, ended in step. Before the ask-before-halt condition, 6 of those seeds halted. Not run: a real reconnect that kept the membership, which no known tool can force. A server that sees the socket close ends the membership, and the rejoin brings the whole state. Not covered: a frame lost with neither event seen, and a queue update lost in a group already playing the new item. Reopen on a console that shows `frames may be lost` on a healthy link, or a member out of step with neither event logged.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
