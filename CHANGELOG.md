@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Free a group stuck waiting after a lost correction ([#1712](https://github.com/jellyrock/jellyrock/pull/1712)) by [@cewert](https://github.com/cewert)
 - (syncplay) Rejoin the group after a reconnect or lost messages ([#1710](https://github.com/jellyrock/jellyrock/pull/1710)) by [@cewert](https://github.com/cewert)
 - (syncplay) Rejoin the group after a missed seek command ([#1706](https://github.com/jellyrock/jellyrock/pull/1706)) by [@cewert](https://github.com/cewert)
 - (syncplay) Rejoin the group after a missed pause or play command ([#1704](https://github.com/jellyrock/jellyrock/pull/1704)) by [@cewert](https://github.com/cewert)

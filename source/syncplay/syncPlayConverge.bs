@@ -16,7 +16,8 @@
 '      Each has a budget, so neither is written for good to a node it does not bring in.
 '      A catch-up seek the node did not take is followed by one reload of the stream.
 '   5. The server's picture of this member is closed with one report at a time: Buffering for a
-'      load, a group seek or a stall, Ready when it is over.
+'      load, a group seek or a stall, Ready when it is over. A Ready the server may have refused
+'      goes again: the first at once, any further one at a pace until a command or item change.
 '   6. A request that failed goes again for as long as it is wanted; after a few tries the
 '      viewer is told once, and it keeps going at a slower pace.
 '   7. When nothing says where the group is, this member asks with a Ready, which the server
@@ -83,8 +84,8 @@ namespace syncPlayConverge
       ' seek and no ask. Past it the member seeks back, or with nothing left to try plays on
       ' ahead of the group in place of a longer freeze.
       aheadWaitMaxMs: syncPlayPlayback.CATCH_UP_LEAD_MAX_MS,
-      ' How long a request may go without a result, how many times it is tried, and how often
-      ' a member asks where the group is.
+      ' How long a request may go without a result, how many times it is tried, how often a
+      ' member asks where the group is, and how often a Ready the server may have refused goes again.
       requestLimitMs: 3000,
       requestTries: 3,
       whereEveryMs: 3000,
@@ -270,6 +271,7 @@ namespace syncPlayConverge
       if action.what = "buffering" and action.heldFor = "stall" then group.askedWait = false
       if action.what = "buffering" and isValid(action.forLoad) then group.bufferingForLoad = action.forLoad
       if action.what = "ready" then group.readyForLoad = player.loadCount
+      if action.what = "ready" and group.resendsReady then group.readyResentAtMs = nowMs
       syncPlayGroup.requestSent(group, "report", action.what, nowMs)
       if action.where = true then group.whereAskedAtMs = nowMs
     else if kind = "ask"
@@ -649,26 +651,27 @@ namespace syncPlayConverge
       ' item's load, the node is still on the item before: the server would take its position
       ' for one on the new item and answer with a Seek to where the group stands.
       if ctx.loadPending = true then return invalid
+      isHeld = resendIsHeld(group, policy, nowMs, result)
       if activity = "paused"
         ' A node its seeks left short of the group's point asks the group to come to where it
         ' stands, and holds its Ready while that ask is answered.
         landing = landingAsk(player, group, want, ctx, policy, nowMs)
         if isValid(landing) then return landing
         if awaitsLandingAnswer(group, policy, nowMs, result) then return invalid
-        return { kind: "report", what: "ready", positionTicks: readyTicks(player, want, policy, nowMs), isPlaying: false }
+        if not isHeld then return { kind: "report", what: "ready", positionTicks: readyTicks(player, want, policy, nowMs), isPlaying: false }
       end if
       ' Only a node that plays on purpose reports as it plays: one recovering from a stall, one
       ' in a group that plays on, or one with nothing saying where the group stands (the server's
       ' answer to the Ready then says so).
       playsOnPurpose = want.mode = "playing" or want.mode = "unknown" or (want.mode = "waiting" and want.heldFor = "stall")
-      if activity = "playing" and playsOnPurpose
+      if activity = "playing" and playsOnPurpose and not isHeld
         position = syncPlayPlayer.positionAt(player, nowMs)
         if isValid(position) then return { kind: "report", what: "ready", positionTicks: syncPlayTime.asLong(position), isPlaying: not group.commandMissed }
       end if
       ' A node with no known position owes a Ready it cannot give. While a command may have been
       ' missed it asks below all the same: no command stands, so no rule above frees a node that
-      ' stopped moving.
-      if not group.commandMissed then return invalid
+      ' stopped moving. A Ready held for its pace leaves that ask to its own.
+      if not group.commandMissed and not isHeld then return invalid
     end if
 
     ' A member that may have missed a command asks whatever the mode: a pause of the viewer's own
@@ -688,6 +691,17 @@ namespace syncPlayConverge
       wake(result, syncPlayTime.asLong(askedAt) + policy.whereEveryMs)
     end if
     return invalid
+  end function
+
+  ' Whether the Ready owed is one the server may have refused and the last of those went too
+  ' recently, with the time to look again when it did. Each refusal also sends the update to the
+  ' whole group, so with every Seek lost these would go as fast as the round trip.
+  function resendIsHeld(group as object, policy as object, nowMs as longinteger, result as object) as boolean
+    if not group.resendsReady or not isValid(group.readyResentAtMs) then return false
+    dueAt& = syncPlayTime.asLong(group.readyResentAtMs) + policy.whereEveryMs
+    if nowMs >= dueAt& then return false
+    wake(result, dueAt&)
+    return true
   end function
 
   ' A device that cannot seek exactly starts playing from the sync frame before a seek's target,
