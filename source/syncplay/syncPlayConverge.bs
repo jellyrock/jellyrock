@@ -20,7 +20,8 @@
 '   6. A request that failed goes again for as long as it is wanted; after a few tries the
 '      viewer is told once, and it keeps going at a slower pace.
 '   7. When nothing says where the group is, this member asks with a Ready, which the server
-'      answers to it alone with the group's current command.
+'      answers to it alone with the group's current command. After a missed Seek the Ready
+'      says the node is not playing, whatever it does.
 '   8. A member out of step for too long, with a group its model says plays, is told to
 '      the viewer once, when no rule above gives an action at that look.
 '
@@ -131,10 +132,13 @@ namespace syncPlayConverge
 
   ' --- what the group said ---
 
-  sub groupStateChanged(comparison as object, current as string, estimator as object, nowMs as longinteger)
+  ' @param reason - the request that caused the update, as the server names it ("Seek", "Pause", …)
+  sub groupStateChanged(comparison as object, current as string, estimator as object, nowMs as longinteger, reason = "" as string)
     previous = comparison.groupState
     comparison.groupState = current
     if previous <> current then syncPlayGroup.stateChanged(comparison.group, previous, current, estimator, nowMs)
+    ' A second Seek leaves a waiting group waiting, so this one is told of every update.
+    syncPlayGroup.stateUpdated(comparison.group, current, reason)
   end sub
 
   ' @param startsItem - the update starts this member on an item (syncPlayQueue.changesPlayingItem)
@@ -647,17 +651,18 @@ namespace syncPlayConverge
       playsOnPurpose = want.mode = "playing" or want.mode = "unknown" or (want.mode = "waiting" and want.heldFor = "stall")
       if activity = "playing" and playsOnPurpose
         position = syncPlayPlayer.positionAt(player, nowMs)
-        if isValid(position) then return { kind: "report", what: "ready", positionTicks: syncPlayTime.asLong(position), isPlaying: true }
+        if isValid(position) then return { kind: "report", what: "ready", positionTicks: syncPlayTime.asLong(position), isPlaying: not group.seekMissed }
       end if
       return invalid
     end if
 
     if want.mode = "unknown" and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
       ' The server answers a Ready from a member it is not waiting on with the group's current
-      ' command, to that member alone.
+      ' command, to that member alone. After a missed Seek it waits on this member too, and servers
+      ' up to 12.0 check the position only of a node that is not playing, so the Ready says so.
       askedAt = group.whereAskedAtMs
       if not isValid(askedAt) or nowMs - syncPlayTime.asLong(askedAt) >= policy.whereEveryMs
-        return { kind: "report", what: "ready", where: true, positionTicks: bestKnownTicks(player, nowMs), isPlaying: activity = "playing" }
+        return { kind: "report", what: "ready", where: true, positionTicks: bestKnownTicks(player, nowMs), isPlaying: activity = "playing" and not group.seekMissed }
       end if
       wake(result, syncPlayTime.asLong(askedAt) + policy.whereEveryMs)
     end if

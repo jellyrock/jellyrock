@@ -96,7 +96,9 @@ namespace tests.syncPlaySim
       '     join were lost once on a device (docs/architecture/syncplay.md, Known gaps).
       '   dropsNextCommands: the next that many commands to this member are lost, and the state
       '     updates still arrive.
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0 },
+      '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
+      '     position of a Ready only when the Ready says not playing (WaitingGroupState, v12.0).
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, oldServerReady: false },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
@@ -628,6 +630,7 @@ namespace tests.syncPlaySim
       previous = sim.groupState
       sim.groupState = evt.current
       syncPlayGroup.stateChanged(sim.group, previous, evt.current, sim.estimator, sim.now)
+      syncPlayGroup.stateUpdated(sim.group, evt.current, evt.reason)
     else
       syncPlayGroup.command(sim.group, evt.command)
     end if
@@ -698,11 +701,12 @@ namespace tests.syncPlaySim
   end sub
 
   ' The state update that follows a command: the server sends the command first.
-  sub setServerState(sim as object, state as string)
+  ' @param reason - the request that caused it, by the server's name
+  sub setServerState(sim as object, state as string, reason as string)
     server = sim.server
     if server.state <> "Waiting" and state = "Waiting" then server.jumped = false
     server.state = state
-    sendFrame(sim, { frame: "state", current: state })
+    sendFrame(sim, { frame: "state", current: state, reason: reason })
   end sub
 
   ' Whether the member is where the group is: paused with a paused group, or playing inside the
@@ -737,20 +741,20 @@ namespace tests.syncPlaySim
         stopLine(sim)
         server.state = "Paused"
         sendCommand(sim, "Pause")
-        setServerState(sim, "Paused")
+        setServerState(sim, "Paused", "Pause")
       else if state = "Paused"
         ' Client got lost, sending current state.
         if request.fromMe then sendCommand(sim, "Pause")
       else
         server.resumePlaying = false
-        sendFrame(sim, { frame: "state", current: state })
+        sendFrame(sim, { frame: "state", current: state, reason: "Pause" })
       end if
     else if what = "unpause"
       if state = "Paused"
         server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
         server.state = "Playing"
         sendCommand(sim, "Unpause")
-        setServerState(sim, "Playing")
+        setServerState(sim, "Playing", "Unpause")
       else if state = "Playing"
         if request.fromMe then sendCommand(sim, "Unpause")
       end if
@@ -764,24 +768,24 @@ namespace tests.syncPlaySim
       server.jumped = true
       server.meBuffering = true
       sendCommand(sim, "Seek")
-      setServerState(sim, "Waiting")
+      setServerState(sim, "Waiting", "Seek")
     else if what = "buffering"
       if state = "Playing"
         server.resumePlaying = true
         stopLine(sim)
         server.meBuffering = true
-        setServerState(sim, "Waiting")
+        setServerState(sim, "Waiting", "Buffer")
       else if state = "Paused"
         server.resumePlaying = false
         server.meBuffering = true
         server.jumped = false
         server.state = "Waiting"
         sendCommand(sim, "Pause")
-        setServerState(sim, "Waiting")
+        setServerState(sim, "Waiting", "Buffer")
       else
         server.meBuffering = true
         if not server.resumePlaying then sendCommand(sim, "Pause")
-        sendFrame(sim, { frame: "state", current: state })
+        sendFrame(sim, { frame: "state", current: state, reason: "Buffer" })
       end if
     else if what = "ready"
       serverReady(sim, request)
@@ -806,10 +810,11 @@ namespace tests.syncPlaySim
     if server.resumePlaying
       maxOffset = SERVER_MAX_PLAYBACK_OFFSET_MS
       if request.isPlaying and not server.jumped then maxOffset = SERVER_MAX_CATCH_UP_OFFSET_MS
-      if Abs(delayMs&) > maxOffset
+      isPositionChecked = not (sim.script.oldServerReady and request.isPlaying)
+      if isPositionChecked and Abs(delayMs&) > maxOffset
         server.meBuffering = true
         sendCommand(sim, "Seek")
-        sendFrame(sim, { frame: "state", current: "Waiting" })
+        sendFrame(sim, { frame: "state", current: "Waiting", reason: "Ready" })
         return
       end if
       server.meBuffering = false
@@ -819,24 +824,24 @@ namespace tests.syncPlaySim
         server.activityMs = sim.now + delayMs&
         server.state = "Playing"
         if not request.isPlaying then sendCommand(sim, "Unpause")
-        setServerState(sim, "Playing")
+        setServerState(sim, "Playing", "Ready")
       else
         server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
         server.state = "Playing"
         sendCommand(sim, "Unpause")
-        setServerState(sim, "Playing")
+        setServerState(sim, "Playing", "Ready")
       end if
     else
       if Abs(server.posMs - request.posMs) > SERVER_MAX_PLAYBACK_OFFSET_MS
         server.meBuffering = true
         sendCommand(sim, "Seek")
-        sendFrame(sim, { frame: "state", current: "Waiting" })
+        sendFrame(sim, { frame: "state", current: "Waiting", reason: "Ready" })
         return
       end if
       server.meBuffering = false
       server.state = "Paused"
       sendCommand(sim, "Pause")
-      setServerState(sim, "Paused")
+      setServerState(sim, "Paused", "Ready")
     end if
   end sub
 

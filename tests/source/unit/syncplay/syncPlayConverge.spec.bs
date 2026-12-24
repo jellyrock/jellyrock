@@ -1221,6 +1221,30 @@ namespace tests
       m.assertEqual(group.outSinceMs, 10000&)
     end function
 
+    @it("after a missed Seek, a playing member asks where the group is as one not playing")
+    function _()
+      group = m.groupWith(invalid)
+      group.seekMissed = true
+      where = m.decide(m.playingAt(m.at65s, 10000&), group, 10000&)
+      m.assertEqual(m.kindOf(where), "report")
+      if isValid(where.action)
+        m.assertEqual(where.action.what, "ready")
+        m.assertTrue(where.action.where)
+        m.assertFalse(where.action.isPlaying)
+      end if
+    end function
+
+    @it("a Waiting update for a second Seek reaches the group model, though the state did not move")
+    function _()
+      comparison = syncPlayConverge.newComparison()
+      comparison.group = m.seekGroup()
+      syncPlayConverge.groupStateChanged(comparison, "Waiting", m.estimator(), 10000&, "Seek")
+      m.assertTrue(isValid(comparison.group.command))
+      syncPlayConverge.groupStateChanged(comparison, "Waiting", m.estimator(), 10100&, "Seek")
+      m.assertInvalid(comparison.group.command)
+      m.assertTrue(comparison.group.seekMissed)
+    end function
+
     @it("nothing is asked with no clock estimate")
     function _()
       context = m.ctx()

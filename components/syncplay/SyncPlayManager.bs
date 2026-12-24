@@ -647,7 +647,9 @@ sub onGroupUpdate(update as object)
   previousGroupName = m.state.groupName
   m.state = syncPlayState.applyGroupUpdate(m.state, update)
   startsItem = updateType = "PlayQueue" and syncPlayQueue.changesPlayingItem(update.reason, previousPlayingItemId, m.state.playingItemId)
-  tellGroupModel(updateType, startsItem)
+  reason = ""
+  if syncPlayTime.isText(update.reason) then reason = update.reason
+  tellGroupModel(updateType, startsItem, reason)
   if updateType = "PlayQueue"
     ' A same-item step this member is already part of reloads nothing (syncPlayQueue.restartAbsorbed).
     absorbed = ""
@@ -1098,16 +1100,17 @@ end function
 
 ' The group model takes a group update.
 ' @param startsItem - a queue update that starts this member on an item
-sub tellGroupModel(updateType as string, startsItem as boolean)
+' @param reason - what caused the update, as the server names it, or "" when it gives none
+sub tellGroupModel(updateType as string, startsItem as boolean, reason = "" as string)
   if updateType = "GroupJoined" or updateType = "GroupLeft" or updateType = "NotInGroup"
     syncPlayConverge.membershipChanged(m.comparison, m.state.groupState)
   else if updateType = "StateUpdate"
     group = m.comparison.group
     standing = group.command
     wasHeldByMe = group.heldByMe
-    syncPlayConverge.groupStateChanged(m.comparison, m.state.groupState, m.estimator, syncPlayTime.nowMs())
+    syncPlayConverge.groupStateChanged(m.comparison, m.state.groupState, m.estimator, syncPlayTime.nowMs(), reason)
     ' The Ready that then asks where the group is logs as any other does, so the reason is said here.
-    if isValid(standing) and not isValid(group.command) then m.log.info("group state forgot the command", "command", standing.command, "state", m.state.groupState, "heldByMe", wasHeldByMe)
+    if isValid(standing) and not isValid(group.command) then m.log.info("group state forgot the command", "command", standing.command, "state", m.state.groupState, "heldByMe", wasHeldByMe, "reason", reason)
   else if updateType = "PlayQueue"
     syncPlayConverge.itemChanged(m.comparison, m.state.playingItemId, m.state.playbackQueueAtMs, startsItem)
   end if
