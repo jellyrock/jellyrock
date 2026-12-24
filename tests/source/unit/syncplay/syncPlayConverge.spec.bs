@@ -595,6 +595,20 @@ namespace tests
       m.assertEqual(ask.action.positionTicks, stop&)
     end function
 
+    @it("only a Seek to where the short landing asked answers the ask, and only once")
+    function _()
+      group = m.seekGroup()
+      stop& = m.at100s - 3000 * m.oneMs
+      m.assertFalse(syncPlayGroup.answersLandingAsk(group, m.cmd("Seek", 9900&, stop&)), "nothing was asked yet")
+      m.landShortAndAsk(group, m.at100s, 10000&)
+      m.assertFalse(syncPlayGroup.answersLandingAsk(group, m.cmd("Pause", 11000&, stop&)), "a Pause there is no answer")
+      m.assertFalse(syncPlayGroup.answersLandingAsk(group, m.cmd("Seek", 11000&, m.at100s)), "the server's correction, to the point")
+      answer = m.cmd("Seek", 11000&, stop&)
+      m.assertTrue(syncPlayGroup.answersLandingAsk(group, answer))
+      syncPlayGroup.command(group, answer)
+      m.assertFalse(syncPlayGroup.answersLandingAsk(group, m.cmd("Seek", 12000&, stop&)), "the ask was answered")
+    end function
+
     @it("the asks of one pause are capped, so two members that land apart cannot trade Seeks for good")
     function _()
       policy = syncPlayConverge.defaultPolicy()

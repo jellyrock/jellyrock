@@ -350,7 +350,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 
 The commands, the soak's records and how to read them are in [syncplay-soak.md](../dev/syncplay-soak.md).
 
-The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks`, `giveUps`, `outOfStepNotices` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek, and `rtaSyncPlayOutOfStepLimitMs` shortens the time before the viewer is told, so a spec need not leave a member out of step for the real limit.
+The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `landingSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks`, `giveUps`, `outOfStepNotices` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek, and `rtaSyncPlayOutOfStepLimitMs` shortens the time before the viewer is told, so a spec need not leave a member out of step for the real limit.
 
 ### What the tests cannot show
 

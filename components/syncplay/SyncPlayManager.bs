@@ -124,6 +124,9 @@ sub ensureReady()
   ' How many Seek commands the group sent while this member followed (onCommand), published so a
   ' spec can tell a load the server accepted from one it had to correct with a Seek.
   m.groupSeeks = 0
+  ' Of those, the ones that brought the group to this member's short landing because it asked
+  ' (syncPlayGroup.answersLandingAsk), so a spec can leave them out of the server's corrections.
+  m.landingSeeks = 0
   ' How many Ready reports this member sent (sendRequest), published so a spec can wait for the server to
   ' have a load's Ready rather than for a group command that can come before it.
   m.readiesSent = 0
@@ -791,6 +794,8 @@ sub onCommand(command as object)
   ' nothing can be placed on the device clock before the first estimate.
   m.lastCommand = command
   if command.command = "Seek" then m.groupSeeks++
+  ' Before the model takes the command, which ends the ask.
+  if syncPlayGroup.answersLandingAsk(m.comparison.group, command) then m.landingSeeks++
   syncPlayGroup.command(m.comparison.group, command)
   m.log.info("command taken", "command", command.command, "positionTicks", syncPlayTime.asLong(command.positionTicks).toStr())
   if command.command = "Unpause" then logUnpauseReach()
@@ -1256,6 +1261,7 @@ sub publish()
       picksSettled: m.picksSettled,
       correctionInFlight: correctionInFlight(),
       groupSeeks: m.groupSeeks,
+      landingSeeks: m.landingSeeks,
       readiesSent: m.readiesSent,
       unreachableNotices: m.unreachableNotices,
       giveUps: m.giveUps,
