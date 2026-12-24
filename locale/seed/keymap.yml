@@ -1723,6 +1723,26 @@ LabelVideoProfileLevelSupport:
   from:
     jellyfin-roku: { key: "Video Profile Level Support", en: "Video Profile Level Support" }
 
+SettingDescBlurUnwatchedEpisodes:
+  en: "Blur images of unwatched episodes in rows, such as on Home. An episode's own details screen and library grids still show its image."
+  reject:
+    - { source: jellyfin-roku, key: "Blur images of unwatched episodes.", reason: "says every image is blurred, and only images in rows are" }
+
+SettingDescHideEpisodeRatings:
+  en: "Hide the community and critic ratings of episodes, on their details screens and in the player, so a rating cannot spoil an upcoming episode. The details screens of Live TV programs and recordings still show ratings."
+  reject:
+    - { source: jellyfin-roku, key: "Hide the star and community rating for episodes of a TV show. This is to prevent spoilers of an upcoming good/bad episode.", reason: "describes the setting before it also hid critic ratings and covered the details screen" }
+
+SettingDescHideWatchBadges:
+  en: "Hide the number of unwatched episodes on posters, and the checkmark on everything you have watched, movies included."
+  reject:
+    - { source: jellyfin-roku, key: "If enabled, the number of unwatched episodes in a series/season will be removed.", reason: "leaves out that the checkmark on watched items goes too" }
+
+SettingDescTextSubtitlesOnly:
+  en: "Leave picture-based subtitles out of automatic selection and the player's subtitle list, because the server must transcode the video to show them. You can still pick one on an item's details screen."
+  reject:
+    - { source: jellyfin-roku, key: "Only display text subtitles to minimize transcoding.", reason: "says picture subtitles never show, and one can be picked on the details screen" }
+
 SettingDescVideoCodecSupport:
   en: "Enable or disable Direct Play support for certain codecs."
   from:
@@ -1822,11 +1842,6 @@ LabelBitrateLimit:
   en: "Bitrate Limit"
   from:
     jellyfin-roku: { key: "Bitrate Limit", en: "Bitrate Limit" }
-
-LabelBlurImagesOfUnwatchedEpisodes:
-  en: "Blur images of unwatched episodes."
-  from:
-    jellyfin-roku: { key: "Blur images of unwatched episodes.", en: "Blur images of unwatched episodes." }
 
 LabelBlurUnwatchedEpisodes:
   en: "Blur Unwatched Episodes"
@@ -1983,11 +1998,6 @@ SettingDescRewatchingNextUp:
   from:
     jellyfin-roku: { key: "Show already watched episodes in 'Next Up' sections.", en: "Show already watched episodes in 'Next Up' sections." }
 
-SettingDescSubsOnlyText:
-  en: "Only display text subtitles to minimize transcoding."
-  from:
-    jellyfin-roku: { key: "Only display text subtitles to minimize transcoding.", en: "Only display text subtitles to minimize transcoding." }
-
 SettingDescTryDirectH264ProfileLevel:
   en: "Attempt Direct Play for H.264 media with unsupported profile levels before falling back to transcoding if it fails."
   from:
@@ -2002,16 +2012,6 @@ SettingDescTvShows:
   en: "Settings relating to the appearance of pages in TV Libraries."
   from:
     jellyfin-roku: { key: "Settings relating to the appearance of pages in TV Libraries.", en: "Settings relating to the appearance of pages in TV Libraries." }
-
-SettingDescTvShowsHideCommunityRating:
-  en: "Hide the community and critic ratings of episodes, on their details screens and in the player, so a rating cannot spoil an upcoming episode."
-  reject:
-    - { source: jellyfin-roku, key: "Hide the star and community rating for episodes of a TV show. This is to prevent spoilers of an upcoming good/bad episode.", reason: "describes the setting before it also hid critic ratings and covered the details screen" }
-
-SettingDescTvShowsHideUnwatchedCount:
-  en: "If enabled, the number of unwatched episodes in a series/season will be removed."
-  from:
-    jellyfin-roku: { key: "If enabled, the number of unwatched episodes in a series/season will be removed.", en: "If enabled, the number of unwatched episodes in a series/season will be removed." }
 
 SettingDescUserInterface:
   en: "Settings relating to how the application looks."

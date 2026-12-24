@@ -87,7 +87,7 @@
       },
       {
         "title": "Custom Subtitles",
-        "description": "Use custom subtitle rendering for external VTT subtitle files. Enables fallback fonts from the server and removes some formatting tags from misformatted subtitles. Note: May not fully support all Roku caption preferences.",
+        "description": "Let JellyRock draw subtitles that come in a separate text file, such as SRT or VTT, instead of your Roku. It uses the server's fallback font when there is one, and removes some stray formatting tags. Some Roku caption preferences may not apply.",
         "settingName": "playbackSubsCustom",
         "type": "bool",
         "default": "true",
@@ -96,7 +96,7 @@
       },
       {
         "title": "Decode Multichannel Audio",
-        "description": "When enabled (default), Roku decodes multichannel audio itself (Opus, AAC, FLAC, ALAC, PCM, Vorbis). Disable to make the server transcode instead — try this if surround audio sounds garbled or distorted, or to force surround passthrough (EAC3/AC3/DTS).",
+        "description": "When on, your Roku decodes surround FLAC, ALAC, Opus, Vorbis and AAC when it can. If surround sounds garbled, turn this off: the server then converts them to Dolby Digital Plus or Dolby Digital, or to stereo for music or if your system can't play those.",
         "settingName": "playbackDecodeMultichannelAudio",
         "type": "bool",
         "default": "true",
@@ -109,7 +109,7 @@
         "children": [
           {
             "title": "Audio Language Preference",
-            "description": "Override the web client's audio language preference. Controls which language audio track is preferred during playback.",
+            "description": "Choose which audio language to prefer, instead of the web client's choice. While Play Default Audio Track is on, a file's default track still comes first. Set it to Disabled to go by language.",
             "settingName": "playbackAudioLanguagePreference",
             "type": "radio",
             "default": "webclient",
@@ -196,7 +196,7 @@
       },
       {
         "title": "Maximum Resolution",
-        "description": "Configure the maximum resolution when transcoding video files to this device.",
+        "description": "The highest resolution to play. The server converts anything higher, even when your Roku could play the file as it is. Auto follows your Roku's display type and never goes below 1080p. Off sets no limit, but H.264 above 1080p is still converted.",
         "settingName": "playbackResolutionMax",
         "type": "radio",
         "default": "auto",
@@ -441,7 +441,7 @@
       },
       {
         "title": "Instant Replay Duration",
-        "description": "How many seconds the instant replay button (and the \"replay\" voice command) jumps backward during video playback.",
+        "description": "How many seconds the \"replay\" voice command goes back in a video or music. The Replay button on your remote uses this only in a SyncPlay group. Otherwise your Roku sets how far it goes back.",
         "settingName": "playbackInstantReplaySeconds",
         "type": "integer",
         "default": "10",
@@ -511,7 +511,7 @@
       },
       {
         "title": "Preferred Surround Audio Codec",
-        "description": "When transcoding multichannel audio, prefer this codec. EAC3 supports up to 7.1 channels with better compression. AC3 is more widely compatible. DTS is an alternative for systems that prefer it. This only affects 6 and 8 channel transcoding profiles.",
+        "description": "The format the server converts surround sound to when your system can't play the original. Dolby Digital Plus (EAC3) has better compression. Dolby Digital (AC3) works with more receivers. Both carry up to 5.1. DTS currently gives you Dolby Digital Plus.",
         "settingName": "playbackPreferredMultichannelCodec",
         "type": "radio",
         "default": "eac3",
@@ -537,7 +537,7 @@
       },
       {
         "title": "Preserve DoVi",
-        "description": "Preserve Dolby Vision content when possible by forcing remux instead of direct playback when using MKV container files. This ensures proper Dolby Vision playback on supported devices.",
+        "description": "Have the server repackage Dolby Vision MKV files, without converting the picture, so they can play in Dolby Vision on a Roku and TV that support it. Needs Jellyfin 10.9 or later. Does not apply to AV1 video.",
         "settingName": "playbackPreserveDovi",
         "type": "bool",
         "default": "true",
@@ -593,12 +593,12 @@
       },
       {
         "title": "Text Subtitles Only",
-        "description": "Only display text subtitles to minimize transcoding.",
+        "description": "Leave picture-based subtitles out of automatic selection and the player's subtitle list, because the server must transcode the video to show them. You can still pick one on an item's details screen.",
         "settingName": "playbackSubsOnlyText",
         "type": "bool",
         "default": "false",
         "titleKey": "LabelTextSubtitlesOnly",
-        "descriptionKey": "SettingDescSubsOnlyText"
+        "descriptionKey": "SettingDescTextSubtitlesOnly"
       },
       {
         "title": "Video Codec Support",
@@ -675,7 +675,7 @@
         "children": [
           {
             "title": "Display Language",
-            "description": "Choose the language for all app text. 'Automatic' uses your Jellyfin server or Roku device language. Changes take effect after leaving Settings.",
+            "description": "Choose the app's language once you are signed in. 'Automatic' uses your Jellyfin language, or your Roku's if none is set. Changes take effect after leaving Settings, but switching to Automatic uses your Roku's language until the next time you open JellyRock.",
             "settingName": "translationLocale",
             "type": "languagePicker",
             "default": "",
@@ -719,7 +719,7 @@
           },
           {
             "title": "Hide Clock",
-            "description": "Hide all clocks in JellyRock. JellyRock will need to be closed and reopened for changes to take effect.",
+            "description": "Hide the clock on every screen and in the player, along with the time a video ends. Takes effect after leaving Settings.",
             "settingName": "uiDesignHideClock",
             "type": "bool",
             "default": "false",
@@ -728,7 +728,7 @@
           },
           {
             "title": "Theme",
-            "description": "Select a color theme. Choose 'Custom' to manually set individual colors.",
+            "description": "Select a color theme, or choose 'Custom' to set each color yourself. Custom uses the colors you last set there, not the colors of the theme you had.",
             "settingName": "uiTheme",
             "type": "radio",
             "default": "jellyrock",
@@ -878,7 +878,7 @@
             "children": [
               {
                 "title": "Background - Primary",
-                "description": "The app's main background behind all content.",
+                "description": "The app's main background behind all content, and the background of popups.",
                 "settingName": "uiThemeColorBackgroundPrimary",
                 "type": "text",
                 "default": "0D1117",
@@ -887,7 +887,7 @@
               },
               {
                 "title": "Background - Secondary",
-                "description": "Background for cards, panels, buttons, and popups.",
+                "description": "Background for cards, panels, buttons, and dropdown menus.",
                 "settingName": "uiThemeColorBackgroundSecondary",
                 "type": "text",
                 "default": "161B22",
@@ -1111,7 +1111,7 @@
             "children": [
               {
                 "title": "Slideshow",
-                "description": "Advance to the next photo automatically.",
+                "description": "Has no effect at the moment. To play an album as a slideshow, open the album and press Slideshow.",
                 "settingName": "photosSlideshow",
                 "type": "bool",
                 "default": "false",
@@ -1120,7 +1120,7 @@
               },
               {
                 "title": "Random Order",
-                "description": "Advance to a random photo automatically. Has no effect while Slideshow is on.",
+                "description": "Has no effect at the moment. To see an album's photos in random order, open the album and press Shuffle.",
                 "settingName": "photosRandom",
                 "type": "bool",
                 "default": "false",
@@ -1137,30 +1137,30 @@
             "children": [
               {
                 "title": "Blur Unwatched Episodes",
-                "description": "Blur images of unwatched episodes.",
+                "description": "Blur images of unwatched episodes in rows, such as on Home. An episode's own details screen and library grids still show its image.",
                 "settingName": "uiTvShowsBlurUnwatched",
                 "type": "bool",
                 "default": "false",
                 "titleKey": "LabelBlurUnwatchedEpisodes",
-                "descriptionKey": "LabelBlurImagesOfUnwatchedEpisodes"
+                "descriptionKey": "SettingDescBlurUnwatchedEpisodes"
               },
               {
                 "title": "Disable Community Rating for Episodes",
-                "description": "Hide the community and critic ratings of episodes, on their details screens and in the player, so a rating cannot spoil an upcoming episode.",
+                "description": "Hide the community and critic ratings of episodes, on their details screens and in the player, so a rating cannot spoil an upcoming episode. The details screens of Live TV programs and recordings still show ratings.",
                 "settingName": "uiTvShowsDisableCommunityRating",
                 "type": "bool",
                 "default": "false",
                 "titleKey": "LabelDisableCommunityRatingForEpisodes",
-                "descriptionKey": "SettingDescTvShowsHideCommunityRating"
+                "descriptionKey": "SettingDescHideEpisodeRatings"
               },
               {
                 "title": "Disable Unwatched Episode Count",
-                "description": "If enabled, the number of unwatched episodes in a series/season will be removed.",
+                "description": "Hide the number of unwatched episodes on posters, and the checkmark on everything you have watched, movies included.",
                 "settingName": "uiTvShowsDisableUnwatchedCount",
                 "type": "bool",
                 "default": "false",
                 "titleKey": "LabelDisableUnwatchedEpisodeCount",
-                "descriptionKey": "SettingDescTvShowsHideUnwatchedCount"
+                "descriptionKey": "SettingDescHideWatchBadges"
               }
             ],
             "titleKey": "LabelTvShows",
