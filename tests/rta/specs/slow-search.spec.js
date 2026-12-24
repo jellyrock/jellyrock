@@ -36,6 +36,9 @@ const SLOW_READ = 'searchItemsMovie';
 // counts from the search's start: the stage plus polling and ODC latency.
 const STILL_LOADING_MS = 8000;
 const STILL_LOADING_LATEST_MS = 11000;
+// A search that finds nothing for several row types, so an empty row left on screen is seen.
+// The suite's own query is picked to match as many types as it can, which leaves none to check.
+const PARTIAL_QUERY = 'w';
 
 let session;
 
@@ -127,7 +130,7 @@ it('a slow search shows a skeleton row for each read, then its results', async (
   await freshApp();
   await search.openKeyboard();
   await failRequests([{ prefix: SLOW_READ, kind: 'slow', ms: 11000, times: 2 }]);
-  await typeThenSubmit(RTA_CONFIG.searchQuery);
+  await typeThenSubmit(PARTIAL_QUERY);
 
   // SearchScreen.runFullSearch: one titled row per read (searchOutcome.rowTypes), each a
   // loading tile, until the held read answers. Movies come first in the result order.
