@@ -106,9 +106,12 @@ namespace tests.syncPlaySim
       '   losesSeekPercent: each Seek command to this member is lost with this chance, and its state
       '     update still arrives (runSeed ends it before the quiet stretch).
       '   losesRequests: no request of this member reaches the server, as while its link is down.
+      '   losesAsks: no ask of this member reaches the server, and its reports do.
+      '   losesAskResults, losesReportResults: the server acts on each ask, or each report, and its
+      '     reply never comes inside the limit, as on a link slower than that.
       '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
       '     position of a Ready only when the Ready says not playing (WaitingGroupState, v12.0).
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, oldServerReady: false },
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAskResults: false, losesReportResults: false, oldServerReady: false },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
@@ -609,7 +612,8 @@ namespace tests.syncPlaySim
       else
         serverHandle(sim, evt.request)
       end if
-      if evt.late <> true then push(sim, sim.now + nextInt(sim, 10, 60), { kind: "result", slot: evt.slot, what: evt.request.what, id: evt.id, late: false })
+      isResultLost = (evt.slot = "ask" and sim.script.losesAskResults) or (evt.slot = "report" and sim.script.losesReportResults)
+      if evt.late <> true and not isResultLost then push(sim, sim.now + nextInt(sim, 10, 60), { kind: "result", slot: evt.slot, what: evt.request.what, id: evt.id, late: false })
     else if kind = "result"
       deliverResult(sim, evt)
     else if kind = "playerReload"
@@ -667,7 +671,7 @@ namespace tests.syncPlaySim
 
   sub sendRequest(sim as object, slot as string, action as object)
     ' A lost request draws no result: the model's own limit calls it failed.
-    if sim.script.losesRequests or (sim.faults and chance(sim, 5))
+    if sim.script.losesRequests or (sim.script.losesAsks and slot = "ask") or (sim.faults and chance(sim, 5))
       sim.counts.lostRequests++
       return
     end if
