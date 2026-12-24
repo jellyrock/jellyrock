@@ -14,9 +14,13 @@ import {
   sessionDeviceId,
   tokenHeader,
 } from './jellyfin.js';
+import { sleep } from './steps.js';
 
 const ROLE = 'viewer';
 const SUFFIX = /^-[0-9a-f]{8}$/;
+// Jellyfin announces a watch data change 500 ms later, and its whole process exits when the account
+// is gone by then. So an account is switched off, which stops new changes, and given twice that time.
+const SETTLE_BEFORE_DELETE_MS = 1000;
 
 /** Why a case skips when `canMakeViewer()` answers false. */
 export const NEEDS_ADMIN = 'makes an account of its own, and this user is not an administrator';
@@ -42,19 +46,24 @@ async function viewersOf(admin) {
   );
 }
 
-/**
- * Switch off this Roku's test account, so nobody can sign in to it. It is not deleted: see
- * `newViewer()`, which deletes it once the next one exists.
- */
-export async function retireViewer(admin) {
+/** Switch off these accounts, so nobody can sign in to them or change anything as them. */
+async function switchOff(admin, accounts) {
   const headers = { ...tokenHeader(admin.token), 'Content-Type': 'application/json' };
-  for (const { Id, Policy } of await viewersOf(admin)) {
+  for (const { Id, Policy } of accounts) {
     if (Policy.IsDisabled) continue;
     await postJson(`${admin.serverUrl}/Users/${Id}/Policy`, headers, {
       ...Policy,
       IsDisabled: true,
     });
   }
+}
+
+/**
+ * Switch off this Roku's test account, so nobody can sign in to it. It is not deleted: see
+ * `newViewer()`, which deletes it once the next one exists.
+ */
+export async function retireViewer(admin) {
+  await switchOff(admin, await viewersOf(admin));
 }
 
 /**
@@ -65,6 +74,9 @@ export async function retireViewer(admin) {
  * The older account is deleted only after the new one exists. Jellyfin gives a deleted newest
  * account's number, and the watch history kept under it, to the next account
  * (jellyfin/jellyfin#18698), so the newest is never deleted.
+ *
+ * The older account is switched off and left to settle before it is deleted: see
+ * `SETTLE_BEFORE_DELETE_MS`.
  */
 export async function newViewer(admin, rights = {}) {
   const headers = { ...tokenHeader(admin.token), 'Content-Type': 'application/json' };
@@ -79,8 +91,11 @@ export async function newViewer(admin, rights = {}) {
     ...rights,
     IsHidden: true,
   });
-  for (const { Id } of await viewersOf(admin)) {
-    if (Id !== user.Id) await deleteRequest(admin, `/Users/${Id}`);
+  const older = (await viewersOf(admin)).filter(({ Id }) => Id !== user.Id);
+  if (older.length > 0) {
+    await switchOff(admin, older);
+    await sleep(SETTLE_BEFORE_DELETE_MS);
+    for (const { Id } of older) await deleteRequest(admin, `/Users/${Id}`);
   }
   return authenticate({ url: admin.serverUrl, username, password }, { role: ROLE });
 }

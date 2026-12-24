@@ -16,6 +16,14 @@ let users;
 let nextId;
 /** Watch data by the account's number, as Jellyfin keeps it. */
 let history;
+/** When each account's watch data last changed. */
+let changedAt;
+/** Jellyfin's process exits when it comes to announce a change for an account that is gone. */
+let crashed;
+/** The calls that switch off or delete an account, in order. */
+let removals;
+
+const ANNOUNCE_AFTER_MS = 500;
 
 /** The parts of Jellyfin's user API the helper calls, over the `users` list. */
 function answer(method, path, body) {
@@ -35,8 +43,20 @@ function answer(method, path, body) {
     return match ? [200, { User: match, AccessToken: 'viewer-token', ServerId: 's1' }] : [401, {}];
   }
   if (!user) return [404, {}];
-  if (action === 'Policy') user.Policy = body;
-  if (method === 'DELETE') users = users.filter((u) => u !== user);
+  if (action === 'PlayedItems') {
+    if (user.Policy.IsDisabled) return [401, {}];
+    changedAt.set(id, Date.now());
+    return [204, ''];
+  }
+  if (action === 'Policy') {
+    if (body.IsDisabled) removals.push(['switch off', id]);
+    user.Policy = body;
+  }
+  if (method === 'DELETE') {
+    removals.push(['delete', id]);
+    if (Date.now() - changedAt.get(id) < ANNOUNCE_AFTER_MS) crashed = true;
+    users = users.filter((u) => u !== user);
+  }
   return method === 'GET' ? [200, user] : [204, ''];
 }
 
@@ -63,6 +83,9 @@ afterAll(() => new Promise((r) => server.close(r)));
 beforeEach(() => {
   nextId = 1;
   history = new Map();
+  changedAt = new Map();
+  crashed = false;
+  removals = [];
   users = [
     { Id: 'admin', number: 1, Name: 'admin', Policy: { IsAdministrator: true } },
     { Id: 'person', number: 2, Name: 'viewer', Policy: { IsAdministrator: false } },
@@ -74,6 +97,8 @@ const ids = () => users.map((u) => u.Id);
 const byId = (id) => users.find((u) => u.Id === id);
 const historyOf = (id) => history.get(byId(id).number) ?? [];
 const NAMED = new RegExp(`^${MINE}-[0-9a-f]{8}$`);
+const changeWatchData = (id) =>
+  fetch(`${admin.serverUrl}/Users/${id}/PlayedItems`, { method: 'POST' });
 
 describe('a test account', () => {
   it('is made hidden, keeps the rest of its policy, and is signed in', async () => {
@@ -108,6 +133,29 @@ describe('a test account', () => {
     const second = await newViewer(admin);
     expect(second.userId).toBe('new2');
     expect(ids()).toEqual(['admin', 'person', 'other', 'new2']);
+  });
+
+  it('replaces one whose watch data changed a moment ago and leaves the server up', async () => {
+    const first = await newViewer(admin);
+    expect((await changeWatchData(first.userId)).status).toBe(204);
+    await newViewer(admin);
+    expect(ids()).not.toContain(first.userId);
+    expect(crashed).toBe(false);
+  });
+
+  it('switches the older one off before it deletes it', async () => {
+    const first = await newViewer(admin);
+    await newViewer(admin);
+    expect(removals).toEqual([
+      ['switch off', first.userId],
+      ['delete', first.userId],
+    ]);
+  });
+
+  it('does not wait when there is none to replace', async () => {
+    const started = Date.now();
+    await newViewer(admin);
+    expect(Date.now() - started).toBeLessThan(900);
   });
 
   it('replaces one that has the Roku key alone as its name', async () => {

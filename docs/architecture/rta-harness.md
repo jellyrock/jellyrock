@@ -62,7 +62,7 @@ Two looked like animations a poll could sample between frames, and neither is: `
 
 **Many are not waits at all.** A `sleep` inside a bounded loop that exits on its own predicate is a poll tick: it sets the sampling rate and nothing else. [`lib/steps.js`](../../tests/rta/lib/steps.js), which owns every wait primitive, has sleeps but no arbitrary waits.
 
-The bare ones fall into six categories:
+The bare ones fall into seven categories:
 
 | Category | Why no signal was available |
 |---|---|
@@ -71,6 +71,7 @@ The bare ones fall into six categories:
 | App lifecycle | [`lib/driver.js`](../../tests/rta/lib/driver.js)'s `bootMs` and `exitMs`, in `relaunch()`, the deploy and `hardRelaunch({ timing: 'fixed' })`. Those also run against builds with no on-device component, where nothing can be polled. The default `hardRelaunch()` has signals for each step (ECP, the port, the scene, the landing screen) and waits on those instead. |
 | Measurement window | The wait is the quantity being measured (a baseline phase, an extras-launch window, `navGridScroll`'s rest before and drain after its timed scroll). Gating it would change what is measured. |
 | Async teardown | `retainedAfter` in `leaks.spec.js`: no app field reports that the teardown the last Back started has finished. |
+| Server-side delay | `newViewer()` in [`viewer.js`](../../tests/rta/lib/viewer.js): Jellyfin announces a watch data change after a delay, and its process exits when the account is gone by then. No client can read whether an announcement is still due, so the old account is switched off and the delay is waited out before it is deleted. |
 | Demo footage | `hold(ms, label)` in [`demos/run.mjs`](../../tests/rta/demos/run.mjs) is a beat in the shot list, not a wait on app state, and not a test. |
 
 ### The gate
