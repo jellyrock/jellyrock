@@ -37,6 +37,7 @@ import {
   getJson,
   getLibraries,
   isRequestError,
+  letterThatSplitsMovies,
   libraryHasNetworks,
   getUserData,
   playOnSession,
@@ -610,6 +611,44 @@ describe('libraryHasNetworks', () => {
   it('throws on a failed request instead of reading it as "no networks"', async () => {
     routes['/Studios'] = [500, {}];
     await expect(libraryHasNetworks(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('letterThatSplitsMovies', () => {
+  /** Answer /Items as a server holding `names`, narrowed by the letter it is asked for. */
+  const holdMovies = (names, asked = []) => {
+    routes['/Items'] = (req) => {
+      const query = new URL(req.url, base).searchParams;
+      asked.push(query);
+      const letter = query.get('NameStartsWith') ?? '';
+      const count = names.filter((name) => name.startsWith(letter)).length;
+      return [200, { Items: [], TotalRecordCount: count }];
+    };
+    return asked;
+  };
+
+  it('finds the first letter some movies start with, and its place on the rail', async () => {
+    const asked = holdMovies(['Charge', 'Coffee Run', 'Sintel']);
+    await expect(letterThatSplitsMovies(session(), 'lib1')).resolves.toEqual({
+      letter: 'C',
+      railIndex: 3,
+      count: 2,
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    for (const query of asked) {
+      expect(query.get('ParentId')).toBe('lib1');
+      expect(query.get('UserId')).toBe('u1');
+    }
+  });
+
+  it('is null when every movie starts with the same letter', async () => {
+    holdMovies(['Charge', 'Coffee Run']);
+    await expect(letterThatSplitsMovies(session(), 'lib1')).resolves.toBeNull();
+  });
+
+  it('throws on a failed request instead of reading it as "no letter"', async () => {
+    routes['/Items'] = [500, {}];
+    await expect(letterThatSplitsMovies(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
   });
 });
 

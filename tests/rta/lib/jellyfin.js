@@ -870,6 +870,26 @@ export async function genreItemNames(session, libraryId, includeItemTypes) {
   return byGenre;
 }
 
+/**
+ * A letter of the rail that some of a library's movies start with, but not all of them, so a
+ * grid holding that letter's movies can be told from the whole library. Asked of the server:
+ * `{ letter, railIndex, count }`, or null when no letter splits the library.
+ */
+export async function letterThatSplitsMovies(session, libraryId) {
+  const base =
+    `${session.serverUrl}/Items?UserId=${session.userId}&ParentId=${libraryId}` +
+    `&IncludeItemTypes=Movie&Recursive=true&Limit=0`;
+  const headers = tokenHeader(session.token);
+  const total = (await getJson(base, headers))?.TotalRecordCount ?? 0;
+  // The rail is #, then A to Z.
+  for (let i = 0; i < 26; i++) {
+    const letter = String.fromCharCode(65 + i);
+    const count = (await getJson(`${base}&NameStartsWith=${letter}`, headers))?.TotalRecordCount;
+    if (count > 0 && count < total) return { letter, railIndex: i + 1, count };
+  }
+  return null;
+}
+
 /** Resolve a stable collectionType to the current library id (or null). */
 export function libraryIdFor(libraries, collectionType) {
   const lib = (libraries || []).find((l) => l.collectionType === collectionType);

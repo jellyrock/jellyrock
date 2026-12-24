@@ -39,6 +39,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'Favorites filter: unfavoriting a channel from its page drops it and the focus clamps to the row it was on',
   ],
   'tests/rta/specs/header-strip.spec.js': [
+    'a sort change keeps the letter picked on the rail',
     'the TV guide shows the Filter chip only, and names the focused program',
   ],
   'tests/rta/specs/home-failure.spec.js': [
