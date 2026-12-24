@@ -3667,6 +3667,26 @@ The wait has a limit (`syncPlayConverge.pressHoldsReady()`): after the press's u
 
 Ruled out: ending the press in `syncPlayGroup.command()` only for a command of the kind that press draws. It also saved a press lost before another member's `Seek`, but it lets an old press go out after another member's newer one and changes a rule every command passes through. So a later command from another member still ends a lost press, on purpose. Also ruled out: sending the `Ready` once the first slower try had failed, because it went ahead of the press's next try and a pause pressed in a 12 s outage was lost. Cost accepted: the group can wait on this member for about 11 s after a press that never reads as delivered, and longer if the `Ready` is lost too. A press the server keeps failing is lost once the `Ready` gets through. Checked on 2026-12-24 in the simulator on a Streaming Stick 4K: the wide sweep (1,000 clean and 1,000 fault seeds) had no failed case. Not run: a real group on a device, a play press or a seek lost while the group waits (the simulator's server ignores a play request while it waits), and any server before 12.4. Reopen on a report of a group that waits on a Roku whose viewer pressed a control on a bad link, or of a press undone after another member's command.
 
+## decision-id: syncplay-moved-pause-point-stays
+
+**date**: 2026-12-24
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `tests/source/shared/syncPlaySim.bs`
+
+When a pause is pressed during a wait that began as the group played, the server ends the wait with its pause point moved ahead by the wait's length. Two scripted members on a 12.4.0 test server saw it on 2026-12-24: a 7.1 s wait moved the point from 65,528 ms to 72,586 ms, and a 12.1 s wait from 65,567 ms to 77,699 ms. A paused member does not seek to that point (`syncPlayConverge.standingAction()`). It stays where the wait stood and catches up at the next play. In the simulator a member 3,982 ms behind the moved point was in step 3.2 s after the play (Streaming Stick 4K, 2026-12-24).
+
+Ruled out: a rule that sends a paused member to a paused group's point when it is more than 500 ms away. Play would then start in step, but every pause passes through that rule, and a seek on a paused player resumes it, so the app would have to pause it again on landing. Cost accepted: after this sequence a Roku starts about 3 s late. The film that passed during the wait is skipped for the whole group either way, which is the server's doing. Not measured: a real Roku in such a group, what other clients do with such a pause, and any server before 12.4. Reopen on a viewer report of a late start after a pause that followed buffering.
+
+## decision-id: syncplay-stall-recovery-plays-on
+
+**date**: 2026-12-24
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `tests/source/unit/syncplay/syncPlayConvergeScripted.spec.bs`
+
+A member that recovers from a stall keeps playing and reports `Ready` as it plays, even when the group is due to pause (the `playsOnPurpose` rule in `syncPlayConverge.reportAction()`). The rule stays as it is. With nothing lost it costs nothing: in the simulator the member recovered about 1 s behind the group's point, was never more than 86 ms past it, and the group paused 1.4 s after the other member's press. With the member's first two `Ready` reports lost (the scripted helper `memberPastThePoint()`), it played up to 5.2 s past the point. The server's `Seek` then brought it back, and the group paused 2.4 s after the link returned. Both runs gave the same readings against both ways a server checks a `Ready` (Streaming Stick 4K, 2026-12-24). After either, the member stands where the wait stood, as decision `syncplay-moved-pause-point-stays` says.
+
+Ruled out: the member remembers a state update that says the group will pause, heard during the wait its stall caused, then pauses on recovery and reports `Ready` paused. It removes the play-on only when that update arrived, on a link that is already losing messages. It adds state to the group model, and a wrong or stale one would freeze a member in a group that plays until the next command. Cost accepted: on such a link the viewer can see about 5 s of film play, then a jump back and a pause. A second way in was seen on a 12.4.0 test server (2026-12-24, two scripted members): the server takes a `Ready` within 500 ms of the point and sends no command while another member still buffers and the group is due to pause, so that member plays on until the other is ready (4 s in that run). Not measured: a real Roku in either case. Reopen on a viewer report of a rewind after buffering, or a console that shows a `Ready` refused after a stall.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
