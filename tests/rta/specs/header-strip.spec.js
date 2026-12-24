@@ -12,7 +12,12 @@
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
+import {
+  authenticate,
+  getLibraries,
+  letterThatSplitsMovies,
+  libraryIdFor,
+} from '../lib/jellyfin.js';
 import { seedHome, liveLanding } from '../lib/seed.js';
 import { startFrom } from '../lib/launch.js';
 import { arrange } from '../lib/arrange.js';
@@ -266,15 +271,20 @@ it('filters combine: a status and a checklist category, and Clear filters remove
 });
 
 it('a sort change keeps the letter picked on the rail', async (testCtx) => {
-  await openMovies('header strip letter', 'movies', testCtx);
-  await pickFirstLetter('movies');
+  const libraryId = await openMovies('header strip letter', 'movies', testCtx);
+  const split = await letterThatSplitsMovies(session, libraryId);
+  if (!split) testCtx.skip('no letter holds some of the movies and not all');
+  await headerStrip.pickLetter(split.railIndex, 'movies');
   const narrowed = await headerStrip.text('narrowedBy');
+  expect(narrowed, 'the strip names the letter').toBe(`Filtered by: ${split.letter}`);
+  // A grid page holds 100.
+  const held = Math.min(split.count, 100);
+  expect((await libraryGrid.state()).count, `the movies under ${split.letter}`).toBe(held);
 
   await libraryGrid.toContent(Key.Right, '#itemGrid', 'the grid, Right from the rail');
-  if ((await libraryGrid.state()).count < 1)
-    testCtx.skip('no movie starts with that letter: no first row to walk Up from');
   await headerStrip.applySort(1);
   expect(await headerStrip.text('narrowedBy'), 'the letter is still in force').toBe(narrowed);
+  expect((await libraryGrid.state()).count, 'and the grid still holds its movies').toBe(held);
 });
 
 it('Clear filters moves the focus off a Filter chip it takes away', async (testCtx) => {

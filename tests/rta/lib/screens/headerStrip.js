@@ -37,12 +37,13 @@ export const headerStrip = Object.freeze({
   /** Pick `option` from the filter `category`, then back to the grid. English names. */
   applyFilter: (category, option) => applyLibraryFilter(category, option),
   /**
-   * Pick the rail's first letter ("A") from the content, and wait for the narrowed load. The
-   * strip says so at the press, before the load, which tells this load from the last one.
+   * Pick the letter at `railIndex` of the rail (0 is "#", then A to Z) from the content, and wait
+   * for the narrowed load. The strip says so at the press, before the load, which tells this load
+   * from the last one.
    */
-  async pickFirstLetter(label) {
+  async pickLetter(railIndex, label) {
     await libraryGrid.toLetterRail(`the letter rail (${label})`);
-    await libraryGrid.railTo(1, `the rail's first letter, from "#" to "A" (${label})`);
+    await libraryGrid.railTo(railIndex, `letter ${railIndex} of the rail (${label})`);
     await press(Key.Ok, {
       causes: narrowedByLetter,
       label: `the strip saying a letter narrows the tab (${label})`,
@@ -50,6 +51,8 @@ export const headerStrip = Object.freeze({
     });
     await libraryGrid.settled({ label: `narrowed to a letter (${label})` });
   },
+  /** Pick the rail's first letter ("A"), for a case that needs a letter in force and no match. */
+  pickFirstLetter: (label) => headerStrip.pickLetter(1, label),
 
   /** The text of one strip field: `sort`, `filter`, `narrowedBy`, `title`, `count` or `libraryName`. */
   async text(id) {
