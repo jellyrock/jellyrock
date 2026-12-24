@@ -53,6 +53,7 @@ export const RTA_AREAS = [
       'library-tabs',
       'overhang-cluster',
       'leaks',
+      'viewing-history',
     ],
   },
   {

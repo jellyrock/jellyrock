@@ -126,6 +126,19 @@ export const itemDetails = Object.freeze({
    */
   identity: () =>
     read({ type: '#extrasGrid.type', id: '#extrasGrid.parentId', title: '#videoTitle.text' }),
+  /**
+   * Wait for the Resume button, then read its text and position and the id of the version the page
+   * opened on. The button says it is loading until it knows the position.
+   */
+  async resume(label) {
+    const loaded = fieldIs('#resumeButton.isLoading', (v) => v === false);
+    await see(loaded, { timeout: 15000, label: `${label}: the Resume button` });
+    return read({
+      text: '#resumeButton.text',
+      positionTicks: '#resumeButton.playbackPositionTicks',
+      versionId: 'selectedVideoStreamId',
+    });
+  },
   /** The favorite button's state: it changes only once the server has answered. */
   favorite: (predicate) => fieldIs('#favoriteButton.isButtonSelected', predicate),
   /** Whether the gear on this screen opens a page menu, asked of the app. */
