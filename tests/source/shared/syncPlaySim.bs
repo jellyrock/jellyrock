@@ -119,7 +119,7 @@ namespace tests.syncPlaySim
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
-      server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: true, resumePlaying: false, jumped: false },
+      server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: true, resumePlaying: false, jumped: false, waitFrom: "Paused", movedMs: 0& },
       lastFrameAtMs: 0&,
       ' Every frame sent before this time is lost, in the run of lost frames under way (losesFrame).
       burstUntilMs: 0&,
@@ -794,6 +794,7 @@ namespace tests.syncPlaySim
       end if
     else if what = "unpause"
       if state = "Paused"
+        server.movedMs = 0&
         server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
         server.state = "Playing"
         sendCommand(sim, "Unpause")
@@ -807,6 +808,8 @@ namespace tests.syncPlaySim
       server.posMs = request.posMs
       server.activityMs = sim.now
       if state <> "Waiting" then server.jumped = false
+      if state <> "Waiting" then server.waitFrom = state
+      server.movedMs = 0&
       server.state = "Waiting"
       server.jumped = true
       server.meBuffering = true
@@ -815,11 +818,13 @@ namespace tests.syncPlaySim
     else if what = "buffering"
       if state = "Playing"
         server.resumePlaying = true
+        server.waitFrom = "Playing"
         stopLine(sim)
         server.meBuffering = true
         setServerState(sim, "Waiting", "Buffer")
       else if state = "Paused"
         server.resumePlaying = false
+        server.waitFrom = "Paused"
         server.meBuffering = true
         server.jumped = false
         server.state = "Waiting"
@@ -883,8 +888,19 @@ namespace tests.syncPlaySim
       end if
       server.meBuffering = false
       server.state = "Paused"
+      server.movedMs = 0&
+      reason = "Ready"
+      if server.waitFrom = "Playing"
+        ' A pause pressed during a wait that began as the group played: the server hands it to
+        ' its paused state, which adds the time since it last set the point, and names Pause as
+        ' the reason. After a wait that began in a paused group the point stays.
+        if sim.now > server.activityMs then server.movedMs = sim.now - server.activityMs
+        server.posMs = server.posMs + server.movedMs
+        server.activityMs = sim.now
+        reason = "Pause"
+      end if
       sendCommand(sim, "Pause")
-      setServerState(sim, "Paused", "Ready")
+      setServerState(sim, "Paused", reason)
     end if
   end sub
 
