@@ -1224,7 +1224,7 @@ namespace tests
     @it("after a missed Seek, a playing member asks where the group is as one not playing")
     function _()
       group = m.groupWith(invalid)
-      group.seekMissed = true
+      group.commandMissed = true
       where = m.decide(m.playingAt(m.at65s, 10000&), group, 10000&)
       m.assertEqual(m.kindOf(where), "report")
       if isValid(where.action)
@@ -1240,7 +1240,7 @@ namespace tests
       group = m.playingLine()
       syncPlayGroup.viewerAsked(group, "pause", invalid, 9900&)
       syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
-      m.assertTrue(group.seekMissed)
+      m.assertTrue(group.commandMissed)
       where = m.decide(player, group, 10000&)
       m.assertEqual(m.kindOf(where), "report")
       if isValid(where.action)
@@ -1259,7 +1259,7 @@ namespace tests
       group.readyForLoad = player.loadCount
       syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
       syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
-      m.assertTrue(group.seekMissed)
+      m.assertTrue(group.commandMissed)
       m.assertTrue(group.owesReady)
       where = m.decide(player, group, 10000&)
       m.assertEqual(m.kindOf(where), "report")
@@ -1283,7 +1283,46 @@ namespace tests
       m.assertTrue(isValid(comparison.group.command))
       syncPlayConverge.groupStateChanged(comparison, "Waiting", m.estimator(), 10100&, "Seek")
       m.assertInvalid(comparison.group.command)
-      m.assertTrue(comparison.group.seekMissed)
+      m.assertTrue(comparison.group.commandMissed)
+    end function
+
+    @it("after frames that may be lost, a playing member asks where the group is as one not playing")
+    function _()
+      comparison = syncPlayConverge.newComparison()
+      comparison.group = m.playingLine()
+      syncPlayConverge.framesLost(comparison)
+      where = m.decide(m.playingAt(m.at65s, 10000&), comparison.group, 10000&)
+      m.assertEqual(m.kindOf(where), "report")
+      if isValid(where.action)
+        m.assertEqual(where.action.what, "ready")
+        m.assertTrue(where.action.where)
+        m.assertFalse(where.action.isPlaying)
+      end if
+    end function
+
+    ' The stall is over and its Ready arrived, and the group's answer to it never came.
+    @it("after frames that may be lost, a member still waiting for its own stall asks where the group is")
+    function _()
+      comparison = syncPlayConverge.newComparison()
+      group = m.playingLine()
+      comparison.group = group
+      syncPlayGroup.requestSent(group, "report", "buffering", 7000&)
+      syncPlayGroup.requestArrived(group, "report", "buffering", group.report.id)
+      group.heldFor = "stall"
+      syncPlayGroup.stateChanged(group, "Playing", "Waiting", m.estimator(), 7100&)
+      syncPlayGroup.requestSent(group, "report", "ready", 9000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      player = m.playingAt(m.at60s, 10000&)
+      m.assertEqual(syncPlayGroup.wants(group, m.estimator(), 10000&).mode, "waiting")
+      m.assertEqual(m.kindOf(m.decide(player, group, 10000&)), "")
+      syncPlayConverge.framesLost(comparison)
+      where = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(where), "report")
+      if isValid(where.action)
+        m.assertEqual(where.action.what, "ready")
+        m.assertTrue(where.action.where)
+        m.assertFalse(where.action.isPlaying)
+      end if
     end function
 
     @it("nothing is asked with no clock estimate")

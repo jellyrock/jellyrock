@@ -20,8 +20,8 @@
 '   6. A request that failed goes again for as long as it is wanted; after a few tries the
 '      viewer is told once, and it keeps going at a slower pace.
 '   7. When nothing says where the group is, this member asks with a Ready, which the server
-'      answers to it alone with the group's current command. After a missed Seek the Ready
-'      says the node is not playing, whatever it does.
+'      answers to it alone with the group's current command. While a command may have been
+'      missed (group.commandMissed) the Ready says the node is not playing, whatever it does.
 '   8. A member out of step for too long, with a group its model says plays, is told to
 '      the viewer once, when no rule above gives an action at that look.
 '
@@ -153,6 +153,11 @@ namespace syncPlayConverge
   sub membershipChanged(comparison as object, groupState as string)
     syncPlayGroup.reset(comparison.group)
     comparison.groupState = groupState
+  end sub
+
+  ' Frames for this member may be lost: a reopened session socket, or a gap in the inbox's numbers.
+  sub framesLost(comparison as object)
+    syncPlayGroup.framesLost(comparison.group)
   end sub
 
   ' @param player - the syncPlayPlayer model
@@ -651,23 +656,25 @@ namespace syncPlayConverge
       playsOnPurpose = want.mode = "playing" or want.mode = "unknown" or (want.mode = "waiting" and want.heldFor = "stall")
       if activity = "playing" and playsOnPurpose
         position = syncPlayPlayer.positionAt(player, nowMs)
-        if isValid(position) then return { kind: "report", what: "ready", positionTicks: syncPlayTime.asLong(position), isPlaying: not group.seekMissed }
+        if isValid(position) then return { kind: "report", what: "ready", positionTicks: syncPlayTime.asLong(position), isPlaying: not group.commandMissed }
       end if
-      ' A node with no known position owes a Ready it cannot give. After a missed Seek it asks below
-      ' all the same: no command stands, so no rule above frees a node that stopped moving.
-      if not group.seekMissed then return invalid
+      ' A node with no known position owes a Ready it cannot give. While a command may have been
+      ' missed it asks below all the same: no command stands, so no rule above frees a node that
+      ' stopped moving.
+      if not group.commandMissed then return invalid
     end if
 
-    ' A missed Seek asks whatever the mode: a pause of the viewer's own is a mode too, and a waiting
-    ' server answers that with no command.
-    asksWhere = want.mode = "unknown" or group.seekMissed
+    ' A member that may have missed a command asks whatever the mode: a pause of the viewer's own
+    ' is a mode too, and a waiting server answers that with no command.
+    asksWhere = want.mode = "unknown" or group.commandMissed
     if asksWhere and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
       ' The server answers a Ready from a member it is not waiting on with the group's current
-      ' command, to that member alone. After a missed Seek it waits on this member too, and servers
-      ' up to 12.0 check the position only of a node that is not playing, so the Ready says so.
+      ' command, to that member alone. While a command may have been missed it may wait on
+      ' this member too, and servers up to 12.0 check the position only of a node that is not
+      ' playing, so the Ready says so.
       askedAt = group.whereAskedAtMs
       if not isValid(askedAt) or nowMs - syncPlayTime.asLong(askedAt) >= policy.whereEveryMs
-        return { kind: "report", what: "ready", where: true, positionTicks: bestKnownTicks(player, nowMs), isPlaying: activity = "playing" and not group.seekMissed }
+        return { kind: "report", what: "ready", where: true, positionTicks: bestKnownTicks(player, nowMs), isPlaying: activity = "playing" and not group.commandMissed }
       end if
       wake(result, syncPlayTime.asLong(askedAt) + policy.whereEveryMs)
     end if

@@ -582,6 +582,7 @@ sub drainInbox(batch as dynamic, via as string)
   ensureReady()
   taken = syncPlayInbox.take(m.inbox, batch)
   if taken.missed > 0 then m.log.warn("SyncPlay frames lost before the manager", "count", taken.missed, "via", via)
+  if taken.missed > 0 then framesMayBeLost("inbox")
   last = taken.entries.count() - 1
   if last < 0 then return
   watchInbox()
@@ -1001,7 +1002,9 @@ end sub
 ' The session socket opened again after a drop. Whatever the server sent meanwhile is lost, a
 ' GroupLeft among it, and a server that restarted holds no group at all. So a member asks at
 ' once instead of at its next timed sync: the burst ends with a Ping (onTimeSyncResults), which
-' a server that no longer holds the membership answers with NotInGroup.
+' a server that no longer holds the membership answers with NotInGroup. One that kept it may have
+' sent frames to the socket that died, so the member also forgets the command it held and asks
+' where the group is.
 sub onSocketReopened()
   ensureReady()
   if not m.state.inGroup then return
@@ -1010,6 +1013,8 @@ sub onSocketReopened()
   m.failedBursts = 0
   m.log.info("session socket reopened in a group: syncing the clock and pinging", "groupId", m.state.groupId)
   startTimeSync(SYNC_ROUNDS)
+  framesMayBeLost("reopen")
+  converge()
   publish()
 end sub
 
@@ -1114,6 +1119,18 @@ sub tellGroupModel(updateType as string, startsItem as boolean, reason = "" as s
   else if updateType = "PlayQueue"
     syncPlayConverge.itemChanged(m.comparison, m.state.playingItemId, m.state.playbackQueueAtMs, startsItem)
   end if
+end sub
+
+' The app saw frames go missing, or a stretch in which they could: a reopened socket (via
+' "reopen") or a gap in the inbox's numbers (via "inbox"). The group model forgets what it
+' held, and the comparison asks the server where the group is.
+sub framesMayBeLost(via as string)
+  if not m.state.inGroup then return
+  standing = m.comparison.group.command
+  standingCommand = ""
+  if isValid(standing) then standingCommand = standing.command
+  syncPlayConverge.framesLost(m.comparison)
+  m.log.info("frames may be lost: asking where the group is", "via", via, "command", standingCommand, "state", m.state.groupState)
 end sub
 
 ' The buffering percentage on the mounted player's node, or invalid when there is none.

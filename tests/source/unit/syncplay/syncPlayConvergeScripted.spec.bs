@@ -13,7 +13,8 @@ namespace tests
   '     fast, and it stands paused seconds ahead;
   '   - each way the comparison gives up on bringing the member in step, where the viewer has to be
   '     told;
-  '   - a command that never arrives, while its state update does.
+  '   - a command that never arrives, while its state update does;
+  '   - a command and its state update both lost, and the app told that frames may be.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -222,6 +223,12 @@ namespace tests
     ' @param asksBefore - the where-asks counted before the loss
     private sub assertFoundTheGroup(sim as object, serverState as string, asksBefore as integer)
       m.assertEqual(sim.counts.droppedCommands, 1, "droppedCommands")
+      m.assertCameIn(sim, serverState, asksBefore)
+    end sub
+
+    ' The member asked where the group is and came in by itself, with the viewer told nothing.
+    ' @param asksBefore - the where-asks counted before the loss
+    private sub assertCameIn(sim as object, serverState as string, asksBefore as integer)
       m.assertEqual(sim.violations.join(" | "), "")
       m.assertEqual(sim.server.state, serverState)
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
@@ -351,6 +358,64 @@ namespace tests
       m.assertTrue(sim.counts.whereAsks > asks, "whereAsks")
       offMs& = Abs(tests.syncPlaySim.driftMs(sim))
       m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("frames lost with their state updates, and the app told")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' The app sees a reconnect or an inbox gap now, and the run goes on past the limit for telling
+    ' the viewer, so a member left out of step is caught.
+    private sub tellFramesLost(sim as object)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "framesLost" })
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+    end sub
+
+    @it("an Unpause and its update both lost: the member asks where the group is and plays with it")
+    function _()
+      sim = m.memberInStep(0)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      m.assertEqual(sim.node.state, "paused")
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextFrames = 2
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 1000)
+      m.assertEqual(sim.counts.droppedFrames, 2, "droppedFrames")
+      m.assertEqual(sim.groupState, "Paused")
+      m.tellFramesLost(sim)
+      m.assertCameIn(sim, "Playing", asks)
+    end function
+
+    @it("every update of a wait this member's stall caused lost: its hold ends and it plays with the group")
+    function _()
+      sim = m.memberInStep(0)
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextFrames = 2
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 8000)
+      m.assertEqual(sim.counts.droppedFrames, 2, "droppedFrames")
+      m.assertTrue(sim.group.heldByMe)
+      m.tellFramesLost(sim)
+      m.assertFalse(sim.group.heldByMe)
+      m.assertCameIn(sim, "Playing", asks)
+    end function
+
+    @it("a Seek and its update both lost while the group plays: the member goes there and the group plays")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextFrames = 2
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 1000)
+      m.assertEqual(sim.counts.droppedFrames, 2, "droppedFrames")
+      m.assertEqual(sim.groupState, "Playing")
+      m.tellFramesLost(sim)
+      m.assertCameIn(sim, "Playing", asks)
+      m.assertGroupPlaysNow(sim)
     end function
 
   end class

@@ -1766,5 +1766,46 @@ namespace tests
       m.assertFalse(ParseJson(again.request.body).IsPlaying)
     end function
 
+    ' The Ready for a group Seek is in flight, and it says the node plays. Returns its request.
+    private function readyInFlightAsPlaying() as object
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      m.answerQueueFetch()
+      m.manager.callFunc("playerEvent", { kind: "mounted" })
+      m.answer(m.pendingRequest("/SyncPlay/Buffering"), 204, invalid)
+      m.manager.callFunc("playerEvent", { kind: "state", state: "playing", position: 0 })
+      m.manager.callFunc("playerEvent", { kind: "state", state: "paused", position: 0 })
+      m.answer(m.pendingRequest("/SyncPlay/Ready"), 204, invalid)
+      m.manager.callFunc("playerEvent", { kind: "state", state: "playing", position: 0 })
+      m.manager.callFunc("playerEvent", { kind: "position", position: 1 })
+      syncPlayFrames.send(m.manager, m.command("Seek"))
+      asked = m.pendingRequest("/SyncPlay/Ready")
+      m.assertTrue(isValid(asked), "the Seek's Ready went out")
+      m.assertTrue(ParseJson(asked.request.body).IsPlaying)
+      return asked
+    end function
+
+    ' The Ready sent again after a failed try says whether the group model was told.
+    private sub assertGoesAgainAsNotPlaying(asked as object)
+      m.answer(asked, 500, invalid)
+      again = m.pendingRequest("/SyncPlay/Ready")
+      m.assertTrue(isValid(again), "the Ready goes again")
+      m.assertFalse(ParseJson(again.request.body).IsPlaying)
+    end sub
+
+    @it("a reopened session socket reaches the group model: the Ready then says not playing")
+    function _()
+      asked = m.readyInFlightAsPlaying()
+      m.manager.socketReopened = true
+      m.assertGoesAgainAsNotPlaying(asked)
+    end function
+
+    @it("a gap in the inbox's numbers reaches the group model: the Ready then says not playing")
+    function _()
+      asked = m.readyInFlightAsPlaying()
+      syncPlayFrames.send(m.manager, m.update("StateUpdate", { State: "Waiting", Reason: "Ready" }), 2)
+      m.assertGoesAgainAsNotPlaying(asked)
+    end function
+
   end class
 end namespace

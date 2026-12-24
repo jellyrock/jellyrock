@@ -7,6 +7,7 @@
 '   - stateChanged: the group's state moved (Idle, Waiting, Paused, Playing). A state that
 '     contradicts the last command forgets it.
 '   - stateUpdated: a state update arrived, whether or not it moved the state, with its reason.
+'   - framesLost: frames for this member may be lost, so nothing held says where the group is.
 '   - viewerAsked: the viewer pressed pause, play or a seek, which the group is asked for.
 '   - requestSent, requestArrived, requestFailed: the life of each request this member makes.
 '
@@ -109,10 +110,12 @@ namespace syncPlayGroup
       ' A Seek command was taken since the last state update. The server sends a Seek's command
       ' before its Waiting update, so the update pairs with it.
       seekHeard: false,
-      ' A Waiting update said Seek and no Seek command came before it: the group stands at a point
-      ' this member was never told. Until a command comes, a Ready from this member says its node is
-      ' not playing, because servers up to 12.0 take a playing member's Ready from any position.
-      seekMissed: false,
+      ' Frames this member should have had may be lost: a Waiting update said Seek with no Seek
+      ' command before it, the session socket reopened, or the inbox skipped numbers. The group may
+      ' stand where this member was never told, so until a command comes it asks where the group is.
+      ' Each Ready meanwhile says its node is not playing, because servers up to 12.0 take a playing
+      ' member's Ready from any position.
+      commandMissed: false,
       ' When this member last asked where the group is, so it does not ask on every event.
       whereAskedAtMs: invalid,
       ' The two requests in flight at most: a report (Buffering or Ready) and an ask (Pause,
@@ -136,7 +139,7 @@ namespace syncPlayGroup
   ' catch-up count.
   sub command(group as object, cmd as object)
     group.command = cmd
-    group.seekMissed = false
+    group.commandMissed = false
     if cmd.command = "Seek" then group.seekHeard = true
     group.heldByMe = false
     group.waitPointTicks = invalid
@@ -187,7 +190,7 @@ namespace syncPlayGroup
     group.playingItemId = playingItemId
     group.queueChangedAtMs = changedAtMs
     group.seekHeard = false
-    group.seekMissed = false
+    group.commandMissed = false
     group.heldByMe = false
     group.heldFor = ""
     group.saidBuffering = false
@@ -250,18 +253,25 @@ namespace syncPlayGroup
 
   ' A state update arrived, whether or not it moved the group's state. A group that waits for a
   ' Seek stands at a Seek command's point, so with none taken since the last update that command
-  ' never arrived, even when an earlier Seek still stands. What this member held says nothing of
-  ' where the group is now.
+  ' never arrived, even when an earlier Seek still stands.
   ' @param reason - the request that caused the update, as the server names it
   sub stateUpdated(group as object, current as string, reason as string)
     if current = "Waiting" and reason = "Seek" and not group.seekHeard
-      group.command = invalid
-      group.heldByMe = false
-      group.heldFor = ""
-      group.waitPointTicks = invalid
-      group.seekMissed = true
+      framesLost(group)
     end if
     group.seekHeard = false
+  end sub
+
+  ' Frames this member should have had may be lost: the session socket reopened, or the inbox
+  ' skipped numbers. Which ones is not known, so nothing held says where the group is: the
+  ' command is forgotten and this member's own hold on the group ends. The Ready that then asks
+  ' draws the current command from the server, whatever the group does now.
+  sub framesLost(group as object)
+    group.command = invalid
+    group.heldByMe = false
+    group.heldFor = ""
+    group.waitPointTicks = invalid
+    group.commandMissed = true
   end sub
 
   ' Where the server paused the group for this member's Buffering: the group's line run forward
