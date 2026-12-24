@@ -68,3 +68,15 @@ npm run syncplay:soak -- analyze <dir>/base <dir>/branch
 - `run` waits up to half a minute for a stopped stream's files to go before it refuses. When the device lock is held by another run, it waits and reads the host again before each new try, because the run that held the lock may have left files behind.
 - A finished run is labeled, never refused or thrown away: `leftover-transcode` (files still in the transcode folder half a minute after the run), `server-task` (a scheduled task ran in or touched the window), `clock-unsynchronized`, `cpu-hog` (a process other than the server, its encoder or the runner using most of a core), `load` (the 1-minute load average at or above the core count) and `unread` (a reading that could not be taken, such as the process list, so `marks: none` means every reading was taken and was clean). `analyze` prints the marks at the end of each row. These marks only label a run until one shows measured harm.
 - `pair` runs `--base` first on a detached checkout and then the branch you started on, so a branch is compared with `main` on the same night. It refuses a dirty tree, a detached `HEAD`, a `base` or `branch` folder that already holds files and an `--out` the run would refuse, all before it switches, and it always switches back to the branch. The branch run is skipped only when the base run was refused, interrupted or left no record: a base run with a frozen step is still a result. A base cut before the runner existed writes its record to the default place, and the runner then takes the newest record for that seed since the run began.
+
+## Record the server's answers again
+
+`syncPlaySimServer.spec.bs` checks the simulator's server against files recorded from a real one. To record them again:
+
+```bash
+JELLYROCK_RTA_ENV=<your test server's env file> npm run syncplay:record-server
+```
+
+- It needs a test server on this machine with a movie longer than five minutes, and no Roku. `-- --only <name>` records one scenario.
+- Record again after a Jellyfin release the app will support, and after a change to the simulator's server. A scenario is in `scripts/syncplay-record-server.js`, with whether the simulator is expected to match it.
+- A scenario whose recording does not hold what it is for is not written, and the run fails naming it.

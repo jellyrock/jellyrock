@@ -1,0 +1,127 @@
+{
+  "name": "ready-off-the-point",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "match",
+  "why": "",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3795
+  },
+  "steps": [
+    {
+      "atMs": 8925,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64103,
+      "isPlaying": false,
+      "whenMs": 8898,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65130,
+            "whenMs": 8925
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 9546,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 60130,
+      "isPlaying": false,
+      "whenMs": 9526,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Seek",
+            "positionMs": 65130,
+            "whenMs": 8925
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Ready"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10147,
+      "from": "b",
+      "request": "Pause",
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Pause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Pause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10795,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 60130,
+      "isPlaying": false,
+      "whenMs": 10776,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Seek",
+            "positionMs": 65130,
+            "whenMs": 8925
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}

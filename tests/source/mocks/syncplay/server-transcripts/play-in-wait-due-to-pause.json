@@ -1,0 +1,124 @@
+{
+  "name": "play-in-wait-due-to-pause",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "differs",
+  "why": "The simulator's server ignores a play request while the group waits.",
+  "followup": "syncplay-sim-ignores-play-while-waiting",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3871
+  },
+  "steps": [
+    {
+      "atMs": 9007,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64105,
+      "isPlaying": false,
+      "whenMs": 8976,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65136,
+            "whenMs": 9007
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 9608,
+      "from": "b",
+      "request": "Pause",
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Pause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Pause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10238,
+      "from": "b",
+      "request": "Unpause",
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Unpause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Unpause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10902,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 65136,
+      "isPlaying": false,
+      "whenMs": 10869,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65136,
+            "whenMs": 11402
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65136,
+            "whenMs": 11402
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}
