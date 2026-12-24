@@ -1,0 +1,118 @@
+import "pkg:/source/syncplay/syncPlayTime.bs"
+import "pkg:/source/tests/shared/syncPlaySim.bs"
+
+' Replays a real server's recorded answers into the simulator's server (tests.syncPlaySim) and
+' says where the two differ. The files are written by `npm run syncplay:record-server`
+' (scripts/syncplay-record-server.js), whose header says how they are made.
+namespace tests.syncPlayServerReplay
+
+  const DIR = "pkg:/source/tests/mocks/syncplay/server-transcripts"
+  ' How far a position or a When may be from the recorded one. It allows for rounding to whole
+  ' milliseconds, and for the server's clock moving between reading the time for a command's
+  ' position and stamping the command with the time the replay runs it at.
+  const POINT_TOLERANCE_MS = 5
+
+  ' The scenario names in the folder, sorted.
+  function names() as object
+    found = []
+    for each file in ListDir(DIR)
+      if Right(file, 5) = ".json" then found.push(Left(file, Len(file) - 5))
+    end for
+    found.sort()
+    return found
+  end function
+
+  function load(name as string) as object
+    return ParseJson(ReadAsciiFile(DIR + "/" + name + ".json"))
+  end function
+
+  ' The differences between what the real server sent the transcript's own member and what the
+  ' simulator's server sends it, one line each. Empty means the same.
+  '
+  ' The other member's Buffering and Ready reach nothing here: the simulator has no model of the
+  ' other member's readiness. What the real server then sent is still compared.
+  function replay(transcript as object) as object
+    differences = []
+    sim = tests.syncPlaySim.newSim(1, false)
+    start = transcript.start
+    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0& }
+    for index = 0 to transcript.steps.count() - 1
+      entry = transcript.steps[index]
+      sim.now = syncPlayTime.asLong(entry.atMs)
+      sim.queue = []
+      if not isValid(entry.request)
+        sim.now = sim.now + syncPlayTime.asLong(entry.waitMs)
+      else
+        what = LCase(entry.request)
+        fromMe = entry.from = transcript.me
+        if fromMe or (what <> "buffering" and what <> "ready")
+          tests.syncPlaySim.serverHandle(sim, { what: what, fromMe: fromMe, posMs: syncPlayTime.asLong(entry.positionMs), isPlaying: entry.isPlaying = true, whenMs: syncPlayTime.asLong(entry.whenMs) })
+        end if
+      end if
+      compare(differences, index, sentFrames(sim), entry.frames[transcript.me])
+    end for
+    return differences
+  end function
+
+  ' The frames the simulator's server sent, in order and in a transcript's shape.
+  function sentFrames(sim as object) as object
+    frames = []
+    for each evt in sim.queue
+      if evt.kind = "frame"
+        if evt.frame = "command"
+          command = evt.command
+          frames.push({ kind: "command", command: command.command, positionMs: syncPlayTime.ticksToMs(command.positionTicks), whenMs: command.whenMs })
+        else
+          frames.push({ kind: "state", state: evt.current, reason: evt.reason })
+        end if
+      end if
+    end for
+    return frames
+  end function
+
+  sub compare(differences as object, index as integer, sent as object, recorded as object)
+    at = "step " + index.toStr() + " "
+    if sent.count() <> recorded.count()
+      differences.push(at + "frames: the simulator sent " + describeAll(sent) + ", the server " + describeAll(recorded))
+      return
+    end if
+    for i = 0 to sent.count() - 1
+      mine = sent[i]
+      real = recorded[i]
+      frame = at + "frame " + i.toStr() + " "
+      if mine.kind <> real.kind
+        differences.push(frame + "kind: " + mine.kind + " <> " + real.kind)
+      else if mine.kind = "state"
+        compareText(differences, frame + "state", mine.state, real.state)
+        compareText(differences, frame + "reason", mine.reason, real.reason)
+      else
+        compareText(differences, frame + "command", mine.command, real.command)
+        compareMs(differences, frame + "positionMs", mine.positionMs, real.positionMs)
+        compareMs(differences, frame + "whenMs", mine.whenMs, real.whenMs)
+      end if
+    end for
+  end sub
+
+  sub compareText(differences as object, field as string, mine as string, real as string)
+    if mine <> real then differences.push(field + ": " + mine + " <> " + real)
+  end sub
+
+  sub compareMs(differences as object, field as string, mine as dynamic, real as dynamic)
+    mine& = syncPlayTime.asLong(mine)
+    real& = syncPlayTime.asLong(real)
+    if Abs(mine& - real&) > POINT_TOLERANCE_MS then differences.push(field + ": " + mine&.toStr() + " <> " + real&.toStr())
+  end sub
+
+  function describeAll(frames as object) as string
+    parts = []
+    for each frame in frames
+      if frame.kind = "command"
+        parts.push(frame.command)
+      else
+        parts.push(frame.state + "/" + frame.reason)
+      end if
+    end for
+    return "[" + parts.join(", ") + "]"
+  end function
+
+end namespace

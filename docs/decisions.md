@@ -3699,6 +3699,26 @@ Saving and restoring the main test account was ruled out because a Home order ca
 
 The cost is that making an account needs an administrator, so these cases skip on the public demo server. A screen that is also worth drawing without the account (`viewerOptional`) is drawn as the usual account there.
 
+## decision-id: syncplay-skip-to-sync-setting-retired
+
+**date**: 2026-12-24
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayPlayback.bs`, `source/syncplay/syncPlayConverge.bs`
+
+SyncPlay gets no skip-to-sync setting. The first plan copied the setting from jellyfin-web, off by default. The engine that shipped corrects without one: a member more than 400 ms behind the group seeks ahead to rejoin it (`SKIP_TO_SYNC_MIN_MS`, the comparison's `behindBarMs`), and one more than 150 ms ahead holds. A setting could only turn that correction off, and a member with it off would stay behind for good.
+
+Ruled out: a switch for the one known cost of a catch-up. On a 100 Mbps test video about one catch-up in four paused the whole group until the seek landed (Streaming Stick 4K and Ultra, 2026-11-18). If that cost matters, the fix is in the catch-up, where every viewer gets it. Viewers had reported nothing about SyncPlay since `v3.6.0` (operator, 2026-12-22). Reopen on a viewer who asks to turn the catch-up off, or a report of group pauses on files with a high bitrate.
+
+## decision-id: syncplay-sim-checked-by-recordings
+
+**date**: 2026-12-24
+**status**: accepted
+**related-files**: `tests/source/shared/syncPlaySim.bs`, `tests/source/shared/syncPlayServerReplay.bs`, `scripts/syncplay-record-server.js`
+
+The simulator's server is checked against files recorded from a real Jellyfin server. `npm run syncplay:record-server` plays scenarios with two scripted members and saves what each sent and received, and `syncPlaySimServer.spec.bs` replays each file into the simulator's server on every unit run. The model was written by hand, and four reads of the server's source in one week each found a gap in it. A file marked `differs` is a gap the model is known to have: the spec fails once the gap is closed, so the mark cannot outlive it. On 2026-12-24, against a 12.4.0 server, 9 scenarios matched and 6 differed.
+
+Ruled out: a second copy of the model in JavaScript compared live with the server, since the two copies could drift apart; a comparison run on a Roku beside a live server, which needs a device, a server and a socket in one run and blurs the points with device timing; and a written list of the model's limits, read again by hand at each server release, which is what had already missed the gaps. The first change adds the check alone and fixes no gap, because each fix adds a branch to the simulator's server and moves every seeded run. Only 12.4 is recorded, the one version the test server runs. Reopen when the test server can run a second version, or when a recording has gone stale behind a Jellyfin release.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

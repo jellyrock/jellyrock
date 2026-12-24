@@ -1,0 +1,69 @@
+import "pkg:/source/tests/shared/syncPlayServerReplay.bs"
+
+namespace tests
+
+  ' The simulator's server (tests.syncPlaySim) against what a real Jellyfin server sent two
+  ' scripted members, recorded by `npm run syncplay:record-server`.
+  '
+  ' It proves that, for the requests the scenarios make, the model sends the member the same
+  ' commands and state updates, at the same points, as the recorded server did. It says nothing
+  ' about another server version than the one a file names, or about a request no scenario makes.
+  ' A `differs` file is a gap the model is known to have.
+  @suite("syncPlaySim: the server model against a real server's recorded answers")
+  class SyncPlaySimServerTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("recorded transcripts")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("the folder holds recorded files, each marked match or differs")
+    function _()
+      names = tests.syncPlayServerReplay.names()
+      m.assertTrue(names.count() > 0, "no recorded file was found")
+      for each name in names
+        transcript = tests.syncPlayServerReplay.load(name)
+        m.assertTrue(isValid(transcript), name + " does not parse")
+        m.assertTrue(transcript.expect = "match" or transcript.expect = "differs", name + " is marked neither match nor differs")
+        if transcript.expect = "differs" then m.assertNotEqual(transcript.why, "", name + " differs with no why")
+      end for
+    end function
+
+    @it("the simulator's server answers each matching file as the real server did")
+    function _()
+      failed = []
+      compared = 0
+      for each name in tests.syncPlayServerReplay.names()
+        transcript = tests.syncPlayServerReplay.load(name)
+        if transcript.expect = "match"
+          compared++
+          differences = tests.syncPlayServerReplay.replay(transcript)
+          if differences.count() > 0
+            while differences.count() > 3
+              differences.pop()
+            end while
+            failed.push(name + ": " + differences.join("; "))
+          end if
+        end if
+      end for
+      m.assertTrue(compared > 0, "no file is marked match")
+      m.assertEqual(failed.count(), 0, failed.join(" | "))
+    end function
+
+    @it("each known difference still differs")
+    function _()
+      same = []
+      compared = 0
+      for each name in tests.syncPlayServerReplay.names()
+        transcript = tests.syncPlayServerReplay.load(name)
+        if transcript.expect = "differs"
+          compared++
+          if tests.syncPlayServerReplay.replay(transcript).count() = 0 then same.push(name)
+        end if
+      end for
+      m.assertTrue(compared > 0, "no file is marked differs")
+      m.assertEqual(same.count(), 0, "now the same as the server, so set expect to match in scripts/syncplay-record-server.js and record again: " + same.join(", "))
+    end function
+
+  end class
+
+end namespace

@@ -1,0 +1,91 @@
+{
+  "name": "play-in-wait-due-to-play",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "differs",
+  "why": "The simulator's server ignores a play request while the group waits, and has no start that ignores later Buffering reports.",
+  "followup": "syncplay-sim-ignores-play-while-waiting",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3846
+  },
+  "steps": [
+    {
+      "atMs": 8988,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64103,
+      "isPlaying": false,
+      "whenMs": 8949,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65142,
+            "whenMs": 8988
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 9618,
+      "from": "b",
+      "request": "Unpause",
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65142,
+            "whenMs": 10118
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Unpause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 65142,
+            "whenMs": 10118
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Unpause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10220,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64244,
+      "isPlaying": false,
+      "whenMs": 10220,
+      "frames": {
+        "a": [],
+        "b": []
+      }
+    }
+  ]
+}

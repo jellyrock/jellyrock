@@ -1,0 +1,99 @@
+{
+  "name": "wait-limit-due-to-pause",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "differs",
+  "why": "The simulator's server has no 30 s limit on a wait.",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3792
+  },
+  "steps": [
+    {
+      "atMs": 8933,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 64104,
+      "isPlaying": false,
+      "whenMs": 8896,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65141,
+            "whenMs": 8933
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 9535,
+      "from": "b",
+      "request": "Pause",
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Pause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Pause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10167,
+      "waitMs": 35000,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65141,
+            "whenMs": 8933
+          },
+          {
+            "kind": "state",
+            "state": "Paused",
+            "reason": "Pause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 65141,
+            "whenMs": 8933
+          },
+          {
+            "kind": "state",
+            "state": "Paused",
+            "reason": "Pause"
+          }
+        ]
+      }
+    }
+  ]
+}

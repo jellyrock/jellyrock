@@ -1,0 +1,105 @@
+{
+  "name": "seek-while-playing",
+  "server": "12.4.0",
+  "recorded": "2026-12-24",
+  "expect": "match",
+  "why": "",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 3758
+  },
+  "steps": [
+    {
+      "atMs": 8888,
+      "from": "b",
+      "request": "Seek",
+      "positionMs": 120000,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Seek",
+            "positionMs": 120000,
+            "whenMs": 8888
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Seek"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Seek",
+            "positionMs": 120000,
+            "whenMs": 8888
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Seek"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 9504,
+      "from": "b",
+      "request": "Ready",
+      "positionMs": 120000,
+      "isPlaying": false,
+      "whenMs": 9489,
+      "frames": {
+        "a": [],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 120000,
+            "whenMs": 9504
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 10124,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 120000,
+      "isPlaying": false,
+      "whenMs": 10104,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 120000,
+            "whenMs": 10624
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 120000,
+            "whenMs": 10624
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}
