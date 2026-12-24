@@ -59,6 +59,8 @@ namespace tests.syncPlaySim
   ' may be out of step here with the viewer not told. It covers what this file sees before the
   ' models do: a reading comes every 500 ms, and a frame or a landing takes longer to be known.
   const UNTOLD_SLACK_MS = 5000
+  ' The longest a frame takes from the server to this member (sendFrame).
+  const FRAME_DELAY_MAX_MS = 150
 
   function newSim(seed as integer, faults as boolean) as object
     estimator = syncPlayOffset.newEstimator()
@@ -96,11 +98,17 @@ namespace tests.syncPlaySim
       '     join were lost once on a device (docs/architecture/syncplay.md, Known gaps).
       '   dropsNextCommands: the next that many commands to this member are lost, and the state
       '     updates still arrive.
+      '   dropsNextFrames: the next that many frames to this member are lost, commands and state
+      '     updates alike.
+      '   losesBurstPercent: each frame to this member starts, with this chance, a run of lost frames,
+      '     and the app is told once the run is over, as after a reconnect or an inbox gap (runSeed
+      '     starts none in the quiet stretch).
       '   losesSeekPercent: each Seek command to this member is lost with this chance, and its state
       '     update still arrives (runSeed ends it before the quiet stretch).
+      '   losesRequests: no request of this member reaches the server, as while its link is down.
       '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
       '     position of a Ready only when the Ready says not playing (WaitingGroupState, v12.0).
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, losesSeekPercent: 0, oldServerReady: false },
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, oldServerReady: false },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
@@ -110,6 +118,8 @@ namespace tests.syncPlaySim
       keyframeGapMs: 1000,
       server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: true, resumePlaying: false, jumped: false },
       lastFrameAtMs: 0&,
+      ' Every frame sent before this time is lost, in the run of lost frames under way (losesFrame).
+      burstUntilMs: 0&,
       ' Set true to print every event and action of the run to the console, to read a failing seed.
       tracing: false,
       ' The member was halted by the one rule that may halt it (carryOut).
@@ -122,7 +132,7 @@ namespace tests.syncPlaySim
       caughtUp: false,
       isAheadWaiting: false,
       ' What the run went through, so a spec can check its faults happened at all.
-      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, reloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0, lostSeeks: 0 }
+      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, reloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0, lostSeeks: 0, droppedFrames: 0, frameBursts: 0 }
     }
     ' The group stands paused on one item, and this member's player mounts for it.
     syncPlayGroup.itemChanged(sim.group, "p-1", 99000&)
@@ -589,6 +599,9 @@ namespace tests.syncPlaySim
       if evt.resumes = true and node.state = "paused" and node.busy = "" then startPlaying(sim, node.posMs, nextInt(sim, 20, 500))
     else if kind = "frame"
       deliverFrame(sim, evt)
+    else if kind = "framesLost"
+      ' The app saw its session socket reopen, or a gap in the inbox's numbers.
+      syncPlayConverge.framesLost(sim)
     else if kind = "request"
       if sim.script.refusesAsks and evt.slot = "ask"
         sim.counts.refusedAsks++
@@ -629,10 +642,8 @@ namespace tests.syncPlaySim
 
   sub deliverFrame(sim as object, evt as object)
     if evt.frame = "state"
-      previous = sim.groupState
-      sim.groupState = evt.current
-      syncPlayGroup.stateChanged(sim.group, previous, evt.current, sim.estimator, sim.now)
-      syncPlayGroup.stateUpdated(sim.group, evt.current, evt.reason)
+      ' The app's own function, which reads and keeps `group` and `groupState` on what it is given.
+      syncPlayConverge.groupStateChanged(sim, evt.current, sim.estimator, sim.now, evt.reason)
     else
       syncPlayGroup.command(sim.group, evt.command)
     end if
@@ -655,7 +666,7 @@ namespace tests.syncPlaySim
 
   sub sendRequest(sim as object, slot as string, action as object)
     ' A lost request draws no result: the model's own limit calls it failed.
-    if sim.faults and chance(sim, 5)
+    if sim.script.losesRequests or (sim.faults and chance(sim, 5))
       sim.counts.lostRequests++
       return
     end if
@@ -681,12 +692,32 @@ namespace tests.syncPlaySim
 
   ' A frame for this member, in the order the server sent them.
   sub sendFrame(sim as object, evt as object)
-    atMs& = sim.now + nextInt(sim, 20, 150)
+    if losesFrame(sim)
+      sim.counts.droppedFrames++
+      return
+    end if
+    atMs& = sim.now + nextInt(sim, 20, FRAME_DELAY_MAX_MS)
     if atMs& <= sim.lastFrameAtMs then atMs& = sim.lastFrameAtMs + 1
     sim.lastFrameAtMs = atMs&
     evt.kind = "frame"
     push(sim, atMs&, evt)
   end sub
+
+  ' Whether the frame being sent never arrives. A percent is read before its draw: a draw moves the
+  ' run's random order, and most runs lose none.
+  function losesFrame(sim as object) as boolean
+    if sim.script.dropsNextFrames > 0
+      sim.script.dropsNextFrames--
+      return true
+    end if
+    if sim.now < sim.burstUntilMs then return true
+    if sim.script.losesBurstPercent <= 0 or not chance(sim, sim.script.losesBurstPercent) then return false
+    sim.counts.frameBursts++
+    sim.burstUntilMs = sim.now + nextInt(sim, 200, 3000)
+    ' The app is told once the last frame lost would have arrived.
+    push(sim, sim.burstUntilMs + FRAME_DELAY_MAX_MS, { kind: "framesLost" })
+    return true
+  end function
 
   sub sendCommand(sim as object, name as string)
     if sim.script.dropsCommands
@@ -893,6 +924,7 @@ namespace tests.syncPlaySim
     ' A quiet stretch with no faults, then one clean pause and play from the other member.
     sim.faults = false
     sim.script.losesSeekPercent = 0
+    sim.script.losesBurstPercent = 0
     runUntil(sim, sim.now + 12000)
     ' Left alone with no faults, the member is in step with whatever the group does, before
     ' any new command helps it.

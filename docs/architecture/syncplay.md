@@ -236,13 +236,36 @@ The group model holds two facts that can disagree: the last command and the grou
 
 `syncPlayGroup.stateChanged()` then forgets the command for the first two, and `syncPlayGroup.stateUpdated()` for the third. `wants()` answers "unknown", and the member asks where the group is with a `Ready`, which the server answers with the current command. While it waits for that answer in a group that plays, `noteStep()` counts it as out of step.
 
-After a missed `Seek`, this member asks until a command comes (`seekMissed`), whatever else it is doing. A pause of the viewer's own that no command has answered does not stop the ask, and neither does a node with no known position. Each `Ready` it sends meanwhile says its node is not playing. Servers up to 12.0 take a playing member's `Ready` from any position, and would then resume the others late by the distance to the point.
+After a missed `Seek`, this member asks until a command comes (`commandMissed`), whatever else it is doing. A pause of the viewer's own that the server has and no command has answered does not stop the ask, and neither does a node with no known position. Each `Ready` it sends meanwhile says its node is not playing. Servers up to 12.0 take a playing member's `Ready` from any position, and would then resume the others late by the distance to the point.
 
 The manager logs `group state forgot the command` when a state update does this, with the command, the new state, whether this member held the group and the update's reason.
 
-A lost `Stop` is not caught. The server sends no state update with it, so nothing contradicts the old command. [Known gaps](#known-gaps) says what it leaves behind.
+A lost `Stop` is not caught here. The server sends no state update with it, so nothing contradicts the old command. One lost in a reconnect or an inbox gap is caught, by the rule below. [Known gaps](#known-gaps) says what it leaves behind.
 
 Why both directions have one rule: decision `syncplay-state-contradicts-command` in [decisions.md](../decisions.md).
+
+### Frames lost around a reconnect or an inbox gap
+
+When a command and its state update are both lost, nothing arrives to contradict what the group model holds. The app sees two events that can mean such a loss:
+
+- The session socket reopened (`SyncPlayManager.onSocketReopened()`). A server that kept the membership may have sent frames to the socket that died.
+- The inbox skipped numbers (`SyncPlayManager.drainInbox()`), so frames were lost between the receiver and the manager.
+
+Which frames were lost is not known, so `syncPlayGroup.framesLost()` forgets everything that says where the group is. It drops the standing command and ends this member's own hold on the group (`heldByMe`, `heldFor`, `waitPointTicks`). It also sets `commandMissed`, so this member asks as after a missed `Seek`, and says its node is not playing for the same reason.
+
+The ask recovers any lost command, because the server answers by the state the group is in:
+
+- An idle group answers with a `Stop`, a paused one with a `Pause` and a playing one with an `Unpause`, each to this member alone.
+- A waiting group answers a wrong position with a `Seek`, and a wrong item with the queue.
+- A group that waits to pause answers a right position with nothing while another member still loads. This member asks again until a command comes.
+
+The answer is a command with no state update, so the state the app keeps can stay behind the group's. That is why `syncPlayGroup.stateChanged()` is told of every state update, and not only of one that names a new state.
+
+A press of the viewer's that the server may not have heard goes before the ask (`syncPlayConverge.isViewerAskUndelivered()`). A command ends the viewer's own ask, so the answer would otherwise undo a pause pressed while the link was down.
+
+The manager logs `frames may be lost: forgot where the group is`, with which event it was, the command it forgot, the group's state and whether this member follows. A halted member asks nothing until it follows again.
+
+Why these two events and no time limit on a hold: decision `syncplay-lost-frames-ask-where` in [decisions.md](../decisions.md).
 
 ### Slow seeks and stuck seeks
 
@@ -258,7 +281,7 @@ A stuck seek is one that never lands. Roku's player sits at a full buffer, still
 
 After both, nothing more is written, and the player's own buffer check ends playback. The headroom of `stuckFullBufferMs` over a healthy seek is thin on one device.
 
-Two more recoveries share the `recoverSeeks` count. A node that reads playing but sends no reading for `silentPlayingMs` is sought once. A node that takes no pause after `pauseWriteLimit` writes is sought once when its clock is unknown, and otherwise the member halts.
+Two more recoveries share the `recoverSeeks` count. A node that reads playing but sends no reading for `silentPlayingMs` is sought once. A node that takes no pause after `pauseWriteLimit` writes is sought once when its clock is unknown, and otherwise the member halts. While a command may have been missed and none stands, the member asks where the group is first, because the recovery seek has no target until the answer.
 
 ### Reports and requests
 
@@ -283,7 +306,7 @@ A halt is also the engine's way out when it cannot follow: the group plays somet
 
 ### A lost membership
 
-A reopened socket makes the manager sync the clock and ping at once (`onSocketReopened()`). A server that no longer holds the membership answers `NotInGroup`, and the manager joins the group again (`syncPlayState.rejoinsAfterLoss()`), up to `REJOIN_LIMIT` times inside `REJOIN_WINDOW_MS`. A membership left behind by an app exit is ended at the next launch (decision `syncplay-stale-membership-at-launch`). A group update is acted on only in a group, or while a join or new group this app run asked for waits for its answer (`syncPlayState.takesUpdate()`): the Companion plugin sends an unconfirmed batch again after a relaunch, and Jellyfin 10.7.0 to 10.7.2 rejoin a session when its socket connects. A leave is always taken.
+A reopened socket makes the manager sync the clock and ping at once (`onSocketReopened()`). The member also asks where the group is, in case the server kept the membership ([Frames lost around a reconnect or an inbox gap](#frames-lost-around-a-reconnect-or-an-inbox-gap)). A server that no longer holds the membership answers `NotInGroup`, and the manager joins the group again (`syncPlayState.rejoinsAfterLoss()`), up to `REJOIN_LIMIT` times inside `REJOIN_WINDOW_MS`. A membership left behind by an app exit is ended at the next launch (decision `syncplay-stale-membership-at-launch`). A group update is acted on only in a group, or while a join or new group this app run asked for waits for its answer (`syncPlayState.takesUpdate()`): the Companion plugin sends an unconfirmed batch again after a relaunch, and Jellyfin 10.7.0 to 10.7.2 rejoin a session when its socket connects. A leave is always taken.
 
 ## Limits and where they live
 
@@ -319,8 +342,8 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 
 - Pure unit specs, one per file of the pure layer, in `tests/source/unit/syncplay/`. `syncPlayConverge.spec.bs` holds a case for each rule. A rule change starts there.
 - A replay of recorded device traces (`syncPlayPlayerReplay.spec.bs`). It feeds the player model what a real node reported and compares the model's position with each reading.
-- The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and reloads in place. The fault runs add seeks that land far off, lost requests, results that arrive after their try was called failed, and, on a run that plays a transcode, a catch-up seek that falls back to its stream's start. The fault sweep (`syncPlayConvergeSweep.spec.bs`) runs its seeds again with some of the group's `Seek` commands lost. Each run has to end in step. A write the real node would wedge on is a violation, and so is a stretch out of step past the limit with the viewer not told (`noteStretch()`, which reads the fake node and server and not the models). A failing seed replays.
-- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the states random orders hardly reach. One is a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place. Others are the ways the comparison gives up: catch-ups spent and the ask refused, holds spent, left ahead, and a playing group whose commands never arrive. Each of those has to tell the viewer once, and a pause and play has to bring the member in. The last are a single command that never arrives while its state update does: an `Unpause` after a `Pause`, a `Pause`, an `Unpause` after a `Seek`, and a `Seek` in a group that plays, is paused or already waits. One more loses a `Seek` as the viewer presses pause. Each lost `Seek` runs against both ways a server checks a `Ready`, the one up to 12.0 and the one from 12.1. In each the member has to find the group by itself.
+- The simulator (`syncPlayConvergeSim.spec.bs` over `tests/source/shared/syncPlaySim.bs`). A fake node and a fake server run the manager's loop on a virtual clock, over seeded random orders of pauses, seeks, scrubs, stalls and reloads in place. The fault runs add seeks that land far off, lost requests, results that arrive after their try was called failed, and, on a run that plays a transcode, a catch-up seek that falls back to its stream's start. The fault sweep (`syncPlayConvergeSweep.spec.bs`) runs its seeds again with some of the group's `Seek` commands lost, and again with runs of frames lost and the app told after each. Each run has to end in step. A write the real node would wedge on is a violation, and so is a stretch out of step past the limit with the viewer not told (`noteStretch()`, which reads the fake node and server and not the models). A failing seed replays.
+- Scripted runs of the same simulator (`syncPlayConvergeScripted.spec.bs`), for the states random orders hardly reach. One is a member that a fast catch-up seek lands seconds ahead of the group, which has to wait in place. Others are the ways the comparison gives up: catch-ups spent and the ask refused, holds spent, left ahead, and a playing group whose commands never arrive. Each of those has to tell the viewer once, and a pause and play has to bring the member in. Others are a single command that never arrives while its state update does: an `Unpause` after a `Pause`, a `Pause`, an `Unpause` after a `Seek`, and a `Seek` in a group that plays, is paused or already waits. One more loses a `Seek` as the viewer presses pause. Each lost `Seek` runs against both ways a server checks a `Ready`, the one up to 12.0 and the one from 12.1. The last lose a command and its state update together, and then tell the app that frames may be lost: an `Unpause` after a `Pause`, every update of a wait this member's stall caused, and a `Seek` in a group that plays, against both servers. One more loses a `Pause` after such a recovery, and another has the viewer press pause or play while the link is down. In each the member has to find the group by itself.
 - A manager spec (`tests/source/unit/components/SyncPlayManager.spec.bs`) for the wiring around the loop.
 - Four RTA specs on a device: `syncplay-menu`, `syncplay-controls`, `syncplay-correction` and `syncplay-reload` in `tests/rta/specs/`. A second member of the same account drives the group over REST.
 - The mixed soak (`syncplay-stress.spec.js`, the `mix` case). It draws a seeded order of steps and checks after each that the member is at rest where the group is.
@@ -346,10 +369,8 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A previous step right after a transcoding item's `Ready`.
 - A join whose frame never arrived, seen once.
 - A member that missed the corrective `Seek` the server answers its `Ready` with holds the whole group in `Waiting`. The state update after it carries a `Reason` of `Ready`, which every member also gets for another member's correction, so the missed `Seek` rule does not read it (reproduced in the simulator, 2026-12-23, not seen on a device).
-- A member that missed a group `Stop` plays on alone, because no state update comes with it (read from the code, not reproduced).
-- A member that missed a state update can stay out of step with no correction and no toast, because `wants()` does not say the group plays (`isWatched()`). Neither of these has been seen on a device:
-  - A member that stalls, and gets neither the state updates of the wait it caused nor a command after it, plays on behind. Its own hold on the group (`heldByMe`) never ends (reproduced on the two models, 2026-12-23).
-  - A socket that drops while the group resumes loses the `Unpause` and the state update both. When the server kept the membership, `onSocketReopened()` asks nothing about where the group is (read from the code, not reproduced).
+- A frame lost with neither a reconnect nor an inbox gap seen is still not caught in three cases: a `Stop`, the state updates of a wait this member caused, and an `Unpause` lost with its state update. One known path loses frames that way: a Companion plugin older than 0.3.0 does not deliver an unconfirmed batch again, so a lost poll answer takes its frames with it ([at-least-once delivery](remote-control-longpoll-contract.md#at-least-once-delivery)).
+- A member that lost a queue update keeps asking once the group plays the new item, because the answer names an item it does not hold (read from the code, not reproduced).
 - A group's stream restart after a real playback error has not been captured.
 - No queue edits from the Roku, and voice fast-forward and rewind are unchecked.
 
