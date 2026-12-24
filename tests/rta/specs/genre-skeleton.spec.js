@@ -26,7 +26,7 @@ import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
 import { libraryGrid } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const HOLD_MS = 5000;
+const HOLD_MS = 6000;
 
 let session;
 let libraries;
@@ -111,17 +111,17 @@ it('genre skeleton window: select is a no-op, scroll survives the fill, the stri
   // The old loop pressed once per poll without knowing how many presses were already in
   // flight, so it could overshoot by a row, and it covered that with a fixed 600 ms dwell
   // before reading. `scrollFocus` removes the cause instead of out-waiting it: it sends
-  // exactly the distance as one burst and only ever presses again for a key it can prove
-  // was DROPPED (the index observed unchanged across a tick), which is why its returned
-  // `to` is an index that has stopped moving rather than one sampled mid-flight.
+  // exactly the distance as one burst, presses again only once the index has stood still for
+  // the drop wait, and then settles, which is why its returned `to` is an index that has
+  // stopped moving rather than one sampled mid-flight.
   //
-  // The budget is short on purpose. Everything here happens inside the 5 s
-  // `rtaSkeletonHoldMs` window, and a walk that outlives the hold would be read after the
-  // fill, failing later on the position assertion with nothing pointing at the walk.
-  // Timing out here instead names the step that actually ran long.
+  // The budget is short on purpose. It leaves room for one dropped key and its settle, and
+  // everything here happens inside the `HOLD_MS` window. A walk that outlives the hold would
+  // be read after the fill, failing later on the position assertion with nothing pointing at
+  // the walk. Timing out here instead names the step that actually ran long.
   const targetRow = Math.min(2, skeletonRows - 1);
   const walk = await libraryGrid.genreRowTo(targetRow, `skeleton scroll to row ${targetRow}`, {
-    timeout: 2500,
+    timeout: 3500,
     from: 'scene',
   });
   const rowBeforeFill = walk.to;
