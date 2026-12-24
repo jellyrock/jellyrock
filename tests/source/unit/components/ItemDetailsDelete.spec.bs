@@ -1,0 +1,112 @@
+import "pkg:/source/enums/LoadingKind.bs"
+import "pkg:/source/utils/dialogs.bs"
+
+namespace tests
+
+  ' Delete on ItemDetails: from the confirm to the wait that holds the page. The scene sends the
+  ' request (JRScene.deleteItem), and the test scene has no such function, so here the wait stays
+  ' open until the test or the page ends it. delete-item.spec.js runs the whole delete.
+  @suite("ItemDetails - Delete waits for the server")
+  class ItemDetailsDeleteTests extends tests.BaseTestSuite
+
+    private itemDetails as object
+    private host as object
+    private previousView as object
+
+    protected override function beforeEach()
+      super.beforeEach()
+      if not m.global.doesExist("sceneManager")
+        m.global.addField("sceneManager", "node", false)
+        m.global.sceneManager = CreateObject("roSGNode", "ContentNode")
+      end if
+      if not m.global.doesExist("activeRoutedView") then m.global.addField("activeRoutedView", "node", false)
+      m.previousView = m.global.activeRoutedView
+
+      m.host = CreateObject("roSGNode", "AppWaitHost")
+      m.host.id = "appWaitHost"
+      m.itemDetails = CreateObject("roSGNode", "ItemDetails")
+      m.top.getScene().appendChildren([m.host, m.itemDetails])
+      m.global.activeRoutedView = m.itemDetails
+
+      item = CreateObject("roSGNode", "JellyfinBaseItem")
+      item.id = "doomed-movie"
+      item.type = "Movie"
+      item.name = "Doomed"
+      item.canDelete = true
+      m.itemDetails.itemContent = item
+    end function
+
+    protected override function afterEach()
+      abandonDialog(openOverlayDialog())
+      m.top.getScene().removeChildren([m.host, m.itemDetails])
+      m.global.activeRoutedView = m.previousView
+      m.previousView = invalid
+      m.host = invalid
+      m.itemDetails = invalid
+      super.afterEach()
+    end function
+
+    ' Press Delete and answer its question.
+    private sub answerDelete(confirmed as boolean)
+      buttonGrp = m.itemDetails.findNode("buttons")
+      index = -1
+      for i = 0 to buttonGrp.getChildCount() - 1
+        if buttonGrp.getChild(i).id = "deleteButton" then index = i
+      end for
+      m.assertTrue(index >= 0, "precondition: the row has Delete")
+      buttonGrp.buttonSelected = index
+      dialog = openOverlayDialog()
+      m.assertTrue(isValid(dialog), "precondition: Delete opened its question")
+      dialog.result = { confirmed: confirmed, externallyCancelled: false }
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("the answer to the question")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("holds the page under a pressed-action wait once confirmed")
+    function _()
+      m.answerDelete(true)
+
+      waits = m.host.openWaits
+      m.assertEqual(waits.count(), 1)
+      for each key in waits
+        m.assertEqual(waits[key].kind, LoadingKind.ACTION)
+      end for
+      m.assertTrue(m.itemDetails.opacity = 0, "the page is hidden")
+    end function
+
+    @it("starts nothing when cancelled")
+    function _()
+      m.answerDelete(false)
+
+      m.assertInvalid(m.host.openWaits, "no wait was ever open")
+      m.assertTrue(m.itemDetails.opacity = 1, "the page stays on show")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("while the delete waits")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("shows the page again on Back")
+    function _()
+      m.answerDelete(true)
+
+      m.assertTrue(m.host.callFunc("cancelOnBack"), "Back is spent on the wait")
+
+      m.assertEqual(m.host.openWaits.count(), 0)
+      m.assertTrue(m.itemDetails.opacity = 1, "the page is on show")
+    end function
+
+    @it("ends the wait when the page closes")
+    function _()
+      m.answerDelete(true)
+
+      m.itemDetails.callFunc("onDestroy")
+
+      m.assertEqual(m.host.openWaits.count(), 0)
+    end function
+
+  end class
+
+end namespace

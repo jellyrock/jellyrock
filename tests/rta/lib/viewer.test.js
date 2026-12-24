@@ -78,6 +78,15 @@ describe('a test account', () => {
     });
   });
 
+  it('has the rights the case names', async () => {
+    const { userId } = await newViewer(admin, { EnableContentDeletion: true });
+    expect(users.find((u) => u.Id === userId).Policy).toEqual({
+      IsHidden: true,
+      EnableAllFolders: true,
+      EnableContentDeletion: true,
+    });
+  });
+
   it('replaces the one an earlier case left, so it starts with no history', async () => {
     await newViewer(admin);
     const second = await newViewer(admin);

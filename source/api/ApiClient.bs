@@ -452,7 +452,7 @@ class ApiClient
     return invalid
   end function
 
-  ' Build a request AA to delete an item, for use with SubmitSideEffect().
+  ' Build a request AA to delete an item. JRScene.deleteItem sends it and hears the answer.
   ' @param itemId - The item ID to delete
   ' @returns Request AA: { method, url }
   function BuildDeleteItemRequest(itemId as string) as dynamic

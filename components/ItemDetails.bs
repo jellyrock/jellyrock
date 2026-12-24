@@ -213,6 +213,8 @@ sub init()
 
   ' The Refresh the viewer pressed, while it waits for the item (startRefresh).
   m.refreshWait = invalid
+  ' The delete the viewer confirmed, while it waits for the server (startDelete).
+  m.deleteWait = invalid
 
   ' Series: fetch the resume/next-up episode in the background for the Resume button
   m.loadSeriesResumeTask = CreateObject("roSGNode", "LoadItemsTask")
@@ -782,17 +784,33 @@ sub onDeleteConfirmResponse()
   deleteId = m.pendingDeleteItemId
   m.pendingDeleteItemId = invalid
   if not isValid(dialog) or not isValid(dialog.result) or not isValidAndNotEmpty(deleteId) then return
-  if dialog.result.confirmed
-    SubmitSideEffect(GetApi().BuildDeleteItemRequest(deleteId))
-    ' The item is gone server-side, but the library that contained it is suspended beneath
-    ' us with stale content. Bump the scene's content-freshness
-    ' token so that library (and any other kept-alive grid) re-fetches on its next resume;
-    ' otherwise the deleted item lingers as a selectable ghost until logout.
-    scene = m.top.getScene()
-    if isValid(scene) then scene.contentVersion = scene.contentVersion + 1
-    ' Leave the deleted detail; the router resumes the view beneath (the prior screen).
-    sgrouter.goBack()
+  if dialog.result.confirmed then startDelete(deleteId)
+end sub
+
+' Delete the item under a pressed-action wait (appWaits, LoadingKind.ACTION), so the library
+' beneath loads again only once the server is done, and no key reaches an item on its way out.
+' The scene sends the request (JRScene.deleteItem): leaving this screen must not drop a delete
+' the viewer confirmed.
+sub startDelete(itemId as string)
+  deleteWait = appWaits.begin(LoadingKind.ACTION)
+  m.deleteWait = deleteWait
+  if isValid(deleteWait)
+    promises.onFinally(deleteWait, sub(ctx as object)
+      onDeleteWaitEnded(ctx.deleteWait)
+    end sub, { deleteWait: deleteWait })
   end if
+  m.top.getScene().callFunc("deleteItem", itemId, deleteWait)
+end sub
+
+' The delete's wait ended. Done means the item is gone, so its screen closes. Failed (Back, a
+' refusal, no answer) means this screen stays; the scene has said why.
+sub onDeleteWaitEnded(endedWait as object)
+  if not isValid(m.deleteWait) or not m.deleteWait.isSameNode(endedWait) then return
+  m.deleteWait = invalid
+  if endedWait.promiseState = "rejected" then return
+  ' A link or a remote command can open another screen meanwhile, and going back would close that.
+  activeView = m.global.activeRoutedView
+  if isValid(activeView) and activeView.isSameNode(m.top) then sgrouter.goBack()
 end sub
 
 ' Record / cancel-record a Live TV program. Owns the RecordProgramTask on this render thread.
@@ -5558,6 +5576,10 @@ sub onDestroy()
   refreshWait = m.refreshWait
   m.refreshWait = invalid
   appWaits.fail(refreshWait, "its screen closed")
+  ' A delete's wait goes the same way. The scene still finishes the delete.
+  deleteWait = m.deleteWait
+  m.deleteWait = invalid
+  appWaits.fail(deleteWait, "its screen closed")
 
   ' Unobserve child node observers
   m.itemLogo.unobserveField("loadStatus")

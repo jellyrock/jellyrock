@@ -1,6 +1,7 @@
 ' bsc-disable-file auto-abandon-promises: the scene is the app's root and lives as long as the
-' app, so no fetchAsync() started here (the SyncPlay group list) can outlive it.
+' app, so no fetchAsync() started here (the SyncPlay group list, an item's delete) can outlive it.
 import "pkg:/source/api/apiPromise.bs"
+import "pkg:/source/constants/timeouts.bs"
 import "pkg:/source/enums/LoadingKind.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/remotecontrol/remoteProtocol.bs"
@@ -12,6 +13,7 @@ import "pkg:/source/utils/backdrop.bs"
 import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/dialogs.bs"
 import "pkg:/source/utils/imageReadiness.bs"
+import "pkg:/source/utils/itemDelete.bs"
 import "pkg:/source/utils/loadingStages.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/pageSettings.bs"
@@ -111,6 +113,8 @@ sub init()
   ' The pressed-action wait of the menu's group-list fetch, and the count that names each fetch.
   m.syncPlayWait = invalid
   m.syncPlayFetchCount = 0
+  ' Names each item delete (deleteItem).
+  m.itemDeleteCount = 0
   ' The icon's badge: whether the last group list read had a group to join, whether the list is
   ' being read for it (syncPlayMenu.pollsGroups), and whether a read is in flight.
   m.syncPlayGroupsAvailable = false
@@ -319,6 +323,39 @@ sub showToast(message as string, toastType = "error" as string)
   m.toast.message = message
   m.toast.toastType = toastType
   m.toast.shouldShow = true
+end sub
+
+' Delete an item the viewer confirmed, and end `deleteWait` (appWaits) with the answer: done once
+' the item is gone, failed with a toast when it is not or nobody can tell. The scene sends it so
+' that it finishes whatever the viewer does next. Back ends the wait and never the delete.
+sub deleteItem(itemId as string, deleteWait as dynamic)
+  req = GetApi().BuildDeleteItemRequest(itemId)
+  if isValid(req) then req.timeoutMs = timeouts.ITEM_DELETE_MS
+  ' Its own id per delete, as openSyncPlayMenu's: fetchAsync keys its pending requests by id.
+  m.itemDeleteCount++
+  promises.chain(fetchAsync(req, "deleteItem-" + m.itemDeleteCount.toStr().trim()), { deleteWait: deleteWait }).then(sub(res as object, ctx as object)
+    onItemDeleteAnswer(itemDelete.outcomeOf(res.statusCode), res.statusCode, ctx.deleteWait)
+  end sub).catch(sub(err as object, ctx as object)
+    onItemDeleteAnswer(itemDelete.Outcome.UNKNOWN, err.statusCode, ctx.deleteWait)
+  end sub)
+end sub
+
+' A delete's answer, or none.
+sub onItemDeleteAnswer(outcome as string, statusCode as dynamic, deleteWait as dynamic)
+  ' Every library grid under the active screen loads again when the viewer returns to it
+  ' (BaseGridView). After an unknown outcome too, so the grid shows what the server has.
+  if outcome <> itemDelete.Outcome.REFUSED then m.top.contentVersion = m.top.contentVersion + 1
+  if outcome = itemDelete.Outcome.GONE
+    appWaits.done(deleteWait)
+    return
+  end if
+  m.log.warn("Item delete did not finish", "outcome", outcome, "statusCode", statusCode)
+  appWaits.fail(deleteWait, "delete " + outcome)
+  if outcome = itemDelete.Outcome.REFUSED
+    showToast(translate(translationKeys.ErrorFailedToDeleteItem), "error")
+  else
+    showToast(translate(translationKeys.ErrorDeleteItemNoAnswer), "error")
+  end if
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
