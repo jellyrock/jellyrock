@@ -278,6 +278,95 @@ namespace tests
       m.assertTrue(isValid(group.command))
     end function
 
+    ' A group on `command`, whose own state update has come, then hears it waits for `reason`.
+    private function groupWaitsFor(command as object, reason as string) as object
+      group = m.groupOnItem()
+      syncPlayGroup.command(group, command)
+      syncPlayGroup.stateUpdated(group, "Playing", command.command)
+      syncPlayGroup.stateUpdated(group, "Waiting", reason)
+      return group
+    end function
+
+    @it("a group that waits for a Seek this member never got forgets the command before it")
+    @params("Unpause")
+    @params("Pause")
+    function _(standing as string)
+      group = m.groupWaitsFor(m.cmd(standing, 5000&, m.at60s), "Seek")
+      m.assertForgotten(group)
+      m.assertTrue(group.seekMissed)
+    end function
+
+    @it("a group that waits for the Seek this member got keeps it")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.command(group, m.cmd("Unpause", 5000&, m.at60s))
+      syncPlayGroup.stateUpdated(group, "Playing", "Unpause")
+      syncPlayGroup.command(group, m.cmd("Seek", 6000&, m.at60s))
+      syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
+      m.assertTrue(isValid(group.command))
+      m.assertFalse(group.seekMissed)
+    end function
+
+    @it("a second Seek this member never got forgets the first")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.command(group, m.cmd("Seek", 6000&, m.at60s))
+      syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
+      syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
+      m.assertForgotten(group)
+      m.assertTrue(group.seekMissed)
+    end function
+
+    @it("a group that waits for a member, not for a Seek, keeps the command")
+    @params("Buffer")
+    @params("Ready")
+    function _(reason as string)
+      group = m.groupWaitsFor(m.cmd("Unpause", 5000&, m.at60s), reason)
+      m.assertTrue(isValid(group.command))
+      m.assertFalse(group.seekMissed)
+    end function
+
+    @it("a missed Seek ends this member's hold on the group")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.command(group, m.cmd("Unpause", 6500&, m.at60s))
+      syncPlayGroup.stateUpdated(group, "Playing", "Unpause")
+      syncPlayGroup.requestSent(group, "report", "buffering", 7000&)
+      group.heldFor = "stall"
+      syncPlayGroup.stateChanged(group, "Playing", "Waiting", m.estimator(), 7405&)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Buffer")
+      m.assertTrue(group.heldByMe)
+      m.assertTrue(isValid(group.waitPointTicks))
+      syncPlayGroup.stateUpdated(group, "Waiting", "Seek")
+      m.assertForgotten(group)
+      m.assertFalse(group.heldByMe)
+      m.assertEqual(group.heldFor, "")
+      m.assertInvalid(group.waitPointTicks)
+    end function
+
+    @it("any command after a missed Seek says where the group is again")
+    @params("Seek")
+    @params("Pause")
+    @params("Unpause")
+    @params("Stop")
+    function _(name as string)
+      group = m.groupWaitsFor(m.cmd("Unpause", 5000&, m.at60s), "Seek")
+      m.assertTrue(group.seekMissed)
+      syncPlayGroup.command(group, m.cmd(name, 8000&, m.at60s))
+      m.assertFalse(group.seekMissed)
+    end function
+
+    @it("an item change ends a missed Seek, and a Seek from before it pairs with nothing")
+    function _()
+      group = m.groupWaitsFor(m.cmd("Unpause", 5000&, m.at60s), "Seek")
+      m.assertTrue(group.seekMissed)
+      syncPlayGroup.itemChanged(group, "p-2", 8000&)
+      m.assertFalse(group.seekMissed)
+      syncPlayGroup.command(group, m.cmd("Seek", 9000&, m.at60s))
+      syncPlayGroup.itemChanged(group, "p-3", 9500&)
+      m.assertFalse(group.seekHeard)
+    end function
+
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("the viewer's asks and the budgets")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

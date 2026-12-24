@@ -3601,6 +3601,7 @@ Ruled out: checking the test user alone, because the two accounts see different 
 
 **date**: 2026-12-23
 **status**: accepted
+**partially-superseded-by**: `syncplay-missed-seek-asks-paused` (the lost `Seek` it left open)
 **related-files**: `source/syncplay/syncPlayGroup.bs`, `tests/source/shared/syncPlaySim.bs`, `tests/source/unit/syncplay/syncPlayConvergeScripted.spec.bs`
 
 A group state update that contradicts the standing command makes `syncPlayGroup.stateChanged()` forget that command: a `Playing` update needs an `Unpause`, a `Paused` update a `Pause`. The member then asks where the group is, as it does whenever it holds no command. Before this, a member that missed an `Unpause` after a `Pause` stayed paused while the group played, asked nothing, and was never told. A missed `Pause` was the mirror: it played on alone while its model said it was in step. Both were reproduced in the simulator on 2026-12-23. One rule covers both directions because the cause is one: the model trusted the command when the server's state said otherwise.
@@ -3616,6 +3617,23 @@ Not covered, and still open:
 - **A member whose state updates are lost too.**
 
 Reopen on a console that shows a state update before its command, or `group state forgot the command` on a healthy link with `heldByMe` false and a command other than `Stop`.
+
+## decision-id: syncplay-missed-seek-asks-paused
+
+**date**: 2026-12-23
+**status**: accepted
+**partially-supersedes**: `syncplay-state-contradicts-command` (the lost `Seek` it left open)
+**related-files**: `source/syncplay/syncPlayGroup.bs`, `source/syncplay/syncPlayConverge.bs`, `tests/source/shared/syncPlaySim.bs`, `tests/source/unit/syncplay/syncPlayConvergeScripted.spec.bs`
+
+A member that missed a group `Seek` now asks where the group is, and says in that ask that its node is not playing. Before this it kept to its old command, never sent the `Ready` the server waited for, and held the whole group in `Waiting`. Two choices make the rule.
+
+The pairing: the server's Seek handler sends the `Seek` command to every member and then a `Waiting` update whose `Reason` is `Seek` (`WaitingGroupState`, read at tags `v10.7.0`, `v10.11.0`, `v12.0`, `v12.1` and `v12.4`). So `syncPlayGroup.stateUpdated()` takes such an update with no `Seek` command since the last state update as a missed Seek, forgets the standing command and sets `seekMissed`. This covers a second Seek in a group that already waits, which a rule on a change of state alone would miss. Ruled out: acting only on a move into `Waiting` over a command that is not a `Seek`. The cost is one extra ask when the app set a `Seek` aside as older than the join or the item.
+
+The ask: while `seekMissed` stands, each `Ready` says not playing. Servers up to 12.0 check a `Ready`'s position only when it says not playing. They take a playing member as ready from any position, and tell the others to resume later by the distance to the point. Every version answers a not-playing `Ready` more than 500 ms from the point with a `Seek` to that member. Ruled out: pausing the node first so the ask is true, which adds a state to the engine and a pause before a seek on one node; a branch on the server's version, two paths for no gain; the rule alone, which on old servers trades a stuck group for a late one; and building nothing. The cost is a flag that is untrue for about one round trip.
+
+Checked on 2026-12-23 in the simulator, which gained a switch for the older check: the new cases failed before the rule, and with the rule but the ask still saying playing, the old-server cases failed on the group's start still to come. Not run: a real group, and any server before 12.4. No device has shown a lost frame, and neither transport loses one frame alone, so this guards a case only the simulator has produced.
+
+Reopen on `group state forgot the command` with reason `Seek` in a console where the `Seek` command had arrived, on a server version that reads `IsPlaying` in a `Ready` for more than the position check and the elapsed time, or on a viewer report of a pause or jump right after another member's seek.
 
 ## Migrated to ADRs
 

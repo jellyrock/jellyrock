@@ -271,6 +271,88 @@ namespace tests
       m.assertFoundTheGroup(sim, "Playing", asks)
     end function
 
+    ' The group plays on now, and not at a time to come: a server up to 12.0 that took this
+    ' member's Ready from the wrong place holds the others back by the distance, which
+    ' outOfStep() does not judge.
+    private sub assertGroupPlaysNow(sim as object)
+      m.assertTrue(sim.server.activityMs <= sim.now, "the group's start is still to come")
+    end sub
+
+    @it("a lost Seek while the group plays: the member asks where the group is and plays with it")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextCommands = 1
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertFoundTheGroup(sim, "Playing", asks)
+      m.assertGroupPlaysNow(sim)
+    end function
+
+    @it("a lost Seek while the group is paused: the member asks where the group is and goes there")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      m.assertEqual(sim.node.state, "paused")
+      asks = sim.counts.whereAsks
+      sim.script.dropsNextCommands = 1
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertFoundTheGroup(sim, "Paused", asks)
+      offMs& = Abs(tests.syncPlaySim.driftMs(sim))
+      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+    end function
+
+    @it("a second Seek lost while the group waits: the member asks where the group is and plays with it")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      asks = sim.counts.whereAsks
+      sim.script.seekTookMs.push(2000)
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 500)
+      m.assertEqual(sim.node.busy, "seek")
+      sim.script.dropsNextCommands = 1
+      m.otherAsks(sim, "seek", 300000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertFoundTheGroup(sim, "Playing", asks)
+      m.assertGroupPlaysNow(sim)
+    end function
+
+    ' The server answers that pause with a state update and no command, so nothing but the member's
+    ' own ask can end the wait.
+    @it("a Seek lost as the viewer presses pause: the member still asks, and the group pauses")
+    @params(false, 1)
+    @params(true, 1)
+    @params(false, 2)
+    @params(true, 2)
+    function _(oldServerReady as boolean, lostCommands as integer)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      asks = sim.counts.whereAsks
+      ' With two lost, the server's first answer to the ask is lost as well.
+      sim.script.dropsNextCommands = lostCommands
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.push(sim, sim.now + 5, { kind: "viewer", what: "pause" })
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertEqual(sim.counts.droppedCommands, lostCommands, "droppedCommands")
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertTrue(sim.counts.whereAsks > asks, "whereAsks")
+      offMs& = Abs(tests.syncPlaySim.driftMs(sim))
+      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+    end function
+
   end class
 
 end namespace
