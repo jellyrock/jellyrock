@@ -168,7 +168,6 @@ const inOrder = (steps, who, names) => {
 };
 
 const WAIT_LIMIT_WHY = "The simulator's server has no 30 s limit on a wait.";
-const PLAY_WHILE_WAITING = 'syncplay-sim-ignores-play-while-waiting';
 
 export const SCENARIOS = [
   {
@@ -288,9 +287,7 @@ export const SCENARIOS = [
   },
   {
     name: 'play-in-wait-due-to-play',
-    expect: 'differs',
-    why: "The simulator's server ignores a play request while the group waits, and has no start that ignores later Buffering reports.",
-    followup: PLAY_WHILE_WAITING,
+    expect: 'match',
     me: 'a',
     async run(a, b, group) {
       await stall(a, group);
@@ -304,9 +301,7 @@ export const SCENARIOS = [
   },
   {
     name: 'play-in-wait-due-to-pause',
-    expect: 'differs',
-    why: "The simulator's server ignores a play request while the group waits.",
-    followup: PLAY_WHILE_WAITING,
+    expect: 'match',
     me: 'a',
     async run(a, b, group) {
       await stall(a, group);

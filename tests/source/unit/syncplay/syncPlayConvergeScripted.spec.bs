@@ -18,7 +18,9 @@ namespace tests
   '   - a command and its state update both lost, and the app told that frames may be;
   '   - a press of the viewer's the server never got, and then a reconnect;
   '   - a press of the viewer's the server never got, while the group waits for this member's Ready;
-  '   - such a press that never reads as delivered, while this member's Ready would get through.
+  '   - such a press that never reads as delivered, while this member's Ready would get through;
+  '   - the other member's play press in a wait this member's stall began, which forces the start;
+  '   - a play press the server never got, while a group due to pause waits for this member's Ready.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -627,6 +629,56 @@ namespace tests
       tests.syncPlaySim.runUntil(sim, sim.now + 10000)
       m.assertEqual(sim.server.state, serverState, "the group was not freed")
       m.assertEqual(sim.violations.join(" | "), "")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a play press while the group waits")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("the other member presses play while this member's stall holds the group: the start is forced, and the member comes in step")
+    function _()
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      m.assertTrue(sim.server.resumePlaying, "the wait is not due to play")
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.counts.forcedStarts, 1, "forcedStarts")
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    ' The seek's Ready and the press are both lost. A Ready that arrived first would end the wait
+    ' in a pause, and that command would end the press.
+    @it("a play press lost while a group due to pause waits for this member's Ready: the Ready waits for it, and the group plays")
+    @params(1000)
+    @params(4000)
+    @params(9000)
+    function _(linkDownMs as integer)
+      sim = m.memberInStep(0)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 3000)
+      sim.script.losesRequests = true
+      sim.script.seekTookMs.push(450)
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 1500)
+      m.assertEqual(sim.server.state, "Waiting", "server before the press")
+      m.assertFalse(sim.server.resumePlaying, "the wait is due to play")
+      m.assertEqual(sim.player.activity, "paused", "activity before the press")
+      m.assertTrue(sim.group.owesReady, "owesReady before the press")
+      m.assertTrue(sim.script.losesRequests, "the link before the press")
+      tests.syncPlaySim.push(sim, sim.now, { kind: "viewer", what: "unpause" })
+      tests.syncPlaySim.runUntil(sim, sim.now + linkDownMs)
+      m.assertTrue(isValid(sim.group.viewerAsk), "viewerAsk as the link returns")
+      m.assertEqual(sim.server.state, "Waiting", "server as the link returns")
+      sim.script.losesRequests = false
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing", "the group did not play as the viewer asked")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertInvalid(sim.group.viewerAsk)
     end function
 
   end class
