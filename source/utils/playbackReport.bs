@@ -77,9 +77,7 @@ function buildPlaybackReport(input as object) as object
   subtitleStream = findStreamByIndex(streams, input.subtitleStreamIndex, "subtitle")
 
   transcoding = invalid
-  ' The server lists a conversion on the device's session, not on a play, so one left
-  ' running by an earlier play shows up there too. The player knows which it is playing.
-  if isValid(input.session) and isBooleanTrue(input.isTranscoded) then transcoding = input.session.TranscodingInfo
+  if isValid(input.session) then transcoding = input.session.TranscodingInfo
   ' An empty TranscodingInfo AA is not a transcode. The server sends one only
   ' while an ffmpeg job exists, but a defensive read of `.Count()` costs nothing
   ' and a zero-key AA would otherwise render an entire empty Transcode section.
@@ -104,6 +102,34 @@ function buildPlaybackReport(input as object) as object
   reportAppend(report, fileSection(mediaSource, transcoding, input))
 
   return report
+end function
+
+' Settle the server's answer against the player, before anything reads it.
+'
+' The player knows whether its stream is converted, and the server knows how. The
+' server lists a conversion on the device's session, not on a play, so the two can
+' disagree for a moment. A direct play with a conversion listed has an earlier
+' play's, so it is dropped. A converted stream with none listed is between two of
+' the server's conversions, as after a seek, so that is no answer yet and the
+' caller asks again.
+'
+' @param {dynamic} session - the device's session from the server, or invalid
+' @param {dynamic} isTranscoded - whether the player's own stream is converted
+' @returns {dynamic} - the session to report from, or invalid for no answer
+function sessionForStream(session as dynamic, isTranscoded as dynamic) as dynamic
+  if not isValid(session) then return invalid
+
+  if not isBooleanTrue(isTranscoded)
+    ' A copy, so the caller's session is left as it was.
+    settled = {}
+    settled.append(session)
+    settled.delete("TranscodingInfo")
+    return settled
+  end if
+
+  transcoding = session.TranscodingInfo
+  if not isValid(transcoding) or transcoding.Count() = 0 then return invalid
+  return session
 end function
 
 ' A plain explanation of one of Jellyfin's transcode reason codes, or "" for a code this
@@ -157,12 +183,14 @@ end function
 ' Direct play / direct stream / transcoding, or nothing when we do not know.
 '
 ' A session we never got is not a session that says direct play, and conflating
-' the two is the worst thing this report can do. `TranscodingInfo` is absent in
-' both cases: on a genuine direct play, and on a dropped /Sessions request or a
-' server that has not registered playback yet. Reading only `transcoding` made
-' every one of those say "Direct playing": the report's most consequential claim,
-' asserted from an answer nobody gave. The distinction is the SESSION's presence,
-' so that is what this takes.
+' the two is the worst thing this report can do. `transcoding` is invalid in both
+' cases: on a genuine direct play, and on a dropped /Sessions request or a server
+' that has not registered playback yet. The caller passes the session through
+' sessionForStream(), which drops a conversion a direct play does not own and
+' returns no session for a converted stream with none listed. Reading only
+' `transcoding` made every one of those say "Direct playing": the report's most
+' consequential claim, asserted from an answer nobody gave. The distinction is the
+' SESSION's presence, so that is what this takes.
 '
 ' Empty is silent on purpose rather than a "status unknown" line: the sections
 ' below are all source-only in this state (no target evidence exists without a
