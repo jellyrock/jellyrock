@@ -26,8 +26,9 @@ namespace syncPlayGroup
       command: invalid,
       playingItemId: "",
       queueChangedAtMs: 0&,
-      ' The server waits for this member's Ready: after its own Buffering, a group Seek, or a
-      ' new item (the server marks every member buffering for those two).
+      ' The server waits for this member's Ready: after its own Buffering, a group Seek, a new
+      ' item (the server marks every member buffering for those two), or a Ready the server may
+      ' have refused (readySinceCommand).
       owesReady: false,
       ' Counts the waits: each thing that makes the server wait for a Ready starts a new one. A
       ' Ready settles only the wait it was sent in, since its result can arrive after the frame
@@ -116,6 +117,11 @@ namespace syncPlayGroup
       ' Each Ready meanwhile says its node is not playing, because servers up to 12.0 take a playing
       ' member's Ready from any position.
       commandMissed: false,
+      ' A Ready of this member's went out since the last command or item change. The server refuses
+      ' a Ready from the wrong place with a Seek to that member, then a Waiting update whose reason
+      ' is Ready to everyone. With this set, that update may be this member's refusal with its Seek
+      ' lost, so it owes a Ready again (stateUpdated).
+      readySinceCommand: false,
       ' When this member last asked where the group is, so it does not ask on every event.
       whereAskedAtMs: invalid,
       ' The two requests in flight at most: a report (Buffering or Ready) and an ask (Pause,
@@ -140,6 +146,7 @@ namespace syncPlayGroup
   sub command(group as object, cmd as object)
     group.command = cmd
     group.commandMissed = false
+    group.readySinceCommand = false
     if cmd.command = "Seek" then group.seekHeard = true
     group.heldByMe = false
     group.waitPointTicks = invalid
@@ -191,6 +198,7 @@ namespace syncPlayGroup
     group.queueChangedAtMs = changedAtMs
     group.seekHeard = false
     group.commandMissed = false
+    group.readySinceCommand = false
     group.heldByMe = false
     group.heldFor = ""
     group.saidBuffering = false
@@ -254,11 +262,16 @@ namespace syncPlayGroup
   ' A state update arrived, whether or not it moved the group's state. A group that waits for a
   ' Seek stands at a Seek command's point, so with none taken since the last update that command
   ' never arrived, even when an earlier Seek still stands.
+  '
+  ' A Waiting update whose reason is Ready means the server refused some member's Ready, and it
+  ' does not say whose. After a Ready of this member's own it starts a new wait, so one more Ready
+  ' goes out and the result of one still in flight settles only the old wait.
   ' @param reason - the request that caused the update, as the server names it
   sub stateUpdated(group as object, current as string, reason as string)
     if current = "Waiting" and reason = "Seek" and not group.seekHeard
       framesLost(group)
     end if
+    if current = "Waiting" and reason = "Ready" and group.readySinceCommand then startWait(group)
     group.seekHeard = false
   end sub
 
@@ -327,6 +340,7 @@ namespace syncPlayGroup
       group.waitPointTicks = invalid
     else if what = "ready"
       group.saidBuffering = false
+      group.readySinceCommand = true
       request.waitCount = group.waitCount
     end if
   end sub
@@ -382,6 +396,7 @@ namespace syncPlayGroup
   ' does anything the viewer asked then.
   sub followedAgain(group as object)
     group.owesReady = false
+    group.readySinceCommand = false
     group.heldByMe = false
     group.heldFor = ""
     group.saidBuffering = false

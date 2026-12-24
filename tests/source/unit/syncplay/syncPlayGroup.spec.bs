@@ -549,6 +549,78 @@ namespace tests
       m.assertFalse(group.owesReady)
     end function
 
+    @it("a Waiting update for a Ready, after a Ready of this member's own, owes one again")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      m.assertFalse(group.owesReady)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.owesReady)
+    end function
+
+    @it("a Waiting update for a Ready that comes before the Ready's own result is not settled by that result")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      m.assertEqual(group.report.state, "idle")
+      m.assertTrue(group.owesReady)
+    end function
+
+    @it("each Waiting update for a Ready owes one Ready, not more")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.owesReady)
+      syncPlayGroup.requestSent(group, "report", "ready", 5500&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      m.assertFalse(group.owesReady)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.owesReady)
+    end function
+
+    @it("a Waiting update for a Ready starts no second wait when the Seek before it arrived")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.command(group, m.cmd("Seek", 6000&, m.at60s))
+      waits = group.waitCount
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertEqual(group.waitCount, waits)
+    end function
+
+    @it("a Waiting update for a Ready owes nothing when this member sent none since the last command")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.command(group, m.cmd("Pause", 6000&, m.at60s))
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertFalse(group.owesReady)
+    end function
+
+    @it("a Ready from before this member followed again, or before a new item, is not the one a Waiting update answers")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.followedAgain(group)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertFalse(group.owesReady)
+      onNewItem = m.groupOnItem()
+      syncPlayGroup.requestSent(onNewItem, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(onNewItem, "report", "ready", onNewItem.report.id)
+      syncPlayGroup.itemChanged(onNewItem, "p-2", 8000&)
+      waits = onNewItem.waitCount
+      syncPlayGroup.stateUpdated(onNewItem, "Waiting", "Ready")
+      m.assertEqual(onNewItem.waitCount, waits)
+    end function
+
     @it("a Ready's result that arrives after a Seek started a new wait does not settle that wait")
     function _()
       group = m.groupOnItem()

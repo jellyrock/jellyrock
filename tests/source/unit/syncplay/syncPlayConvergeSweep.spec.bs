@@ -72,6 +72,16 @@ namespace tests
       m.assertEqual(m.totals.designedHalts, 0)
     end function
 
+    @it("a Ready refused with a Seek that is lost: the member sends it again and the group plays on")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      ' The seed loses the corrective Seek that answers this member's Ready.
+      m.totals = {}
+      problem = tests.syncPlaySim.runSeed(457, true, m.totals, m.tracedSeed, { losesSeekPercent: 40, oldServerReady: oldServerReady })
+      m.assertEqual(problem, "", "seed 457: " + problem)
+    end function
+
   end class
 
 end namespace

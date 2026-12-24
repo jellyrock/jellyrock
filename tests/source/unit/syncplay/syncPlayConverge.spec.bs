@@ -701,6 +701,27 @@ namespace tests
       m.assertEqual(again.action.what, "ready")
     end function
 
+    @it("a Ready the server may have refused goes again, once for each Waiting update that says so")
+    function _()
+      player = m.pausedAt(m.at100s, "wait")
+      comparison = syncPlayConverge.newComparison()
+      comparison.group = m.seekGroup()
+      group = comparison.group
+      ready = m.decide(player, group, 10000&)
+      syncPlayConverge.applied(player, group, ready.action, 10000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      m.assertEqual(m.kindOf(m.decide(player, group, 10100&)), "")
+      syncPlayConverge.groupStateChanged(comparison, "Waiting", m.estimator(), 10200&, "Ready")
+      again = m.decide(player, group, 10200&)
+      m.assertEqual(m.kindOf(again), "report")
+      if isValid(again.action)
+        m.assertEqual(again.action.what, "ready")
+        syncPlayConverge.applied(player, group, again.action, 10200&)
+        syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+        m.assertEqual(m.kindOf(m.decide(player, group, 10300&)), "")
+      end if
+    end function
+
     @it("a Ready that keeps failing is told to the viewer once")
     function _()
       player = m.pausedAt(m.at100s, "wait")
