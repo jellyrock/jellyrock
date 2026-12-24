@@ -276,7 +276,7 @@ A stuck seek is one that never lands. Roku's player sits at a full buffer, still
 
 After both, nothing more is written, and the player's own buffer check ends playback. The headroom of `stuckFullBufferMs` over a healthy seek is thin on one device.
 
-Two more recoveries share the `recoverSeeks` count. A node that reads playing but sends no reading for `silentPlayingMs` is sought once. A node that takes no pause after `pauseWriteLimit` writes is sought once when its clock is unknown, and otherwise the member halts.
+Two more recoveries share the `recoverSeeks` count. A node that reads playing but sends no reading for `silentPlayingMs` is sought once. A node that takes no pause after `pauseWriteLimit` writes is sought once when its clock is unknown, and otherwise the member halts. While a command may have been missed and none stands, the member asks where the group is first, because the recovery seek has no target until the answer.
 
 ### Reports and requests
 

@@ -387,8 +387,11 @@ namespace syncPlayConverge
         ' A node that reads playing, sends no reading and takes no pause is taken as not moving,
         ' and a seek is what frees it. One that truly plays on has a running clock and is halted.
         target = recoverTicks(player, group, want, estimator, nowMs)
-        if activity = "playing" and player.clock.kind = "unknown" and group.recoverSeeks < 1 and isValid(target)
-          return { kind: "seek", owner: "group", targetTicks: syncPlayTime.asLong(target), recover: true, silent: true }
+        if activity = "playing" and player.clock.kind = "unknown" and group.recoverSeeks < 1
+          if isValid(target) then return { kind: "seek", owner: "group", targetTicks: syncPlayTime.asLong(target), recover: true, silent: true }
+          ' Nothing names a place, because a command may have been missed. The member asks where the
+          ' group is until one comes (reportAction), and that command gives the seek its target.
+          if group.commandMissed then return invalid
         end if
         return { kind: "halt", reason: "the player would not stay paused" }
       end if

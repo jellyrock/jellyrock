@@ -372,6 +372,50 @@ namespace tests
       m.assertEqual(result.action.targetTicks, syncPlayConverge.lineTicksAt(group, m.estimator(), 20000&))
     end function
 
+    ' A node that swallowed every pause write after a seek, so no load of its own names a place,
+    ' in a group with no command, whose viewer pressed pause and has no answer yet.
+    private function wedgedWithNoCommand(commandMissed as boolean) as object
+      player = m.wedgedNode()
+      player.arrivedFrom = "seek"
+      group = m.groupWith(invalid)
+      group.commandMissed = commandMissed
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 9990&)
+      m.assertInvalid(syncPlayConverge.recoverTicks(player, group, syncPlayGroup.wants(group, m.estimator(), 20000&), m.estimator(), 20000&))
+      m.assertEqual(group.recoverSeeks, 0)
+      return { player: player, group: group }
+    end function
+
+    @it("that node with no place to be sent to asks where the group is while a command may be missed, and is not halted")
+    function _()
+      models = m.wedgedWithNoCommand(true)
+      where = m.decide(models.player, models.group, 20000&)
+      m.assertEqual(m.kindOf(where), "report")
+      if isValid(where.action)
+        m.assertEqual(where.action.what, "ready")
+        m.assertTrue(where.action.where)
+        m.assertFalse(where.action.isPlaying)
+      end if
+      ' A look too soon after the last ask does nothing, and comes back when the next one is due.
+      models.group.whereAskedAtMs = 19000&
+      quiet = m.decide(models.player, models.group, 20000&)
+      m.assertEqual(m.kindOf(quiet), "")
+      m.assertEqual(quiet.wakeAtMs, 19000& + syncPlayConverge.defaultPolicy().whereEveryMs)
+      ' The answer names the place, and the one recovery seek goes there.
+      syncPlayGroup.command(models.group, m.cmd("Pause", 21000&, m.at100s))
+      sought = m.decide(models.player, models.group, 21000&)
+      m.assertEqual(m.kindOf(sought), "seek")
+      if isValid(sought.action)
+        m.assertTrue(sought.action.recover)
+        m.assertEqual(sought.action.targetTicks, m.at100s)
+      end if
+    end function
+
+    @it("that node with no place to be sent to and no command missed is halted")
+    function _()
+      models = m.wedgedWithNoCommand(false)
+      m.assertEqual(m.kindOf(m.decide(models.player, models.group, 20000&)), "halt")
+    end function
+
     @it("a new group command makes the recover seek available again")
     function _()
       group = m.pausedGroup()
