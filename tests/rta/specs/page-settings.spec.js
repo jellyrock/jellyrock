@@ -13,7 +13,12 @@
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '../lib/jellyfin.js';
+import {
+  authenticate,
+  getLibraries,
+  letterThatSplitsMovies,
+  libraryIdFor,
+} from '../lib/jellyfin.js';
 import { liveLanding, heldDefaultTab } from '../lib/seed.js';
 import { arrange } from '../lib/arrange.js';
 import { captureRawUI } from '../capture.js';
@@ -485,29 +490,9 @@ it('picking the layout already in force closes the list and changes nothing', as
   expect((await movieDisplaySettings()).layout_movies, 'nothing new saved').toBe('grid');
 });
 
-/**
- * A letter of the rail that some of the library's movies start with, but not all of them, so
- * a grid holding that letter's movies can be told from the whole library. Asked of the server:
- * `{ letter, railIndex, count }`, or null when no letter splits the library.
- */
-async function letterThatSplitsMovies() {
-  const base =
-    `${session.serverUrl}/Items?UserId=${session.userId}&ParentId=${moviesId}` +
-    `&IncludeItemTypes=Movie&Recursive=true&Limit=0`;
-  const headers = tokenHeader(session.token);
-  const total = (await getJson(base, headers))?.TotalRecordCount ?? 0;
-  // The rail is #, then A to Z.
-  for (let i = 0; i < 26; i++) {
-    const letter = String.fromCharCode(65 + i);
-    const count = (await getJson(`${base}&NameStartsWith=${letter}`, headers))?.TotalRecordCount;
-    if (count > 0 && count < total) return { letter, railIndex: i + 1, count };
-  }
-  return null;
-}
-
 it('a layout change keeps the letter picked on the letter rail', async (testCtx) => {
   if (!moviesId) testCtx.skip('server has no "movies" library');
-  const split = await letterThatSplitsMovies();
+  const split = await letterThatSplitsMovies(session, moviesId);
   if (!split) testCtx.skip('no letter holds some of the movies and not all');
   const gridHoldsTheLetter = () => libraryGrid.childCount((n) => n === split.count);
   const holdsLabel = (label) => `${label}: the ${split.count} movie(s) under ${split.letter}`;
