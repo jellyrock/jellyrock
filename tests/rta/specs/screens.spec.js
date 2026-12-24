@@ -55,6 +55,9 @@ beforeAll(async () => {
     seekSeconds: RTA_CONFIG.seekSeconds,
     session,
     libraries,
+    // Makes the account of a `viewer` screen. The tests' user is the administrator where the
+    // server has one.
+    admin: session,
   };
 });
 
@@ -76,10 +79,10 @@ for (const screen of SCREENS) {
       testCtx.skip(unmet.reason);
     }
 
-    const changesFixture = screen.setup || screen.teardown;
+    const changesFixture = screen.setup || screen.teardown || screen.viewer;
     if (changesFixture) invalidateLaunch('the screen changes the server fixture');
     // Server state the screen draws, put back even when the nav fails.
-    await withScreenState(screen, ctx, async () => {
+    await withScreenState(screen, ctx, async (at) => {
       const libraryId = screen.view && libraryIdFor(libraries, screen.view.collectionType);
       const view = screen.view?.landing;
       const landing = libraryId && view ? { libraryId, view } : null;
@@ -88,29 +91,30 @@ for (const screen of SCREENS) {
         if (screen.state === 'home') {
           await startFrom({
             key: 'home',
-            seed: () => seedHome(session, LOCALE),
-            expectedServer: session.serverUrl,
+            seed: () => seedHome(at.session, LOCALE),
+            expectedServer: at.session.serverUrl,
             live: landing ? liveLanding(libraryId, view, options) : {},
             label: screen.name,
           });
         } else {
           invalidateLaunch('the sign-in screen launches directly');
           let expectedServer;
-          if (screen.state === 'userSelect') expectedServer = await seedUserSelect(session, LOCALE);
+          if (screen.state === 'userSelect')
+            expectedServer = await seedUserSelect(at.session, LOCALE);
           else if (screen.state === 'serverSelect')
-            expectedServer = await seedServerSelect(session, LOCALE);
-          if (landing) await seedLibraryLanding(session, libraryId, view, options);
+            expectedServer = await seedServerSelect(at.session, LOCALE);
+          if (landing) await seedLibraryLanding(at.session, libraryId, view, options);
           await hardRelaunch({ reason: 'sign-in' });
           await assertSeedTookEffect(expectedServer, screen.name, { landing });
         }
-        if (screen.nav) await screen.nav(ctx); // nav's waitFor gates assert "loaded"
+        if (screen.nav) await screen.nav(at); // nav's waitFor gates assert "loaded"
         // Loaded is not enough: the screen it covers must also be gone. Every route suspends
         // with "show", so a view that skips JRScene's screen swap leaves it showing underneath.
         await assertOneScreenShowing(screen.name);
         if (screen.assert) {
           // Record how much the content assertion checked. Fixture churn can reduce that
           // count without breaking the invariant. See `assertionsPath` in run-record.js.
-          const verified = await screen.assert(ctx);
+          const verified = await screen.assert(at);
           if (typeof verified === 'number') recordAssertion({ name: screen.name, verified });
         }
         // Whether the screen's images loaded. `pending` holds image paths: the record is

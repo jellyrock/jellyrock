@@ -33,6 +33,11 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   'tests/rta/specs/dialogs.spec.js': [
     'a user-capped bitrate transcodes, and the report says which setting did it',
   ],
+  'tests/rta/specs/delete-item.spec.js': [
+    'Delete holds the page until the server answers, then the library is without the film',
+    'Back during a delete shows the page again, and the delete still finishes',
+    'a delete that is refused or gets no answer keeps the page and says so',
+  ],
   'tests/rta/specs/grid-paging.spec.js': [
     'pages a small library to its end, the total counted on the first page only',
     'says "Loading more" while the next page is slow, and hides it when the page lands',
@@ -81,6 +86,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'audioDetails',
     'subtitlePanel',
     'subtitleLanguages',
+    'movieDeleteQuestion',
   ].map((screen) => `screen "${screen}" loads`),
   'tests/rta/specs/search-programs.spec.js': [
     'lists only the guide programs that match the search',
@@ -132,7 +138,10 @@ export const FIXTURE_NEEDS = Object.freeze({
     provedBy: ['subtitle-provider'],
   },
   'may-delete-subtitles': { what: 'An account that may delete the subtitle' },
-  'may-delete-media': { what: 'Permission to delete media' },
+  'may-delete-media': {
+    what: 'Permission to delete media',
+    provedBy: ['tests/rta/specs/delete-item.spec.js'],
+  },
   'may-manage-recordings': {
     what: 'Permission to manage Live TV recordings',
     provedBy: ['recording-management'],

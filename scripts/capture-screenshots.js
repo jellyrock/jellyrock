@@ -558,22 +558,28 @@ async function main() {
     await findMovie(session, CONFIG.trickplayMovie, { parentId: moviesLibraryId }),
     CONFIG.trickplaySeekSeconds,
   );
+  const wanted = galleryScreens(SCREENS).filter((s) => screens.includes(s.name));
+  // A `viewer` screen's account is made by the tests' own user, signed in only when one is
+  // wanted. Its own role, so it never ends the capture's session.
+  const admin = wanted.some((s) => s.viewer)
+    ? await authenticate(server, { role: 'screenshots-admin', deviceKey: lock.meta?.deviceKey })
+    : null;
   // `libraries` rides along so library navs resolve the SAME library the seed
   // picked (see findHomeLibraryTile) rather than the first tile of that type.
-  // `session` rides along so this ctx matches the one specs/screens.spec.js builds.
+  // `session` and `admin` ride along so this ctx matches the one specs/screens.spec.js builds.
   // Both hand it to the same registry entries, so a `requires` probe (or any future
   // server-reading nav) must find the same fields whichever consumer called it.
   const targetFor = (screen) => ({
     ...(screen.name === 'trickplay' ? trickTarget : heroTarget),
     libraries,
     session,
+    admin,
   });
   console.log(
     `  hero=${CONFIG.heroMovie} tile#${heroTarget.heroIndex}; ` +
       `trickplay=${CONFIG.trickplayMovie} tile#${trickTarget.heroIndex}`,
   );
 
-  const wanted = galleryScreens(SCREENS).filter((s) => screens.includes(s.name));
   // Build each distinct in-film backdrop frame ONCE (osd + trickplay may differ),
   // cached by movie+position so a per-language screen doesn't re-extract per locale.
   const backdrops = {};
@@ -591,21 +597,21 @@ async function main() {
 
   const localizedScreens = wanted.filter((s) => s.capture?.scope !== 'shared');
   const sharedScreens = wanted.filter((s) => s.capture?.scope === 'shared');
-  const seedAndNav = async (screen, locale, folder) => {
-    const ctx = targetFor(screen);
+  // `ctx` is the one `withScreenState()` passes: a `viewer` screen's session is its own account's.
+  const seedAndNav = async (screen, ctx, locale, folder) => {
     let expectedServer;
-    if (screen.state === 'home') expectedServer = await seedHome(session, locale);
+    if (screen.state === 'home') expectedServer = await seedHome(ctx.session, locale);
     else if (screen.state === 'userSelect') {
-      expectedServer = await seedUserSelect(session, locale);
+      expectedServer = await seedUserSelect(ctx.session, locale);
       // An earlier language's sign-in as the hidden screenshot user left his section behind.
-      await forgetUnlistedUsers(session);
+      await forgetUnlistedUsers(ctx.session);
     } else if (screen.state === 'serverSelect')
-      expectedServer = await seedServerSelect(session, locale);
+      expectedServer = await seedServerSelect(ctx.session, locale);
     // Deterministic landing view for library-dependent screens (resolve id at runtime).
     let landing = null;
     if (screen.view) {
       landing = await seedLibraryLanding(
-        session,
+        ctx.session,
         libraryIdFor(libraries, screen.view.collectionType),
         screen.view.landing,
         { columns: screen.view.columns, titles: screen.view.titles },
@@ -629,7 +635,7 @@ async function main() {
       await sleep(1000);
     }
     await showSyncPlayBadge();
-    await waitSplashUri(screen, session.serverUrl);
+    await waitSplashUri(screen, ctx.session.serverUrl);
     await capture(screen.name, folder, { keepFrame: !!screen.capture?.store });
   };
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
@@ -665,7 +671,9 @@ async function main() {
       try {
         // Server state the screen draws, set again on each attempt and put back after it
         // (see `setup` in screens.js), so a failed attempt never leaves it behind.
-        await withScreenState(screen, targetFor(screen), () => seedAndNav(screen, locale, folder));
+        await withScreenState(screen, targetFor(screen), (ctx) =>
+          seedAndNav(screen, ctx, locale, folder),
+        );
         return true;
       } catch (e) {
         console.log(`  ! ${folder}/${screen.name} attempt ${i}/${attempts} failed: ${e.message}`);
