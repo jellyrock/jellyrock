@@ -3687,6 +3687,16 @@ A member that recovers from a stall keeps playing and reports `Ready` as it play
 
 Ruled out: the member remembers a state update that says the group will pause, heard during the wait its stall caused, then pauses on recovery and reports `Ready` paused. It removes the play-on only when that update arrived, on a link that is already losing messages. It adds state to the group model, and a wrong or stale one would freeze a member in a group that plays until the next command. Cost accepted: on such a link the viewer can see about 5 s of film play, then a jump back and a pause. A second way in was seen on a 12.4.0 test server (2026-12-24, two scripted members): the server takes a `Ready` within 500 ms of the point and sends no command while another member still buffers and the group is due to pause, so that member plays on until the other is ready (4 s in that run). Not measured: a real Roku in either case. Reopen on a viewer report of a rewind after buffering, or a console that shows a `Ready` refused after a stall.
 
+## decision-id: syncplay-skip-to-sync-setting-retired
+
+**date**: 2026-12-24
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayPlayback.bs`, `source/syncplay/syncPlayConverge.bs`
+
+SyncPlay gets no skip-to-sync setting. The first plan copied the setting from jellyfin-web, off by default. The engine that shipped corrects without one: a member more than 400 ms behind the group seeks ahead to rejoin it (`SKIP_TO_SYNC_MIN_MS`, the comparison's `behindBarMs`), and one more than 150 ms ahead holds. A setting could only turn that correction off, and a member with it off would stay behind for good.
+
+Ruled out: a switch for the one known cost of a catch-up. On a 100 Mbps test video about one catch-up in four paused the whole group until the seek landed (Streaming Stick 4K and Ultra, 2026-11-18). If that cost matters, the fix is in the catch-up, where every viewer gets it. Viewers had reported nothing about SyncPlay since `v3.6.0` (operator, 2026-12-22). Reopen on a viewer who asks to turn the catch-up off, or a report of group pauses on files with a high bitrate.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
