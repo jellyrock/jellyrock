@@ -16,10 +16,12 @@ JellyRock asks your Roku which surround formats your TV, soundbar, or receiver c
 
 ## How each format plays
 
-- **Dolby Digital (AC3) and Dolby Digital Plus (EAC3)** play as they are. Your Roku sends them to a surround system that supports them, and mixes them down to stereo itself when there is none.
+- **Dolby Digital (AC3) and Dolby Digital Plus (EAC3)** play as they are when your audio system supports them. When it doesn't, your Roku decodes them itself if it can, and your server converts them if it can't.
 - **DTS** plays as it is, up to 5.1, when your audio system supports it.
 - **Dolby TrueHD, DTS-HD, and DTS:X** are converted by your server to Dolby Digital Plus or Dolby Digital, still in surround. Roku doesn't play these formats reliably, so JellyRock never asks for them as they are. When such a track is the file's default and the file also has a track in the same language that your system plays as it is, JellyRock starts on that track instead, as long as it has as many channels as the converted sound would. The **Audio** menu still offers the original.
-- **Opus, AAC, FLAC, ALAC, PCM, and Vorbis** in surround are decoded by your Roku itself, unless you turn off [Decode Multichannel Audio](../app-settings.md#playbackDecodeMultichannelAudio).
+- **FLAC, ALAC, Opus, and Vorbis** in surround are decoded by your Roku itself when it can, unless you turn off [Decode Multichannel Audio](../app-settings.md#playbackDecodeMultichannelAudio).
+- **AAC** in surround works the same way on a Roku that can decode it in surround. Some Streaming Sticks play AAC only in stereo, so your server converts it for them.
+- **PCM** in surround is always converted by your server.
 - **Stereo sound** stays stereo: JellyRock never asks the server to turn it into surround.
 
 When you switch audio tracks during a video, the new track plays as it is if your system supports it. Otherwise the video reloads at the same point with the converted track.
