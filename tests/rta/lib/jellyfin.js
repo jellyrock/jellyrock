@@ -975,6 +975,18 @@ export async function firstItemId(session, includeItemTypes) {
 }
 
 /**
+ * The id of the first film with a local trailer, or '' when the server has none. Throws on a
+ * failed request.
+ */
+export async function filmWithTrailer(session) {
+  const url =
+    `${session.serverUrl}/Items?userId=${session.userId}` +
+    `&includeItemTypes=Movie&recursive=true&sortBy=SortName&fields=LocalTrailerCount`;
+  const data = await getJson(url, tokenHeader(session.token));
+  return data?.Items?.find((film) => film.LocalTrailerCount > 0)?.Id ?? '';
+}
+
+/**
  * The distinct item types, among `includeItemTypes`, that the user has marked favorite: the
  * content a Favorites tab spec depends on. Same query shape as the app's Favorites load
  * (`LoadItemsTask` `favorites`).
