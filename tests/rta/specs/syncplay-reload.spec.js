@@ -11,7 +11,9 @@
  *   the reloaded stream's first frame, which no reload may save as its start;
  * - a version switch carries the position into the other version.
  * `syncPlayManager.sync.groupSeeks` counts the group's Seek commands, so a correction shows as a
- * count that moved, which no poll can miss.
+ * count that moved, which no poll can miss. A Roku that cannot seek exactly lands short of a paused
+ * group and asks it to come there (`syncPlayConverge.landingAsk`): that Seek is its own, counted in
+ * `landingSeeks` and left out.
  * A second member of the same account, over REST, creates the group and ignores the wait; the
  * group needs the server's push channel to the Roku, so the suite skips on a server without one.
  * The version switch needs an episode with two versions (the `Version Episodes` fixture on a local
@@ -47,10 +49,12 @@ let seedStarted = false;
 let heroId;
 
 const player = (field) => videoPlayer.itemField(heroId, field);
-const groupSeeks = async () => {
-  const count = await syncPlayManager.read('sync.groupSeeks');
-  expect(typeof count, 'the group Seek count was read').toBe('number');
-  return count;
+/** The group's Seeks this member did not ask for. One read, so both counts are of one moment. */
+const correctiveSeeks = async () => {
+  const sync = await syncPlayManager.read('sync');
+  expect(typeof sync?.groupseeks, 'the group Seek count was read').toBe('number');
+  expect(typeof sync?.landingseeks, 'the short landing Seek count was read').toBe('number');
+  return sync.groupseeks - sync.landingseeks;
 };
 const readyAfter = (count) =>
   fieldIs('syncPlayManager.sync.readiesSent', (value) => value > count, { from: 'global' });
@@ -177,11 +181,12 @@ it('a reload while the group plays rejoins it with no correction from the server
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  const seeksBefore = await groupSeeks();
+  const seeksBefore = await correctiveSeeks();
   await reloadAndWaitForGroup('Playing');
-  expect(await groupSeeks(), "the server accepted the reload's Ready: no corrective Seek").toBe(
-    seeksBefore,
-  );
+  expect(
+    await correctiveSeeks(),
+    "the server accepted the reload's Ready: no corrective Seek",
+  ).toBe(seeksBefore);
   await see(videoPlayer.playing(heroId), {
     timeout: 15000,
     label: 'the node playing on after the reload',
@@ -195,20 +200,23 @@ it("a reload while the group is paused keeps the pause, and the group's Unpause 
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
+  // A failure below would leave the group paused, and every case after would fail for that.
+  testCtx.onTestFailed(() => syncPlay(member, 'Unpause').catch(() => {}));
   await syncPlay(member, 'Pause');
   await see(videoPlayer.paused(heroId), {
     timeout: 10000,
     label: "the node paused on the group's pause",
   });
-  const seeksBefore = await groupSeeks();
+  const seeksBefore = await correctiveSeeks();
   await reloadAndWaitForGroup('Paused');
   await see(videoPlayer.paused(heroId), {
     timeout: 15000,
     label: 'the reloaded node held paused with the group',
   });
-  expect(await groupSeeks(), "the server accepted the reload's Ready: no corrective Seek").toBe(
-    seeksBefore,
-  );
+  expect(
+    await correctiveSeeks(),
+    "the server accepted the reload's Ready: no corrective Seek",
+  ).toBe(seeksBefore);
   await syncPlay(member, 'Unpause');
   await see(videoPlayer.playing(heroId), {
     timeout: 15000,
@@ -231,7 +239,7 @@ it('a second pick while the first reload loads reloads from where the stream was
       label: 'the stream partway in before the picks',
     },
   );
-  const seeksBefore = await groupSeeks();
+  const seeksBefore = await correctiveSeeks();
   const readiesBefore = await readiesSent();
   await pickPlaybackCap();
   // The second pick has to land while the first reload's node reads 0 and has not played:
@@ -264,9 +272,10 @@ it('a second pick while the first reload loads reloads from where the stream was
     Math.abs(playStart - positionBefore),
     `the second reload started at ${playStart} s, not near ${positionBefore} s`,
   ).toBeLessThanOrEqual(5);
-  expect(await groupSeeks(), "the server accepted the reloads' Ready: no corrective Seek").toBe(
-    seeksBefore,
-  );
+  expect(
+    await correctiveSeeks(),
+    "the server accepted the reloads' Ready: no corrective Seek",
+  ).toBe(seeksBefore);
   await expectInSync('this member in sync after the two picks');
 });
 
@@ -348,7 +357,7 @@ it('a reload on a member that fell behind starts where the group is, not where t
     established,
     'setup not established: the node behind the group with no correction since the seek',
   ).toBe(true);
-  const seeksBefore = await groupSeeks();
+  const seeksBefore = await correctiveSeeks();
   const readiesBefore = await readiesSent();
   await pickPlaybackCap();
   await see(readyAfter(readiesBefore), {
@@ -367,9 +376,10 @@ it('a reload on a member that fell behind starts where the group is, not where t
     playStart,
     `the reload started at ${playStart} s, behind where the group was (${groupPositionBefore} s at the seek)`,
   ).toBeGreaterThanOrEqual(groupPositionBefore - 1);
-  expect(await groupSeeks(), "the server accepted the reload's Ready: no corrective Seek").toBe(
-    seeksBefore,
-  );
+  expect(
+    await correctiveSeeks(),
+    "the server accepted the reload's Ready: no corrective Seek",
+  ).toBe(seeksBefore);
   await expectInSync('this member in sync after the reload');
 });
 
@@ -398,7 +408,7 @@ it('a same-item NextItem under RepeatOne during a reload restarts the item from 
   expect(playingItemId, 'the earlier group playlist entry was read').toBeTruthy();
   const loadsBefore = await syncPlayManager.read('sync.loadCount');
   expect(typeof loadsBefore, 'the earlier load count was read').toBe('number');
-  const seeksBefore = await groupSeeks();
+  const seeksBefore = await correctiveSeeks();
   await pickPlaybackCap();
   // The step goes out while the reload's load is in flight: the tracker is loading from the
   // reload's start, partway in, which is the load the restart must replace.
@@ -430,7 +440,7 @@ it('a same-item NextItem under RepeatOne during a reload restarts the item from 
       label: 'the item playing from its start',
     },
   );
-  expect(await groupSeeks(), "the restart's Ready was accepted: no corrective Seek").toBe(
+  expect(await correctiveSeeks(), "the restart's Ready was accepted: no corrective Seek").toBe(
     seeksBefore,
   );
   expect(await syncPlayManager.read('sync.playingItemId'), 'the same item').toBe(playingItemId);
@@ -475,7 +485,7 @@ it('a version switch carries the position into the other version, with no correc
   const sessionBefore = await episodePlayer('PlaySessionId');
   expect(typeof positionBefore, 'the position before the switch was read').toBe('number');
   expect(sessionBefore, 'the previous play session was read').toBeTruthy();
-  const seeksBefore = await groupSeeks();
+  const seeksBefore = await correctiveSeeks();
   const readiesBefore = await readiesSent();
   await arrange(`#${episode.id}.mediaSourceId`, target, { from: 'scene' });
   await see(
@@ -503,8 +513,9 @@ it('a version switch carries the position into the other version, with no correc
     Math.abs(playStart - positionBefore),
     `the switch started at ${playStart} s, not near ${positionBefore} s`,
   ).toBeLessThanOrEqual(5);
-  expect(await groupSeeks(), "the server accepted the switch's Ready: no corrective Seek").toBe(
-    seeksBefore,
-  );
+  expect(
+    await correctiveSeeks(),
+    "the server accepted the switch's Ready: no corrective Seek",
+  ).toBe(seeksBefore);
   await expectInSync('this member in sync after the version switch');
 });

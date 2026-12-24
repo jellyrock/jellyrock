@@ -66,10 +66,12 @@ namespace syncPlayGroup
       ' Stream reloads written for a catch-up seek the node did not take (syncPlayConverge.catchUp).
       catchUpReloads: 0,
       ' Whether this member has asked the group to come to where its seek landed, since the
-      ' group's last Seek, and when. landingAsks counts those asks since the group last played.
+      ' group's last Seek, when, and to where. landingAsks counts those asks since the group last
+      ' played.
       landingAsked: false,
       landingAsks: 0,
       landingAskAtMs: invalid,
+      landingAskTicks: invalid,
       ' Holds written in a row with no reading in step between, and whether the log was told
       ' the budget ran out.
       holds: 0,
@@ -190,6 +192,13 @@ namespace syncPlayGroup
     ' A Pause starts a new chain: this member may ask the group to wait on it once more.
     if cmd.command = "Pause" then group.askedWait = false
   end sub
+
+  ' Whether a command is the group coming to where this member's short landing asked it to. Read
+  ' before command() takes it. Any other Seek is another member's, or the server's correction.
+  function answersLandingAsk(group as object, cmd as object) as boolean
+    if cmd.command <> "Seek" or not group.landingAsked or not isValid(group.landingAskTicks) then return false
+    return syncPlayTime.asLong(cmd.positionTicks) = syncPlayTime.asLong(group.landingAskTicks)
+  end function
 
   ' A queue update changed the playing item. A command from before it is about the item it
   ' replaced, and the server waits for every member's Ready on the new one.
