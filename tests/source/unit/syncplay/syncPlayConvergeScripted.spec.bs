@@ -360,8 +360,7 @@ namespace tests
       m.assertEqual(sim.server.state, "Paused")
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
       m.assertTrue(sim.counts.whereAsks > asks, "whereAsks")
-      offMs& = Abs(tests.syncPlaySim.driftMs(sim))
-      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+      m.assertStandsWhereTheWaitStood(sim)
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -387,13 +386,21 @@ namespace tests
       return sim
     end function
 
-    ' The group is no longer held: it paused, with this member's node at its point.
+    ' The server ends a wait that began as the group played, and that a pause was pressed in, with
+    ' its point moved ahead by the wait's length. A paused member does not follow it there, so it
+    ' stands where the wait stood until the next play.
+    private sub assertStandsWhereTheWaitStood(sim as object)
+      m.assertTrue(sim.server.movedMs > 0, "the server did not move its point")
+      offMs& = Abs(tests.syncPlaySim.driftMs(sim) - sim.server.movedMs)
+      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not where the wait stood")
+    end sub
+
+    ' The group is no longer held: it paused, with this member's node where the wait stood.
     private sub assertPausedTogether(sim as object)
       m.assertEqual(sim.violations.join(" | "), "")
       m.assertEqual(sim.server.state, "Paused")
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
-      offMs& = Abs(tests.syncPlaySim.driftMs(sim))
-      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+      m.assertStandsWhereTheWaitStood(sim)
     end sub
 
     @it("one such Seek lost: the member sends its Ready again and the group pauses together")
@@ -425,6 +432,32 @@ namespace tests
       sim.script.losesSeekPercent = 0
       tests.syncPlaySim.runUntil(sim, sim.now + 15000)
       m.assertPausedTogether(sim)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a pause pressed during a wait that began as the group played")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' Seen on a 12.4 server: the Pause that ends such a wait names a point ahead of where every
+    ' member stands, by the length of the wait.
+    @it("a stall, a pause in its wait, then play: the member stays where the wait stood and catches up")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 10000)
+      m.assertTrue(sim.server.movedMs > 3000, "the server did not move its point by the wait")
+      m.assertPausedTogether(sim)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 15000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
