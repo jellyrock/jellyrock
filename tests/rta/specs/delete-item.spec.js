@@ -23,7 +23,7 @@ import {
 import { failRequests, heldRequests } from '../lib/failRequests.js';
 import { appWait, home, itemDetails, libraryGrid, overlayDialog } from '../lib/screens/index.js';
 import { focusText, Key, press, see, toast } from '../lib/verbs.js';
-import { canMakeViewer, NEEDS_ADMIN, newViewer, removeViewer } from '../lib/viewer.js';
+import { canMakeViewer, NEEDS_ADMIN, newViewer, retireViewer } from '../lib/viewer.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // locale/custom/en_US.json ButtonDelete, ErrorFailedToDeleteItem and ErrorDeleteItemNoAnswer.
@@ -84,7 +84,7 @@ beforeEach(async (testCtx) => {
 });
 
 afterAll(async () => {
-  if (viewer) await removeViewer(admin);
+  if (viewer) await retireViewer(admin);
 });
 
 /** Open the film's page from the Movies library, and confirm Delete under `rules`. */

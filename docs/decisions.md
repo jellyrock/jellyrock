@@ -3691,11 +3691,13 @@ Ruled out: the member remembers a state update that says the group will pause, h
 
 **date**: 2026-12-24
 **status**: accepted
-**related-files**: `tests/rta/lib/viewer.js`, `tests/rta/specs/viewing-history.spec.js`
+**related-files**: `tests/rta/lib/viewer.js`, `tests/rta/screens.js`, `tests/rta/specs/viewing-history.spec.js`
 
-A device test that needs a viewing history or a Home order makes its own Jellyfin account with `newViewer()`, and the spec deletes it. Saving and restoring the main test account was ruled out because a Home order cannot be removed once set: on Jellyfin 12.4, measured 2026-12-24, posting the preferences without a Home slot keeps it, and posting it blank stores Jellyfin's default. Two Roku devices on one server would also disturb each other. Keeping the history on the test server was ruled out because its saved dates go stale.
+A device test, or a screen in the registry, that needs a viewing history, a Home order or a right makes its own Jellyfin account with `newViewer()`. The account is switched off afterwards, and deleted once the next one exists and Jellyfin has had a second to settle. Two Jellyfin faults, both read in 12.4 and reproduced 2026-12-24, set that order. A new account takes the number of the newest account when that one was deleted, and with it the deleted account's watch history (jellyfin/jellyfin#18698). And the whole server exits when an account is deleted within half a second of a change to its watch data while a session of it is still open.
 
-The cost is that making an account needs an administrator, so these cases skip on the public demo server.
+Saving and restoring the main test account was ruled out because a Home order cannot be removed once set: on Jellyfin 12.4, measured 2026-12-24, posting the preferences without a Home slot keeps it, and posting it blank stores Jellyfin's default. Two Roku devices on one server would also disturb each other. Keeping the history on the test server was ruled out because its saved dates go stale.
+
+The cost is that making an account needs an administrator, so these cases skip on the public demo server. A screen that is also worth drawing without the account (`viewerOptional`) is drawn as the usual account there.
 
 ## decision-id: syncplay-skip-to-sync-setting-retired
 

@@ -14,7 +14,7 @@
  * that has nothing to do with trickplay.
  */
 import http from 'node:http';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   firstUnmetRequirement,
   FAVORITES_FIXTURE,
@@ -27,6 +27,15 @@ import {
 } from './screens.js';
 import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
+import { canMakeViewer, newViewerLike, retireViewer } from './lib/viewer.js';
+
+// The account helpers have their own gate (`lib/viewer.test.js`); here only the calls matter.
+vi.mock('./lib/viewer.js', () => ({
+  NEEDS_ADMIN: 'not an administrator',
+  canMakeViewer: vi.fn(),
+  newViewerLike: vi.fn(),
+  retireViewer: vi.fn(),
+}));
 
 const met = (label) => ({ probe: vi.fn().mockResolvedValue(true), reason: `${label} unmet` });
 const unmet = (label) => ({ probe: vi.fn().mockResolvedValue(false), reason: `${label} unmet` });
@@ -52,6 +61,30 @@ describe('firstUnmetRequirement', () => {
       const found = await firstUnmetRequirement(screen({ requires: gate }), { libraries: [] });
       expect(found.reason).toBe('server has no "playlists" library');
       expect(gate.probe).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('administrator gate for a `viewer` screen', () => {
+    const ctx = { admin: { userId: 'admin' } };
+    const screen = (extra = {}) => ({ name: 'p', viewer: {}, ...extra });
+
+    it("is unmet without an administrator, before the screen's own gates run", async () => {
+      vi.mocked(canMakeViewer).mockResolvedValueOnce(false);
+      const gate = met('declared');
+      const found = await firstUnmetRequirement(screen({ requires: gate }), ctx);
+      expect(found.reason).toBe('not an administrator');
+      expect(canMakeViewer).toHaveBeenLastCalledWith(ctx.admin);
+      expect(gate.probe).not.toHaveBeenCalled();
+    });
+
+    it('is met without an administrator when the account is optional', async () => {
+      vi.mocked(canMakeViewer).mockResolvedValueOnce(false);
+      expect(await firstUnmetRequirement(screen({ viewerOptional: true }), ctx)).toBeNull();
+    });
+
+    it('is met with one', async () => {
+      vi.mocked(canMakeViewer).mockResolvedValueOnce(true);
+      expect(await firstUnmetRequirement(screen(), ctx)).toBeNull();
     });
   });
 
@@ -149,6 +182,12 @@ describe('the screen registry', () => {
 
   it("starts with serverSelect, the gallery's first screen", () => {
     expect(SCREENS[0].name).toBe('serverSelect');
+  });
+
+  it('draws movieDetails in the store set where no account can be made', () => {
+    const movieDetails = SCREENS.find((s) => s.name === 'movieDetails');
+    expect(movieDetails.viewerOptional).toBe(true);
+    expect(movieDetails.capture.store).toBe(true);
   });
 
   it('puts exactly 6 screens in the store set', () => {
@@ -509,5 +548,76 @@ describe('withScreenState', () => {
       ),
     ).rejects.toThrow('setup failed');
     expect(teardown).toHaveBeenCalledOnce();
+  });
+
+  describe('a screen with a `viewer`', () => {
+    beforeEach(() => {
+      vi.mocked(canMakeViewer).mockReset().mockResolvedValue(true);
+    });
+
+    const own = { userId: 'own' };
+    const made = { userId: 'made' };
+    const ctx = { session: own, admin: { userId: 'admin' } };
+    const rights = { EnableContentDeletion: true };
+    let order;
+
+    beforeEach(() => {
+      order = [];
+      vi.mocked(newViewerLike).mockReset().mockResolvedValue(made);
+      vi.mocked(retireViewer)
+        .mockReset()
+        .mockImplementation(async () => order.push('retire'));
+    });
+
+    it("gives setup, the body and teardown the made account's session, then switches it off", async () => {
+      const step = (name) => async (at) => order.push(`${name} ${at.session.userId}`);
+      await withScreenState(
+        screen({ viewer: rights, setup: step('setup'), teardown: step('teardown') }),
+        ctx,
+        step('body'),
+      );
+      expect(order).toEqual(['setup made', 'body made', 'teardown made', 'retire']);
+      expect(newViewerLike).toHaveBeenCalledWith(ctx.admin, own, rights);
+      expect(retireViewer).toHaveBeenCalledWith(ctx.admin);
+      expect(ctx.session).toBe(own);
+    });
+
+    it("switches the account off when the body fails, and keeps the body's error", async () => {
+      await expect(
+        withScreenState(screen({ viewer: rights }), ctx, async () => {
+          throw new Error('nav failed');
+        }),
+      ).rejects.toThrow('nav failed');
+      expect(order).toEqual(['retire']);
+    });
+
+    it('draws an optional one as itself where no account can be made', async () => {
+      vi.mocked(canMakeViewer).mockResolvedValue(false);
+      const optional = screen({ viewer: rights, viewerOptional: true });
+      expect(await withScreenState(optional, ctx, async (at) => at)).toBe(ctx);
+      expect(canMakeViewer).toHaveBeenCalledWith(ctx.admin);
+      expect(newViewerLike).not.toHaveBeenCalled();
+      expect(retireViewer).not.toHaveBeenCalled();
+    });
+
+    it('makes and switches off an optional one as a required one, where it can', async () => {
+      for (const viewerOptional of [false, true]) {
+        order = [];
+        const at = await withScreenState(
+          screen({ viewer: rights, viewerOptional }),
+          ctx,
+          async (seen) => seen,
+        );
+        expect(at).toEqual({ ...ctx, session: made, viewer: rights });
+        expect(order).toEqual(['retire']);
+      }
+      expect(newViewerLike).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not needed by a screen without one, which gets the context unchanged', async () => {
+      expect(await withScreenState(screen(), ctx, async (at) => at)).toBe(ctx);
+      expect(newViewerLike).not.toHaveBeenCalled();
+      expect(retireViewer).not.toHaveBeenCalled();
+    });
   });
 });

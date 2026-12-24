@@ -98,6 +98,10 @@ export const BUDGETS = new Map([
   ['tests/rta/specs/syncplay-stress.spec.js', 1],
   ['tests/rta/lib/screens/videoPlayer.js', 1],
 
+  // A server's delayed work that nothing reports: Jellyfin announces a watch data change after a
+  // delay, and `newViewer()` waits it out before deleting the account the change belongs to.
+  ['tests/rta/lib/viewer.js', 1],
+
   // Demo footage: `hold(ms, label)` is a shot-list beat for the camera, not a wait for
   // app state. Not a test.
   ['tests/rta/demos/run.mjs', 1],

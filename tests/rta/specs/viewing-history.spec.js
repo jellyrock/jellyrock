@@ -15,7 +15,7 @@ import {
 import { deepLink } from '../lib/launch.js';
 import { home, itemDetails, listDialog, overhang, overlayDialog } from '../lib/screens/index.js';
 import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
-import { canMakeViewer, NEEDS_ADMIN, newViewer, removeViewer } from '../lib/viewer.js';
+import { canMakeViewer, NEEDS_ADMIN, newViewer, retireViewer } from '../lib/viewer.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const DAY_MS = 86_400_000;
@@ -52,7 +52,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (mayMakeViewer) await removeViewer(admin);
+  if (mayMakeViewer) await retireViewer(admin);
 });
 
 /** A new account for a case, or a skip when this user can't make one or the server lacks `content`. */
