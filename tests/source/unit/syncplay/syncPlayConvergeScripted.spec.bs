@@ -14,6 +14,7 @@ namespace tests
   '   - each way the comparison gives up on bringing the member in step, where the viewer has to be
   '     told;
   '   - a command that never arrives, while its state update does;
+  '   - a Ready the server refuses with a Seek that is lost;
   '   - a command and its state update both lost, and the app told that frames may be;
   '   - a press of the viewer's the server never got, and then a reconnect.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
@@ -359,6 +360,69 @@ namespace tests
       m.assertTrue(sim.counts.whereAsks > asks, "whereAsks")
       offMs& = Abs(tests.syncPlaySim.driftMs(sim))
       m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a Ready the server refuses with a Seek that is lost")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' A member whose next Ready the server refuses, and each one after it until a Seek arrives. Its
+    ' stall stopped the group, which the other member's pause leaves due to pause. Its first two
+    ' Readys after the stall are lost, and it plays on seconds past the point meanwhile.
+    private function memberPastThePoint(oldServerReady as boolean) as object
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = oldServerReady
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      m.otherAsks(sim, "pause", 0&)
+      sim.script.losesRequests = true
+      tests.syncPlaySim.runUntil(sim, sim.now + 5000)
+      m.assertEqual(sim.counts.lostRequests, 2, "lostRequests")
+      sim.script.losesRequests = false
+      pastMs& = -tests.syncPlaySim.driftMs(sim)
+      m.assertTrue(pastMs& > tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not past the group's point")
+      return sim
+    end function
+
+    ' The group is no longer held: it paused, with this member's node at its point.
+    private sub assertPausedTogether(sim as object)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      offMs& = Abs(tests.syncPlaySim.driftMs(sim))
+      m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
+    end sub
+
+    @it("one such Seek lost: the member sends its Ready again and the group pauses together")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberPastThePoint(oldServerReady)
+      sim.script.dropsNextCommands = 1
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.counts.droppedCommands, 1, "droppedCommands")
+      m.assertPausedTogether(sim)
+    end function
+
+    @it("every such Seek lost: the member keeps to its pace, and the first Seek to arrive ends it")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberPastThePoint(oldServerReady)
+      sim.script.losesSeekPercent = 100
+      readies = sim.counts.readies
+      forMs = 20000
+      tests.syncPlaySim.runUntil(sim, sim.now + forMs)
+      m.assertEqual(sim.server.state, "Waiting")
+      m.assertTrue(sim.counts.lostSeeks > 2, "lostSeeks")
+      ' Two over the pace: the Ready the stall owed, and the one that follows its refusal at once.
+      most = forMs \ sim.policy.whereEveryMs + 2
+      sent = sim.counts.readies - readies
+      m.assertTrue(sent <= most, "the member sent " + sent.toStr() + " Readys, more than " + most.toStr())
+      sim.script.losesSeekPercent = 0
+      tests.syncPlaySim.runUntil(sim, sim.now + 15000)
+      m.assertPausedTogether(sim)
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

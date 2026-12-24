@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # SyncPlay: staying in step with a group
@@ -244,6 +244,25 @@ A lost `Stop` is not caught here. The server sends no state update with it, so n
 
 Why both directions have one rule: decision `syncplay-state-contradicts-command` in [decisions.md](../decisions.md).
 
+### A Ready the server may have refused
+
+The server refuses a `Ready` from the wrong place in two steps. It sends a `Seek` to that member alone, then a `Waiting` update whose `Reason` is `Ready` to the whole group. The request itself succeeds either way, so a member whose `Seek` was lost believes its `Ready` was taken. The server keeps waiting for that member, and the group stays in `Waiting`. Before this rule it stayed there for good on a server up to 12.0. From 12.1 the server gives up after its wait limit of 30 s (`DefaultGroupWaitTimeout` in its `Group.cs`), each time this happens.
+
+The update names no member, so it can also be about another member's `Ready`. The group model treats it as its own only when it could be: `readySinceCommand` says a `Ready` of this member's went out with no command and no item change since. `syncPlayGroup.stateUpdated()` then calls `startWait()`, and the member owes one more `Ready`:
+
+- If this member was the refused one, the server refuses again and sends the `Seek` again.
+- If another member was, the server checks this `Ready` as it checks any. It takes one from a paused member at the point. With the group due to pause, it refuses one more than 500 ms from the point (`MaxPlaybackOffset`), even from a member that plays. A member that plays on after a stall can be that far off. The `Seek` it then gets brings it to the point.
+
+Each update owes one `Ready`, and `resendIsHeld()` sets the pace. The first goes at once. Any further one goes no sooner than `whereEveryMs` after the last, until a command or an item change. Each refusal also sends the update to the whole group, so with every `Seek` lost and no pace, a member would send both as fast as the round trip. Only this rule's `Ready` is held (`group.resendsReady`): one owed for a load, a `Seek` or a stall goes as soon as it is ready. The ask after a missed command keeps a pace of its own, so a member that also missed the group's own `Seek` can send both in that time.
+
+A new wait, rather than the old one kept open, means the result of a `Ready` still in flight cannot settle it. A `Seek` that did arrive clears `readySinceCommand`, so the update after it starts nothing.
+
+In a group of three or more, the correction of one member can draw an extra `Ready` from another Roku. It comes only from one that has had no command since its own `Ready`, which is mostly in a group due to pause. In a group due to resume that still waits for someone, the server answers an accepted `Ready` with a `Pause` to that member, and the command clears `readySinceCommand`.
+
+The manager logs `group may have refused this member's ready: it goes again` for each such update, with the group's state and the update's reason.
+
+The rule does not catch a `Seek` and its update both lost. That falls to the next section's rule, when the app sees a reconnect or an inbox gap.
+
 ### Frames lost around a reconnect or an inbox gap
 
 When a command and its state update are both lost, nothing arrives to contradict what the group model holds. The app sees two events that can mean such a loss:
@@ -368,7 +387,7 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A load in a group that never reaches a first frame, cause unknown.
 - A previous step right after a transcoding item's `Ready`.
 - A join whose frame never arrived, seen once.
-- A member that missed the corrective `Seek` the server answers its `Ready` with holds the whole group in `Waiting`. The state update after it carries a `Reason` of `Ready`, which every member also gets for another member's correction, so the missed `Seek` rule does not read it (reproduced in the simulator, 2026-12-23, not seen on a device).
+- A command that arrives late can hide a refused `Ready`. One sent before the refusal and delivered after this member's `Ready` went out clears `readySinceCommand`, so if the corrective `Seek` is then lost, the update after it starts nothing (read from the code and the group model, not reproduced in a simulator run).
 - A frame lost with neither a reconnect nor an inbox gap seen is still not caught in three cases: a `Stop`, the state updates of a wait this member caused, and an `Unpause` lost with its state update. One known path loses frames that way: a Companion plugin older than 0.3.0 does not deliver an unconfirmed batch again, so a lost poll answer takes its frames with it ([at-least-once delivery](remote-control-longpoll-contract.md#at-least-once-delivery)).
 - A member that lost a queue update keeps asking once the group plays the new item, because the answer names an item it does not hold (read from the code, not reproduced).
 - A group's stream restart after a real playback error has not been captured.

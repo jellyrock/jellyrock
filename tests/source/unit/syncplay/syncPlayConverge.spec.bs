@@ -715,6 +715,75 @@ namespace tests
       m.assertEqual(again.action.what, "ready")
     end function
 
+    @it("a Ready the server may have refused goes again, once for each Waiting update that says so")
+    function _()
+      player = m.pausedAt(m.at100s, "wait")
+      comparison = syncPlayConverge.newComparison()
+      comparison.group = m.seekGroup()
+      group = comparison.group
+      ready = m.decide(player, group, 10000&)
+      syncPlayConverge.applied(player, group, ready.action, 10000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      m.assertEqual(m.kindOf(m.decide(player, group, 10100&)), "")
+      syncPlayConverge.groupStateChanged(comparison, "Waiting", m.estimator(), 10200&, "Ready")
+      again = m.decide(player, group, 10200&)
+      m.assertEqual(m.kindOf(again), "report")
+      if isValid(again.action)
+        m.assertEqual(again.action.what, "ready")
+        syncPlayConverge.applied(player, group, again.action, 10200&)
+        syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+        m.assertEqual(m.kindOf(m.decide(player, group, 10300&)), "")
+      end if
+    end function
+
+    ' A member paused at the point of a group Seek, whose Ready went at 10000 and again at 10200,
+    ' after a Waiting update said the server may have refused it.
+    private function resentReady() as object
+      comparison = syncPlayConverge.newComparison()
+      comparison.player = m.pausedAt(m.at100s, "wait")
+      comparison.group = m.seekGroup()
+      m.sendReady(comparison, 10000&)
+      m.maybeRefused(comparison, 10200&)
+      m.sendReady(comparison, 10200&)
+      return comparison
+    end function
+
+    ' The comparison asks for a Ready now, and it goes out and arrives.
+    private sub sendReady(comparison as object, nowMs as longinteger)
+      ready = m.decide(comparison.player, comparison.group, nowMs)
+      m.assertEqual(m.kindOf(ready), "report", "at " + nowMs.toStr())
+      if not isValid(ready.action) then return
+      m.assertEqual(ready.action.what, "ready")
+      syncPlayConverge.applied(comparison.player, comparison.group, ready.action, nowMs)
+      syncPlayGroup.requestArrived(comparison.group, "report", "ready", comparison.group.report.id)
+    end sub
+
+    ' The Waiting update that follows a Ready the server refused.
+    private sub maybeRefused(comparison as object, nowMs as longinteger)
+      syncPlayConverge.groupStateChanged(comparison, "Waiting", m.estimator(), nowMs, "Ready")
+    end sub
+
+    @it("a Ready that may have been refused again waits its turn, and then goes")
+    function _()
+      comparison = m.resentReady()
+      m.maybeRefused(comparison, 10400&)
+      held = m.decide(comparison.player, comparison.group, 10400&)
+      m.assertEqual(m.kindOf(held), "")
+      dueAt& = 10200& + syncPlayConverge.defaultPolicy().whereEveryMs
+      m.assertEqual(held.wakeAtMs, dueAt&)
+      m.assertEqual(m.kindOf(m.decide(comparison.player, comparison.group, dueAt& - 1)), "")
+      m.sendReady(comparison, dueAt&)
+    end function
+
+    @it("a command between two such updates has the next Ready go at once again")
+    function _()
+      comparison = m.resentReady()
+      syncPlayGroup.command(comparison.group, m.cmd("Seek", 10500&, m.at100s))
+      m.sendReady(comparison, 10600&)
+      m.maybeRefused(comparison, 10800&)
+      m.sendReady(comparison, 10800&)
+    end function
+
     @it("a Ready that keeps failing is told to the viewer once")
     function _()
       player = m.pausedAt(m.at100s, "wait")
