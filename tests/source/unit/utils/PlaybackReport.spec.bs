@@ -155,6 +155,56 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("settling the server's answer against the player")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("drops an earlier play's conversion while the original file plays")
+    function _()
+      m.input.session = sessionForStream(m.input.session, false)
+      report = buildPlaybackReport(m.input)
+      m.assertEqual(report.status, "Direct playing")
+      m.assertInvalid(m.sectionById(report, "transcode"))
+      m.assertInvalid(m.sectionById(report, "reasons"))
+      m.assertEqual(m.rowValue(report, "video.codec"), "HEVC")
+      m.assertEqual(m.rowValue(report, "file.container"), "MKV")
+    end function
+
+    @it("leaves the session it was given unchanged")
+    function _()
+      sessionForStream(m.input.session, false)
+      m.assertNotInvalid(m.input.session.TranscodingInfo)
+    end function
+
+    @it("keeps the conversion of a converted stream")
+    function _()
+      m.input.session = sessionForStream(m.input.session, true)
+      report = buildPlaybackReport(m.input)
+      m.assertEqual(report.status, "Transcoding")
+      m.assertNotInvalid(m.sectionById(report, "transcode"))
+    end function
+
+    @it("takes a converted stream with no conversion listed as no answer yet")
+    function _()
+      m.assertInvalid(sessionForStream({}, true))
+      m.assertInvalid(sessionForStream({ TranscodingInfo: {} }, true))
+      m.input.session = sessionForStream({}, true)
+      m.assertEqual(buildPlaybackReport(m.input).status, "")
+    end function
+
+    @it("keeps a direct play's session that lists no conversion")
+    function _()
+      m.input.session = sessionForStream({}, false)
+      m.assertNotInvalid(m.input.session)
+      m.assertEqual(buildPlaybackReport(m.input).status, "Direct playing")
+    end function
+
+    @it("has no answer without a session")
+    function _()
+      m.assertInvalid(sessionForStream(invalid, true))
+      m.assertInvalid(sessionForStream(invalid, false))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("source → target pairing")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

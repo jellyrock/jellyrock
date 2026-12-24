@@ -672,14 +672,15 @@ sub onPlaybackInfoLoaded(event as object)
 
   data = event.getData()
   session = invalid
-  if isValid(data) then session = data.session
+  if isValid(data) then session = sessionForStream(data.session, m.view.isTranscoded)
 
   ' A FAILED fetch is not "the transcode ended", and telling them apart matters:
   ' an invalid session builds a report with no transcode section, which would trip
   ' the live-rows check below and stop the refresh permanently, one dropped
   ' request killing the dialog's updates for as long as it stays open. Skip the
   ' rebuild entirely and let the next tick try again; the dialog keeps showing the
-  ' last good figures, which is what it would show anyway.
+  ' last good figures, which is what it would show anyway. An answer
+  ' sessionForStream() turned down is skipped the same way.
   if not isValid(session) and isValid(m.reportDialog) then return
 
   report = buildPlaybackReport(playbackReportInputs(session))
