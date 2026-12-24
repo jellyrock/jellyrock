@@ -652,6 +652,9 @@ namespace syncPlayConverge
       ' for one on the new item and answer with a Seek to where the group stands.
       if ctx.loadPending = true then return invalid
       isHeld = resendIsHeld(group, policy, nowMs, result)
+      ' A press of the viewer's the server may not have heard goes first, as it does before the
+      ' ask below: the answer to a Ready is a command, which ends their ask.
+      if isViewerAskUndelivered(group) then isHeld = true
       if activity = "paused"
         ' A node its seeks left short of the group's point asks the group to come to where it
         ' stands, and holds its Ready while that ask is answered.
@@ -793,6 +796,7 @@ namespace syncPlayConverge
   ' --- helpers ---
 
   ' Whether the server may not have heard the viewer's own ask: it is in flight, or its last try failed.
+  ' The owed Ready and the ask for where the group is both wait on it.
   function isViewerAskUndelivered(group as object) as boolean
     if not isValid(group.viewerAsk) or group.ask.what <> group.viewerAsk.kind then return false
     return group.ask.state = "flight" or group.ask.state = "failed"

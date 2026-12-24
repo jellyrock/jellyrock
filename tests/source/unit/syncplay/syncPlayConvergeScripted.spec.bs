@@ -16,7 +16,8 @@ namespace tests
   '   - a command that never arrives, while its state update does;
   '   - a Ready the server refuses with a Seek that is lost;
   '   - a command and its state update both lost, and the app told that frames may be;
-  '   - a press of the viewer's the server never got, and then a reconnect.
+  '   - a press of the viewer's the server never got, and then a reconnect;
+  '   - a press of the viewer's the server never got, while the group waits for this member's Ready.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -530,6 +531,40 @@ namespace tests
       m.otherAsks(sim, "pause", 0&)
       tests.syncPlaySim.runUntil(sim, sim.now + 10000)
       m.assertFoundTheGroup(sim, "Paused", asks)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a press the server never got, while the group waits for this member's Ready")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' The stall's Ready and the press are both lost. The answer to the Ready is a command, and a
+    ' command ends the press.
+    @it("a pause lost after a stall: the Ready waits for it, and the group pauses")
+    @params(1000)
+    @params(4000)
+    @params(9000)
+    function _(linkDownMs as integer)
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      sim.script.losesRequests = true
+      lost = sim.counts.lostRequests
+      tests.syncPlaySim.runUntil(sim, sim.now + 500)
+      m.assertEqual(sim.player.activity, "playing", "activity before the press")
+      m.assertTrue(sim.group.owesReady, "owesReady before the press")
+      tests.syncPlaySim.push(sim, sim.now, { kind: "viewer", what: "pause" })
+      tests.syncPlaySim.runUntil(sim, sim.now + linkDownMs)
+      m.assertTrue(isValid(sim.group.viewerAsk), "viewerAsk as the link returns")
+      m.assertTrue(sim.group.owesReady, "owesReady as the link returns")
+      m.assertTrue(sim.counts.lostRequests - lost >= 2, "lostRequests")
+      m.assertEqual(sim.server.state, "Waiting", "server as the link returns")
+      sim.script.losesRequests = false
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Paused", "the group did not pause as the viewer asked")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertInvalid(sim.group.viewerAsk)
     end function
 
   end class

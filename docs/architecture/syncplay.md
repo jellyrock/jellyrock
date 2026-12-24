@@ -307,6 +307,7 @@ Two more recoveries share the `recoverSeeks` count. A node that reads playing bu
 - `Buffering` goes out once per load (`group.bufferingForLoad` against the player's `loadCount`), once per group `Seek`, and for a stall that outlasts `syncPlayPlayback.STALL_MS`.
 - `Ready` goes out from a paused node. A playing node reports `Ready` only when it plays on purpose: after a stall, in a playing group, or with nothing known.
 - No `Ready` goes out while the queue layer still owes the new item's load (`ctx.loadPending`). The node is on the item before, and the server would correct its position with a `Seek`.
+- No `Ready` goes out while a press of the viewer's may not have reached the server (`syncPlayConverge.isViewerAskUndelivered()`). The server answers a `Ready` with a command. A command ends the viewer's ask, so the press would never be sent again. The press goes again first (`askAction()`), and the `Ready` follows once its request arrives.
 - A `Ready` settles only the wait it was sent in (`waitCount`), and a result is matched to its try by number (`requestCount`). A late result from an earlier try changes nothing.
 - A failed request goes again while it is wanted. After `requestTries` the viewer is told once, and it keeps going every `retryEveryMs`. It never stops, because a `Ready` the server waits for holds the whole group.
 - A client-error status (400 to 499) to an ask counts as answered: the server heard it and said no (`SyncPlayManager.onRequestResult()`).
@@ -315,6 +316,7 @@ Two more recoveries share the `recoverSeeks` count. A node that reads playing bu
 ### The viewer's controls
 
 - A pause, play or seek is asked of the group (`SyncPlayManager.viewerAsk()`). The group model holds the ask until a command answers it. For a pause, `wants()` answers "paused" at once, and the comparison pauses the node as the viewer's own.
+- A command from the group ends an unanswered press, whether or not the server heard it. So a later command from another member wins over a press that was lost. The member's own `Ready` and its ask for where the group is both wait for the press instead.
 - The player writes the pause itself only when the ask cannot be sent (`viewerPause()` answers true).
 - A scrub sets `player.scrubbing`. The node pauses itself under the trick-play bar, and the comparison leaves it alone: no resume, hold or catch-up. The one write allowed is a seek to where the group stands.
 - OK on the bar posts the target to the group and writes nothing to the node. The group's `Seek` closes the bar. `VideoPlayerView`'s `groupSeekFallbackTimer` closes it when no `Seek` comes.
