@@ -31,6 +31,7 @@ import {
   commandChannelAvailable,
   findEpisodeWithNext,
   findMovie,
+  filmWithTrailer,
   findVideo,
   firstMovie,
   getBuffer,
@@ -241,6 +242,16 @@ describe('a failed request is never an empty result', () => {
   it('findVideo does not match a name that only contains the asked name', async () => {
     routes['/Items'] = [200, { Items: [{ Name: 'Test Film 2', Id: 'v2', RunTimeTicks: 42 }] }];
     await expect(findVideo(session(), 'Test Film')).resolves.toEqual({ id: '', runTimeTicks: 0 });
+  });
+
+  it('filmWithTrailer returns the first film with a trailer, or an empty id', async () => {
+    routes['/Items'] = [200, { Items: [{ Id: 'f1', LocalTrailerCount: 0 }, { Id: 'f2' }] }];
+    await expect(filmWithTrailer(session())).resolves.toBe('');
+    routes['/Items'][1].Items.push(
+      { Id: 'f3', LocalTrailerCount: 1 },
+      { Id: 'f4', LocalTrailerCount: 2 },
+    );
+    await expect(filmWithTrailer(session())).resolves.toBe('f3');
   });
 
   it('firstMovie skips the collections a grouping library lists in place of its movies', async () => {

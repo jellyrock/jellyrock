@@ -20,6 +20,7 @@ import {
   getLibraries,
   libraryIdFor,
   firstItemId,
+  filmWithTrailer,
 } from '../lib/jellyfin.js';
 import { seedHome, seedLibraryLanding, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
@@ -33,6 +34,7 @@ import {
   press,
   read,
   see,
+  settled,
   toast,
 } from '../lib/verbs.js';
 import {
@@ -101,6 +103,19 @@ it('open (bare id) lands on the details springboard', async () => {
     timeout: 25000,
     label: 'deep-link open -> ItemDetails(itemId)',
   });
+}, 90000);
+
+// A link's page gets its content before its id, unlike one opened from a library.
+it('a film opened by a link offers its trailer, and its page finishes loading', async (testCtx) => {
+  const id = await filmWithTrailer(session);
+  if (!id) testCtx.skip('the server has no film with a local trailer');
+  await castFromHome(
+    id,
+    fieldIs('itemId', (v) => v === id),
+    { timeout: 25000 },
+  );
+  await settled(itemDetails);
+  expect(await itemDetails.buttonIds()).toContain('trailerButton');
 }, 90000);
 
 // action=play: playback actually starts (the per-type quickplay engine).
