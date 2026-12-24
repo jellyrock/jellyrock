@@ -264,9 +264,11 @@
   screens:
     owed: No registry screen shows the button or its question
   unit:
-    owed: Specs cover the question and none covers the delete
-  rta:
-    owed: No test deletes an item
+    [
+      tests/source/unit/components/ItemDetailsDelete.spec.bs,
+      tests/source/unit/utils/itemDelete.spec.bs,
+    ]
+  rta: [tests/rta/specs/delete-item.spec.js]
 
 - id: refresh-details
   sees: Load an item's page again to see changes made on the server

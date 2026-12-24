@@ -1,0 +1,29 @@
+import "pkg:/source/utils/itemDelete.bs"
+
+namespace tests
+
+  @suite("itemDelete - what the answer to a delete means")
+  class ItemDeleteTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("outcomeOf()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("reads each status as gone, refused or unknown")
+    @params(200, "gone")
+    @params(204, "gone")
+    @params(404, "gone") ' something else deleted it first
+    @params(302, "refused")
+    @params(401, "refused")
+    @params(403, "refused")
+    @params(500, "refused")
+    @params(503, "refused")
+    @params(502, "unknown") ' the proxy lost the server
+    @params(504, "unknown") ' the proxy gave up waiting
+    function _(statusCode, expected)
+      m.assertEqual(itemDelete.outcomeOf(statusCode), expected)
+    end function
+
+  end class
+
+end namespace

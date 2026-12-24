@@ -117,13 +117,14 @@ The app has one scene for its whole life, `components/JRScene.xml`, which extend
 | `exit` | bool | Set true to close the app. |
 | `userMenuAction` | string | Set from the overhang's user dropdown, on Home, Settings and Search (relayed by `JRScene.onOverhangUserMenuAction`); `main.bs` passes it to `handleMenuAction()`. |
 | `preLoginIntent` | string | A sign-in screen sets it; `main.bs` passes it to `handlePreLoginIntent()`. |
-| `contentVersion` | int | Bumped when a view changes server content (an item delete). A grid suspended under it reloads on resume when the number differs. |
+| `contentVersion` | int | Bumped when the app changes server content (an item delete, once the server has answered or can't be reached). A grid suspended under it reloads on resume when the number differs. |
 | `favoritesVersion` | int | Bumped by every favorite toggle, through `favorites.request()`. A grid that lists favorites (the Favorites tab, or the Favorites filter) reloads on resume, and when the options dialog closes, when the number differs. |
 | `testToast` | string | Shows a test toast when set from the console (see [`debug-tools.md`](debug-tools.md)). |
 
 Its `callFunc` functions:
 
 - `setBackgroundImage(uri, isAnimated, forceBackdrop, owner)`, `refreshBackdropSetting()` and `showToast(message, type)`.
+- `deleteItem(itemId, deleteWait)`, for `ItemDetails`: sends the delete and ends the wait with its answer. The scene owns the request, so leaving the page cannot drop a delete the viewer confirmed.
 - The router bridge, for main-thread code in `main.bs`, `loginRouter.bs` and `replayRoute.bs`: `routerNavigate`, `resolveDeepLink`, `reloadRoutedHome`, `resetRouter` and `routerGoBack`. Main-thread code cannot call the `sgrouter` functions itself, because they run on the render thread.
 
 ### What `JRScene.bs` does

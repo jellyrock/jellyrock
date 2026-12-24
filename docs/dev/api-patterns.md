@@ -69,7 +69,7 @@ SubmitSideEffect(favorites.request(itemId, true, m.top.getScene()))
 
 It returns at once, runs after any writes sent before it, and gives no response. A favorite is built through `favorites.request()`, never `BuildMarkFavoriteRequest()` directly, so the grids that list favorites learn the list changed; the `no-direct-favorite-request` plugin fails the build otherwise.
 
-**Use it when** you write (POST, DELETE) and don't need the response: marking an item played or a favorite, deleting, reporting playback state.
+**Use it when** you write (POST, DELETE) and don't need the response: marking an item played or a favorite, reporting playback state. A write the viewer waits on needs its answer, so it uses pattern 1: `JRScene.deleteItem()` deletes an item, and its page closes only once the item is gone.
 
 ### Pattern 4: Dedicated Task (not the Jellyfin API)
 

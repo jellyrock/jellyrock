@@ -1,0 +1,22 @@
+' What the server's answer to deleting an item means (JRScene.deleteItem).
+namespace itemDelete
+
+  enum Outcome
+    GONE = "gone" ' the item is not on the server any more
+    REFUSED = "refused" ' the item is still there
+    UNKNOWN = "unknown" ' nobody can tell: the server may still finish the delete
+  end enum
+
+  ' The outcome of a delete the server, or a proxy in front of it, answered with `statusCode`.
+  ' 404 means something else deleted the item first. 502 and 504 are a proxy's own answers: it
+  ' lost the server or gave up waiting for it, so the delete may be going on behind it.
+  '
+  ' @return {string} an Outcome
+  function outcomeOf(statusCode as integer) as string
+    if statusCode >= 200 and statusCode < 300 then return Outcome.GONE
+    if statusCode = 404 then return Outcome.GONE
+    if statusCode = 502 or statusCode = 504 then return Outcome.UNKNOWN
+    return Outcome.REFUSED
+  end function
+
+end namespace

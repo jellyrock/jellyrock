@@ -43,9 +43,10 @@ export async function removeViewer(admin) {
 
 /**
  * A new account, hidden from the sign-in screen, and its session. It replaces the one an earlier
- * case or a killed run left. Call `removeViewer()` when the spec ends.
+ * case or a killed run left. Call `removeViewer()` when the spec ends. `rights` are fields of
+ * Jellyfin's user policy to set on it, such as `{ EnableContentDeletion: true }`.
  */
-export async function newViewer(admin) {
+export async function newViewer(admin, rights = {}) {
   await removeViewer(admin);
   const headers = { ...tokenHeader(admin.token), 'Content-Type': 'application/json' };
   const username = sessionDeviceId(ROLE);
@@ -56,6 +57,7 @@ export async function newViewer(admin) {
   });
   await postJson(`${admin.serverUrl}/Users/${user.Id}/Policy`, headers, {
     ...user.Policy,
+    ...rights,
     IsHidden: true,
   });
   return authenticate({ url: admin.serverUrl, username, password }, { role: ROLE });
