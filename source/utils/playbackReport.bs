@@ -77,7 +77,9 @@ function buildPlaybackReport(input as object) as object
   subtitleStream = findStreamByIndex(streams, input.subtitleStreamIndex, "subtitle")
 
   transcoding = invalid
-  if isValid(input.session) then transcoding = input.session.TranscodingInfo
+  ' The server lists a conversion on the device's session, not on a play, so one left
+  ' running by an earlier play shows up there too. The player knows which it is playing.
+  if isValid(input.session) and isBooleanTrue(input.isTranscoded) then transcoding = input.session.TranscodingInfo
   ' An empty TranscodingInfo AA is not a transcode. The server sends one only
   ' while an ffmpeg job exists, but a defensive read of `.Count()` costs nothing
   ' and a zero-key AA would otherwise render an entire empty Transcode section.

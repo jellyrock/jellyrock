@@ -798,6 +798,7 @@ function playbackReportInputs(session as dynamic) as object
     ' (an MP4-family file, or several tracks muxed into one HLS variant). The app
     ' cannot select one then, so buildPlaybackReport decides which track it can name.
     audioTracksUnlisted: not isBooleanTrue(m.view.isTranscoded) and not isValidAndNotEmpty(m.view.availableAudioTracks),
+    isTranscoded: m.view.isTranscoded,
     isShortcut: m.view.isShortcut
   }
 end function

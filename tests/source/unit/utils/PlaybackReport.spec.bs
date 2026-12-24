@@ -49,6 +49,7 @@ namespace tests
         playheadSeconds: 300,
         previousCompletion: invalid,
         audioStreamIndex: 2,
+        isTranscoded: true,
         subtitleStreamIndex: 3,
         settings: { playbackPreserveDovi: true },
         apiVersion: 2,
@@ -152,6 +153,17 @@ namespace tests
       m.assertEqual(report.status, "Direct playing")
       m.assertInvalid(m.sectionById(report, "transcode"))
       m.assertInvalid(m.sectionById(report, "reasons"))
+    end function
+
+    @it("ignores a conversion the session still lists while the original file plays")
+    function _()
+      m.input.isTranscoded = false
+      report = buildPlaybackReport(m.input)
+      m.assertEqual(report.status, "Direct playing")
+      m.assertInvalid(m.sectionById(report, "transcode"))
+      m.assertInvalid(m.sectionById(report, "reasons"))
+      m.assertEqual(m.rowValue(report, "video.codec"), "HEVC")
+      m.assertEqual(m.rowValue(report, "file.container"), "MKV")
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
