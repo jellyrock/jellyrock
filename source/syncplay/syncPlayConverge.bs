@@ -18,6 +18,7 @@
 '   5. The server's picture of this member is closed with one report at a time: Buffering for a
 '      load, a group seek or a stall, Ready when it is over. A Ready the server may have refused
 '      goes again: the first at once, any further one at a pace until a command or item change.
+'      A press of the viewer's the server may not have heard goes before a Ready, for a limited time.
 '   6. A request that failed goes again for as long as it is wanted; after a few tries the
 '      viewer is told once, and it keeps going at a slower pace.
 '   7. When nothing says where the group is, this member asks with a Ready, which the server
@@ -652,6 +653,9 @@ namespace syncPlayConverge
       ' for one on the new item and answer with a Seek to where the group stands.
       if ctx.loadPending = true then return invalid
       isHeld = resendIsHeld(group, policy, nowMs, result)
+      ' A press of the viewer's the server may not have heard goes first, as it does before the
+      ' ask below: the answer to a Ready is a command, which ends their ask.
+      if pressHoldsReady(group, policy) then isHeld = true
       if activity = "paused"
         ' A node its seeks left short of the group's point asks the group to come to where it
         ' stands, and holds its Ready while that ask is answered.
@@ -793,9 +797,19 @@ namespace syncPlayConverge
   ' --- helpers ---
 
   ' Whether the server may not have heard the viewer's own ask: it is in flight, or its last try failed.
+  ' The ask for where the group is waits on it, and the owed Ready does for a time (pressHoldsReady).
   function isViewerAskUndelivered(group as object) as boolean
     if not isValid(group.viewerAsk) or group.ask.what <> group.viewerAsk.kind then return false
     return group.ask.state = "flight" or group.ask.state = "failed"
+  end function
+
+  ' Whether the owed Ready still waits for a press the server may not have heard. It waits out the
+  ' press's usual tries, and after them it goes out only beside a slower try, so the press is on its
+  ' way whichever arrives first. It never waits for good: the whole group waits for that Ready, and
+  ' a waiting server answers a pause with no command, so its reply may be all that says it arrived.
+  function pressHoldsReady(group as object, policy as object) as boolean
+    if not isViewerAskUndelivered(group) then return false
+    return group.ask.state = "failed" or group.ask.tries <= policy.requestTries
   end function
 
   ' Whether a request has failed as many times in a row as it is tried before the viewer hears.
