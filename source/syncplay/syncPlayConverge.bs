@@ -283,6 +283,7 @@ namespace syncPlayConverge
         group.landingAsked = true
         group.landingAsks++
         group.landingAskAtMs = nowMs
+        group.landingAskTicks = action.positionTicks
       end if
     else if kind = "notice"
       if action.what = "outOfStep"
