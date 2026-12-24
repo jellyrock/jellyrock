@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (details) Offer the trailer on a film opened by a link ([#1718](https://github.com/jellyrock/jellyrock/pull/1718)) by [@cewert](https://github.com/cewert)
 - (syncplay) Keep a pause pressed while the group waits on a member ([#1715](https://github.com/jellyrock/jellyrock/pull/1715)) by [@cewert](https://github.com/cewert)
 - (playback) Show the right play method in Playback Info ([#1714](https://github.com/jellyrock/jellyrock/pull/1714)) by [@cewert](https://github.com/cewert)
 - (syncplay) Free a group stuck waiting after a lost correction ([#1712](https://github.com/jellyrock/jellyrock/pull/1712)) by [@cewert](https://github.com/cewert)
