@@ -337,6 +337,8 @@ The app logs its playback reports only at debug level, so a console at info leve
 
 The console shows what arrived, not what is missing. Compare it with a passing run's console before you name a cause.
 
+When every case after some point fails with `Failed to connect to Roku`, look for a `Compiling 'JellyRock'` line between the run's own launches. One you cannot match to the run is an install from somewhere else, and it replaced the app under test. Run `npm run rta:restore`, then run the suite again before you blame the code.
+
 The file holds auth tokens the app printed. It lives in your private device state folder. Never paste it into an issue, a PR or any public place; cut out the lines you need and check them first.
 
 ## One run across several servers
@@ -446,6 +448,8 @@ npm run rta:probe:fast -- <name>   # skip the build and deploy
 A probe runs through the same runner as a spec: it takes the device lock, restores the registry and reads through the same setup, so a read uses the base a spec's would. Write it with screens and verbs, as a spec is written. `tests/rta/probes/` is gitignored except the example, ESLint skips it, and the run ledger records the run as `rta:probe`, which a flake baseline never counts. When the question becomes a check worth keeping, move it to `tests/rta/specs/` as a spec.
 
 To make a playing video reload in place, call the player's own function: ``odc.callFunc({ keyPath: `#${itemId}`, funcName: 'reloadAtCurrentPosition', funcParams: [] })``. It runs the same `reloadInPlace()` as the restart that re-encodes the video, so you need no film that overflows the buffer.
+
+When the answer needs prints inside the app's own code, add them on top of a commit and save them as a patch outside the repository (`git diff > <file>`), so you can apply them again. After the run, take them out with `git checkout -- components source`, which drops every uncommitted change in those folders, and check that `git status` is clean before you commit anything.
 
 When a probe needs a clip your test server lacks, add it to a scratch copy of the server's files and run that copy as a second server, so nothing in the original changes.
 
