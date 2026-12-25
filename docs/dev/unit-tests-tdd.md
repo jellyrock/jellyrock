@@ -97,7 +97,7 @@ Say you are adding a `getDisplaySetting()` function:
 
 ### Choose by file
 
-For day-to-day work, list the files in `bsconfig-tdd.json`. It is faster than annotations and leaves the test code alone.
+For day-to-day work, list the files in `bsconfig-tdd.json`. It is faster than annotations and leaves the test code alone. The pass count covers every spec in that list, so read the list before you report a count for one suite.
 
 ### `@only` for a quick debug
 
