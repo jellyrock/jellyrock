@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Bring a member paused past the group back to it ([#1731](https://github.com/jellyrock/jellyrock/pull/1731)) by [@cewert](https://github.com/cewert)
 - (playback) Start converted live channels sooner ([#1728](https://github.com/jellyrock/jellyrock/pull/1728)) by [@cewert](https://github.com/cewert)
 - (syncplay) Tell a member stalled at the group's start in time ([#1727](https://github.com/jellyrock/jellyrock/pull/1727)) by [@cewert](https://github.com/cewert)
 - (details) Wait for a delete to finish, and say when it fails ([#1721](https://github.com/jellyrock/jellyrock/pull/1721)) by [@cewert](https://github.com/cewert)
