@@ -132,6 +132,12 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // `ExtrasRowList.loadParts` sets it to the item's id when `ItemDetails` loads the rows, and
   // nothing clears it: terminal for that content. Read against the app source 2026-12-24.
   '#extrasGrid.parentId',
+  // Not an app field: the server's list of recordings in progress. A recording stays listed until
+  // the spec deletes its timer. Terminal, not a pulse. Read against Jellyfin 12.4 2026-12-25.
+  'LiveTv.Recordings',
+  // Not an app field: the server's running time of a finished recording, which it keeps once it
+  // has read the file. Terminal, not a pulse. Read against Jellyfin 12.4 2026-12-25.
+  'Items.RunTimeTicks',
   // Not an app field: `scripts/capture-screenshots.js` injects this Poster over ODC and
   // waits for its image to decode. Roku's docs (dev-doc v2.0,
   // REFERENCES/scenegraph/renderable-nodes/poster.md) define `loadStatus` as READ_ONLY

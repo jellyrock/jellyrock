@@ -623,7 +623,8 @@ async function inspectFixture(timeoutMs) {
     let videos;
     const someVideo = async (test) => {
       videos ??= (await items({ includeItemTypes: 'Video', fields: 'MediaStreams' })).Items.map(
-        ({ MediaStreams = [] }) => ({
+        ({ Container, MediaStreams = [] }) => ({
+          container: Container,
           picture: MediaStreams.find((stream) => stream.Type === 'Video') ?? {},
           audio: MediaStreams.filter((stream) => stream.Type === 'Audio'),
         }),
@@ -642,6 +643,18 @@ async function inspectFixture(timeoutMs) {
       someVideo(({ picture }) => picture.IsAnamorphic === true),
     );
     await check('hdr-video', () => someVideo(({ picture }) => picture.VideoRange === 'HDR'));
+    // Profile 8.1, which a Roku plays as Dolby Vision once the server repackages it.
+    const dolbyVision = ({ VideoRangeType, DvProfile }) =>
+      VideoRangeType === 'DOVIWithHDR10' && DvProfile === 8;
+    await check('dolby-vision-mkv-video', () =>
+      someVideo(({ container, picture }) => container === 'mkv' && dolbyVision(picture)),
+    );
+    await check('dolby-vision-dvh1-video', () =>
+      someVideo(({ picture }) => picture.CodecTag === 'dvh1' && dolbyVision(picture)),
+    );
+    await check('invalid-dolby-vision-video', () =>
+      someVideo(({ picture }) => picture.VideoRangeType === 'DOVIInvalid'),
+    );
     await check('surround-videos', async () => {
       for (const codec of ['ac3', 'eac3', 'dts']) {
         if (!(await someVideo(({ audio }) => audio.some(surround(codec))))) return false;
@@ -665,6 +678,41 @@ async function inspectFixture(timeoutMs) {
         );
       }),
     );
+    // The link's own server must answer too: the app plays the link from there.
+    await check('stream-link', async () => {
+      const linked = await items({ includeItemTypes: 'Video', fields: 'MediaSources' });
+      const sources = linked.Items.flatMap(({ MediaSources = [] }) => MediaSources);
+      const link = sources.find((source) => source.IsRemote && source.Protocol === 'Http');
+      if (!link) return false;
+      const { origin, pathname } = new URL(link.Path);
+      const playlist = await requestFrom(origin, timeoutMs)(pathname, { format: 'bytes' });
+      return new TextDecoder().decode(playlist).startsWith('#EXTM3U');
+    });
+    // The test server's name for a channel that sends a few seconds of video and then nothing.
+    await check('channel-that-stops', async () => {
+      const channels = await list('/LiveTv/Channels', {
+        userId: session.userId,
+        enableTotalRecordCount: true,
+      });
+      for (const { Id } of channels.Items) {
+        const info = await get(`/Items/${encodeURIComponent(Id)}/PlaybackInfo`, {
+          userId: session.userId,
+        });
+        requireValid(Array.isArray(info?.MediaSources));
+        if (info.MediaSources.some(({ Path }) => /\/channel-that-stops(\?|$)/.test(Path ?? ''))) {
+          return true;
+        }
+      }
+      return false;
+    });
+    await check('finished-recording', async () => {
+      const recordings = await list('/LiveTv/Recordings', {
+        userId: session.userId,
+        isInProgress: false,
+        enableTotalRecordCount: true,
+      });
+      return recordings.Items.some((recording) => positive(recording.RunTimeTicks));
+    });
     const tracks = async () => {
       if (audio) return audio;
       const data = await items({ includeItemTypes: 'Audio', fields: 'MediaSources' });

@@ -80,11 +80,19 @@ const SEGMENT_TYPES = ['Commercial', 'Intro', 'Outro', 'Preview', 'Recap', 'Unkn
 const segments = (types) => list(types.map((Type) => item(`segment-${Type}`, { Type })));
 const isVideoRead = (query) =>
   query.includeItemTypes === 'Video' && query.fields === 'MediaStreams';
+const isLinkRead = (query) => query.includeItemTypes === 'Video' && query.fields === 'MediaSources';
+const LINK_PATH = '/link.m3u8';
+const linkedVideo = (source) => list([item('linked', { MediaSources: [item('source', source)] })]);
 const video = (picture, ...sound) => ({
   MediaStreams: [
     { Type: 'Video', ...picture },
     ...sound.map((stream) => ({ Type: 'Audio', Channels: 6, ...stream })),
   ],
+});
+const DOLBY_VISION = { VideoRangeType: 'DOVIWithHDR10', DvProfile: 8 };
+const dolbyVision = (Container, picture) => ({
+  Container,
+  ...video({ Codec: 'hevc', ...DOLBY_VISION, ...picture }),
 });
 const VIDEOS = {
   mpeg2: video({ Codec: 'mpeg2video' }),
@@ -93,6 +101,9 @@ const VIDEOS = {
   hevcLevel: video({ Codec: 'hevc', Level: 186 }),
   anamorphic: video({ Codec: 'h264', IsAnamorphic: true }),
   hdr: video({ Codec: 'hevc', VideoRange: 'HDR' }),
+  doviMkv: dolbyVision('mkv'),
+  doviDvh1: dolbyVision('mp4', { CodecTag: 'dvh1' }),
+  doviInvalid: dolbyVision('mp4', { VideoRangeType: 'DOVIInvalid' }),
   ac3: video({}, { Codec: 'ac3' }),
   eac3: video({}, { Codec: 'eac3' }),
   dts: video({}, { Codec: 'dts' }),
@@ -128,6 +139,11 @@ async function fixture(run, override = () => false) {
     const send = (body, status = 200) =>
       res.writeHead(status).end(Buffer.isBuffer(body) ? body : JSON.stringify(body));
     if (override(call, send, res)) return;
+    const channel = /^\/Items\/([a-d])\/PlaybackInfo$/.exec(path)?.[1];
+    if (channel) {
+      const source = channel === 'd' ? '/channel-that-stops?n=4' : '/channel';
+      return send({ MediaSources: [{ Path: `http://tuner.invalid${source}` }] });
+    }
     switch (path) {
       case '/Users/Public':
         return send([item(ID, { Name: USER, HasPassword: false })]);
@@ -140,6 +156,10 @@ async function fixture(run, override = () => false) {
         return send(list(VIEWS.map((type) => item(type, { CollectionType: type }))));
       case '/Branding/Configuration':
         return send({ SplashscreenEnabled: true });
+      case LINK_PATH:
+        return send(Buffer.from('#EXTM3U\n'));
+      case '/LiveTv/Recordings':
+        return send(list([item('recording', { RunTimeTicks: 600000000 })]));
       case '/LiveTv/Channels':
         return send(list(['a', 'b', 'c', 'd'].map((id) => item(id))));
       case '/LiveTv/Programs':
@@ -166,6 +186,10 @@ async function fixture(run, override = () => false) {
         }
         if (query.includeItemTypes === 'Folder') return send(list([item('folder')]));
         if (isVideoRead(query)) return send(videos());
+        if (isLinkRead(query)) {
+          const Path = `http://127.0.0.1:${server.address().port}/synthetic-fixture${LINK_PATH}`;
+          return send(linkedVideo({ IsRemote: true, Protocol: 'Http', Path }));
+        }
         if (query.includeItemTypes === 'Video') return send(list([item('home-video')]));
         if (query.includeItemTypes === 'Photo' && query.parentId === 'homevideos') {
           return send(list([item('photo-1', { CameraMake: 'Make', CameraModel: 'Model' })]));
@@ -303,7 +327,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(61);
+      expect(Object.keys(outcomes(result))).toHaveLength(67);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -315,7 +339,11 @@ describe('RTA preflight on a loopback fixture', () => {
         /Client="JellyRock-rta-preflight".*DeviceId="jellyrock-rta-preflight-/,
       );
       expect(JSON.parse(authCall.requestBody)).toEqual({ Username: USER, Pw: '' });
-      for (const call of calls.slice(2))
+      // The link is another server's to answer, so it is asked with no token.
+      const linkCall = calls.find((call) => call.path === LINK_PATH);
+      expect(linkCall).toBeDefined();
+      expect(linkCall.authorization).toBeUndefined();
+      for (const call of calls.slice(2).filter((each) => each !== linkCall))
         expect(call.authorization).toBe(`MediaBrowser Token="${TOKEN}"`);
       expect(calls.find((call) => call.path === '/LiveTv/Programs').query).toMatchObject({
         userId: ID,
@@ -706,6 +734,29 @@ describe('RTA preflight on a loopback fixture', () => {
       }),
     ],
     ['favorite-kinds', (query) => query.includeItemTypes === 'Series', list([])],
+    ['dolby-vision-mkv-video', isVideoRead, videos({ doviMkv: dolbyVision('mp4') })],
+    [
+      'dolby-vision-mkv-video',
+      isVideoRead,
+      videos({ doviMkv: dolbyVision('mkv', { VideoRangeType: 'DOVIInvalid' }) }),
+    ],
+    [
+      'dolby-vision-mkv-video',
+      isVideoRead,
+      videos({ doviMkv: dolbyVision('mkv', { DvProfile: 7 }) }),
+    ],
+    [
+      'dolby-vision-dvh1-video',
+      isVideoRead,
+      videos({ doviDvh1: dolbyVision('mp4', { CodecTag: 'hvc1' }) }),
+    ],
+    ['invalid-dolby-vision-video', isVideoRead, videos({ doviInvalid: dolbyVision('mp4') })],
+    [
+      'stream-link',
+      isLinkRead,
+      linkedVideo({ IsRemote: false, Protocol: 'Http', Path: 'http://link.invalid/' }),
+    ],
+    ['stream-link', isLinkRead, linkedVideo({ IsRemote: true, Protocol: 'File', Path: '/media' })],
   ])('reports %s missing when the server lacks it', async (name, matches, reply) => {
     await fixture(
       async ({ env }) => {
@@ -731,6 +782,32 @@ describe('RTA preflight on a loopback fixture', () => {
       ({ path }, send) => {
         if (path !== '/Branding/Configuration') return false;
         send({ SplashscreenEnabled: false });
+        return true;
+      },
+    );
+  });
+
+  const playbackInfo = ({ path }) => path.endsWith('/PlaybackInfo');
+  const recordingsRead = ({ path }) => path === '/LiveTv/Recordings';
+  it.each([
+    ['stream-link', ({ path }) => path === LINK_PATH, Buffer.from('<html></html>')],
+    [
+      'channel-that-stops',
+      playbackInfo,
+      { MediaSources: [{ Path: 'http://tuner.invalid/channel' }] },
+    ],
+    ['finished-recording', recordingsRead, list([])],
+    ['finished-recording', recordingsRead, list([item('recording', {})])],
+  ])('reports %s missing when the reply does not hold it', async (name, matches, reply) => {
+    await fixture(
+      async ({ env }) => {
+        const result = await cli(env);
+        expect(result.code).toBe(1);
+        expect(outcomes(result)).toMatchObject({ [name]: 'missing', logout: 'pass' });
+      },
+      (call, send) => {
+        if (!matches(call)) return false;
+        send(reply);
         return true;
       },
     );
