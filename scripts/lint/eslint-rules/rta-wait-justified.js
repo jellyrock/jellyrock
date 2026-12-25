@@ -129,6 +129,9 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // `openFirstGridTileDetail`, whose three callers open Series / MusicAlbum |
   // MusicArtist / Playlist, so that branch is unreachable from it.
   '#extrasGrid.type',
+  // `ExtrasRowList.loadParts` sets it to the item's id when `ItemDetails` loads the rows, and
+  // nothing clears it: terminal for that content. Read against the app source 2026-12-24.
+  '#extrasGrid.parentId',
   // Not an app field: `scripts/capture-screenshots.js` injects this Poster over ODC and
   // waits for its image to decode. Roku's docs (dev-doc v2.0,
   // REFERENCES/scenegraph/renderable-nodes/poster.md) define `loadStatus` as READ_ONLY
@@ -195,6 +198,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // loads), and only a user-data refresh (`onRefreshItemDetailsData`) sets it true again, then
   // back. Terminal for the screen, not a pulse. Read against the app source 2026-12-01.
   '#resumeButton.isLoading',
+  // `ItemDetails.setupButtons` appends the Delete button when the item may be deleted. Only its
+  // next run removes it, and adds it again in the same call, so it holds: terminal, not a pulse.
+  // Read against the app source 2026-12-24.
+  '#deleteButton.id',
   // `JRTabBar.onTabReady` sets it true once every tab has sized, and only a tabs change that
   // rebuilds the tabs sets it false again: terminal for a given set of tabs. Read against the
   // app source 2026-11-12. `tab-strip.spec.js` waits on it after setting the tabs.

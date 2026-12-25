@@ -18,10 +18,10 @@
  *  - viewer: optional rights, fields of Jellyfin's user policy. The screen is then drawn as an
  *           account made for it, which sees what the consumer's own account sees plus those
  *           rights, and is switched off after the screen and replaced by the next one, so no right is
- *           left on a shared account.
+ *           left on a shared account. Its Home also lists libraries that account hides.
  *  - viewerOptional: true beside `viewer` for a screen that is also worth drawing without it.
  *           Where no account can be made, the screen is drawn as the consumer's own account
- *           in place of being skipped.
+ *           in place of being skipped. `DELETE_RIGHT` below is both fields for the Delete button.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -43,8 +43,12 @@ import {
   favoriteIds,
   getUserData,
   markUnplayed,
+  postJson,
   favoritesFixtureIds,
+  deleteRequest,
   genreItemNames,
+  getJson,
+  getLibraries,
   libraryIdFor,
   secondsToTicks,
   setExactFavorites,
@@ -53,6 +57,7 @@ import {
   manageSubtitlesOffered,
   movieWithBothSubtitles,
   searchSubtitles,
+  tokenHeader,
   trickplayAvailable,
 } from './lib/jellyfin.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
@@ -110,15 +115,11 @@ async function assertUserSelect() {
   });
 }
 
-/**
- * `movieDetails`: wait until the details screen draws the Resume button, the state
- * `RESUME_FIXTURE` set up. `ItemDetails.manageResumeButton` builds it on content load and
- * clears its `isLoading` once the resume position is known; only a user-data refresh
- * removes it, so `false` holds. Read against the app source 2026-12-01. Skipped without the
- * hero, which the fixture does not touch either.
- */
-async function assertResumeButton(ctx) {
-  if (!ctx?.heroId) return;
+/** Wait until the details screen draws its Resume button (`#resumeButton`). */
+async function waitResumeButton() {
+  // `ItemDetails.manageResumeButton` builds it on content load and clears its `isLoading` once
+  // the resume position is known; only a user-data refresh sets it again, so `false` holds.
+  // Read against the app source 2026-12-01.
   await waitFor('#resumeButton.isLoading', (v) => v === false, {
     label: 'details Resume button drawn',
     timeout: 15000,
@@ -127,19 +128,83 @@ async function assertResumeButton(ctx) {
 }
 
 /**
- * `movieDetails`: the Resume button, and the Delete button too when the screen is drawn as an
- * account made for it, which may delete. Focus stays where the nav left it.
+ * `movieDetails`: the Resume button, the state `RESUME_FIXTURE` set up. Skipped without the
+ * hero, which the fixture does not touch either.
  */
+async function assertResumeButton(ctx) {
+  if (!ctx?.heroId) return;
+  await waitResumeButton();
+}
+
+/**
+ * The Delete button, when the screen is drawn as an account made for it, which may delete.
+ * Focus stays where the nav left it.
+ */
+async function assertDeleteButton(ctx) {
+  if (!ctx?.viewer) return;
+  await waitFor('#deleteButton.id', (id) => id === 'deleteButton', {
+    label: 'details Delete button drawn',
+    timeout: 15000,
+    read: getActiveVal,
+  });
+}
+
+/** `movieDetails`: the Resume button, and the Delete button too. */
 async function assertMovieDetails(ctx) {
   await assertResumeButton(ctx);
-  if (!ctx?.viewer) return;
-  const id = await getActiveVal('#deleteButton.id');
-  if (id !== 'deleteButton') {
-    // A plain throw: it names its own cause, with no wait that timed out.
-    // eslint-disable-next-line no-restricted-syntax
-    throw new Error(`movie details: no Delete button for an account that may delete (read ${id})`);
-  }
+  await assertDeleteButton(ctx);
 }
+
+/**
+ * The numbered episodes of the show `navSeriesDetails` opens: the first series by `SortName`
+ * in the TV library. Specials are left out. Empty when there is no such library or show.
+ */
+async function firstShowEpisodes(ctx) {
+  const libraryId = libraryIdFor(ctx.libraries, 'tvshows');
+  if (!libraryId) return [];
+  const { serverUrl, userId, token } = ctx.session;
+  const items = async (path) =>
+    (await getJson(`${serverUrl}${path}`, tokenHeader(token))).Items ?? [];
+  const [show] = await items(
+    `/Items?userId=${userId}&parentId=${libraryId}&includeItemTypes=Series` +
+      '&recursive=true&sortBy=SortName&limit=1',
+  );
+  if (!show) return [];
+  const episodes = await items(`/Shows/${show.Id}/Episodes?userId=${userId}`);
+  return episodes.filter((e) => e.ParentIndexNumber > 0 && e.IndexNumber > 0);
+}
+
+/**
+ * The `setup` of the show, season and episode pages: the show's first episode is watched, so
+ * the pages show a viewing history (the tick, and Resume on the show). It writes only to an
+ * account made for the screen, never to a shared one, so there is no `teardown`: the account
+ * is switched off after the screen.
+ */
+async function markFirstEpisodeWatched(ctx) {
+  if (!ctx?.viewer) return;
+  const [first] = await firstShowEpisodes(ctx);
+  if (!first) return;
+  await setPlaybackPosition(ctx.session, first.Id, 0, {
+    played: true,
+    playCount: 1,
+    lastPlayedDate: new Date().toISOString(),
+  });
+}
+
+/**
+ * `seriesDetails`: the Delete button, and the Resume button when the account made for it has a
+ * next episode to resume.
+ */
+async function assertSeriesDetails(ctx) {
+  if (ctx?.viewer && (await firstShowEpisodes(ctx)).length > 1) await waitResumeButton();
+  await assertDeleteButton(ctx);
+}
+
+/**
+ * Spread into each entry whose page shows Delete: the screen is drawn as an account that may
+ * delete, and as the usual account where none can be made.
+ */
+const DELETE_RIGHT = { viewer: { EnableContentDeletion: true }, viewerOptional: true };
 
 /** Server-select screen is ready once the server picker has rendered its servers. */
 async function assertServerSelect() {
@@ -300,7 +365,18 @@ const vw = (
   nav,
   collectionType,
   landing,
-  { group, caption, assert, columns, titles, requires } = {},
+  {
+    group,
+    caption,
+    assert,
+    columns,
+    titles,
+    requires,
+    viewer,
+    viewerOptional,
+    setup,
+    teardown,
+  } = {},
 ) => ({
   name,
   state: 'home',
@@ -314,6 +390,10 @@ const vw = (
   capture: { eligible: true, group, caption },
   ...(assert ? { assert } : {}),
   ...(requires ? { requires } : {}),
+  ...(viewer ? { viewer } : {}),
+  ...(viewerOptional ? { viewerOptional } : {}),
+  ...(setup ? { setup } : {}),
+  ...(teardown ? { teardown } : {}),
 });
 
 /**
@@ -395,6 +475,74 @@ export const PLAYBACK_FIXTURE = {
 };
 
 /**
+ * `libraries` as the made account reaches them, in the same order. Jellyfin gives each account
+ * its own Playlists library, so an id the account lacks is swapped for its library of that type.
+ * The rest stay: its own list also holds libraries the usual account hides, because hiding one
+ * is a personal setting that is not copied, and `libraryIdFor` takes the first of a type.
+ */
+async function librariesFor(session, libraries) {
+  const made = await getLibraries(session);
+  return libraries.map((library) => {
+    if (made.some((m) => m.id === library.id)) return library;
+    return made.find((m) => m.collectionType === library.collectionType) ?? library;
+  });
+}
+
+/** The name of the playlist `OWN_PLAYLIST_FIXTURE` makes. */
+const OWN_PLAYLIST_NAME = 'After Hours';
+const OWN_PLAYLIST_ITEM_LIMIT = 20;
+
+/**
+ * The `setup` and `teardown` of `playlistDetails`. A playlist can be deleted only by its owner
+ * or an administrator, so the account made for the screen gets a private one of its own,
+ * holding the items of the first playlist it sees. It writes only when such an account was
+ * made. Deleting the account leaves the playlist's folder on the server's disk, so the
+ * `teardown` deletes the playlist first. The id it deletes comes only from the create answer,
+ * never from a search, because this account may delete media.
+ */
+export const OWN_PLAYLIST_FIXTURE = {
+  setup: async (ctx) => {
+    if (!ctx?.viewer) return;
+    const { serverUrl, userId, token } = ctx.session;
+    const get = (path) => getJson(`${serverUrl}${path}`, tokenHeader(token));
+    const [source] = (
+      await get(
+        `/Items?userId=${userId}&includeItemTypes=Playlist&recursive=true&sortBy=SortName&limit=1`,
+      )
+    ).Items;
+    if (!source) return;
+    const { Items } = await get(
+      `/Playlists/${source.Id}/Items?userId=${userId}&limit=${OWN_PLAYLIST_ITEM_LIMIT}`,
+    );
+    if (!Items.length) return;
+    const made = await postJson(
+      `${serverUrl}/Playlists`,
+      { ...tokenHeader(token), 'Content-Type': 'application/json' },
+      {
+        Name: OWN_PLAYLIST_NAME,
+        Ids: Items.map((item) => item.Id),
+        UserId: userId,
+        MediaType: source.MediaType,
+        IsPublic: false,
+      },
+    );
+    // Before the wait, so a wait that fails still gets the playlist deleted.
+    ctx.ownPlaylistId = made.Id;
+    // The server draws the cover after it answers.
+    await waitFor('ownPlaylistCover()', Boolean, {
+      label: 'the made playlist has its cover',
+      timeout: 30000,
+      read: async () =>
+        (await get(`/Items/${made.Id}?userId=${userId}`)).ImageTags?.Primary ?? null,
+    });
+  },
+  teardown: async (ctx) => {
+    if (!ctx?.ownPlaylistId) return;
+    await deleteRequest(ctx.session, `/Items/${ctx.ownPlaylistId}`);
+  },
+};
+
+/**
  * Run `body` between a screen's `setup` and `teardown` (see the header). A screen with a `viewer`
  * gets its account first and has it switched off last, and `setup`, `body` and `teardown` are all
  * passed the context holding that account's session and the `viewer` rights. A `viewerOptional`
@@ -414,6 +562,7 @@ export async function withScreenState(screen, ctx, body) {
       madeAccount = true;
       const session = await newViewerLike(ctx.admin, ctx.session, screen.viewer);
       at = { ...ctx, session, viewer: screen.viewer };
+      if (ctx.libraries) at.libraries = await librariesFor(session, ctx.libraries);
     }
     if (screen.setup) await screen.setup(at);
     result = await body(at);
@@ -669,8 +818,7 @@ export const SCREENS = [
     nav: navMovieDetails,
     ...RESUME_FIXTURE,
     assert: assertMovieDetails,
-    viewer: { EnableContentDeletion: true },
-    viewerOptional: true,
+    ...DELETE_RIGHT,
     capture: { eligible: true, store: true, group: 'item-details', caption: 'Movie details' },
   },
   {
@@ -971,30 +1119,48 @@ export const SCREENS = [
   vw('seriesDetails', navSeriesDetails, 'tvshows', 'shows', {
     group: 'item-details',
     caption: 'Series details',
+    assert: assertSeriesDetails,
+    ...DELETE_RIGHT,
+    setup: markFirstEpisodeWatched,
   }),
   vw('seasonDetails', navSeasonDetails, 'tvshows', 'shows', {
     group: 'item-details',
     caption: 'Season details',
+    assert: assertDeleteButton,
+    ...DELETE_RIGHT,
+    setup: markFirstEpisodeWatched,
   }),
   vw('episodeDetails', navEpisodeDetails, 'tvshows', 'shows', {
     group: 'item-details',
     caption: 'Episode details',
+    assert: assertDeleteButton,
+    ...DELETE_RIGHT,
+    setup: markFirstEpisodeWatched,
   }),
   vw('musicAlbumDetails', navMusicDetail, 'music', 'albums', {
     group: 'item-details',
     caption: 'Album details',
+    assert: assertDeleteButton,
+    ...DELETE_RIGHT,
   }),
   vw('musicArtistDetails', navMusicDetail, 'music', 'artists', {
     group: 'item-details',
     caption: 'Artist details',
+    assert: assertDeleteButton,
+    ...DELETE_RIGHT,
   }),
   vw('audioDetails', navAudioDetails, 'music', 'albums', {
     group: 'item-details',
     caption: 'Song details',
+    assert: assertDeleteButton,
+    ...DELETE_RIGHT,
   }),
   vw('playlistDetails', navPlaylistDetails, 'playlists', '', {
     group: 'item-details',
     caption: 'Playlist details',
+    assert: assertDeleteButton,
+    ...DELETE_RIGHT,
+    ...OWN_PLAYLIST_FIXTURE,
   }),
   // Person detail (movie -> Cast & Crew extras row -> first person), chained through the
   // movie navs.
