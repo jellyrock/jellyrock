@@ -2,6 +2,11 @@
 ' the node was told and what it has reported. The node's own fields cannot answer either question:
 ' its state lags a write by tens of milliseconds, its position moves only on a notification every
 ' half second, reads stale while paused, and reads a seek's target before the node has moved.
+' Neither node field below gets around that (Stick 4K, 2026-11-10):
+'   - `notificationInterval` under 0.5 reads back as written, and notifications still come every
+'     500 ms of media (0.25, 0.1 and 0.05 tried).
+'   - `positionInfo.video` keeps the real position during a seek, but it equals `position` at every
+'     notification and read 0 at some landings, so it does not mark a landing by itself.
 '
 ' The model is fed five kinds of fact, each with the device clock at that moment:
 '   - told: a verb written to the node, and who asked for it (the group, a hold, the viewer).

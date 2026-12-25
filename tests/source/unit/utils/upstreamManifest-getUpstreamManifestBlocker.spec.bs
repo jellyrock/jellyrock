@@ -57,8 +57,8 @@ namespace tests
     @it("plays a LAN source directly, even on the Jellyfin host, when the port differs")
     ' A tuner such as tvheadend on the same box as Jellyfin: same host, different port.
     function _()
-      source = m.declined({ Path: "http://192.168.1.3:8190/separate/master.m3u8", IsRemote: false })
-      m.assertEqual(getUpstreamManifestBlocker(source, m.request({ serverUrl: "http://192.168.1.3:8096" })), UpstreamManifestBlocker.NONE)
+      source = m.declined({ Path: "http://192.168.1.50:8190/separate/master.m3u8", IsRemote: false })
+      m.assertEqual(getUpstreamManifestBlocker(source, m.request({ serverUrl: "http://192.168.1.50:8096" })), UpstreamManifestBlocker.NONE)
     end function
 
     @it("reads the extension from the URL path, so a query string cannot hide it")
@@ -91,8 +91,8 @@ namespace tests
     ' A .strm item is not live and comes back IsRemote even for a LAN URL (measured 2026-10-11 on
     ' 10.11.11 and 12.1.0); 12.1 declines it with no transcode reason.
     function _()
-      strm = m.declined({ Path: "http://192.168.1.3:8190/vod/hls/master.m3u8", IsRemote: true })
-      m.assertEqual(getUpstreamManifestBlocker(strm, m.request({ serverUrl: "http://192.168.1.3:8103" })), UpstreamManifestBlocker.NONE)
+      strm = m.declined({ Path: "http://192.168.1.50:8190/vod/hls/master.m3u8", IsRemote: true })
+      m.assertEqual(getUpstreamManifestBlocker(strm, m.request({ serverUrl: "http://192.168.1.50:8103" })), UpstreamManifestBlocker.NONE)
     end function
 
     @it("ignores case in the protocol, container and URL")
@@ -146,13 +146,13 @@ namespace tests
 
     @it("applies that policy to a .strm item, which the server reports as remote")
     function _()
-      strm = m.declined({ Path: "http://192.168.1.3:8190/vod/dash/manifest.mpd", Container: "dash", IsRemote: true })
+      strm = m.declined({ Path: "http://192.168.1.50:8190/vod/dash/manifest.mpd", Container: "dash", IsRemote: true })
       m.assertEqual(getUpstreamManifestBlocker(strm, m.request({ forceRemoteSourceTranscoding: true })), UpstreamManifestBlocker.REMOTE_SOURCE_POLICY)
     end function
 
     @it("applies that policy only to a remote source, as the server does")
     function _()
-      source = m.declined({ Path: "http://192.168.1.3:8190/separate/master.m3u8", IsRemote: false })
+      source = m.declined({ Path: "http://192.168.1.50:8190/separate/master.m3u8", IsRemote: false })
       m.assertEqual(getUpstreamManifestBlocker(source, m.request({ forceRemoteSourceTranscoding: true })), UpstreamManifestBlocker.NONE)
     end function
 
