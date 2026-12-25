@@ -10,6 +10,8 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   seedHome,
   seedLibraryLanding,
+  seedSavedSignInOnDeadServer,
+  GLOBAL,
   liveLanding,
   settingKeys,
   UNSAVED_FIELDS,
@@ -17,10 +19,13 @@ import {
 } from './seed.js';
 
 const writeRegistry = vi.fn();
+const registry = { values: {} };
+const deleteRegistrySections = vi.fn();
 vi.mock('roku-test-automation', () => ({
   odc: {
-    readRegistry: async () => ({ values: {} }),
+    readRegistry: async () => registry,
     writeRegistry: (...args) => writeRegistry(...args),
+    deleteRegistrySections: (...args) => deleteRegistrySections(...args),
   },
 }));
 
@@ -41,6 +46,34 @@ it('deletes the recent searches so a cold start begins with none', async () => {
   writeRegistry.mockClear();
   await seedHome({ userId: 'test-user', token: 'test-token' }, 'en_US');
   expect(writeRegistry.mock.calls[0][0].values['test-user'].searchRecent).toBeNull();
+});
+
+describe('seedSavedSignInOnDeadServer', () => {
+  const session = { userId: 'test-user', token: 'test-token', serverUrl: 'https://real.test' };
+
+  const seed = async (sections) => {
+    writeRegistry.mockClear();
+    deleteRegistrySections.mockClear();
+    registry.values = Object.fromEntries(sections.map((name) => [name, {}]));
+    try {
+      await seedSavedSignInOnDeadServer(session, 'en_US', 'https://dead.test');
+    } finally {
+      registry.values = {};
+    }
+  };
+
+  it('forgets every other saved user before it seeds', async () => {
+    await seed([GLOBAL, 'test-user', 'viewer-1', 'viewer-2']);
+    expect(deleteRegistrySections.mock.calls).toEqual([[{ sections: ['viewer-1', 'viewer-2'] }]]);
+    expect(deleteRegistrySections.mock.invocationCallOrder[0]).toBeLessThan(
+      writeRegistry.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('deletes nothing when no other user is saved', async () => {
+    await seed([GLOBAL, 'test-user']);
+    expect(deleteRegistrySections).not.toHaveBeenCalled();
+  });
 });
 
 describe('seedLibraryLanding clearSort', () => {
