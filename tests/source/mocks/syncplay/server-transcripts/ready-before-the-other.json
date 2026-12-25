@@ -1,19 +1,19 @@
 {
   "name": "ready-before-the-other",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
-  "expect": "differs",
-  "why": "The simulator's other member is always ready, so its server never tells this member to pause until the other is.",
+  "recorded": "2026-12-25",
+  "expect": "match",
+  "why": "",
   "followup": "",
   "me": "a",
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3874
+    "activityMs": 3863
   },
   "steps": [
     {
-      "atMs": 9013,
+      "atMs": 9006,
       "from": "b",
       "request": "Seek",
       "positionMs": 120000,
@@ -23,7 +23,7 @@
             "kind": "command",
             "command": "Seek",
             "positionMs": 120000,
-            "whenMs": 9013
+            "whenMs": 9006
           },
           {
             "kind": "state",
@@ -36,7 +36,7 @@
             "kind": "command",
             "command": "Seek",
             "positionMs": 120000,
-            "whenMs": 9013
+            "whenMs": 9006
           },
           {
             "kind": "state",
@@ -47,38 +47,38 @@
       }
     },
     {
-      "atMs": 9645,
+      "atMs": 9621,
       "from": "a",
       "request": "Ready",
       "positionMs": 120000,
       "isPlaying": false,
-      "whenMs": 9615,
+      "whenMs": 9607,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Pause",
             "positionMs": 120000,
-            "whenMs": 9645
+            "whenMs": 9621
           }
         ],
         "b": []
       }
     },
     {
-      "atMs": 10290,
+      "atMs": 10243,
       "from": "b",
       "request": "Ready",
       "positionMs": 120000,
       "isPlaying": false,
-      "whenMs": 10246,
+      "whenMs": 10222,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
             "positionMs": 120000,
-            "whenMs": 10790
+            "whenMs": 10743
           },
           {
             "kind": "state",
@@ -91,7 +91,7 @@
             "kind": "command",
             "command": "Unpause",
             "positionMs": 120000,
-            "whenMs": 10790
+            "whenMs": 10743
           },
           {
             "kind": "state",

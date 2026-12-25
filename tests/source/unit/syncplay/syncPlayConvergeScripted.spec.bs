@@ -23,7 +23,8 @@ namespace tests
   '   - a play press the server never got, while a group due to pause waits for this member's Ready;
   '   - such a forced start with this member's seek still under way, and its stream loaded again;
   '   - a stall that outlasts such a forced start by more than the out-of-step limit;
-  '   - a wait that outlasts the server's limit on it, which the server then ends.
+  '   - a wait that outlasts the server's limit on it, which the server then ends;
+  '   - the other member's readiness: ready after this member, stalling, or never ready.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -830,6 +831,82 @@ namespace tests
       m.assertEqual(sim.server.state, "Playing")
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
       m.assertInvalid(sim.group.viewerAsk)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("the other member's readiness")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("ready first in a group that plays: this member waits for the other, and both play")
+    function _()
+      sim = m.memberInStep(0)
+      sim.script.seekTookMs.push(1000)
+      sim.script.otherReadyAfterMs = 4000
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.readyBeforeOther, 1, "readyBeforeOther")
+      m.assertEqual(sim.counts.waitLimits, 0, "waitLimits")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("ready first in a paused group: the server answers nothing until the other is, and the group stays paused")
+    function _()
+      sim = m.memberInStep(0)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 2000)
+      sim.script.seekTookMs.push(1000)
+      sim.script.otherReadyAfterMs = 4000
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitLimits, 0, "waitLimits")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 10000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("the other member stalls in a group that plays: the group waits for it, and both play")
+    function _()
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "otherStall", forMs: 3000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.otherStalls, 1, "otherStalls")
+      m.assertEqual(sim.counts.waitLimits, 0, "waitLimits")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("the other member stalls in a paused group: the group stays paused")
+    function _()
+      sim = m.memberInStep(0)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 2000)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "otherStall", forMs: 3000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.otherStalls, 1, "otherStalls")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("the other member never reports ready: the server's limit starts the group")
+    function _()
+      sim = m.memberInStep(0)
+      sim.script.otherReadyAfterMs = 60000
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 50000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitLimits, 1, "waitLimits")
+      m.assertTrue(sim.counts.forcedStarts >= 1, "forcedStarts")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
     end function
 
   end class
