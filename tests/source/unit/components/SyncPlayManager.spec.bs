@@ -78,6 +78,8 @@ namespace tests
       return remoteCommand.parseMessage({ MessageType: "SyncPlayCommand", Data: data })
     end function
 
+    ' The join comes first: the manager ignores a GroupJoined that answers no ask of this app run
+    ' (syncPlayState.takesUpdate), and the case would then fail as if the member never joined.
     private sub joinGroup()
       m.manager.callFunc("join", "g1")
       syncPlayFrames.send(m.manager, m.update("GroupJoined", { GroupId: "g1", GroupName: "Movie night", State: "Idle", Participants: ["ann"], LastUpdatedAt: "2026-10-23T20:47:20.500Z" }))
@@ -636,7 +638,8 @@ namespace tests
 
     ' Stands in for the API pool (m.global.apiQueue). A fetch the manager starts stays pending
     ' until a case answers it, and each request can be read from the node's children in the
-    ' order they were made. afterEach puts the real one back.
+    ' order they were made. afterEach puts the real one back. With no pool at all, each fetch is
+    ' rejected as `pool-unavailable` a moment later, which can fall inside the next case.
     private function standInPool() as object
       if not m.global.doesExist("apiQueue") then m.global.addField("apiQueue", "node", false)
       m.previousPool = m.global.apiQueue

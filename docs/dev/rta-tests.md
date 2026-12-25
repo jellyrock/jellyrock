@@ -63,7 +63,7 @@ Credentials are `ROKU_IP` and `ROKU_PASSWORD` from the checkout's `.env` or `~/.
 The suite has no default server: set one before a run. Either:
 
 - Set `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` in the checkout's `.env` or in `~/.config/jellyrock/env`.
-- Or set `JELLYROCK_RTA_ENV` there to the absolute path of the file of `RTA_*` lines your test server writes. Its values change on every reseed, so read the file where it is instead of copying it. Only `RTA_*` keys are read from it.
+- Or set `JELLYROCK_RTA_ENV` there to the absolute path of the file of `RTA_*` lines your test server writes. Its values change on every reseed, so read the file where it is instead of copying it. Only `RTA_*` keys are read from it. Its values may be in single quotes, which `cut` keeps and `curl` then rejects as a malformed URL: load it in a shell with `. <file>`.
 - Or set `RTA_DEMO=1` to run against the public demo on purpose. A server you name wins over it.
 
 With none of these, `test:rta`, `screenshots:capture` and `rta:preflight` refuse before the build or the device lock, with a message naming these settings. `measure` needs none of them: it measures the server the device is already on, named by `--server` or `--no-server`. The demo is a control, not a substitute for a server of your own.
@@ -79,6 +79,10 @@ When `RTA_SCREENSHOT_USER` is set on a server of your own, the command also sign
 `missing` means a prerequisite was absent or the picker rejected the empty password. `error` means a check could not establish a result or could not sign out. Either makes the command exit nonzero. Normal RTA runs do not invoke preflight.
 
 On the fixture host, verify that the Jellyfin service user can read the media files. On the Roku, verify that Home has populated rows for the retry cases. Before counting coverage, inspect the completed run's named case outcomes and skips. The server checks do not verify any of these steps or that playback works.
+
+If the server does not answer at all, check that it is running before you suspect the app. For one in Docker, `docker ps -a` shows a container left at `Created` when an earlier start failed partway. When others use that server, start a second copy for your run instead of rebuilding theirs.
+
+For a case that must direct play a 4K file, check the Roku's Display Type. At 1080p, the app's default **Maximum Resolution** makes the server transcode the file, with the reason `VideoResolutionNotSupported`.
 
 ### Run tests for the areas you changed
 
@@ -329,6 +333,8 @@ Whoever investigates a recurring failure and files or finds its issue adds the e
 
 Every RTA run copies the device's debug console (port 8085) to `console.log` in the run's record folder, `rta/runs/<device key>/` in your device state folder, from before the deploy until the process exits. A failed run prints the path. The next run on the same device overwrites that file, but a failed run also keeps its console as `console-failed-<time>.log` beside it (the time is UTC), and the newest five survive. The failed run prints the path of the kept copy. On connect the console replays the previous app's last output, so the capture waits for that replay to end and writes `[rta] console capture: this run starts` before the run deploys or relaunches. A run that fails reads its console and prints each BrightScript runtime error after the first launch past that line as `[rta] app crash: …`, also kept as an `app-crash` failure record. A crash left by the previous run is not counted, even when its launch line was replayed too. A run that stops before its suite because the app crashed at launch is recorded `failed`, not `crashed`. If the connection drops, the capture marks the gap and tries to reconnect. The playback-start spec checks the `AppWaitHost` diagnostic after Back and reports a capture failure if it cannot verify the line came from that launch.
 
+The console shows what arrived, not what is missing. Compare it with a passing run's console before you name a cause.
+
 The file holds auth tokens the app printed. It lives in your private device state folder. Never paste it into an issue, a PR or any public place; cut out the lines you need and check them first.
 
 ## One run across several servers
@@ -436,6 +442,10 @@ npm run rta:probe:fast -- <name>   # skip the build and deploy
 ```
 
 A probe runs through the same runner as a spec: it takes the device lock, restores the registry and reads through the same setup, so a read uses the base a spec's would. Write it with screens and verbs, as a spec is written. `tests/rta/probes/` is gitignored except the example, ESLint skips it, and the run ledger records the run as `rta:probe`, which a flake baseline never counts. When the question becomes a check worth keeping, move it to `tests/rta/specs/` as a spec.
+
+To make a playing video reload in place, call the player's own function: ``odc.callFunc({ keyPath: `#${itemId}`, funcName: 'reloadAtCurrentPosition', funcParams: [] })``. It runs the same `reloadInPlace()` as the restart that re-encodes the video, so you need no film that overflows the buffer.
+
+When a probe needs a clip your test server lacks, add it to a scratch copy of the server's files and run that copy as a second server, so nothing in the original changes.
 
 ## Adding a screen
 

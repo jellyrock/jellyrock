@@ -60,7 +60,8 @@ namespace tests.syncPlaySim
   const PLAYER_RELOAD_SHARE = 12
   ' The most events one run may take before it is a run that never settles (runUntil). A limit with
   ' about three times the headroom: the most any seed took was 267, over seeds 1 to 1000 with no
-  ' faults and 10001 to 11000 with them (Streaming Stick 4K, 2026-12-22).
+  ' faults and 10001 to 11000 with them (Streaming Stick 4K, 2026-12-22). A scripted case shares
+  ' this limit, so one several times longer than a seed's run needs an allowance of its own.
   const EVENT_LIMIT = 800
   ' How long past the engine's own limit (syncPlayConverge.defaultPolicy, outOfStepLimitMs) a member
   ' may be out of step here with the viewer not told. It covers what this file sees before the
@@ -102,7 +103,9 @@ namespace tests.syncPlaySim
       '   refusesAsks: the server refuses this member's asks, which the app takes as answered
       '     (SyncPlayManager.onRequestResult), so no command follows.
       '   dropsCommands: no command reaches this member, and the state updates do. Frames of a
-      '     join were lost once on a device (docs/architecture/syncplay.md, Known gaps).
+      '     join were lost once on a device (docs/architecture/syncplay.md, Known gaps). The
+      '     server's answers to this member's asks are commands too, so it never finds its way
+      '     back: to test a recovery, use dropsNextCommands.
       '   dropsNextCommands: the next that many commands to this member are lost, and the state
       '     updates still arrive.
       '   dropsNextFrames: the next that many frames to this member are lost, commands and state

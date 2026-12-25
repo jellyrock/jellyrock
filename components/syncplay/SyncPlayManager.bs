@@ -638,6 +638,8 @@ end sub
 sub onGroupUpdate(update as object)
   updateType = update.updateType
   if not syncPlayState.takesUpdate(m.state, updateType, m.joinAsked)
+    ' A relaunch does not always receive the old join again, so a test of this rule proves it
+    ' only when the console has this line with type GroupJoined.
     m.log.info("group update this app run did not ask for ignored", "type", updateType)
     return
   end if
