@@ -57,6 +57,15 @@ namespace tests
       m.assertTrue(m.totals.pointReloads >= 1, "the seed no longer plays past the point")
     end function
 
+    @it("a member that plays on behind with its catch-up budget spent passes the mid-run check")
+    function _()
+      ' A seed the wide sweep found: reloads keep a transcode young, so the catch-ups fall back,
+      ' and the member plays on behind, its budget spent, until the group's next pause and play.
+      m.totals = {}
+      m.assertEqual(tests.syncPlaySim.runSeed(10944, true, m.totals, m.tracedSeed, { losesBurstPercent: 15 }), "", "seed 10944")
+      m.assertEqual(m.totals.spentBehind, 1, "the seed no longer spends its catch-up budget")
+    end function
+
   end class
 
 end namespace
