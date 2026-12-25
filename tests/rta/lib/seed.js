@@ -245,6 +245,9 @@ export function savedServersJson(session) {
  * servers list holds the session's real one, so Connect on the server picker reaches it.
  * `activeUser: null` deletes the active user, and `userServerId` sets the server id the user
  * was saved for. Returns the seeded server for `assertSeedTookEffect`.
+ *
+ * Every other saved user is forgotten first: the user picker lists them all, and a spec that
+ * made an account leaves it saved.
  */
 export async function seedSavedSignInOnDeadServer(
   session,
@@ -252,6 +255,7 @@ export async function seedSavedSignInOnDeadServer(
   deadServer,
   { activeUser = session.userId, userServerId = session.serverId } = {},
 ) {
+  await forgetUsersExcept([session.userId]);
   await seedHome(session, locale);
   await odc.writeRegistry({
     values: {
@@ -418,6 +422,19 @@ export function unlistedUserSections(sections, publicIds) {
 }
 
 /**
+ * Forget every saved user whose id is not in `keepIds`.
+ *
+ * @param {string[]} keepIds
+ * @returns {Promise<string[]>} the sections deleted
+ */
+async function forgetUsersExcept(keepIds) {
+  const sections = Object.keys((await odc.readRegistry({}))?.values || {});
+  const doomed = unlistedUserSections(sections, keepIds);
+  if (doomed.length) await odc.deleteRegistrySections({ sections: doomed });
+  return doomed;
+}
+
+/**
  * Forget the saved users the server does not list, so the user-select screen shows only what
  * the server shows. `loginRouter.buildPublicUserList` adds every saved user of this server, and
  * an earlier screen's sign-in as the hidden screenshot user leaves his section behind. Only the
@@ -430,13 +447,7 @@ export async function forgetUnlistedUsers(session) {
   if (!Array.isArray(publicUsers) || publicUsers.length === 0) {
     throw new Error('GET /Users/Public listed no users, so no saved user can be told apart');
   }
-  const sections = Object.keys((await odc.readRegistry({}))?.values || {});
-  const doomed = unlistedUserSections(
-    sections,
-    publicUsers.map((u) => u.Id),
-  );
-  if (doomed.length) await odc.deleteRegistrySections({ sections: doomed });
-  return doomed;
+  return forgetUsersExcept(publicUsers.map((u) => u.Id));
 }
 
 /**
