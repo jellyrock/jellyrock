@@ -1352,6 +1352,7 @@ export async function navPlaylistsLibrary(ctx) {
  * screen. The grid focuses tile 0 on load, so a single OK opens a representative
  * item of that library's type (`#videoTitle` is the shared detail title node for
  * every item type). Used by the per-type detail screens that need only ONE example.
+ * With `itemId`, opens that item's tile instead, and fails when the grid has no such tile.
  */
 /**
  * What each library's first tile must open. `label` used to be an error string only;
@@ -1383,7 +1384,7 @@ export function firstTileWithImage(tags) {
 // keeps the read to one short batch. When none of them has an image the nav opens tile 0.
 const IMAGE_TILE_SCAN_LIMIT = 24;
 
-async function openFirstGridTileDetail(label, { withImage = false } = {}) {
+async function openFirstGridTileDetail(label, { withImage = false, itemId } = {}) {
   // GATE FOCUS BEFORE PRESSING, via the same helper the indexed callers use.
   //
   // This function pressed OK bare. `focusGridTile`'s own comment already spells out
@@ -1400,7 +1401,9 @@ async function openFirstGridTileDetail(label, { withImage = false } = {}) {
   // `openLibraryByType` had already confirmed the correct library tile was pressed, so
   // the stray OK is downstream of it: the grid had loaded but focus had not landed.
   let tileIndex = 0;
-  if (withImage) {
+  if (itemId) {
+    tileIndex = await gridTileIndexOf(itemId, label);
+  } else if (withImage) {
     const [count] = await getActiveVals(['#itemGrid.content.getChildCount()']);
     const scan = Math.min(typeof count === 'number' ? count : 0, IMAGE_TILE_SCAN_LIMIT);
     if (scan > 0) {
@@ -1458,7 +1461,29 @@ async function openFirstGridTileDetail(label, { withImage = false } = {}) {
     },
   });
 
+  if (itemId) {
+    await waitFor('#extrasGrid.parentId', (id) => id === itemId, {
+      read: getActiveVal,
+      label: `${label} detail is item ${itemId}`,
+      timeout: 10000,
+    });
+  }
+
   await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
+}
+
+/** The index of the loaded grid tile holding `itemId`, waiting for it to load. */
+async function gridTileIndexOf(itemId, label) {
+  const ids = await waitFor('#itemGrid.content.getChildCount()', (read) => read.includes(itemId), {
+    label: `${label} grid tile ${itemId}`,
+    timeout: 15000,
+    read: async (countPath) => {
+      const count = await getActiveVal(countPath);
+      if (typeof count !== 'number' || count < 1) return [];
+      return getActiveVals(Array.from({ length: count }, (_, i) => `#itemGrid.content.${i}.id`));
+    },
+  });
+  return ids.indexOf(itemId);
 }
 
 /** Shows library -> first tile -> Series detail. */
@@ -1479,10 +1504,13 @@ export async function navMusicDetail(ctx) {
   await openFirstGridTileDetail('music', { withImage: true });
 }
 
-/** Playlists library -> first tile -> Playlist detail. */
+/**
+ * Playlists library -> Playlist detail: the playlist `ctx.ownPlaylistId` names when the screen
+ * made one, and the first tile otherwise.
+ */
 export async function navPlaylistDetails(ctx) {
   await navPlaylistsLibrary(ctx);
-  await openFirstGridTileDetail('playlist');
+  await openFirstGridTileDetail('playlist', { itemId: ctx?.ownPlaylistId });
 }
 
 /**

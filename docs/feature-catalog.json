@@ -121,7 +121,14 @@
       "plugins": [],
       "screenshots": [
         "movieDetails",
-        "movieDeleteQuestion"
+        "movieDeleteQuestion",
+        "seriesDetails",
+        "seasonDetails",
+        "episodeDetails",
+        "musicAlbumDetails",
+        "musicArtistDetails",
+        "audioDetails",
+        "playlistDetails"
       ],
       "https": null,
       "page": "docs/user/features/delete-media.md",
