@@ -970,15 +970,18 @@ function BackdropImage(id as string)
   return ImageURL(id, "Backdrop", imgParams)
 end function
 
-' applyLiveTvMinSegments: For HLS transcodes that report no source duration (live channels),
-' request ≥8 segments per Roku's recommendation. Gives ~48 s seekable DVR window.
+' applyLiveTvMinSegments: For HLS transcodes that report no source duration (live channels), asks
+' the server for 2 segments. It holds the playlist until that many exist, each SegmentLength
+' seconds long, so a higher count only delays the start. With 1, playback pauses to rebuffer soon
+' after it starts. The count does not limit how far back a viewer can go: the server's playlist
+' keeps every segment since the channel started.
 sub applyLiveTvMinSegments(postData as object)
   if not isValid(postData) then return
   if not isValid(postData.DeviceProfile) then return
   if not isValid(postData.DeviceProfile.TranscodingProfiles) then return
   for each profile in postData.DeviceProfile.TranscodingProfiles
     if isValid(profile.Type) and profile.Type = "Video"
-      profile.MinSegments = 8
+      profile.MinSegments = 2
     end if
   end for
 end sub
