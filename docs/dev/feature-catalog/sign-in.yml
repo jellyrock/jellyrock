@@ -63,7 +63,6 @@
 - id: user-picker-empty
   sees: A server that lists no users says so and offers Quick Connect and Manual Login
   page: quick-connect
-  fixture: [hidden-users]
   screens:
     owed: The user picker with no users
   unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]

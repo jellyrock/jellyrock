@@ -150,8 +150,7 @@
   screens:
     owed: No registry screen shows the row
   unit: [tests/source/unit/home/homeSections.spec.bs]
-  rta:
-    owed: No test checks what the row holds
+  rta: [tests/rta/specs/recordings.spec.js]
 
 - id: search-programs-row
   sees: Search finds programs in the TV guide and lists them in their own row
@@ -194,13 +193,12 @@
     owed: No test records a series
 
 - id: recording-page
-  sees: Open a recording's page, with its channel and the date it was recorded, and play it
+  sees: Open a recording's page, with its channel and date while it records, and play it once it has finished
   page:
     owed: live-tv says how to find a recording but not what its page shows
-  fixture: [finished-recording]
+  fixture: [recording-in-progress, finished-recording]
   screens:
     owed: No registry screen opens a recording
   unit:
     owed: Specs cover its rows and not these facts
-  rta:
-    owed: No test opens a recording
+  rta: [tests/rta/specs/recordings.spec.js]

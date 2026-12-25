@@ -23,7 +23,7 @@ export const RTA_AREAS = [
   {
     name: 'Live TV',
     roots: ['components/liveTv/', 'source/utils/guidePrograms.bs'],
-    specs: ['guide-favorites', 'search-programs'],
+    specs: ['guide-favorites', 'recordings', 'search-programs'],
   },
   {
     name: 'Library',
@@ -54,6 +54,7 @@ export const RTA_AREAS = [
       'library-tabs',
       'overhang-cluster',
       'leaks',
+      'recordings',
       'viewing-history',
     ],
   },

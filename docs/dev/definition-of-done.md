@@ -95,7 +95,7 @@ The check proves a spec file exists, not that it tests the feature. That part ne
 `fixture` lists needs by name. The names are in `FIXTURE_NEEDS` in [`fixture-contract.js`](../../tests/rta/lib/fixture-contract.js), grouped by subject. If yours is not there, add it with one plain sentence:
 
 ```js
-'dolby-vision-mkv': { what: 'A Dolby Vision MKV' },
+'second-server': { what: 'A second Jellyfin server' },
 ```
 
 Whoever adds the content to the server also adds `provedBy`, which names what fails CI's RTA run when the content is gone. That is a check in [`rta-preflight.js`](../../scripts/rta-preflight.js) or a spec in `REQUIRED_FIXTURE_CASES`:

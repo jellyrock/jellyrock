@@ -243,7 +243,7 @@
 - id: subtitle-delete
   sees: Delete a downloaded subtitle from a video, after a question
   page: manage-subtitles
-  fixture: [subtitle-file, may-delete-subtitles]
+  fixture: [subtitle-file]
   dialogs: [subtitle-delete-confirm]
   screens:
     owed: No registry screen shows the question

@@ -67,6 +67,10 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   'tests/rta/specs/quick-connect.spec.js': [
     'shows a server-issued code, notices approval, and signs in',
   ],
+  'tests/rta/specs/recordings.spec.js': [
+    'a program being recorded is in Active Recordings, and its page names its channel and date',
+    'a finished recording has the page of a film, and plays',
+  ],
   'tests/rta/specs/screen-load-waits.spec.js': [
     'guide: Back mid-load leaves the library, and the spinner goes with it',
     'guide: the channels land and take the spinner with them',
@@ -137,7 +141,6 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'Permission to manage subtitles',
     provedBy: ['subtitle-provider'],
   },
-  'may-delete-subtitles': { what: 'An account that may delete the subtitle' },
   'may-delete-media': {
     what: 'Permission to delete media',
     provedBy: ['tests/rta/specs/delete-item.spec.js'],
@@ -162,7 +165,7 @@ export const FIXTURE_NEEDS = Object.freeze({
   chapters: { what: 'A video with chapters', provedBy: ['movie-chapters'] },
   'marked-segments': { what: 'A video with marked segments', provedBy: ['marked-segments'] },
   trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
-  'strm-link': { what: 'A .strm item that points to a stream' },
+  'strm-link': { what: 'A .strm item that points to a stream', provedBy: ['stream-link'] },
   'no-picture': { what: 'Items with no picture', provedBy: ['album-without-picture'] },
   // Libraries, collections and playlists
   'movie-collection': { what: 'A collection that holds a movie', provedBy: ['movie-collection'] },
@@ -193,9 +196,18 @@ export const FIXTURE_NEEDS = Object.freeze({
     what: 'A Live TV tuner or channel list with several channels and guide data',
     provedBy: ['live-tv-view', 'guide-channels', 'guide-airing-program'],
   },
-  'channel-that-stops': { what: 'A Live TV channel that stops sending video' },
-  'recording-in-progress': { what: 'A recording in progress' },
-  'finished-recording': { what: 'A finished recording' },
+  'channel-that-stops': {
+    what: 'A Live TV channel that stops sending video',
+    provedBy: ['channel-that-stops'],
+  },
+  'recording-in-progress': {
+    what: 'A recording in progress',
+    provedBy: ['tests/rta/specs/recordings.spec.js'],
+  },
+  'finished-recording': {
+    what: 'A finished recording',
+    provedBy: ['finished-recording', 'tests/rta/specs/recordings.spec.js'],
+  },
   // Subtitles
   'subtitle-provider': { what: 'A subtitle provider plugin', provedBy: ['subtitle-provider'] },
   'several-subtitle-tracks': {
@@ -271,18 +283,27 @@ export const FIXTURE_NEEDS = Object.freeze({
   },
   anamorphic: { what: 'An anamorphic video', provedBy: ['anamorphic-video'] },
   hdr: { what: 'An HDR video', provedBy: ['hdr-video'] },
-  'dolby-vision-mkv': { what: 'A Dolby Vision MKV' },
-  'dolby-vision-mp4-dvh1': { what: 'A Dolby Vision profile 8 MP4 tagged dvh1' },
-  'invalid-dolby-vision': { what: 'A video with invalid Dolby Vision data' },
+  'dolby-vision-mkv': { what: 'A Dolby Vision MKV', provedBy: ['dolby-vision-mkv-video'] },
+  'dolby-vision-mp4-dvh1': {
+    what: 'A Dolby Vision profile 8 MP4 tagged dvh1',
+    provedBy: ['dolby-vision-dvh1-video'],
+  },
+  'invalid-dolby-vision': {
+    what: 'A video with invalid Dolby Vision data',
+    provedBy: ['invalid-dolby-vision-video'],
+  },
   // The server and other devices
+  // No proof: the app trusts only public certificates.
   'https-server': { what: 'An HTTPS server' },
+  // No proof: the plugin must open a connection to the Roku, and the test server refuses every
+  // outgoing one.
   'companion-plugin': { what: 'The JellyRock Companion plugin' },
+  // No proof: one server runs at a time.
   'second-server': { what: 'A second Jellyfin server' },
   'syncplay-session': {
     what: 'A second Jellyfin session in a SyncPlay group',
     provedBy: ['tests/rta/specs/syncplay-menu.spec.js'],
   },
-  'hidden-users': { what: 'A server that hides every user from the sign-in screen' },
   'splash-screen': {
     what: "Splash screen turned on in the server's branding settings",
     provedBy: ['splash-screen'],
