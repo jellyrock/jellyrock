@@ -981,6 +981,8 @@ sub onTimeSyncResults(event as object)
       if syncPlayOffset.addUtcTimeResponse(m.estimator, row.txDeviceMs, row.rxDeviceMs, row.body) then added++
     end for
   end if
+  ' `offsetMs` and `delayMs` are the estimate picked after the burst, not the burst's own rounds.
+  ' Scripts that read a console match this line, so its words and fields stay as they are.
   m.log.info("time sync", "rounds", added, "offsetMs", m.estimator.offsetMs.toStr(), "delayMs", m.estimator.delayMs.toStr())
   m.log.info("time sync estimate", "uncertaintyMs", m.estimator.uncertaintyMs.toStr(), "steps", m.estimator.steps)
   if m.estimator.steps > stepsBefore then m.log.warn("clock step seen, older rounds dropped", "steps", m.estimator.steps, "offsetMs", m.estimator.offsetMs.toStr())
@@ -1581,6 +1583,8 @@ end sub
 ' Carry out one action of the comparison's, and tell the models it was done.
 sub carryOut(action as object)
   kind = action.kind
+  ' A resume's lag is measured from this stamp (syncPlayPlayer.learnResumeLag), so any work added
+  ' between it and the write to the node, a log line included, is counted as the player's lag.
   nowMs& = syncPlayTime.nowMs()
   player = m.comparison.player
   group = m.comparison.group
