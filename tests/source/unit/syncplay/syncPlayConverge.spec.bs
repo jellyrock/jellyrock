@@ -2580,6 +2580,26 @@ namespace tests
       m.assertEqual(group.outSinceMs, 10000&)
     end function
 
+    @it("a stalled node is looked at again at the start an Unpause names, and its time out of step runs from there")
+    function _()
+      ' The stall and its Buffering come first: that report holds the group until a command.
+      group = m.playingLine()
+      player = m.playingAt(m.at60s, 8000&)
+      syncPlayPlayer.nodeState(player, "buffering", 8500&)
+      syncPlayPlayer.advance(player, 8500& + syncPlayPlayback.STALL_MS)
+      stalled = m.look(player, group, 9500&)
+      syncPlayConverge.applied(player, group, stalled.action, 9500&)
+      syncPlayGroup.requestArrived(group, "report", "buffering", group.report.id)
+      ' Server 11500 is device 10500.
+      syncPlayGroup.command(group, m.cmd("Unpause", 11500&, m.at60s))
+      m.assertEqual(player.activity, "stalled")
+      m.assertNotEqual(syncPlayGroup.wants(group, m.estimator(), 10000&).mode, "waiting")
+      quiet = m.look(player, group, 10000&)
+      m.assertEqual(quiet.wakeAtMs, 10500&)
+      m.look(player, group, 10500&)
+      m.assertEqual(group.outSinceMs, 10500&)
+    end function
+
     @it("a playing node that sends no reading is out of step, however its last one stood")
     function _()
       group = m.playingLine()
@@ -2622,7 +2642,11 @@ namespace tests
     @it("a node stopped ahead resumes later by its lead, one behind earlier by its lag")
     function _()
       group = m.groupWith(m.cmd("Unpause", 11500&, m.at60s))
-      m.assertEqual(m.decide(m.pausedAt(m.at60s + 100 * m.oneMs, "group"), group, 10000&).wakeAtMs, 10600&)
+      ahead = m.pausedAt(m.at60s + 100 * m.oneMs, "group")
+      ' Looked at once at the group's start, then left to wait for its own resume time.
+      m.assertEqual(m.decide(ahead, group, 10000&).wakeAtMs, 10500&)
+      m.assertEqual(m.decide(ahead, group, 10500&).wakeAtMs, 10600&)
+      m.assertEqual(m.kindOf(m.decide(ahead, group, 10600&)), "resume")
       m.assertEqual(m.decide(m.pausedAt(m.at60s - 100 * m.oneMs, "group"), group, 10000&).wakeAtMs, 10400&)
     end function
 
