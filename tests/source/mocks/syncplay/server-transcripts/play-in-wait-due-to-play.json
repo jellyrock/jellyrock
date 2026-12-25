@@ -2,23 +2,23 @@
   "name": "play-in-wait-due-to-play",
   "server": "12.4.0",
   "recorded": "2026-12-24",
-  "expect": "differs",
-  "why": "The simulator's server ignores a play request while the group waits, and has no start that ignores later Buffering reports.",
-  "followup": "syncplay-sim-ignores-play-while-waiting",
+  "expect": "match",
+  "why": "",
+  "followup": "",
   "me": "a",
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3846
+    "activityMs": 3804
   },
   "steps": [
     {
-      "atMs": 8988,
+      "atMs": 8938,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64103,
+      "positionMs": 64109,
       "isPlaying": false,
-      "whenMs": 8949,
+      "whenMs": 8913,
       "frames": {
         "a": [
           {
@@ -31,8 +31,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65142,
-            "whenMs": 8988
+            "positionMs": 65135,
+            "whenMs": 8938
           },
           {
             "kind": "state",
@@ -43,7 +43,7 @@
       }
     },
     {
-      "atMs": 9618,
+      "atMs": 9564,
       "from": "b",
       "request": "Unpause",
       "frames": {
@@ -51,8 +51,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65142,
-            "whenMs": 10118
+            "positionMs": 65135,
+            "whenMs": 10064
           },
           {
             "kind": "state",
@@ -64,8 +64,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65142,
-            "whenMs": 10118
+            "positionMs": 65135,
+            "whenMs": 10064
           },
           {
             "kind": "state",
@@ -76,12 +76,12 @@
       }
     },
     {
-      "atMs": 10220,
+      "atMs": 10165,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64244,
+      "positionMs": 64236,
       "isPlaying": false,
-      "whenMs": 10220,
+      "whenMs": 10165,
       "frames": {
         "a": [],
         "b": []

@@ -2,23 +2,23 @@
   "name": "play-in-wait-due-to-pause",
   "server": "12.4.0",
   "recorded": "2026-12-24",
-  "expect": "differs",
-  "why": "The simulator's server ignores a play request while the group waits.",
-  "followup": "syncplay-sim-ignores-play-while-waiting",
+  "expect": "match",
+  "why": "",
+  "followup": "",
   "me": "a",
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3871
+    "activityMs": 3752
   },
   "steps": [
     {
-      "atMs": 9007,
+      "atMs": 8870,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64105,
+      "positionMs": 64102,
       "isPlaying": false,
-      "whenMs": 8976,
+      "whenMs": 8854,
       "frames": {
         "a": [
           {
@@ -31,8 +31,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65136,
-            "whenMs": 9007
+            "positionMs": 65118,
+            "whenMs": 8870
           },
           {
             "kind": "state",
@@ -43,7 +43,7 @@
       }
     },
     {
-      "atMs": 9608,
+      "atMs": 9471,
       "from": "b",
       "request": "Pause",
       "frames": {
@@ -64,7 +64,7 @@
       }
     },
     {
-      "atMs": 10238,
+      "atMs": 10095,
       "from": "b",
       "request": "Unpause",
       "frames": {
@@ -85,19 +85,19 @@
       }
     },
     {
-      "atMs": 10902,
+      "atMs": 10733,
       "from": "a",
       "request": "Ready",
-      "positionMs": 65136,
+      "positionMs": 65118,
       "isPlaying": false,
-      "whenMs": 10869,
+      "whenMs": 10714,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65136,
-            "whenMs": 11402
+            "positionMs": 65118,
+            "whenMs": 11233
           },
           {
             "kind": "state",
@@ -109,8 +109,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65136,
-            "whenMs": 11402
+            "positionMs": 65118,
+            "whenMs": 11233
           },
           {
             "kind": "state",
