@@ -12,6 +12,9 @@
  * On a server with no push channel to the Roku (https without the companion plugin, which is what
  * the default public demo is) a join could never be followed, so the icon is shown disabled with
  * no dot, and OK explains the plugin need instead of opening the menu.
+ *
+ * The cases run in order, and most start from the state the one before left. One failure can fail
+ * every case after it (often as `halted by its Back`), so read the first failure.
  */
 import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
