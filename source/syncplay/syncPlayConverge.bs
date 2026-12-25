@@ -73,10 +73,12 @@ namespace syncPlayConverge
       ' samples, syncPlayPlayer.lagInUse), one written with that, and one to spare.
       holdLimit: 4,
       ' How long a seek may sit at a full buffer, still buffering, before it is taken as stuck,
-      ' and how often the comparison looks again while a seek is in flight. Seeks that landed
-      ' sat there 6.4 s at most on a 100 Mbps file (54 seeks) and 2.4 s at most on the soak's
-      ' two movies (about 2,960 seeks). A stuck one never leaves: one sat 16 s until the
-      ' recovery seek (Stick 4K, 2026-11-16).
+      ' and how often the comparison looks again while a seek is in flight. A healthy seek can sit
+      ' there longer on a file with a higher bitrate: 2.4 s at most on the soak's two movies
+      ' (2026-11-16), 8.1 s at most on 20 and 40 Mbps clips, and up to 21.7 s on a 100 Mbps one,
+      ' where 2 of 10 passed this wait (Stick 4K, 2026-12-22). So near 100 Mbps a seek written
+      ' again can be a slow one, not a wedged player. A stuck one never leaves: one sat 16 s
+      ' until the recovery seek (Stick 4K, 2026-11-16).
       stuckFullBufferMs: 10000,
       stuckPollMs: 1000,
       pauseWriteLimit: syncPlayPlayback.PAUSE_ATTEMPTS,
