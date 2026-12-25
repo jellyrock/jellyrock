@@ -14,4 +14,10 @@
 # regens) and CI runs everything, so a `--no-verify` commit gets caught
 # downstream regardless.
 
-npx lint-staged
+# A rejected commit stops before git saves its message, so .git/COMMIT_EDITMSG still holds the last
+# successful one. Say so, or a retry with `git commit -F` on that file takes the wrong message.
+npx lint-staged || {
+  code=$?
+  echo "pre-commit: commit rejected, and git did not save its message (.git/COMMIT_EDITMSG holds an older one)." >&2
+  exit "$code"
+}
