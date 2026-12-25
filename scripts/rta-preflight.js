@@ -97,7 +97,7 @@ function trickplayTiles(metadata, seconds) {
  */
 async function checkContent({ check, get, list, userId, config, contract, jellyfin }) {
   const items = (params) => list('/Items', { userId, recursive: true, ...params });
-  let views, movies, playlists, firstChannel, hero;
+  let views, movies, albums, playlists, firstChannel, hero;
   const inLibraries = async (collectionType, params) => {
     const found = [];
     for (const library of views.filter((view) => view.CollectionType === collectionType)) {
@@ -108,6 +108,18 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
   const someMovie = (test) => {
     requireValid(movies);
     return movies.some(test);
+  };
+  const musicAlbums = async () => {
+    requireValid(views);
+    albums ??= await inLibraries('music', { includeItemTypes: 'MusicAlbum' });
+    return albums;
+  };
+  const albumArtistIds = async () => {
+    const ids = (await musicAlbums()).flatMap(({ AlbumArtists = [] }) =>
+      AlbumArtists.map((artist) => artist.Id),
+    );
+    requireValid(ids.every(text));
+    return ids;
   };
   const tracks = (movie, type) =>
     (movie.MediaStreams ?? []).filter((stream) => stream.Type === type);
@@ -202,6 +214,21 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
   await check('local-trailer', () => someMovie((movie) => positive(movie.LocalTrailerCount)));
   await check('special-feature', () => someMovie((movie) => positive(movie.SpecialFeatureCount)));
   await check('several-parts', () => someMovie((movie) => movie.PartCount > 1));
+  await check('movie-parental-rating', () => someMovie((movie) => text(movie.OfficialRating)));
+  await check('movie-ratings', () =>
+    someMovie((movie) => movie.CommunityRating > 0 && movie.CriticRating > 0),
+  );
+  await check('movie-title-logo', () => someMovie((movie) => text(movie.ImageTags?.Logo)));
+  await check('person-facts', async () => {
+    const people = await list('/Persons', {
+      userId,
+      fields: 'Overview',
+      enableTotalRecordCount: true,
+    });
+    return people.Items.some((person) =>
+      [person.Overview, person.PremiereDate, person.EndDate].every(text),
+    );
+  });
   await check('collections-library', () => {
     requireValid(views);
     return views.some((view) => view.CollectionType === 'boxsets');
@@ -209,9 +236,23 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
   await check('movie-collection', () => someCollectionHolds('Movie'));
   await check('show-collection', () => someCollectionHolds('Series'));
   await check('album-without-picture', async () => {
-    requireValid(views);
-    const albums = await inLibraries('music', { includeItemTypes: 'MusicAlbum' });
-    return albums.some((album) => !album.ImageTags?.Primary);
+    return (await musicAlbums()).some((album) => !album.ImageTags?.Primary);
+  });
+  await check('artist-with-two-albums', async () => {
+    const ids = await albumArtistIds();
+    return new Set(ids).size < ids.length;
+  });
+  // The app's own query for an artist's Appears On row (BuildArtistAppearsOnRequest).
+  await check('artist-on-another-album', async () => {
+    for (const contributingArtistIds of new Set(await albumArtistIds())) {
+      const found = await items({
+        contributingArtistIds,
+        includeItemTypes: 'MusicAlbum',
+        limit: 1,
+      });
+      if (found.Items.length > 0) return true;
+    }
+    return false;
   });
   await check('song-lyrics', async () => {
     requireValid(views);
@@ -237,6 +278,25 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     return [...shows.values()].some(
       (counts) => counts.length > 1 && counts.every((versions) => versions > 1),
     );
+  });
+  await check('episode-rating', async () => {
+    requireValid(views);
+    const episodes = await inLibraries('tvshows', { includeItemTypes: 'Episode' });
+    return episodes.some((episode) => episode.CommunityRating > 0);
+  });
+  const showPeople = async (type) => {
+    requireValid(views);
+    const shows = await inLibraries('tvshows', { includeItemTypes: 'Series', fields: 'People' });
+    return shows.flatMap(({ People = [] }) => People).filter((person) => person.Type === type);
+  };
+  await check('show-creator', async () => (await showPeople('Creator')).length > 0);
+  await check('person-in-show-and-episode', async () => {
+    for (const { Id } of await showPeople('Actor')) {
+      requireValid(text(Id));
+      const found = await items({ personIds: Id, includeItemTypes: 'Episode', limit: 1 });
+      if (found.Items.length > 0) return true;
+    }
+    return false;
   });
   await check('marked-segments', async () => {
     requireValid(views);

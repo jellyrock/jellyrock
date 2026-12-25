@@ -4,6 +4,7 @@
   sees: A title's logo or poster at the top of its page
   page:
     owed: item-details does not mention it
+  fixture: [title-logo]
   screens: [movieDetails, seriesDetails]
   unit: [tests/source/unit/utils/logoLayout.spec.bs]
   rta:
@@ -12,6 +13,7 @@
 - id: details-facts-line
   sees: Lines of facts under the title, such as year, rating, length, end time and genres
   page: item-details
+  fixture: [parental-rating, movie-ratings]
   components: [ItemDetails]
   screens: [movieDetails, seriesDetails, seasonDetails, episodeDetails]
   unit:
@@ -28,6 +30,7 @@
   sees: Who created or directed a title, on its page
   page:
     owed: No page covers it
+  fixture: [show-creator]
   screens: [movieDetails]
   unit: [tests/source/unit/components/ItemDetailsInfoRows.spec.bs]
   rta:
@@ -368,6 +371,7 @@
 - id: person-page
   sees: A person's page with their age, biography, movies, episodes and shows
   page: item-details
+  fixture: [person-facts, person-in-show-and-episode]
   dialogs: [full-text]
   screens: [personDetails]
   unit:

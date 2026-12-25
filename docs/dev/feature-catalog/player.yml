@@ -49,6 +49,7 @@
 - id: player-title-and-details
   sees: The title or logo over the video, with its episode number, year, rating and length
   page: player-controls
+  fixture: [title-logo, parental-rating]
   screens: [osd]
   unit:
     [
