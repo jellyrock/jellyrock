@@ -805,11 +805,10 @@ namespace tests.syncPlaySim
         setServerState(sim, "Playing", "Unpause")
       else if state = "Playing"
         if request.fromMe then sendCommand(sim, "Unpause")
-        ' A play press in a wait (WaitingGroupState, v12.4). In a wait due to play, it forces the
-        ' start for the whole group from the unchanged point, and Buffering reports are ignored
-        ' until the next state change. In a wait due to pause, the wait becomes due to play, and
-        ' the group hears that in a state update with no command.
       else if server.resumePlaying
+        ' A play press in a wait due to play (WaitingGroupState, v12.4) forces the start for the
+        ' whole group from the unchanged point, and Buffering reports are ignored until the next
+        ' state change.
         server.meBuffering = false
         server.ignoreBuffering = true
         server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
@@ -818,6 +817,8 @@ namespace tests.syncPlaySim
         sendCommand(sim, "Unpause")
         setServerState(sim, "Playing", "Unpause")
       else
+        ' In a wait due to pause, the wait becomes due to play, and the group hears that in a state
+        ' update with no command.
         server.resumePlaying = true
         sendFrame(sim, { frame: "state", current: state, reason: "Unpause" })
       end if
