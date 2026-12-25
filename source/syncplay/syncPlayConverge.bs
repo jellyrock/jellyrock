@@ -265,6 +265,7 @@ namespace syncPlayConverge
       if action.toPoint = true
         group.pointSoughtTicks = action.targetTicks
         group.pointRetried = action.retry = true
+        group.pointReloaded = false
       else
         group.pointSoughtTicks = invalid
       end if
@@ -313,7 +314,9 @@ namespace syncPlayConverge
     else if kind = "catchUpSpent"
       group.catchUpSpentTold = true
     else if kind = "reload"
-      if action.fellBack = true
+      if action.toPoint = true
+        group.pointReloaded = true
+      else if action.fellBack = true
         group.catchUpReloads++
       else
         group.stuckReloads++
@@ -374,6 +377,12 @@ namespace syncPlayConverge
         ' lands on the target. A transcode lands as short the second time, so it gets none.
         if isDirectPlay and not group.pointRetried and landedOffPoint(player, point&, policy)
           return { kind: "seek", owner: "group", targetTicks: point&, toPoint: true, retry: true }
+        end if
+        ' The node was sent here and played past it, as when the group's state was lost on the
+        ' way. A second seek to one place has frozen players, so the stream is loaded again at
+        ' the point, once.
+        if activity = "paused" and not player.scrubbing and not group.pointReloaded and pausedPastPoint(player, point&, policy, nowMs)
+          return { kind: "reload", toPoint: true }
         end if
       end if
     end if
@@ -919,6 +928,14 @@ namespace syncPlayConverge
     if isValid(position) then return Abs(syncPlayTime.asLong(position) - pointTicks) <= tolerance&
     if player.seekOwner <> "group" or isValid(player.lastLandingTicks) then return false
     return Abs(syncPlayTime.asLong(player.seekTargetTicks) - pointTicks) <= tolerance&
+  end function
+
+  ' Whether the node reads further past the point than the server's tolerance. A node with no
+  ' reading is left alone: nothing says it is past.
+  function pausedPastPoint(player as object, pointTicks as longinteger, policy as object, nowMs as longinteger) as boolean
+    position = syncPlayPlayer.positionAt(player, nowMs)
+    if not isValid(position) then return false
+    return syncPlayTime.asLong(position) - pointTicks > syncPlayTime.msToTicks(policy.pointToleranceMs)
   end function
 
   ' The position a Ready from a paused node carries: where it stopped, when that is known and

@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-12-24
+last-reviewed: 2026-12-25
 ---
 
 # SyncPlay: staying in step with a group
@@ -185,6 +185,7 @@ When the server waits for this member's `Ready` at a point, the node has to be a
 1. A node off the point seeks to it once (`group.pointSoughtTicks`). A second seek to the same place has preceded every frozen player seen, so there is no second.
 2. A direct play gets one more seek (`group.pointRetried`), because it can start from the keyframe before its target and the second seek lands on it. A transcode lands as short the second time, so it gets none.
 3. Nothing is sought while this wait's `Ready` is in flight (`readyInFlightForWait()`). A seek then would send a `Buffering` behind the `Ready` and flip the group out of its pause.
+4. A node paused past the point after its seek loads its stream again at the point, once (`group.pointReloaded`). It played on while the group's state was lost. The first rule rules out a second seek, and an ask would move the whole group past film it has not seen.
 
 A short landing is what is left: the node is paused further short of the point than the server's tolerance, and its seeks are spent. Some devices cannot seek exactly. They start from the sync frame before the target, and every seek there lands the same way.
 
