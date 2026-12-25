@@ -147,7 +147,7 @@ namespace tests
     @describe("applyLiveTvMinSegments()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-    @it("sets MinSegments=8 on every Video profile")
+    @it("sets MinSegments=2 on every Video profile")
     function _()
       postData = {
         DeviceProfile: {
@@ -158,8 +158,8 @@ namespace tests
         }
       }
       applyLiveTvMinSegments(postData)
-      m.assertEqual(postData.DeviceProfile.TranscodingProfiles[0].MinSegments, 8)
-      m.assertEqual(postData.DeviceProfile.TranscodingProfiles[1].MinSegments, 8)
+      m.assertEqual(postData.DeviceProfile.TranscodingProfiles[0].MinSegments, 2)
+      m.assertEqual(postData.DeviceProfile.TranscodingProfiles[1].MinSegments, 2)
     end function
 
     @it("does not set MinSegments on non-Video profiles")
