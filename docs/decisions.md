@@ -3719,6 +3719,18 @@ The simulator's server is checked against files recorded from a real Jellyfin se
 
 Ruled out: a second copy of the model in JavaScript compared live with the server, since the two copies could drift apart; a comparison run on a Roku beside a live server, which needs a device, a server and a socket in one run and blurs the points with device timing; and a written list of the model's limits, read again by hand at each server release, which is what had already missed the gaps. The first change adds the check alone and fixes no gap, because each fix adds a branch to the simulator's server and moves every seeded run. Only 12.4 is recorded, the one version the test server runs. Reopen when the test server can run a second version, or when a recording has gone stale behind a Jellyfin release.
 
+## decision-id: syncplay-past-point-reloads
+
+**date**: 2026-12-25
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `source/syncplay/syncPlayGroup.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A member whose node is paused past a standing group's point, after its one seek there, loads its stream again at the point, once per point (`syncPlayConverge.pausedPastPoint()`, `group.pointReloaded`, read in `standingAction()`). A reload in place starts at the group's point (`SyncPlayManager.reloadStart()`). The node gets there when its seek lands and it then plays on while a run of lost frames hides the group's state. The server refuses a `Ready` more than 500 ms from the point, and the member had no way back: it reported `Ready` again and again until the server's 30 s limit, and a server up to 12.0 has no limit. In the simulator one seeded run sent 165 in about 22 s (Streaming Stick 4K, 2026-12-25).
+
+Ruled out: a second seek to the point. A second seek to one place has preceded every frozen player seen, and before PR #1412 two seeks on a paused node froze a low-end Stick in 3 of 10 rounds (2026-11-21). Also ruled out: asking the group to come to where the member stands, as a node short of the point does. The other viewers would skip film they had not watched, for a mistake that was one member's. Also ruled out: only slowing the repeated `Ready`, which leaves the member off the point. Cost accepted: that member waits through a load of a few seconds while the group stands, and a load can land short of its start, which the short-landing rules then handle.
+
+Worth checking again: the case was found by a simulator run with the other member's readiness modeled. It was never seen on a device or a real server, and no device test reaches the rule.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

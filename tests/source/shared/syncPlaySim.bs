@@ -19,7 +19,8 @@
 '
 ' The fake server follows the group states of the Jellyfin server (PlayingGroupState,
 ' PausedGroupState and WaitingGroupState, read at master 2026-11-10), with one other member that
-' is always ready. It ends a wait at the server's 30 s limit, at the first of its one-second
+' has a readiness of its own: after a seek it reports ready at once, or later where a run or a
+' case says, and it can stall. It ends a wait at the server's 30 s limit, at the first of its one-second
 ' looks after the deadline, and not at all in an old-server run. Positions here are
 ' milliseconds; the models take ticks.
 namespace tests.syncPlaySim
@@ -118,7 +119,10 @@ namespace tests.syncPlaySim
       '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
       '     position of a Ready only when the Ready says not playing (WaitingGroupState, v12.0).
       '     Such a server also has no limit on a wait.
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAskResults: false, losesReportResults: false, oldServerReady: false },
+      '   otherTakesTime: the other member takes a drawn time to report ready after a seek
+      '     (runSeed turns it on).
+      '   otherReadyAfterMs: a fixed time in its place, for a scripted case.
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAskResults: false, losesReportResults: false, oldServerReady: false, otherTakesTime: false, otherReadyAfterMs: invalid },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
@@ -126,8 +130,10 @@ namespace tests.syncPlaySim
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", seekTargetMs: 0&, epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
-      server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: true, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: "Paused", movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& },
+      server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: false, otherBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: "Paused", movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& },
       lastFrameAtMs: 0&,
+      ' Which of the other member's Ready events is current: a later seek or stall stales it.
+      otherEpoch: 0,
       ' Every frame sent before this time is lost, in the run of lost frames under way (losesFrame).
       burstUntilMs: 0&,
       ' Set true to print every event and action of the run to the console, to read a failing seed.
@@ -142,7 +148,7 @@ namespace tests.syncPlaySim
       caughtUp: false,
       isAheadWaiting: false,
       ' What the run went through, so a spec can check its faults happened at all.
-      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, readies: 0, reloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0, lostSeeks: 0, droppedFrames: 0, frameBursts: 0, forcedStarts: 0, waitLimits: 0 }
+      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, readies: 0, reloads: 0, pointReloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0, lostSeeks: 0, droppedFrames: 0, frameBursts: 0, forcedStarts: 0, waitLimits: 0, readyBeforeOther: 0, otherStalls: 0, spentBehind: 0 }
     }
     ' The group stands paused on one item, and this member's player mounts for it.
     syncPlayGroup.itemChanged(sim.group, "p-1", 99000&)
@@ -216,7 +222,7 @@ namespace tests.syncPlaySim
     if not sim.tracing or evt.kind = "note" or evt.kind = "wake" then return
     text = "SIMTRACE " + sim.now.toStr() + " evt " + Left(FormatJson(evt), 170)
     text = text + " | node " + sim.node.state + "/" + sim.node.busy + " act " + sim.player.activity + " srv " + sim.server.state
-    text = text + " meBuf " + flag(sim.server.meBuffering) + " owes " + flag(sim.group.owesReady) + " held " + flag(sim.group.heldByMe) + " " + sim.group.heldFor
+    text = text + " meBuf " + flag(sim.server.meBuffering) + " otherBuf " + flag(sim.server.otherBuffering) + " owes " + flag(sim.group.owesReady) + " held " + flag(sim.group.heldByMe) + " " + sim.group.heldFor
     text = text + " said " + flag(sim.group.saidBuffering) + " rep " + sim.group.report.state + " " + sim.group.report.what
     print text
   end sub
@@ -342,6 +348,7 @@ namespace tests.syncPlaySim
       sim.counts.catchUpSpent++
     else if kind = "reload"
       sim.counts.reloads++
+      if action.toPoint = true then sim.counts.pointReloads++
       if action.fellBack = true then sim.counts.fellBackReloads++
       ' As SyncPlayManager.carryOut() does it: the models hear of the action, then the player loads.
       syncPlayConverge.applied(sim.player, sim.group, action, sim.now)
@@ -621,6 +628,7 @@ namespace tests.syncPlaySim
         sim.counts.refusedAsks++
       else
         serverHandle(sim, evt.request)
+        if evt.request.what = "seek" and sim.server.otherBuffering then otherLoads(sim)
       end if
       isResultLost = (evt.slot = "ask" and sim.script.losesAskResults) or (evt.slot = "report" and sim.script.losesReportResults)
       if evt.late <> true and not isResultLost then push(sim, sim.now + nextInt(sim, 10, 60), { kind: "result", slot: evt.slot, what: evt.request.what, id: evt.id, late: false })
@@ -633,7 +641,22 @@ namespace tests.syncPlaySim
       sim.counts.playerReloads++
       reloadStream(sim)
     else if kind = "other"
-      serverHandle(sim, { what: evt.what, fromMe: false, posMs: evt.posMs, isPlaying: true, whenMs: sim.now })
+      if evt.what = "ready"
+        if evt.epoch <> sim.otherEpoch then return
+        ' The other member reports from the group's point, paused.
+        serverHandle(sim, { what: "ready", fromMe: false, posMs: sim.server.posMs, isPlaying: false, whenMs: sim.now })
+      else
+        serverHandle(sim, { what: evt.what, fromMe: false, posMs: evt.posMs, isPlaying: true, whenMs: sim.now })
+        if evt.what = "seek" and sim.server.otherBuffering then otherLoads(sim)
+      end if
+    else if kind = "otherStall"
+      if sim.server.otherBuffering then return
+      serverHandle(sim, { what: "buffering", fromMe: false, posMs: groupPosMs(sim), isPlaying: false, whenMs: sim.now })
+      ' The server can ignore it, as after a forced start.
+      if not sim.server.otherBuffering then return
+      sim.counts.otherStalls++
+      sim.otherEpoch++
+      push(sim, sim.now + evt.forMs, { kind: "other", what: "ready", epoch: sim.otherEpoch })
     else if kind = "viewer"
       viewerPress(sim, evt.what)
     else if kind = "waitLimit"
@@ -678,6 +701,22 @@ namespace tests.syncPlaySim
     action = { kind: "ask", what: what }
     sendRequest(sim, "ask", action)
     syncPlayConverge.applied(sim.player, sim.group, action, sim.now)
+  end sub
+
+  ' --- the other member ---
+
+  ' The other member loads the point of a seek, and reports ready when it has it. A case that sets
+  ' neither script entry has it ready at once, with no event and no draw.
+  sub otherLoads(sim as object)
+    sim.otherEpoch++
+    if isValid(sim.script.otherReadyAfterMs)
+      push(sim, sim.now + sim.script.otherReadyAfterMs, { kind: "other", what: "ready", epoch: sim.otherEpoch })
+    else if sim.script.otherTakesTime
+      ' Chosen to fall on both sides of this member's own seek time, not measured from a client.
+      push(sim, sim.now + nextInt(sim, 100, 5000), { kind: "other", what: "ready", epoch: sim.otherEpoch })
+    else
+      sim.server.otherBuffering = false
+    end if
   end sub
 
   ' --- requests ---
@@ -737,7 +776,8 @@ namespace tests.syncPlaySim
     return true
   end function
 
-  sub sendCommand(sim as object, name as string)
+  ' @param whenMs - the command's When, in place of the time the server last set the point
+  sub sendCommand(sim as object, name as string, whenMs = invalid as dynamic)
     if sim.script.dropsCommands
       sim.counts.droppedCommands++
       return
@@ -753,7 +793,9 @@ namespace tests.syncPlaySim
       return
     end if
     server = sim.server
-    sendFrame(sim, { frame: "command", command: { kind: "syncplaycommand", command: name, whenMs: server.activityMs, emittedAtMs: sim.now, positionTicks: server.posMs * TICKS_PER_MS, playlistItemId: "p-1", groupId: "g-1" } })
+    commandWhenMs = server.activityMs
+    if isValid(whenMs) then commandWhenMs = whenMs
+    sendFrame(sim, { frame: "command", command: { kind: "syncplaycommand", command: name, whenMs: commandWhenMs, emittedAtMs: sim.now, positionTicks: server.posMs * TICKS_PER_MS, playlistItemId: "p-1", groupId: "g-1" } })
   end sub
 
   ' The state update that follows a command: the server sends the command first.
@@ -788,6 +830,21 @@ namespace tests.syncPlaySim
     server.activityMs = sim.now
   end sub
 
+  function anyBuffering(server as object) as boolean
+    return server.meBuffering or server.otherBuffering
+  end function
+
+  ' The server keeps a buffering flag for each member (Group.SetBuffering).
+  sub setBuffering(server as object, fromMe as boolean, isBuffering as boolean)
+    if fromMe
+      server.meBuffering = isBuffering
+    else
+      server.otherBuffering = isBuffering
+    end if
+  end sub
+
+  ' A command reaches this member only where the server's filter includes it (Group.FilterSessions).
+  ' A state update goes to the whole group.
   sub serverHandle(sim as object, request as object)
     server = sim.server
     what = request.what
@@ -834,6 +891,7 @@ namespace tests.syncPlaySim
       server.state = "Waiting"
       server.jumped = true
       server.meBuffering = true
+      server.otherBuffering = true
       sendCommand(sim, "Seek")
       setServerState(sim, "Waiting", "Seek")
     else if what = "buffering"
@@ -841,20 +899,22 @@ namespace tests.syncPlaySim
         if server.ignoreBuffering then return
         server.resumePlaying = true
         server.waitFrom = "Playing"
+        setBuffering(server, request.fromMe, true)
         stopLine(sim)
-        server.meBuffering = true
+        ' Every member not buffering pauses.
+        if not server.meBuffering then sendCommand(sim, "Pause")
         setServerState(sim, "Waiting", "Buffer")
       else if state = "Paused"
         server.resumePlaying = false
         server.waitFrom = "Paused"
-        server.meBuffering = true
+        setBuffering(server, request.fromMe, true)
         server.jumped = false
         server.state = "Waiting"
-        sendCommand(sim, "Pause")
+        if request.fromMe then sendCommand(sim, "Pause")
         setServerState(sim, "Waiting", "Buffer")
       else
-        server.meBuffering = true
-        if not server.resumePlaying then sendCommand(sim, "Pause")
+        setBuffering(server, request.fromMe, true)
+        if not server.resumePlaying and request.fromMe then sendCommand(sim, "Pause")
         sendFrame(sim, { frame: "state", current: state, reason: "Buffer" })
       end if
     else if what = "ready"
@@ -870,6 +930,7 @@ namespace tests.syncPlaySim
   sub forceStart(sim as object)
     server = sim.server
     server.meBuffering = false
+    server.otherBuffering = false
     server.ignoreBuffering = true
     server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
     server.state = "Playing"
@@ -879,10 +940,10 @@ namespace tests.syncPlaySim
   end sub
 
   ' The deadline of a wait (Group.UpdateGroupWaitDeadline, v12.4): it runs while the group waits
-  ' for this member, and only a Seek starts it over.
+  ' for any member, and only a Seek starts it over.
   sub updateWaitDeadline(sim as object, startsNewPeriod as boolean)
     server = sim.server
-    if sim.script.oldServerReady or server.state <> "Waiting" or not server.meBuffering
+    if sim.script.oldServerReady or server.state <> "Waiting" or not anyBuffering(server)
       server.waitDeadlineMs = invalid
       return
     end if
@@ -909,13 +970,14 @@ namespace tests.syncPlaySim
     server = sim.server
     if not isValid(server.waitDeadlineMs) or server.waitDeadlineMs > sim.now then return
     server.waitDeadlineMs = invalid
-    if server.state <> "Waiting" or not server.meBuffering then return
+    if server.state <> "Waiting" or not anyBuffering(server) then return
     sim.counts.waitLimits++
     if server.resumePlaying
       forceStart(sim)
     else
       ' The point stays where the wait stood.
       server.meBuffering = false
+      server.otherBuffering = false
       server.movedMs = 0&
       server.state = "Paused"
       sendCommand(sim, "Pause")
@@ -927,11 +989,11 @@ namespace tests.syncPlaySim
     server = sim.server
     if server.state = "Playing"
       ' Group was not waiting, make sure client has latest state.
-      sendCommand(sim, "Unpause")
+      if request.fromMe then sendCommand(sim, "Unpause")
       return
     end if
     if server.state = "Paused"
-      sendCommand(sim, "Pause")
+      if request.fromMe then sendCommand(sim, "Pause")
       return
     end if
     clientMs& = request.posMs
@@ -942,19 +1004,27 @@ namespace tests.syncPlaySim
       if request.isPlaying and not server.jumped then maxOffset = SERVER_MAX_CATCH_UP_OFFSET_MS
       isPositionChecked = not (sim.script.oldServerReady and request.isPlaying)
       if isPositionChecked and Abs(delayMs&) > maxOffset
-        server.meBuffering = true
-        sendCommand(sim, "Seek")
+        setBuffering(server, request.fromMe, true)
+        if request.fromMe then sendCommand(sim, "Seek")
         sendFrame(sim, { frame: "state", current: "Waiting", reason: "Ready" })
         return
       end if
-      server.meBuffering = false
+      setBuffering(server, request.fromMe, false)
+      if anyBuffering(server)
+        ' Ready before the others: the sender pauses until they are, with no state update.
+        if request.fromMe
+          sim.counts.readyBeforeOther++
+          sendCommand(sim, "Pause", sim.now + delayMs&)
+        end if
+        return
+      end if
       if delayMs& > 2 * 10
         ' The member that was buffering is recovering: the others resume as it catches up, and
         ' it hears of it only when it was paused.
         server.activityMs = sim.now + delayMs&
         server.state = "Playing"
         server.ignoreBuffering = false
-        if not request.isPlaying then sendCommand(sim, "Unpause")
+        if not request.fromMe or not request.isPlaying then sendCommand(sim, "Unpause")
         setServerState(sim, "Playing", "Ready")
       else
         server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
@@ -965,12 +1035,14 @@ namespace tests.syncPlaySim
       end if
     else
       if Abs(server.posMs - request.posMs) > SERVER_MAX_PLAYBACK_OFFSET_MS
-        server.meBuffering = true
-        sendCommand(sim, "Seek")
+        setBuffering(server, request.fromMe, true)
+        if request.fromMe then sendCommand(sim, "Seek")
         sendFrame(sim, { frame: "state", current: "Waiting", reason: "Ready" })
         return
       end if
-      server.meBuffering = false
+      setBuffering(server, request.fromMe, false)
+      ' The server answers nothing while another member still buffers.
+      if anyBuffering(server) then return
       server.state = "Paused"
       server.movedMs = 0&
       reason = "Ready"
@@ -991,7 +1063,8 @@ namespace tests.syncPlaySim
   ' --- a scenario ---
 
   ' Schedule a seeded mix of what can happen to a member over spanMs: the other member pausing,
-  ' playing and seeking, the viewer's own pause and play, and (with faults) stalls.
+  ' playing and seeking, the viewer's own pause and play, and (with faults) stalls of either
+  ' member.
   sub scheduleRandom(sim as object, fromMs as longinteger, spanMs as integer, count as integer)
     for n = 1 to count
       atMs& = fromMs + nextInt(sim, 0, spanMs)
@@ -1011,7 +1084,11 @@ namespace tests.syncPlaySim
       else if roll <= 90
         push(sim, atMs&, { kind: "scrubStart", forMs: nextInt(sim, 800, 5000), resumes: chance(sim, 50) })
       else if sim.faults
-        push(sim, atMs&, { kind: "stallStart", forMs: nextInt(sim, 200, 4000) })
+        if roll <= 95
+          push(sim, atMs&, { kind: "stallStart", forMs: nextInt(sim, 200, 4000) })
+        else
+          push(sim, atMs&, { kind: "otherStall", forMs: nextInt(sim, 200, 4000) })
+        end if
       end if
     end for
   end sub
@@ -1020,6 +1097,7 @@ namespace tests.syncPlaySim
   ' @param script - entries of sim.script to set for the run
   function runSeed(seed as integer, faults as boolean, totals as object, tracedSeed = 0 as integer, script = {} as object) as string
     sim = newSim(seed, faults)
+    sim.script.otherTakesTime = true
     sim.script.append(script)
     sim.tracing = seed = tracedSeed
     ' The load, its first frame and its Ready.
@@ -1034,6 +1112,12 @@ namespace tests.syncPlaySim
     ' Left alone with no faults, the member is in step with whatever the group does, before
     ' any new command helps it.
     midway = outOfStep(sim)
+    ' A member whose catch-up budget is spent plays on behind until the group's next command,
+    ' which the clean pause and play below is: the check after it must still find it in step.
+    if midway <> "" and sim.group.catchUpSpentTold = true
+      sim.counts.spentBehind++
+      midway = ""
+    end if
     push(sim, sim.now, { kind: "other", what: "pause", posMs: 0& })
     runUntil(sim, sim.now + 3000)
     push(sim, sim.now, { kind: "other", what: "unpause", posMs: 0& })

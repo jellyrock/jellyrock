@@ -52,15 +52,12 @@ namespace tests
     @it("each known difference still differs")
     function _()
       same = []
-      compared = 0
       for each name in tests.syncPlayServerReplay.names()
         transcript = tests.syncPlayServerReplay.load(name)
         if transcript.expect = "differs"
-          compared++
           if tests.syncPlayServerReplay.replay(transcript).count() = 0 then same.push(name)
         end if
       end for
-      m.assertTrue(compared > 0, "no file is marked differs")
       m.assertEqual(same.count(), 0, "now the same as the server, so set expect to match in scripts/syncplay-record-server.js and record again: " + same.join(", "))
     end function
 

@@ -1,24 +1,24 @@
 {
   "name": "other-member-stalls",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
-  "expect": "differs",
-  "why": "The simulator's other member never stalls.",
+  "recorded": "2026-12-25",
+  "expect": "match",
+  "why": "",
   "followup": "",
   "me": "b",
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3881
+    "activityMs": 3768
   },
   "steps": [
     {
-      "atMs": 9017,
+      "atMs": 8903,
       "from": "a",
       "request": "Buffering",
       "positionMs": 64103,
       "isPlaying": false,
-      "whenMs": 8984,
+      "whenMs": 8871,
       "frames": {
         "a": [
           {
@@ -31,8 +31,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65136,
-            "whenMs": 9017
+            "positionMs": 65135,
+            "whenMs": 8903
           },
           {
             "kind": "state",
@@ -43,19 +43,19 @@
       }
     },
     {
-      "atMs": 12637,
+      "atMs": 12538,
       "from": "a",
       "request": "Ready",
-      "positionMs": 65136,
+      "positionMs": 65135,
       "isPlaying": false,
-      "whenMs": 12621,
+      "whenMs": 12507,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65136,
-            "whenMs": 13137
+            "positionMs": 65135,
+            "whenMs": 13038
           },
           {
             "kind": "state",
@@ -67,8 +67,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65136,
-            "whenMs": 13137
+            "positionMs": 65135,
+            "whenMs": 13038
           },
           {
             "kind": "state",

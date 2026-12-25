@@ -335,8 +335,7 @@ export const SCENARIOS = [
   },
   {
     name: 'ready-before-the-other',
-    expect: 'differs',
-    why: "The simulator's other member is always ready, so its server never tells this member to pause until the other is.",
+    expect: 'match',
     me: 'a',
     async run(a, b) {
       await seek(b, SEEK_MS);
@@ -347,8 +346,7 @@ export const SCENARIOS = [
   },
   {
     name: 'other-member-stalls',
-    expect: 'differs',
-    why: "The simulator's other member never stalls.",
+    expect: 'match',
     me: 'b',
     async run(a, b, group) {
       await stall(a, group);

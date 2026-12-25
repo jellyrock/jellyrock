@@ -44,8 +44,26 @@ namespace tests
       ' A seed the full sweep found: a pause never takes, the one recovery seek frees the node,
       ' and the next pause never takes either.
       m.totals = {}
-      m.assertEqual(tests.syncPlaySim.runSeed(10821, true, m.totals, m.tracedSeed), "", "seed 10821")
+      m.assertEqual(tests.syncPlaySim.runSeed(10677, true, m.totals, m.tracedSeed), "", "seed 10677")
       m.assertEqual(m.totals.designedHalts, 1)
+    end function
+
+    @it("a member that played past a paused group's point gets back to it")
+    function _()
+      ' A seed the wide sweep found: frames are lost, so the node plays on past the point its
+      ' one seek landed on, and pauses there while the server waits for its Ready at the point.
+      m.totals = {}
+      m.assertEqual(tests.syncPlaySim.runSeed(10696, true, m.totals, m.tracedSeed, { losesBurstPercent: 15 }), "", "seed 10696")
+      m.assertTrue(m.totals.pointReloads >= 1, "the seed no longer plays past the point")
+    end function
+
+    @it("a member that plays on behind with its catch-up budget spent passes the mid-run check")
+    function _()
+      ' A seed the wide sweep found: reloads keep a transcode young, so the catch-ups fall back,
+      ' and the member plays on behind, its budget spent, until the group's next pause and play.
+      m.totals = {}
+      m.assertEqual(tests.syncPlaySim.runSeed(10944, true, m.totals, m.tracedSeed, { losesBurstPercent: 15 }), "", "seed 10944")
+      m.assertEqual(m.totals.spentBehind, 1, "the seed no longer spends its catch-up budget")
     end function
 
   end class

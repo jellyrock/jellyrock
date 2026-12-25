@@ -526,6 +526,57 @@ namespace tests
       m.assertEqual(m.kindOf(result), "ask")
     end function
 
+    @it("a node that played past a point already sought loads its stream again there")
+    function _()
+      group = m.soughtSeekGroup()
+      result = m.decide(m.pausedAt(m.at100s + 1600 * m.oneMs, "wait"), group, 10000&)
+      m.assertEqual(m.kindOf(result), "reload")
+      m.assertTrue(result.action.toPoint)
+    end function
+
+    @it("a point is loaded again for a node past it only once")
+    function _()
+      group = m.soughtSeekGroup()
+      player = m.pausedAt(m.at100s + 1600 * m.oneMs, "wait")
+      first = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(first), "reload")
+      syncPlayConverge.applied(player, group, first.action, 10000&)
+      again = m.kindOf(m.decide(player, group, 10010&))
+      m.assertNotEqual(again, "reload")
+      m.assertNotEqual(again, "seek")
+    end function
+
+    @it("a node paused past a sought point inside the tolerance is left where it is")
+    function _()
+      group = m.soughtSeekGroup()
+      kind = m.kindOf(m.decide(m.pausedAt(m.at100s + 400 * m.oneMs, "wait"), group, 10000&))
+      m.assertNotEqual(kind, "reload")
+      m.assertNotEqual(kind, "seek")
+    end function
+
+    @it("a node paused past a point not yet sought is sent there by a seek first")
+    function _()
+      group = m.seekGroup()
+      result = m.decide(m.pausedAt(m.at100s + 1600 * m.oneMs, "wait"), group, 10000&)
+      m.assertEqual(m.kindOf(result), "seek")
+      m.assertTrue(result.action.toPoint)
+    end function
+
+    @it("a node that plays on past a sought point is paused, not loaded again")
+    function _()
+      group = m.soughtSeekGroup()
+      result = m.decide(m.playingAt(m.at100s + 1600 * m.oneMs, 10000&), group, 10000&)
+      m.assertEqual(m.kindOf(result), "pause")
+    end function
+
+    @it("a node paused past a sought point is not loaded again while this wait's Ready is in flight")
+    function _()
+      group = m.soughtSeekGroup()
+      syncPlayGroup.requestSent(group, "report", "ready", 9950&)
+      result = m.decide(m.pausedAt(m.at100s + 1600 * m.oneMs, "wait"), group, 10000&)
+      m.assertNotEqual(m.kindOf(result), "reload")
+    end function
+
     @it("once the group has played on, a Seek back to the same point is sought again")
     function _()
       group = m.seekGroup()

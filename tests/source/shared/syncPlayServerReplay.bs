@@ -29,8 +29,8 @@ namespace tests.syncPlayServerReplay
   ' The differences between what the real server sent the transcript's own member and what the
   ' simulator's server sends it, one line each. Empty means the same.
   '
-  ' The other member's Buffering and Ready reach nothing here: the simulator has no model of the
-  ' other member's readiness. What the real server then sent is still compared.
+  ' Each member's requests reach the model, and the frames compared are the ones the transcript's
+  ' own member got.
   '
   ' A wait step's `firedAtMs` gives the phase of the server's looks, so the model's limit acts at
   ' its own first look after its own deadline, and a deadline off by more than the tolerance shows
@@ -39,7 +39,7 @@ namespace tests.syncPlayServerReplay
     differences = []
     sim = tests.syncPlaySim.newSim(1, false)
     start = transcript.start
-    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& }
+    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, otherBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& }
     for index = 0 to transcript.steps.count() - 1
       entry = transcript.steps[index]
       sim.now = syncPlayTime.asLong(entry.atMs)
@@ -56,9 +56,7 @@ namespace tests.syncPlayServerReplay
       else
         what = LCase(entry.request)
         fromMe = entry.from = transcript.me
-        if fromMe or (what <> "buffering" and what <> "ready")
-          tests.syncPlaySim.serverHandle(sim, { what: what, fromMe: fromMe, posMs: syncPlayTime.asLong(entry.positionMs), isPlaying: entry.isPlaying = true, whenMs: syncPlayTime.asLong(entry.whenMs) })
-        end if
+        tests.syncPlaySim.serverHandle(sim, { what: what, fromMe: fromMe, posMs: syncPlayTime.asLong(entry.positionMs), isPlaying: entry.isPlaying = true, whenMs: syncPlayTime.asLong(entry.whenMs) })
       end if
       compare(differences, index, sentFrames(sim), entry.frames[transcript.me])
     end for
