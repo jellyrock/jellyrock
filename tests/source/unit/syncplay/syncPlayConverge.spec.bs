@@ -2593,11 +2593,35 @@ namespace tests
       ' Server 11500 is device 10500.
       syncPlayGroup.command(group, m.cmd("Unpause", 11500&, m.at60s))
       m.assertEqual(player.activity, "stalled")
-      m.assertNotEqual(syncPlayGroup.wants(group, m.estimator(), 10000&).mode, "waiting")
+      m.assertEqual(syncPlayGroup.wants(group, m.estimator(), 10000&).mode, "paused")
       quiet = m.look(player, group, 10000&)
       m.assertEqual(quiet.wakeAtMs, 10500&)
       m.look(player, group, 10500&)
       m.assertEqual(group.outSinceMs, 10500&)
+    end function
+
+    @it("a node still loading at the start an Unpause names is timed from there, and the viewer is told at the limit")
+    function _()
+      ' A node in flight never reaches the rules for a group that plays, so the wake cannot sit there.
+      limit = syncPlayConverge.defaultPolicy().outOfStepLimitMs
+      group = m.playingLine()
+      player = m.playingAt(m.at60s, 8000&)
+      syncPlayPlayer.reloaded(player, m.at60s, 8500&)
+      loading = m.look(player, group, 8500&)
+      syncPlayConverge.applied(player, group, loading.action, 8500&)
+      syncPlayGroup.requestArrived(group, "report", "buffering", group.report.id)
+      ' Server 11500 is device 10500.
+      syncPlayGroup.command(group, m.cmd("Unpause", 11500&, m.at60s))
+      m.assertEqual(player.activity, "loading")
+      quiet = m.look(player, group, 10000&)
+      m.assertInvalid(group.outSinceMs)
+      m.assertEqual(quiet.wakeAtMs, 10500&)
+      started = m.look(player, group, 10500&)
+      m.assertEqual(group.outSinceMs, 10500&)
+      m.assertEqual(started.wakeAtMs, 10500& + limit)
+      told = m.look(player, group, 10500& + limit)
+      m.assertEqual(m.kindOf(told), "notice")
+      if isValid(told.action) then m.assertEqual(told.action.what, "outOfStep")
     end function
 
     @it("a playing node that sends no reading is out of step, however its last one stood")
