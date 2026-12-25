@@ -22,7 +22,8 @@ namespace tests
   '   - the other member's play press in a wait this member's stall began, which forces the start;
   '   - a play press the server never got, while a group due to pause waits for this member's Ready;
   '   - such a forced start with this member's seek still under way, and its stream loaded again;
-  '   - a stall that outlasts such a forced start by more than the out-of-step limit.
+  '   - a stall that outlasts such a forced start by more than the out-of-step limit;
+  '   - a wait that outlasts the server's limit on it, which the server then ends.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -425,7 +426,7 @@ namespace tests
       sim = m.memberPastThePoint(oldServerReady)
       sim.script.losesSeekPercent = 100
       readies = sim.counts.readies
-      forMs = 20000
+      forMs = 15000
       tests.syncPlaySim.runUntil(sim, sim.now + forMs)
       m.assertEqual(sim.server.state, "Waiting")
       m.assertTrue(sim.counts.lostSeeks > 2, "lostSeeks")
@@ -736,6 +737,99 @@ namespace tests
       ' A load lands up to 400 ms short of its start.
       offMs& = Abs(sim.stream.startMs - 200000&)
       m.assertTrue(offMs& <= 400, "the load landed " + offMs&.toStr() + " ms from the seek's target")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a wait the server ends at its limit")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a stall that outlasts the limit on a wait due to play: the start is forced, the viewer is told once, and the member comes in step")
+    function _()
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 75000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      m.assertTrue(sim.server.resumePlaying, "the wait is not due to play")
+      tests.syncPlaySim.runUntil(sim, sim.now + 75000 + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitLimits, 1, "waitLimits")
+      m.assertEqual(sim.counts.forcedStarts, 1, "forcedStarts")
+      m.assertEqual(sim.counts.outOfStepNotices, 1, "outOfStepNotices")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("a stall that outlasts the limit on a wait due to pause: the group pauses where the wait stood")
+    function _()
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 45000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000 + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitLimits, 1, "waitLimits")
+      m.assertEqual(sim.counts.forcedStarts, 0, "forcedStarts")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertEqual(sim.server.movedMs, 0&, "movedMs")
+    end function
+
+    @it("an old server has no limit on a wait: the group waits out the stall")
+    function _()
+      sim = m.memberInStep(0)
+      sim.script.oldServerReady = true
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 45000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 40000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Waiting")
+      m.assertEqual(sim.counts.waitLimits, 0, "waitLimits")
+      tests.syncPlaySim.runUntil(sim, sim.now + 25000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("every refusing Seek lost past the limit: the server pauses the group and the member comes in step")
+    function _()
+      sim = m.memberPastThePoint(false)
+      sim.script.losesSeekPercent = 100
+      tests.syncPlaySim.runUntil(sim, sim.now + 40000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitLimits, 1, "waitLimits")
+      m.assertTrue(sim.counts.lostSeeks > 2, "lostSeeks")
+      m.assertEqual(sim.server.state, "Paused")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    ' The server cannot pause for a press it never got, so its limit starts the group. The viewer
+    ' was told the group could not be reached, and the forced start's command ends the press
+    ' (decision syncplay-ready-waits-for-press).
+    @it("a pause press the server never got, past the limit: the server forces the start, and the member plays with the group")
+    function _()
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      sim.script.losesRequests = true
+      lost = sim.counts.lostRequests
+      tests.syncPlaySim.runUntil(sim, sim.now + 500)
+      m.assertEqual(sim.player.activity, "playing", "activity before the press")
+      m.assertTrue(sim.group.owesReady, "owesReady before the press")
+      tests.syncPlaySim.push(sim, sim.now, { kind: "viewer", what: "pause" })
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      ' The app has two notices, and this one is not the out-of-step one.
+      m.assertTrue(sim.notices - sim.counts.outOfStepNotices >= 1, "unreachable notices before the limit")
+      m.assertEqual(sim.counts.waitLimits, 0, "waitLimits before the limit")
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertTrue(sim.counts.lostRequests - lost >= 2, "lostRequests")
+      sim.script.losesRequests = false
+      tests.syncPlaySim.runUntil(sim, sim.now + 45000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitLimits, 1, "waitLimits")
+      m.assertEqual(sim.counts.forcedStarts, 1, "forcedStarts")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertInvalid(sim.group.viewerAsk)
     end function
 
   end class

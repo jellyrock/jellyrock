@@ -6,6 +6,9 @@
  * Every time in a file is in whole milliseconds from the recording's start, and every position in
  * whole milliseconds of media.
  *
+ * A wait step in which the server sent a command also has `firedAtMs`, when the server emitted
+ * the first one.
+ *
  * The raw rows, in the order they happened, each with an absolute `at` in milliseconds:
  *
  * - `{ kind: 'sent', at, who, request, positionMs?, isPlaying?, whenMs? }`
@@ -61,7 +64,13 @@ export function buildTranscript({ scenario, serverVersion, recorded, t0, rows })
       );
     }
     if (head.kind === 'wait') {
-      steps.push({ atMs: since(head.at), waitMs: head.waitMs, frames: byMember });
+      const fired = frames.filter((row) => row.kind === 'command').map((row) => row.emittedMs);
+      steps.push({
+        atMs: since(head.at),
+        waitMs: head.waitMs,
+        ...(fired.length ? { firedAtMs: since(Math.min(...fired)) } : {}),
+        frames: byMember,
+      });
       continue;
     }
     // The server's own clock for the request, when a command says it.
