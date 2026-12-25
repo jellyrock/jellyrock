@@ -28,8 +28,13 @@ import {
 import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
 import { canMakeViewer, newViewerLike, retireViewer } from './lib/viewer.js';
+import { getLibraries } from './lib/jellyfin.js';
 
 // The account helpers have their own gate (`lib/viewer.test.js`); here only the calls matter.
+vi.mock('./lib/jellyfin.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getLibraries: vi.fn(),
+}));
 vi.mock('./lib/viewer.js', () => ({
   NEEDS_ADMIN: 'not an administrator',
   canMakeViewer: vi.fn(),
@@ -188,6 +193,33 @@ describe('the screen registry', () => {
     const movieDetails = SCREENS.find((s) => s.name === 'movieDetails');
     expect(movieDetails.viewerOptional).toBe(true);
     expect(movieDetails.capture.store).toBe(true);
+  });
+
+  const DELETE_SCREENS = [
+    'movieDetails',
+    'seriesDetails',
+    'seasonDetails',
+    'episodeDetails',
+    'musicAlbumDetails',
+    'musicArtistDetails',
+    'audioDetails',
+    'playlistDetails',
+  ];
+
+  it('gives exactly the screens that show Delete an optional account that may delete', () => {
+    const optional = SCREENS.filter((s) => s.viewerOptional);
+    expect(optional.map((s) => s.name).sort()).toEqual([...DELETE_SCREENS].sort());
+    for (const screen of optional) {
+      expect(screen.viewer, screen.name).toEqual({ EnableContentDeletion: true });
+    }
+    expect(SCREENS.find((s) => s.name === 'personDetails')).not.toHaveProperty('viewer');
+  });
+
+  it('adds no account, setup or teardown to a view screen that declares none', () => {
+    const plain = SCREENS.find((s) => s.name === 'moviesLibraryGrid');
+    for (const key of ['viewer', 'viewerOptional', 'setup', 'teardown']) {
+      expect(plain).not.toHaveProperty(key);
+    }
   });
 
   it('puts exactly 6 screens in the store set', () => {
@@ -614,10 +646,204 @@ describe('withScreenState', () => {
       expect(newViewerLike).toHaveBeenCalledTimes(2);
     });
 
+    describe("the made account's libraries", () => {
+      const lib = (collectionType, id) => ({ name: id, collectionType, id });
+      const usual = [lib('playlists', 'own-lists'), lib('movies', 'films')];
+      const theirs = [
+        lib('movies', 'hidden-films'),
+        lib('movies', 'films'),
+        lib('playlists', 'made-lists'),
+      ];
+      const seen = async (libraries) =>
+        withScreenState(
+          screen({ viewer: rights }),
+          { ...ctx, libraries },
+          async (at) => at.libraries,
+        );
+
+      beforeEach(() => {
+        vi.mocked(getLibraries).mockReset().mockResolvedValue(theirs);
+      });
+
+      it('keeps a library the account also has, and takes no hidden one of its type', async () => {
+        const movies = (await seen(usual)).find((l) => l.collectionType === 'movies');
+        expect(movies).toEqual(lib('movies', 'films'));
+        expect(getLibraries).toHaveBeenCalledWith(made);
+      });
+
+      it('swaps a library the account lacks for its own of that type', async () => {
+        expect((await seen(usual))[0]).toEqual(lib('playlists', 'made-lists'));
+      });
+
+      it('keeps the order of the usual list and adds nothing', async () => {
+        expect((await seen(usual)).map((l) => l.id)).toEqual(['made-lists', 'films']);
+      });
+
+      it('keeps a library of a type the account has none of', async () => {
+        expect(await seen([lib('music', 'songs')])).toEqual([lib('music', 'songs')]);
+      });
+
+      it('asks for nothing when the context has no libraries', async () => {
+        expect(await seen(undefined)).toBeUndefined();
+        expect(getLibraries).not.toHaveBeenCalled();
+      });
+    });
+
     it('is not needed by a screen without one, which gets the context unchanged', async () => {
       expect(await withScreenState(screen(), ctx, async (at) => at)).toBe(ctx);
       expect(newViewerLike).not.toHaveBeenCalled();
       expect(retireViewer).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('the history of the show, season and episode pages', () => {
+  let server;
+  let requests;
+  let posts;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url, 'http://x');
+      requests.push(url);
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => (body += c));
+        req.on('end', () => {
+          posts.push({ path: url.pathname, userId: url.searchParams.get('userId'), body });
+          res.writeHead(204).end();
+        });
+        return;
+      }
+      const Items =
+        url.pathname === '/Items'
+          ? [{ Id: 'show1' }]
+          : [
+              { Id: 'special', ParentIndexNumber: 0, IndexNumber: 1 },
+              { Id: 'first', ParentIndexNumber: 1, IndexNumber: 1 },
+              { Id: 'second', ParentIndexNumber: 1, IndexNumber: 2 },
+            ];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ Items }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+  beforeEach(() => {
+    requests = [];
+    posts = [];
+  });
+
+  const screens = ['seriesDetails', 'seasonDetails', 'episodeDetails'].map((name) =>
+    SCREENS.find((s) => s.name === name),
+  );
+  const ctx = (extra) => ({
+    libraries: [{ name: 'Shows', collectionType: 'tvshows', id: 'tv1' }],
+    session: {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'made',
+      token: 't',
+    },
+    ...extra,
+  });
+
+  it('writes nothing without an account made for the screen', async () => {
+    for (const screen of screens) await screen.setup(ctx());
+    expect(requests).toEqual([]);
+  });
+
+  it("marks the first show's first numbered episode watched on that account", async () => {
+    for (const screen of screens) {
+      requests = [];
+      posts = [];
+      await screen.setup(ctx({ viewer: { EnableContentDeletion: true } }));
+      expect(requests[0].searchParams.get('parentId')).toBe('tv1');
+      expect(requests[0].searchParams.get('sortBy')).toBe('SortName');
+      expect(requests[1].pathname).toBe('/Shows/show1/Episodes');
+      expect(posts).toHaveLength(1);
+      expect(posts[0]).toMatchObject({ path: '/UserItems/first/UserData', userId: 'made' });
+      expect(JSON.parse(posts[0].body)).toMatchObject({ Played: true, PlayCount: 1 });
+      expect(screen.teardown).toBeUndefined();
+    }
+  });
+});
+
+describe('the playlist the made account owns', () => {
+  let server;
+  let requests;
+  let failItem;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url, 'http://x');
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        requests.push({ method: req.method, path: url.pathname, body });
+        const json = (status, data) => {
+          res.writeHead(status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(data));
+        };
+        if (req.method === 'DELETE') return res.writeHead(204).end();
+        if (req.method === 'POST') return json(200, { Id: 'own1' });
+        if (url.pathname === '/Items') {
+          return json(200, { Items: [{ Id: 'source1', MediaType: 'Audio' }] });
+        }
+        if (url.pathname === '/Playlists/source1/Items') {
+          return json(200, { Items: [{ Id: 'song1' }, { Id: 'song2' }] });
+        }
+        if (failItem) return json(500, {});
+        return json(200, { ImageTags: { Primary: 'tag' } });
+      });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+  beforeEach(() => {
+    requests = [];
+    failItem = false;
+  });
+
+  const screen = SCREENS.find((s) => s.name === 'playlistDetails');
+  const ctx = (extra) => ({
+    session: {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'made',
+      token: 't',
+    },
+    ...extra,
+  });
+  const viewer = { EnableContentDeletion: true };
+
+  it('sends nothing without an account made for the screen', async () => {
+    const at = ctx();
+    await screen.setup(at);
+    await screen.teardown(at);
+    expect(requests).toEqual([]);
+  });
+
+  it('makes one private playlist from the first one, then deletes exactly it', async () => {
+    const at = ctx({ viewer });
+    await screen.setup(at);
+    const posts = requests.filter((r) => r.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(posts[0].path).toBe('/Playlists');
+    expect(JSON.parse(posts[0].body)).toEqual({
+      Name: 'After Hours',
+      Ids: ['song1', 'song2'],
+      UserId: 'made',
+      MediaType: 'Audio',
+      IsPublic: false,
+    });
+    expect(at.ownPlaylistId).toBe('own1');
+
+    requests = [];
+    await screen.teardown(at);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(['DELETE /Items/own1']);
+  });
+
+  it('keeps the id for the teardown when the wait for the cover fails', async () => {
+    failItem = true;
+    const at = ctx({ viewer });
+    await expect(screen.setup(at)).rejects.toThrow(/500/);
+    expect(at.ownPlaylistId).toBe('own1');
   });
 });

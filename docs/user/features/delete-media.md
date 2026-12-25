@@ -2,13 +2,15 @@
 pitch: Delete a movie, an episode, or any other item from your server, right from your Roku, if your account allows it.
 since: 1.13.0
 server: 10.7.0
-screenshots: movieDetails, movieDeleteQuestion
+screenshots: movieDetails, movieDeleteQuestion, seriesDetails, seasonDetails, episodeDetails, musicAlbumDetails, musicArtistDetails, audioDetails, playlistDetails
 highlight: 3
 ---
 
 # Delete media
 
 The **Delete** button on an item's details page deletes that item from your Jellyfin server. It takes the item out of your library and deletes its files from the server's disk.
+
+You can delete movies, shows, seasons, episodes, artists, albums, songs, music videos, home videos and photos, and playlists you own. An administrator can delete any playlist. You can't delete a cast member.
 
 > [!CAUTION]
 > Deleting can't be undone. The files are gone from your server, not only hidden from the library.
