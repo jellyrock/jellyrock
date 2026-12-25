@@ -44,7 +44,7 @@ namespace tests
       ' A seed the full sweep found: a pause never takes, the one recovery seek frees the node,
       ' and the next pause never takes either.
       m.totals = {}
-      m.assertEqual(tests.syncPlaySim.runSeed(10108, true, m.totals, m.tracedSeed), "", "seed 10108")
+      m.assertEqual(tests.syncPlaySim.runSeed(10821, true, m.totals, m.tracedSeed), "", "seed 10821")
       m.assertEqual(m.totals.designedHalts, 1)
     end function
 

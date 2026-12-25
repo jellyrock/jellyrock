@@ -35,7 +35,7 @@ namespace tests.syncPlayServerReplay
     differences = []
     sim = tests.syncPlaySim.newSim(1, false)
     start = transcript.start
-    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0& }
+    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0& }
     for index = 0 to transcript.steps.count() - 1
       entry = transcript.steps[index]
       sim.now = syncPlayTime.asLong(entry.atMs)
