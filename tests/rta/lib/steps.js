@@ -1503,6 +1503,10 @@ const PLAYER_VIEWS = Object.freeze(['PlayerHostView', 'AudioPlayerView']);
  * `label` prefixes the message and the record, because the two callers are labeled
  * differently by the harness: Vitest names the spec's test, and nothing names a
  * demo take (see `setFailureContext` in `diagnostics.js`).
+ *
+ * The first playing state can be followed by a restart: when the server re-encodes the video
+ * above the buffer cap, the app restarts the stream once, about a second in
+ * (`onReencodeSessionRead` in `VideoPlayerView.bs`). Wait next on a state, not for a fixed time.
  */
 export async function waitMediaPlaying(label, timeout = 30000) {
   const start = Date.now();

@@ -91,6 +91,8 @@ const MIX_LOAD_WINDOW_MS = 90000;
 const MIX_LOAD_STEPS = new Set(['item-step', 'halt-refollow']);
 const MIX_RECOVER_WINDOW_MS = 90000;
 const LOCALE = RTA_CONFIG.languages[0];
+// Every run uses this name and joins by it, so two runs on one server can put both Rokus in one
+// group, each driving the other. Give each run its own server.
 const GROUP_NAME = 'RTA stress party';
 const GAP_MS = 300;
 const COMMAND_WINDOW_MS = 4000;

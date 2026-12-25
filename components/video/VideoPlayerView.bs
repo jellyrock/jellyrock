@@ -2620,7 +2620,8 @@ sub submitPlaybackReport(state as string, failed as boolean, closesLiveStream = 
 end sub
 
 '
-' Check the the buffering has not hung
+' Check the buffering has not hung. A load stuck at a full buffer takes two windows to stop: each
+' episode starts from 0, so the first tick reads 100 as progress and the second finds no gain.
 sub bufferCheck()
 
   if m.top.state <> "buffering"

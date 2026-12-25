@@ -163,7 +163,7 @@ The check cannot see a panel built on plain `Group` rather than `JRGroup`.
 No check can hold these, so each is on you and your reviewer:
 
 - **A bug fix has its test.** Whether a test covers the bug needs reading.
-- **Each new test was seen failing once,** on something broken on purpose. A test that never failed may check nothing. Say in **Testing** what you broke.
+- **Each new test was seen failing once,** on something broken on purpose. A test that never failed may check nothing. In BrighterScript, the broken code must still build: an unused variable or a line after a `return` is a build error, and then no test runs. Change a value in the function under test instead. Say in **Testing** what you broke.
 - **Run RTA before you open a pull request that changes navigation or a screen.** CI has one Roku for it and a full run takes about an hour, so it can't run on each pull request. Run `npm run test:rta`, or `npm run test:rta:affected` for the areas you changed ([how](rta-tests.md#run-tests-for-the-areas-you-changed)). Use your own Jellyfin server or the public demo ([how](rta-tests.md#choose-the-server)). With no Roku, say so in **Testing**.
 - **Every need of the test server is in `fixture`.** Only a person knows what a feature needs. An RTA test that skips in CI is the sign of a missing one.
 - **A new setting's screenshots.** They may be `owed`, because no RTA screen can change a setting yet. [#1680](https://github.com/jellyrock/jellyrock/issues/1680) tracks it.
