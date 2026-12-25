@@ -166,6 +166,28 @@ export const FIXTURE_NEEDS = Object.freeze({
   'marked-segments': { what: 'A video with marked segments', provedBy: ['marked-segments'] },
   trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
   'strm-link': { what: 'A .strm item that points to a stream', provedBy: ['stream-link'] },
+  'parental-rating': {
+    what: 'A movie with a parental rating',
+    provedBy: ['movie-parental-rating'],
+  },
+  'movie-ratings': {
+    what: 'A movie with a community rating and a critic rating',
+    provedBy: ['movie-ratings'],
+  },
+  'episode-rating': {
+    what: 'An episode with a community rating',
+    provedBy: ['episode-rating'],
+  },
+  'title-logo': { what: 'A movie with a title logo', provedBy: ['movie-title-logo'] },
+  'show-creator': { what: 'A show that lists who created it', provedBy: ['show-creator'] },
+  'person-facts': {
+    what: 'A person with a biography, a birth date and a date of death',
+    provedBy: ['person-facts'],
+  },
+  'person-in-show-and-episode': {
+    what: "An actor in a show's cast who is also in an episode's",
+    provedBy: ['person-in-show-and-episode'],
+  },
   'no-picture': { what: 'Items with no picture', provedBy: ['album-without-picture'] },
   // Libraries, collections and playlists
   'movie-collection': { what: 'A collection that holds a movie', provedBy: ['movie-collection'] },
@@ -189,6 +211,14 @@ export const FIXTURE_NEEDS = Object.freeze({
   'photo-camera-details': {
     what: 'A photo with camera details',
     provedBy: ['photo-camera-details'],
+  },
+  'artist-with-two-albums': {
+    what: 'An artist with two albums',
+    provedBy: ['artist-with-two-albums'],
+  },
+  'artist-on-another-album': {
+    what: "An artist who has an album and plays on another artist's",
+    provedBy: ['artist-on-another-album'],
   },
   lyrics: { what: 'A song with lyrics', provedBy: ['song-lyrics'] },
   // Live TV

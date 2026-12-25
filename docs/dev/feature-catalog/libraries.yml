@@ -185,6 +185,7 @@
 - id: library-filter
   sees: Narrow a library tab by watched status, genre, parental rating or year, and clear every filter at once
   page: browse-a-library
+  fixture: [parental-rating]
   dialogs: [library-filter-menu, library-filter-choice, library-filter-checklist]
   screens:
     [

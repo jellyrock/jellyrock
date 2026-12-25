@@ -269,11 +269,12 @@
   sees: Community and critic ratings beside a title's details
   page:
     owed: Only the settings page names it
+  fixture: [movie-ratings]
   settings:
     uiMoviesShowRatings:
       owed: movieDetails with the ratings off
   screens:
-    owed: No pictured title has a rating
+    owed: movieDetails shows a critic rating, and no screen shows a community one
   unit:
     [
       tests/source/unit/utils/ratingsDisplay.spec.bs,
@@ -286,6 +287,7 @@
   sees: Hide the ratings on episodes only
   page:
     owed: Only the settings page names it
+  fixture: [episode-rating]
   settings:
     uiTvShowsDisableCommunityRating:
       owed: episodeDetails with the setting on

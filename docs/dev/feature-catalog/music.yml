@@ -14,6 +14,7 @@
 - id: artist-page
   sees: An artist's page with their albums, the albums they appear on, songs and similar artists
   page: item-details
+  fixture: [artist-with-two-albums, artist-on-another-album]
   screens: [musicArtistDetails]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta:
@@ -22,6 +23,7 @@
 - id: album-page
   sees: An album's page with its songs and more albums by the artist
   page: music
+  fixture: [artist-with-two-albums]
   screens: [musicAlbumDetails]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta: [tests/rta/specs/screens.spec.js]

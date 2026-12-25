@@ -72,6 +72,10 @@ const contentMovie = item('content-movie', {
   LocalTrailerCount: 1,
   SpecialFeatureCount: 1,
   PartCount: 2,
+  OfficialRating: 'R',
+  CommunityRating: 7.8,
+  CriticRating: 95,
+  ImageTags: { Logo: 'synthetic-logo-tag' },
 });
 const isContentMovies = (query) => query.fields?.startsWith('Chapters,');
 const VIEWS = ['movies', 'music', 'musicvideos', 'livetv', 'tvshows', 'homevideos', 'boxsets'];
@@ -118,6 +122,18 @@ const VIDEOS = {
 /** Every video, with `changed` in place of the ones it names. */
 const videos = (changed = {}) =>
   list(Object.entries({ ...VIDEOS, ...changed }).map(([id, fields]) => item(id, fields)));
+const PERSON = {
+  Overview: 'A synthetic biography',
+  PremiereDate: '1900-01-01T12:00:00Z',
+  EndDate: '1950-01-01T12:00:00Z',
+};
+const isPeopleRead = (query) => query.fields === 'Overview';
+const cast = (...types) => types.map((Type) => ({ Id: `synthetic-${Type}`, Type }));
+const shows = (...types) => list([item('series', { Type: 'Series', People: cast(...types) })]);
+const isShowRead = (query) => query.includeItemTypes === 'Series' && query.fields === 'People';
+const album = (Id, ...artists) =>
+  item(Id, { AlbumArtists: artists.map((artist) => ({ Id: artist })) });
+const isAlbumRead = (query) => query.includeItemTypes === 'MusicAlbum' && !query.limit;
 const isLyricsRead = (query) => query.parentId === 'music' && query.includeItemTypes === 'Audio';
 
 async function fixture(run, override = () => false) {
@@ -170,6 +186,8 @@ async function fixture(run, override = () => false) {
       case '/Videos/hero/Trickplay/320/2.jpg':
       case '/Videos/hero/Trickplay/640/1.jpg':
         return send(JPEG);
+      case '/Persons':
+        return send(list([item('person', PERSON)]));
       case '/Items': {
         if (isContentMovies(query)) return send(list([contentMovie]));
         if (query.includeItemTypes === 'Playlist') return send(list([item('playlist')]));
@@ -182,7 +200,12 @@ async function fixture(run, override = () => false) {
         if (query.parentId === 'collection') return send(list([item('member')]));
         if (query.includeItemTypes === 'MusicVideo') return send(list([item('music-video')]));
         if (query.includeItemTypes === 'Episode') {
-          return send(list([episode('one', 'show', 2), episode('two', 'show', 2)]));
+          return send(
+            list([
+              { ...episode('one', 'show', 2), CommunityRating: 7.4 },
+              episode('two', 'show', 2),
+            ]),
+          );
         }
         if (query.includeItemTypes === 'Folder') return send(list([item('folder')]));
         if (isVideoRead(query)) return send(videos());
@@ -197,6 +220,13 @@ async function fixture(run, override = () => false) {
         if (isLyricsRead(query)) return send(list([item('song', { HasLyrics: true })]));
         if (query.includeItemTypes === 'PhotoAlbum') return send(list([item('album')]));
         if (query.parentId === 'album') return send(list([item('photo-1'), item('photo-2')]));
+        if (isShowRead(query)) return send(shows('Actor', 'Creator'));
+        if (isAlbumRead(query)) {
+          return send(list([album('first', 'artist'), album('second', 'artist', 'other')]));
+        }
+        if (query.contributingArtistIds) {
+          return send(list(query.contributingArtistIds === 'other' ? [item('third')] : []));
+        }
         if (query.includeItemTypes === 'Series')
           return send(list([item('series', { Type: 'Series' })]));
         if (isFavoriteProbe(query)) {
@@ -327,7 +357,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(67);
+      expect(Object.keys(outcomes(result))).toHaveLength(76);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -456,13 +486,22 @@ describe('RTA preflight on a loopback fixture', () => {
     'local-trailer',
     'special-feature',
     'several-parts',
+    'movie-parental-rating',
+    'movie-ratings',
+    'movie-title-logo',
+    'person-facts',
     'collections-library',
     'movie-collection',
     'show-collection',
     'album-without-picture',
+    'artist-with-two-albums',
+    'artist-on-another-album',
     'song-lyrics',
     'music-videos',
     'show-versions',
+    'episode-rating',
+    'show-creator',
+    'person-in-show-and-episode',
     'marked-segments',
     'playlist',
     'playlist-songs-and-videos',
@@ -626,7 +665,7 @@ describe('RTA preflight on a loopback fixture', () => {
     ],
     [
       'album-without-picture',
-      (query) => query.includeItemTypes === 'MusicAlbum' && !query.limit,
+      isAlbumRead,
       list([item('covered', { ImageTags: { Primary: 'synthetic-tag' } })]),
     ],
     ['several-audio-tracks', isContentMovies, only({ MediaStreams: [audio('eng', 'English')] })],
@@ -654,6 +693,29 @@ describe('RTA preflight on a loopback fixture', () => {
     ['local-trailer', isContentMovies, only({ LocalTrailerCount: 0 })],
     ['special-feature', isContentMovies, only({ SpecialFeatureCount: 0 })],
     ['several-parts', isContentMovies, only({ PartCount: 1 })],
+    ['movie-parental-rating', isContentMovies, only({ OfficialRating: undefined })],
+    ['movie-ratings', isContentMovies, only({ CommunityRating: undefined })],
+    ['movie-ratings', isContentMovies, only({ CriticRating: undefined })],
+    ['movie-title-logo', isContentMovies, only({ ImageTags: { Primary: 'synthetic-tag' } })],
+    ...['Overview', 'PremiereDate', 'EndDate'].map((field) => [
+      'person-facts',
+      isPeopleRead,
+      list([item('person', { ...PERSON, [field]: undefined })]),
+    ]),
+    [
+      'artist-with-two-albums',
+      isAlbumRead,
+      list([album('first', 'artist'), album('second', 'other')]),
+    ],
+    ['artist-on-another-album', (query) => query.contributingArtistIds, list([])],
+    [
+      'episode-rating',
+      (query) => query.includeItemTypes === 'Episode' && !query.fields && !query.personIds,
+      list([episode('one', 'show', 2)]),
+    ],
+    ['show-creator', isShowRead, shows('Actor')],
+    ['person-in-show-and-episode', isShowRead, shows('Creator')],
+    ['person-in-show-and-episode', (query) => query.personIds, list([])],
     [
       'movie-collection',
       (query) => query.parentId === 'collection' && query.includeItemTypes === 'Movie',
