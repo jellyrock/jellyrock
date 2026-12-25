@@ -21,7 +21,8 @@ namespace tests
   '   - such a press that never reads as delivered, while this member's Ready would get through;
   '   - the other member's play press in a wait this member's stall began, which forces the start;
   '   - a play press the server never got, while a group due to pause waits for this member's Ready;
-  '   - such a forced start with this member's seek still under way, and its stream loaded again.
+  '   - such a forced start with this member's seek still under way, and its stream loaded again;
+  '   - a stall that outlasts such a forced start by more than the out-of-step limit.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")
@@ -647,6 +648,24 @@ namespace tests
       tests.syncPlaySim.runUntil(sim, sim.now + 20000)
       m.assertEqual(sim.counts.forcedStarts, 1, "forcedStarts")
       m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+    end function
+
+    @it("a stall that outlasts the forced start by more than the limit: the viewer is told once, in time")
+    @params(40000)
+    @params(60000)
+    function _(stallMs as integer)
+      sim = m.memberInStep(0)
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: stallMs })
+      tests.syncPlaySim.runUntil(sim, sim.now + 3800)
+      m.assertEqual(sim.server.state, "Waiting")
+      m.assertTrue(sim.server.resumePlaying, "the wait is not due to play")
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + stallMs + 20000)
+      m.assertEqual(sim.counts.forcedStarts, 1, "forcedStarts")
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.outOfStepNotices, 1, "outOfStepNotices")
       m.assertEqual(sim.server.state, "Playing")
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
     end function

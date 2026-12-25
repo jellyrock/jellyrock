@@ -193,6 +193,9 @@ namespace syncPlayConverge
     ' A seek in flight is looked at again each poll: the manager says when its buffer is full,
     ' and a seek left there past the limit is stuck (stuckSeekAction).
     if player.activity = "seeking" then wake(result, nowMs + syncPlayTime.asLong(policy.stuckPollMs))
+    ' A start the group names is a time its answer changes with no event (wants), whatever the
+    ' node does: a member stalled or loading then is looked at, and noteStep times it from there.
+    wake(result, want.startsAtMs)
     action = nodeAction(player, group, want, ctx, policy, nowMs, result)
     if not isValid(action) then action = reportAction(player, group, want, ctx, policy, nowMs, result)
     if not isValid(action) then action = askAction(player, group, ctx, policy, nowMs, result)
