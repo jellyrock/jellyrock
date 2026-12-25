@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Tell a member stalled at the group's start in time ([#1727](https://github.com/jellyrock/jellyrock/pull/1727)) by [@cewert](https://github.com/cewert)
 - (details) Wait for a delete to finish, and say when it fails ([#1721](https://github.com/jellyrock/jellyrock/pull/1721)) by [@cewert](https://github.com/cewert)
 - (settings) Correct what the setting descriptions say ([#1720](https://github.com/jellyrock/jellyrock/pull/1720)) by [@cewert](https://github.com/cewert)
 - (details) Offer the trailer on a film opened by a link ([#1718](https://github.com/jellyrock/jellyrock/pull/1718)) by [@cewert](https://github.com/cewert)

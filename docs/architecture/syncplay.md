@@ -219,6 +219,7 @@ Every correction has a budget, so a member can be left out of step with nothing 
 - A measured reading inside the drift bars clears it, and ends the episode (`group.toldOutOfStep`). A member with no reading counts as out of step, because nothing says it is in.
 - A group `Pause`, a scrub or a halt clears it and leaves the episode open. A command does not say the member came in, so the viewer is not told twice for one problem.
 - A new item, a follow again or a new group ends the episode too.
+- A start an `Unpause` names in the future is a time `decide()` looks again (`want.startsAtMs`). So the time runs from the group's start for a member that is stalled or loading then.
 
 It is a step of the loop beside the two `advance()` calls, not an action. An action for it would take a round of the loop on nearly every reading. A write inside `decide()` would make the answer depend on how often it was asked.
 
