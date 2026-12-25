@@ -88,7 +88,7 @@ Say you are adding a `getDisplaySetting()` function:
 1. Create the test file, `tests/source/unit/utils/DisplaySettings.spec.bs`.
 2. Add it to `bsconfig-tdd.json`: `{ "src": "**/DisplaySettings.spec.bs", "dest": "source" }`.
 3. Write a test that fails.
-4. Run the TDD tests and watch it fail.
+4. Run the TDD tests and watch it fail. While the function does not exist, the build stops at `cannot-find-function` and no test runs. To see each case fail by name, add an empty function first.
 5. Write the function.
 6. Run the TDD tests again until they pass, then clean up the code.
 7. Before you commit, run the full suite (`npm run test:unit`) to catch regressions.
