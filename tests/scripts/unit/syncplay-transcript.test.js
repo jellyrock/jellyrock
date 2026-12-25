@@ -96,9 +96,18 @@ describe('buildTranscript', () => {
       command(37000, 'a', 'Unpause', 66000, 37500, 36990),
     ]);
     expect(steps).toHaveLength(1);
-    expect(steps[0]).toMatchObject({ atMs: 7000, waitMs: 35000 });
+    expect(steps[0]).toMatchObject({ atMs: 7000, waitMs: 35000, firedAtMs: 36990 });
     expect(steps[0]).not.toHaveProperty('request');
     expect(steps[0].frames.a).toHaveLength(1);
+  });
+
+  it('gives a wait with no command no firedAtMs', () => {
+    const { steps } = build([
+      ...setup,
+      { kind: 'wait', at: T0 + 7000, waitMs: 35000 },
+      state(37000, 'a', 'Paused', 'Pause'),
+    ]);
+    expect(steps[0]).not.toHaveProperty('firedAtMs');
   });
 
   it('refuses a frame that arrives before the first step', () => {

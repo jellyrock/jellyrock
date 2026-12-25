@@ -167,8 +167,6 @@ const inOrder = (steps, who, names) => {
   return next === names.length;
 };
 
-const WAIT_LIMIT_WHY = "The simulator's server has no 30 s limit on a wait.";
-
 export const SCENARIOS = [
   {
     name: 'pause-then-play',
@@ -314,8 +312,7 @@ export const SCENARIOS = [
   },
   {
     name: 'wait-limit-due-to-play',
-    expect: 'differs',
-    why: WAIT_LIMIT_WHY,
+    expect: 'match',
     me: 'a',
     async run(a, b, group) {
       await stall(a, group);
@@ -325,8 +322,7 @@ export const SCENARIOS = [
   },
   {
     name: 'wait-limit-due-to-pause',
-    expect: 'differs',
-    why: WAIT_LIMIT_WHY,
+    expect: 'match',
     me: 'a',
     async run(a, b, group) {
       await stall(a, group);

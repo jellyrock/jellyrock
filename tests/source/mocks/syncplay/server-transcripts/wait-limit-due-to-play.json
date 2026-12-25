@@ -1,24 +1,24 @@
 {
   "name": "wait-limit-due-to-play",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
-  "expect": "differs",
-  "why": "The simulator's server has no 30 s limit on a wait.",
+  "recorded": "2026-12-25",
+  "expect": "match",
+  "why": "",
   "followup": "",
   "me": "a",
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3833
+    "activityMs": 3756
   },
   "steps": [
     {
-      "atMs": 8971,
+      "atMs": 8879,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64103,
+      "positionMs": 64102,
       "isPlaying": false,
-      "whenMs": 8936,
+      "whenMs": 8858,
       "frames": {
         "a": [
           {
@@ -31,8 +31,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65138,
-            "whenMs": 8971
+            "positionMs": 65123,
+            "whenMs": 8879
           },
           {
             "kind": "state",
@@ -43,15 +43,16 @@
       }
     },
     {
-      "atMs": 9573,
+      "atMs": 9480,
       "waitMs": 35000,
+      "firedAtMs": 39022,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65138,
-            "whenMs": 39533
+            "positionMs": 65123,
+            "whenMs": 39522
           },
           {
             "kind": "state",
@@ -63,8 +64,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65138,
-            "whenMs": 39533
+            "positionMs": 65123,
+            "whenMs": 39522
           },
           {
             "kind": "state",

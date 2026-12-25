@@ -31,17 +31,28 @@ namespace tests.syncPlayServerReplay
   '
   ' The other member's Buffering and Ready reach nothing here: the simulator has no model of the
   ' other member's readiness. What the real server then sent is still compared.
+  '
+  ' A wait step's `firedAtMs` gives the phase of the server's looks, so the model's limit acts at
+  ' its own first look after its own deadline, and a deadline off by more than the tolerance shows
+  ' as a `whenMs` difference.
   function replay(transcript as object) as object
     differences = []
     sim = tests.syncPlaySim.newSim(1, false)
     start = transcript.start
-    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0& }
+    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& }
     for index = 0 to transcript.steps.count() - 1
       entry = transcript.steps[index]
       sim.now = syncPlayTime.asLong(entry.atMs)
       sim.queue = []
       if not isValid(entry.request)
-        sim.now = sim.now + syncPlayTime.asLong(entry.waitMs)
+        endMs& = sim.now + syncPlayTime.asLong(entry.waitMs)
+        if isValid(entry.firedAtMs) then sim.server.sweepPhaseMs = syncPlayTime.asLong(entry.firedAtMs) mod 1000
+        fireAt = tests.syncPlaySim.waitLimitAtMs(sim)
+        if isValid(fireAt) and fireAt <= endMs&
+          sim.now = fireAt
+          tests.syncPlaySim.serverWaitLimit(sim)
+        end if
+        sim.now = endMs&
       else
         what = LCase(entry.request)
         fromMe = entry.from = transcript.me
