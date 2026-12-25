@@ -85,7 +85,11 @@ async function observeClose(itemId, remainingMs) {
   return 'running';
 }
 
-/** Close the player after Back so the app can report playback stopped to the server. */
+/**
+ * Close the player after Back so the app can report playback stopped to the server.
+ * Vitest hides the warnings below on a passing run. A `voice transport stop` line in the device
+ * console shows that the call, not Back, closed the player.
+ */
 async function closeAfterBack(itemId) {
   const start = Date.now();
   let deadline = start + CLOSE_WINDOW_MS;
