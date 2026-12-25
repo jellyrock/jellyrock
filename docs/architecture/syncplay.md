@@ -300,7 +300,7 @@ A stuck seek is one that never lands. Roku's player sits at a full buffer, still
 1. The same seek is written again, once per group command (`group.recoverSeeks`).
 2. If that sticks too, the stream is reloaded once (`group.stuckReloads`).
 
-After both, nothing more is written, and the player's own buffer check ends playback. The headroom of `stuckFullBufferMs` over a healthy seek is thin on one device.
+After both, nothing more is written, and the player's own buffer check ends playback. On a file near 100 Mbps a healthy seek can sit at a full buffer past `stuckFullBufferMs`, so it is written again too. The figures are beside the value in `syncPlayConverge.bs`.
 
 Two more recoveries share the `recoverSeeks` count. A node that reads playing but sends no reading for `silentPlayingMs` is sought once. A node that takes no pause after `pauseWriteLimit` writes is sought once when its clock is unknown, and otherwise the member halts. While a command may have been missed and none stands, the member asks where the group is first, because the recovery seek has no target until the answer.
 

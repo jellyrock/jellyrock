@@ -362,6 +362,9 @@ namespace syncPlayPlayer
       ' model well after that: the node played on meanwhile, so the run starts at the `playing`
       ' state, not at the reading's arrival. Past one notification interval it is a later
       ' reading, taken as it comes.
+      ' To check where a seek landed, compare the readings after this one. After a seek to 0 on a
+      ' new transcode this one said 0.31 s while the picture was at 0 (Stick 4K, 2026-11-12). The
+      ' node's own video position is no judge: it can read 0 here when this one is right.
       runsFromMs& = nowMs
       if player.arrivedFrom = "seek"
         endSeek(player, nowMs, false, positionTicks)
