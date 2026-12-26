@@ -106,7 +106,8 @@ namespace syncPlayGroup
       ' Seeks written to free a node that reads playing and takes no pause, since the last command.
       recoverSeeks: 0,
       ' The load (syncPlayPlayer's loadCount) whose end this member asked the group to move on
-      ' from: an item that restarts is a new load, so its next end is asked again.
+      ' from: an item that restarts is a new load, so its next end is asked again. Kept by load and
+      ' not by item id, which a restart keeps: anything remembered by item id outlives the restart.
       nextAskedForLoad: 0,
       ' Whether the viewer was told the group cannot be reached, so it is said once.
       toldUnreachable: false,

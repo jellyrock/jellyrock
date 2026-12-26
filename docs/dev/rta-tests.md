@@ -457,6 +457,8 @@ To make a video transcode, seed a 1 Mbps cap before it plays: pass `userSettings
 
 When the answer needs prints inside the app's own code, add them on top of a commit and save them as a patch outside the repository (`git diff > <file>`), so you can apply them again. After the run, take them out with `git checkout -- components source`, which drops every uncommitted change in those folders, and check that `git status` is clean before you commit anything.
 
+A probe that casts the same film on every run starts where the last run stopped, and a long one then meets the film's end. Call `markUnplayed()` from [`lib/jellyfin.js`](../../tests/rta/lib/jellyfin.js) first: it clears the saved place.
+
 When a probe needs a clip your test server lacks, add it to a scratch copy of the server's files and run that copy as a second server, so nothing in the original changes.
 
 ## Adding a screen
