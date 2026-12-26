@@ -46,7 +46,7 @@ These are not the Rooibos tests ([`unit-tests.md`](unit-tests.md)), which are co
 | `npm run test:rta:tdd` | Watch mode: builds, deploys once and re-runs specs on save |
 | `npm run test:rta:fast` | `RTA_NO_DEPLOY=1`: runs against the build already on the device |
 | `npm run test:rta:servers -- <filter>` | Runs the suite once per server in `JELLYFIN_VERSION_SERVERS`. See [One run across several servers](#one-run-across-several-servers) |
-| `npm run test:rta:capture` | Also saves a raw screenshot per screen to `out/rta-captures/` |
+| `npm run test:rta:capture` | Also saves a raw screenshot per screen to `out/rta-captures/`. Every build deletes `out/`, a unit test build and the next `test:rta` included, so copy the captures you want to keep first |
 | `npm run rta:probe -- <name>` | Builds, deploys and runs one throwaway probe from `tests/rta/probes/`. See [Probe the device](#probe-the-device) |
 | `npm run rta:probe:fast -- <name>` | Runs a probe against the build already on the device |
 | `RTA_BENCH=1 npm run test:rta` | Also runs the measurement specs (`task-ledger-bench`, `task-ledger-screen-cost`, `overhang-ink`), which report numbers and gate nothing. Add `-- overhang-ink` to run one |
