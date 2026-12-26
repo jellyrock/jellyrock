@@ -549,6 +549,8 @@ namespace syncPlayPlayer
   ' only make a resume look later than it was: of a resume's first two readings the one that
   ' says earlier is kept. The lag in use is the median of the last few, so one late reading does
   ' not move it, and a sample outside the cap is dropped.
+  ' A wrong rule here fails only a few runs in 20 of the RTA spec `syncplay-controls`, so judge a
+  ' change by a series of about 20 runs, and check it on a low-end device as well as a capable one.
   sub learnResumeLag(player as object, positionTicks as longinteger, nowMs as longinteger)
     playedMs& = syncPlayTime.ticksToMs(positionTicks - syncPlayTime.asLong(player.resumeFromTicks))
     sampleMs& = nowMs - syncPlayTime.asLong(player.resumeWrittenAtMs) - playedMs&
