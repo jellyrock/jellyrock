@@ -39,7 +39,10 @@ export const listDialog = Object.freeze({
     );
     return selected;
   },
-  /** The icon of each of the first `count` rows, in one batch. */
+  /**
+   * The icon of each of the first `count` rows, in one batch, as the app wrote it: `$$RES$$` stays
+   * in the path, so compare with `settings_menu_$$RES$$.png`, never a resolved file name.
+   */
   async icons(count) {
     const fields = Object.fromEntries(
       Array.from({ length: count }, (_, i) => [`i${i}`, `#optionList.content.${i}.icon`]),
