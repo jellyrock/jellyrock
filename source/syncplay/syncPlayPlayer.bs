@@ -74,7 +74,8 @@ namespace syncPlayPlayer
       ' write of the player's, so a pause nobody wrote while this holds is the scrub's.
       scrubbing: false,
       ' A seek was written under the viewer's open bar. The bar stays drawn until a moment
-      ' after the landing, and the viewer is no longer scrubbing meanwhile.
+      ' after the landing (299 to 351 ms, Stick 4K, 2026-11-12), and the viewer is no longer
+      ' scrubbing meanwhile.
       barClosing: false,
       pauseWrites: 0,
       pauseWrittenAtMs: 0&,
