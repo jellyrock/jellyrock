@@ -280,7 +280,8 @@ Rooibos also has annotations for this. Don't commit them:
 | Symptom | Cause and fix |
 | --- | --- |
 | `User not initialized in test` | `setTestDisplaySetting()` found no user or settings node. The suite does not extend `tests.BaseTestSuite`, or an overridden `setup()` skips `super.setup()`. |
-| `assertEqual` fails on values that print the same | The types differ: a string `"8000"` is not the integer `8000`. Check `type(value)`. |
+| `assertEqual` fails on values that print the same | The types differ: a string `"8000"` is not the integer `8000`, and the integer `8000` is not the `LongInteger` `8000&`. Check `type(value)`, and write a time in milliseconds or ticks with `&` in a fixture. |
+| The build fails with `Cannot read properties of null (reading 'addTestCase')` | A test has no group. Put a `@describe` above the first `@it` in the class. |
 | `assertEqual` fails on two nodes with the same fields | Nodes compare by identity. Compare their fields. |
 | A test passes alone and fails in the full run, or the reverse | State leaks between tests. Move what the test changes from `setup()` into `beforeEach()`. |
 | `a setup() threw, so its group's tests never ran` | An error in the suite's `setup()`. The console names it above `[Rooibos Error]`. |
