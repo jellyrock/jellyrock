@@ -1682,7 +1682,9 @@ end sub
 ' with a frame, never in the reply, so the reply says only whether the request arrived.
 ' @param slot - "report" or "ask"
 ' @param requestId - the request's number in the group model, which its result is matched by:
-'   `group[slot].id` once applied() has run, or syncPlayGroup.nextRequestId() before it
+'   `group[slot].id` once applied() has run, or syncPlayGroup.nextRequestId() before it. The two
+'   callers differ in this (carryOut() applies first, viewerAsk() sends first), so test both: a
+'   number wrong in one of them passes every case that goes through the other
 ' @returns false when no request could be built
 function sendRequest(slot as string, action as object, requestId as integer) as boolean
   what = action.what

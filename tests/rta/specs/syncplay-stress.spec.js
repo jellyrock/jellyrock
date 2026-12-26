@@ -10,8 +10,8 @@
  * - `double-ok`: the same, with a second OK 300 ms after the first;
  * - `replay-twice`: two Replay presses 300 ms apart;
  * - `member-seeks`: two Seeks from the other member 300 ms apart, to different targets;
- * - `late-seek`: a scrub whose Seek request the app sends late (`RTA_STRESS_LATE_MS`, 5500 by
- *   default), so the bar's own fallback races the group's answer.
+ * - `late-seek`: a scrub whose Seek request is answered late (`RTA_STRESS_LATE_MS`, 5500 by
+ *   default). The server gets the request at once, so the group's own Seek is not late.
  * - `mix`: a seeded order of many inputs (`RTA_STRESS_SEED`, 1 by default), with the member
  *   checked at rest with the group after each. Its steps and the rest check are in
  *   `../lib/soak-mix.js`, and `docs/dev/syncplay-soak.md` says how to read its record.

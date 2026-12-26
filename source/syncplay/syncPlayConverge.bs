@@ -397,7 +397,9 @@ namespace syncPlayConverge
     ' A load of this member's own can land well short of where the server stopped the group for
     ' it. Its Ready would then name a place the node is not at, and the member would resume
     ' behind by what is left. A seek lands nearer than a load, so the first frame seeks to the
-    ' point once, before the pause its Ready waits for.
+    ' point once, before the pause its Ready waits for. On direct play 12 loads of 12 landed 0.6 to
+    ' 1.4 s short, and a seek there within tens of ms (Stick 4K, 2026-11-11). One load of a
+    ' transcode landed 3.5 s short, where this seek has not been measured.
     if activity = "playing" and landedShortOfLoadPoint(player, group, want, policy, nowMs)
       return { kind: "seek", owner: "group", targetTicks: syncPlayTime.asLong(want.pointTicks), forLoad: player.loadCount }
     end if
