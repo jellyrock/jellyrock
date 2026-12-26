@@ -477,6 +477,8 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
   | `SUBTITLES_OFFERED` (`subtitlePanel`, `subtitleLanguages`) | User or server capability | The user can't search subtitles, or no provider plugin is installed |
   | `SUBTITLE_RESULTS` (`subtitlePanel`, `subtitleLanguages`) | The configured content is missing | No movie has both subtitle files and built-in subtitle tracks, or the provider finds nothing for it |
   | `HERO_PRESENT` (`osd`, `trickplay`) | The configured content is missing | `RTA_HERO_MOVIE` names a film this server doesn't have |
+  | `collectionsIn()` (`moviesLibraryCollections`, `tvLibraryCollections`) | Server version, or the configured content is missing | The library holds no collection, or the server is older than 12.0 and can't say which library a collection is in |
+  | `itemsIn()`, `PHOTOS_PRESENT`, `HOME_VIDEO_FOLDER_PRESENT`, `CHANNEL_PRESENT` (the other library and Live TV screens) | The configured content is missing | The library is empty, has no photo or no folder of videos, or Live TV has no channel |
   | `trickplayAvailable()` (`trickplay`) | Data the server derives | The server extracted no trickplay images for that film |
 
   Without a gate, missing content passes falsely or fails like an app bug. A film `findMovie` doesn't find returns `{ index: 0, id: '' }`, so the seek is skipped and the screen passes without being driven; trickplay extraction is off by default on Jellyfin, so the trickplay screen fails as if the scrubber were broken. A "Generate Trickplay Images" task finishing cleanly is not evidence that images exist.

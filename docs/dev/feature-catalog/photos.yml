@@ -4,12 +4,10 @@
   sees: Browse a photo library's albums and photos
   page: photos
   fixture: [photo-library]
-  screens:
-    owed: The photo library is a wanted screen and not registered yet
+  screens: [photosLibrary]
   unit:
     owed: No spec covers the photo library
-  rta:
-    owed: No test browses a photo library
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: photo-album-page
   sees: An album's page with a row of its photos

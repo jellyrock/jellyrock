@@ -846,6 +846,8 @@ export const FAILURE_KINDS = Object.freeze({
    * confirm dialog that never appeared (a Movie's watched button toggles without one).
    */
   DETAIL_TYPE_MISMATCH: 'detail-type-mismatch',
+  /** A library tab, a folder or the TV guide loaded, and does not show what the server lists for it. */
+  LISTING_MISMATCH: 'listing-mismatch',
   DETAIL_ROW_NOT_FOUND: 'detail-row-not-found',
   /**
    * A screen's readiness ledger never reported `settled` (`waitSettled`). Its own slug:

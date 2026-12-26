@@ -16,7 +16,12 @@
  */
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
-import { libraryIdFor, movieWithBothSubtitles, recentSearchTerms } from './jellyfin.js';
+import {
+  firstVideoFolder,
+  libraryIdFor,
+  movieWithBothSubtitles,
+  recentSearchTerms,
+} from './jellyfin.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -1345,6 +1350,40 @@ export async function navMusicLibrary(ctx) {
 /** Playlists library grid. */
 export async function navPlaylistsLibrary(ctx) {
   await navLibraryByType('playlists', libraryIdFor(ctx?.libraries, 'playlists'));
+}
+
+/** The nav to a library of `collectionType`, on the tab the screen's `view` seeds. */
+export function navLibrary(collectionType) {
+  return (ctx) => navLibraryByType(collectionType, libraryIdFor(ctx?.libraries, collectionType));
+}
+
+/** Home videos and photos library -> its first folder that holds a video. */
+export async function navHomeVideoFolder(ctx) {
+  const libraryId = libraryIdFor(ctx?.libraries, 'homevideos');
+  const folderId = await firstVideoFolder(ctx.session, libraryId);
+  await navLibraryByType('homevideos', libraryId);
+  await pressGridTile(await gridTileIndexOf(folderId, 'homevideos'));
+  // The library under it stays loaded, so ask which one is on show before asking if it loaded.
+  await waitFor('parentItem.id', (id) => id === folderId, {
+    label: 'the home video folder opened',
+    timeout: 15000,
+    read: getActiveVal,
+  });
+  await waitGridLoaded('the home video folder');
+}
+
+/**
+ * Live TV library -> its TV guide, with focus in it and its first channel's programs drawn. The
+ * `view` seeds the guide tab, whose `loadState` says nothing about the programs.
+ */
+export async function navTvGuide(ctx) {
+  await navLibraryByType('livetv', libraryIdFor(ctx?.libraries, 'livetv'));
+  await waitFocusInside('#scheduleGrid', { label: 'focus in the TV guide', timeout: 20000 });
+  await waitFor('#scheduleGrid.content.0.getChildCount()', hasChildren, {
+    label: "the first channel's programs",
+    timeout: 20000,
+    read: getActiveVal,
+  });
 }
 
 /**

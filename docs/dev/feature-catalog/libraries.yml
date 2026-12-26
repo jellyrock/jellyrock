@@ -51,16 +51,14 @@
   page: jellyfin-12
   fixture: [movie-collection, show-collection]
   api: [collectionsView.supported]
-  screens:
-    owed: The movie and TV Collections tabs are wanted screens and not registered yet
+  screens: [moviesLibraryCollections, tvLibraryCollections]
   unit:
     [
       tests/source/unit/GridView/collectionsView.spec.bs,
       tests/source/unit/GridView/MoviePresenterCollections.spec.bs,
       tests/source/unit/GridView/TVShowPresenterCollections.spec.bs,
     ]
-  rta:
-    owed: No test opens the Collections tab
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: library-genres-tab
   sees: A row of titles for each genre, with a View All tile that opens the whole genre
@@ -88,8 +86,7 @@
   sees: A library of collections, with a tab for the favorite ones
   page: browse-a-library
   fixture: [collections-library]
-  screens:
-    owed: The Collections library is a wanted screen and not registered yet
+  screens: [collectionsLibrary]
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
   rta: [tests/rta/specs/library-tabs.spec.js]
 
@@ -105,8 +102,7 @@
   sees: Browse music videos by folder or all in one list
   page: browse-a-library
   fixture: [music-video-library]
-  screens:
-    owed: The music video tabs are wanted screens and not registered yet
+  screens: [musicVideosFolders, musicVideosLibrary]
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
   rta: [tests/rta/specs/library-tabs.spec.js]
 
@@ -115,11 +111,9 @@
   page:
     owed: browse-a-library only gives its number of items per row
   fixture: [home-video-folders]
-  screens:
-    owed: The home video library is a wanted screen and not registered yet
+  screens: [homeVideosLibrary]
   unit: [tests/source/unit/GridView/GenericPresenter.spec.bs]
-  rta:
-    owed: No test opens a home video library or a folder in it
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: movies-grid-with-details
   sees: A movie library layout that shows the focused movie's details above the posters

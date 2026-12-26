@@ -40,7 +40,9 @@
 import { waitFor, waitHome, hasChildren, getActiveVal, getActiveVals } from './lib/steps.js';
 import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
+  channelIds,
   favoriteIds,
+  firstVideoFolder,
   getUserData,
   markUnplayed,
   postJson,
@@ -54,8 +56,10 @@ import {
   setExactFavorites,
   setPlaybackPosition,
   libraryHasNetworks,
+  listedIds,
   manageSubtitlesOffered,
   movieWithBothSubtitles,
+  scopesCollections,
   searchSubtitles,
   tokenHeader,
   trickplayAvailable,
@@ -64,11 +68,14 @@ import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/v
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
 import {
+  navHomeVideoFolder,
+  navLibrary,
   navLibraryGrid,
   navMovieDetails,
   navOsd,
   navTrickplay,
   navSettings,
+  navTvGuide,
   navTvLibrary,
   navMusicLibrary,
   navPlaylistsLibrary,
@@ -350,6 +357,57 @@ async function assertGenreRowsOwnTheirItems(ctx) {
   }
   return verified;
 }
+
+/** The app's first page of a library: the `limit` default in `LoadItemsTask2.xml`. */
+const GRID_PAGE_SIZE = 100;
+
+/**
+ * How the ids a screen shows differ from the ids the server lists, or `null` when they agree. A
+ * screen that shows nothing never agrees. Order is not compared, because each tab picks its own
+ * sort. The app holds a list longer than `pageSize` a page at a time, so there an id it has not
+ * loaded yet is no difference.
+ */
+export function listingProblem(shown, listed, pageSize = GRID_PAGE_SIZE) {
+  if (shown.length === 0) return { empty: true };
+  const strangers = shown.filter((id) => !listed.includes(id));
+  const missing = listed.length > pageSize ? [] : listed.filter((id) => !shown.includes(id));
+  return strangers.length || missing.length ? { strangers, missing } : null;
+}
+
+/** Check the children of the content at `contentPath` against `listed`; returns how many. */
+async function assertListing(what, contentPath, listed) {
+  const count = await getActiveVal(`${contentPath}.getChildCount()`);
+  const shown =
+    count > 0
+      ? await getActiveVals(Array.from({ length: count }, (_, i) => `${contentPath}.${i}.id`))
+      : [];
+  const problem = listingProblem(shown, listed);
+  if (!problem) return shown.length;
+  throw await diagnosedError(`${what} does not show what the server lists for it`, {
+    kind: FAILURE_KINDS.LISTING_MISMATCH,
+    label: what,
+    observed: { shown: shown.length, listed: listed.length, ...problem },
+  });
+}
+
+/**
+ * The `assert` of a grid: its tiles are what the server lists for the library or folder on show,
+ * with `type` when the tab lists one type at any depth. A tab that quietly showed another tab's
+ * items would still load.
+ */
+const assertGridListing = (type) => async (ctx) => {
+  const parentId = await getActiveVal('parentItem.id');
+  const listed = await listedIds(ctx.session, parentId, { type });
+  return assertListing('the grid', '#itemGrid.content', listed);
+};
+
+/** `liveTvChannels`: the grid's tiles are the server's channels. */
+const assertChannelGrid = async (ctx) =>
+  assertListing('the channel grid', '#itemGrid.content', await channelIds(ctx.session));
+
+/** `liveTvGuide`: the guide's rows are the server's channels. */
+const assertGuideRows = async (ctx) =>
+  assertListing('the TV guide', '#scheduleGrid.content', await channelIds(ctx.session));
 
 /**
  * Build a view-seeded, home-state, website-gallery screen entry. `collectionType`
@@ -641,6 +699,45 @@ export const TV_NETWORK_PRESENT = {
   reason: 'the server\'s TV library has no network, so the Networks tab would only show "No Items"',
 };
 
+/** A movie or TV library must hold a collection, on a server that says which library it is in. */
+const collectionsIn = (collectionType) => ({
+  probe: async (ctx) =>
+    scopesCollections(ctx.session) &&
+    (
+      await listedIds(ctx.session, libraryIdFor(ctx.libraries, collectionType), {
+        type: 'BoxSet',
+      })
+    ).length > 0,
+  reason: `the "${collectionType}" library holds no collection, or the server is older than 12.0`,
+});
+
+/** The library must hold something, or its screen only shows "No Items". */
+const itemsIn = (collectionType, type) => ({
+  probe: async (ctx) =>
+    (await listedIds(ctx.session, libraryIdFor(ctx.libraries, collectionType), { type })).length >
+    0,
+  reason: `the "${collectionType}" library is empty`,
+});
+
+/** The photo library must hold a photo: a library of home videos has the same collection type. */
+export const PHOTOS_PRESENT = {
+  probe: itemsIn('homevideos', 'Photo').probe,
+  reason: 'no photo in the home videos and photos library',
+};
+
+/** The home videos library must have a folder with a video in it. */
+export const HOME_VIDEO_FOLDER_PRESENT = {
+  probe: async (ctx) =>
+    (await firstVideoFolder(ctx.session, libraryIdFor(ctx.libraries, 'homevideos'))) !== null,
+  reason: 'no folder of videos in the home videos and photos library',
+};
+
+/** Live TV must have a channel. */
+export const CHANNEL_PRESENT = {
+  probe: async (ctx) => (await channelIds(ctx.session)).length > 0,
+  reason: 'the server has no Live TV channel',
+};
+
 /** The app must offer Manage Subtitles to this user on this server. */
 export const SUBTITLES_OFFERED = {
   probe: (ctx) => manageSubtitlesOffered(ctx.session),
@@ -723,53 +820,7 @@ export const GROUPS = [
 
 // Screens the gallery wants and the public demo server cannot serve. Each moves into
 // `SCREENS` with a `state` and a `nav` (and loses `needs`) once a server with that content exists.
-export const WANTED_SCREENS = [
-  {
-    name: 'moviesLibraryCollections',
-    capture: { group: 'movies', caption: 'Movie collections' },
-    needs: 'a movie collection (the demo user cannot create one)',
-  },
-  {
-    name: 'tvLibraryCollections',
-    capture: { group: 'shows', caption: 'TV collections' },
-    needs: 'a collection of shows',
-  },
-  {
-    name: 'collectionsLibrary',
-    capture: { group: 'collections', caption: 'Collections library' },
-    needs: 'a collections library',
-  },
-  {
-    name: 'musicVideosLibrary',
-    capture: { group: 'music-videos', caption: 'Music videos tab' },
-    needs: 'a music videos library',
-  },
-  {
-    name: 'musicVideosFolders',
-    capture: { group: 'music-videos', caption: 'Music video folders' },
-    needs: 'a music videos library',
-  },
-  {
-    name: 'photosLibrary',
-    capture: { group: 'photos', caption: 'Photos library' },
-    needs: 'a home videos and photos library with photos in it',
-  },
-  {
-    name: 'homeVideosLibrary',
-    capture: { group: 'home-videos', caption: 'Home videos library' },
-    needs: 'a home videos and photos library with folders of videos',
-  },
-  {
-    name: 'liveTvChannels',
-    capture: { group: 'live-tv', caption: 'TV channels' },
-    needs: 'a Live TV tuner or M3U source',
-  },
-  {
-    name: 'liveTvGuide',
-    capture: { group: 'live-tv', caption: 'TV guide' },
-    needs: 'a Live TV tuner or M3U source',
-  },
-];
+export const WANTED_SCREENS = [];
 
 export const SCREENS = [
   // The gallery's first screen, so it is first here.
@@ -1036,6 +1087,12 @@ export const SCREENS = [
     }),
     ...FAVORITES_FIXTURE,
   },
+  vw('moviesLibraryCollections', navLibraryGrid, 'movies', 'collections', {
+    group: 'movies',
+    caption: 'Movie collections',
+    requires: collectionsIn('movies'),
+    assert: assertGridListing('BoxSet'),
+  }),
   vw('tvLibraryShows', navTvLibrary, 'tvshows', 'shows', { group: 'shows', caption: 'Shows tab' }),
   // The tab's content depends on the demo's series metadata, which is not always present,
   // so the screen is gated on the library having a network.
@@ -1067,6 +1124,12 @@ export const SCREENS = [
     }),
     ...FAVORITES_FIXTURE,
   },
+  vw('tvLibraryCollections', navTvLibrary, 'tvshows', 'collections', {
+    group: 'shows',
+    caption: 'TV collections',
+    requires: collectionsIn('tvshows'),
+    assert: assertGridListing('BoxSet'),
+  }),
   vw('musicLibraryAlbumArtists', navMusicLibrary, 'music', 'albumartists', {
     group: 'music',
     caption: 'Album artists',
@@ -1112,6 +1175,51 @@ export const SCREENS = [
   vw('playlistsLibraryFilterMenu', navLibraryChipMenu('playlists', 'filter'), 'playlists', '', {
     group: 'playlists',
     caption: 'Playlists filter menu',
+  }),
+
+  vw('collectionsLibrary', navLibrary('boxsets'), 'boxsets', 'collections', {
+    group: 'collections',
+    caption: 'Collections library',
+    requires: itemsIn('boxsets'),
+    assert: assertGridListing(),
+  }),
+  vw('musicVideosLibrary', navLibrary('musicvideos'), 'musicvideos', 'musicvideos', {
+    group: 'music-videos',
+    caption: 'Music videos tab',
+    requires: itemsIn('musicvideos', 'MusicVideo'),
+    assert: assertGridListing('MusicVideo'),
+  }),
+  vw('musicVideosFolders', navLibrary('musicvideos'), 'musicvideos', 'folders', {
+    group: 'music-videos',
+    caption: 'Music video folders',
+    requires: itemsIn('musicvideos'),
+    assert: assertGridListing(),
+  }),
+  // A library of photos and one of home videos have the same collection type and are drawn as a
+  // folder, with no tabs, so nothing is seeded for either.
+  vw('photosLibrary', navLibrary('homevideos'), 'homevideos', '', {
+    group: 'photos',
+    caption: 'Photos library',
+    requires: PHOTOS_PRESENT,
+    assert: assertGridListing(),
+  }),
+  vw('homeVideosLibrary', navHomeVideoFolder, 'homevideos', '', {
+    group: 'home-videos',
+    caption: 'A folder of home videos',
+    requires: HOME_VIDEO_FOLDER_PRESENT,
+    assert: assertGridListing(),
+  }),
+  vw('liveTvChannels', navLibrary('livetv'), 'livetv', 'channels', {
+    group: 'live-tv',
+    caption: 'TV channels',
+    requires: CHANNEL_PRESENT,
+    assert: assertChannelGrid,
+  }),
+  vw('liveTvGuide', navTvGuide, 'livetv', 'guide', {
+    group: 'live-tv',
+    caption: 'TV guide',
+    requires: CHANNEL_PRESENT,
+    assert: assertGuideRows,
   }),
 
   // --- Per-item-type detail screens (Movie detail is `movieDetails`, above) ----
