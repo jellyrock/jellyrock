@@ -278,6 +278,8 @@ Taking a series:
 - **Commit first.** A dirty tree is excluded: the baseline does not yet match a run's `tree` to a commit.
 - **Don't `git pull` during a series.** `commit` is stamped per run, so a pull splits one series into two, silently.
 - **Check `npm run device:status` between runs.** A failed registry restore is not in the run record: `rta-run` folds the record before it restores. A restore that doesn't converge spoils every later run, and those are the ones that look normal in the ledger.
+- **Budget the device time first.** `durationMs` in the ledger's `runs.jsonl` says how long each past run took. Multiply it by the runs you plan before you take the device.
+- **Stop at the first failure and read its console,** before you spend device time on more runs. A plain `for` loop starts the next run after a failed one, so end its body with `|| break`. Killing the loop's shell leaves the current run going: stop that run itself.
 
 ### Read a spec's history
 
@@ -334,6 +336,8 @@ Whoever investigates a recurring failure and files or finds its issue adds the e
 Every RTA run copies the device's debug console (port 8085) to `console.log` in the run's record folder, `rta/runs/<device key>/` in your device state folder, from before the deploy until the process exits. A failed run prints the path. The next run on the same device overwrites that file, but a failed run also keeps its console as `console-failed-<time>.log` beside it (the time is UTC), and the newest five survive. The failed run prints the path of the kept copy. On connect the console replays the previous app's last output, so the capture waits for that replay to end and writes `[rta] console capture: this run starts` before the run deploys or relaunches. A run that fails reads its console and prints each BrightScript runtime error after the first launch past that line as `[rta] app crash: …`, also kept as an `app-crash` failure record. A crash left by the previous run is not counted, even when its launch line was replayed too. A run that stops before its suite because the app crashed at launch is recorded `failed`, not `crashed`. If the connection drops, the capture marks the gap and tries to reconnect. The playback-start spec checks the `AppWaitHost` diagnostic after Back and reports a capture failure if it cannot verify the line came from that launch.
 
 The app logs its playback reports only at debug level, so a console at info level shows none. Count them in the Jellyfin server's log instead: `grep -a "started playback\|stopped playback"` for each start and stop, and `consumer count is now` for each release of a Live TV stream.
+
+Read the file, and never open port 8085 yourself while a run is going. The device serves one reader at a time, so the run's `console.log` would hold only `Console connection is already in use.` and none of the app's output.
 
 The console shows what arrived, not what is missing. Compare it with a passing run's console before you name a cause.
 
@@ -448,6 +452,8 @@ npm run rta:probe:fast -- <name>   # skip the build and deploy
 A probe runs through the same runner as a spec: it takes the device lock, restores the registry and reads through the same setup, so a read uses the base a spec's would. Write it with screens and verbs, as a spec is written. `tests/rta/probes/` is gitignored except the example, ESLint skips it, and the run ledger records the run as `rta:probe`, which a flake baseline never counts. When the question becomes a check worth keeping, move it to `tests/rta/specs/` as a spec.
 
 To make a playing video reload in place, call the player's own function: ``odc.callFunc({ keyPath: `#${itemId}`, funcName: 'reloadAtCurrentPosition', funcParams: [] })``. It runs the same `reloadInPlace()` as the restart that re-encodes the video, so you need no film that overflows the buffer.
+
+To make a video transcode, seed a 1 Mbps cap before it plays: pass `userSettings: { playbackBitrateMaxLimited: 'true', playbackBitrateLimit: '1' }` to `home.arrive()`. Play the item `selectBitrateCapMovie()` picks, because a file under the cap still plays directly. Then read `isTranscoded` on the player before you trust the run: a transcode you only asked for may not have happened.
 
 When the answer needs prints inside the app's own code, add them on top of a commit and save them as a patch outside the repository (`git diff > <file>`), so you can apply them again. After the run, take them out with `git checkout -- components source`, which drops every uncommitted change in those folders, and check that `git status` is clean before you commit anything.
 
