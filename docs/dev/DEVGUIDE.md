@@ -106,6 +106,8 @@ telnet ${ROKU_DEV_TARGET} 8085
 
 To leave telnet, press `Ctrl + ]`, then type `quit` and press Enter.
 
+The Roku lets one reader at a time open this log. A second one gets only the line `Console connection is already in use.` and none of the app's output, so close the other terminal or wait for the device run that holds it.
+
 To add a picture of the screen to your report, take a screenshot. It is saved as `screenshot.jpg` in the project folder:
 
 ```bash
