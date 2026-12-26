@@ -13,6 +13,11 @@ namespace tests
   ' to 180. The same seeds run again with some of the group's Seek commands lost, against both ways a
   ' server checks a Ready, and again with runs of frames lost and the app told after each. It runs in
   ' the nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The default builds leave it out for time.
+  '
+  ' For a wider sweep after a change to the rules, list this spec and syncPlayConvergeSim.spec.bs in
+  ' bsconfig-tdd.json, raise the seed ranges in their failures() calls for one run (1 to 1000 there,
+  ' 10001 to 11000 here), and run `ROKU_TEST_IDLE_TIMEOUT_MS=900000 npm run test:tdd`: a case prints
+  ' nothing while its seeds run, and the runner's own limit would end it.
   @tags("sweep")
   @suite("syncPlayConverge: seeded fault sweep on a simulated node and server")
   class SyncPlayConvergeSweepTests extends tests.BaseTestSuite
