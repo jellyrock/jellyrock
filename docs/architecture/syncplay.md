@@ -376,6 +376,8 @@ The commands, the soak's records and how to read them are in [syncplay-soak.md](
 
 The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `landingSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks`, `giveUps`, `outOfStepNotices` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek, and `rtaSyncPlayOutOfStepLimitMs` shortens the time before the viewer is told, so a spec need not leave a member out of step for the real limit.
 
+The device console tells the same story in order, so read it before you guess at a failure. `carryOut()` logs `comparison wrote` with the write, its owner and the drift it acted on. `sendRequest()` logs `sent`, and the result logs `request answered`, `ask refused by the server` or `request failed`. A group command this member accepts logs `command taken`.
+
 ### What the tests cannot show
 
 - The second member is not a real client. It is REST calls that create the group and ignore the wait. It never plays, never reports `Ready`, and has no screen. Nothing here tests two players against each other.

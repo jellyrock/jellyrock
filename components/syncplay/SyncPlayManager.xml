@@ -27,7 +27,9 @@
          player answers to the group. False when halted (Back during group playback). -->
     <field id="following" type="boolean" value="false" />
     <!-- A halted member's play waits on the viewer's answer (claimPlay's confirmPlay notice).
-         JRScene closes the dialog asking it when this clears without an answer. -->
+         JRScene closes the dialog asking it when this clears without an answer. A test or probe
+         that plays while halted must answer too: Cancel has the focus, so OK alone cancels, and
+         with no answer the play never reaches the group. Calling confirmPlay() confirms it. -->
     <field id="playHeld" type="boolean" value="false" />
     <field id="groupId" type="string" value="" />
     <field id="groupName" type="string" value="" />
