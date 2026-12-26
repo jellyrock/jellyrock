@@ -24,7 +24,7 @@ RTA_STRESS_ROUNDS=40 RTA_STRESS_CASE=scrub npm run test:rta -- syncplay-stress
 
 - `RTA_STRESS_CASE` is one of `scrub` (the default), `double-ok`, `replay-twice`, `member-seeks` or `late-seek`. `RTA_STRESS_LATE_MS` sets how late the `late-seek` Seek request leaves the app (5500 by default).
 - Each round ends as `ok`, `frozen` (the node is not playing and the group is not Playing when the settle window ends) or `paused` (the group is Paused). A frozen round fails the test after the run; a paused round is only reported.
-- Vitest hides a passing test's console output, so each round line and the closing `SUMMARY` line (the counts, plus the bar's minimum, median and maximum close time for the scrub cases) go to `.device-runs/syncplay-stress-<case>.log`, which is gitignored. The run prints the path, and a red run carries the `SUMMARY` in its failure message. The test also fails when the rounds counted are not `RTA_STRESS_ROUNDS`.
+- Each round line and the closing `SUMMARY` line (the counts, plus the bar's minimum, median and maximum close time for the scrub cases) are printed, and kept in `.device-runs/syncplay-stress-<case>.log`, which is gitignored. The run prints the path, and a red run carries the `SUMMARY` in its failure message. The test also fails when the rounds counted are not `RTA_STRESS_ROUNDS`.
 - One pass of a race proves little. Count rounds, and read the summary rather than the verdict.
 
 ## The mixed soak (`RTA_STRESS_CASE=mix`)
@@ -55,6 +55,7 @@ RTA_STRESS_ROUNDS=150 RTA_STRESS_CASE=mix RTA_STRESS_SEED=1 npm run test:rta -- 
 
 - **A pass says nothing about tightness.** A step counts as at rest up to 400 ms behind the group or 150 ms ahead (`BEHIND_BAR_MS` and `AHEAD_BAR_MS` in `soak-mix.js`). To judge tightness, run `npm run syncplay:soak -- analyze <run folder>`, which prints the share of steps within 30 and 50 ms. Compare `settleMs`, `notPlayingMs` and `corrections` by `step` in the record too.
 - **Before you call one step slower on another build, check that both seeks went to the same place.** Two builds reach the same step of one seed at slightly different positions. One can then seek to a point right before a keyframe and the other to one right after it, the same way on every run. Two targets 0.3 s apart took 2.5 s and 0.47 s (Stick 4K, 2026-11-14).
+- **Change one thing between two runs before you name a cause.** Two runs that differ in both the file and the server cannot say whether the transcode, the network path or the server made the difference.
 - **Look for `SyncPlay frame late` in the console.** It names a group update that reached the manager late, with its age and what brought it. An update that came late with no such line was held before the app's receiver had it, in the socket or the server.
 - **Add the clock offset before you compare a server time with a Roku time.** The two clocks differ, by hundreds of milliseconds on some devices. The console's `time sync` lines print the offset as `offsetMs`, the server's clock minus the Roku's.
 - **An app that stops answering can be a Roku that restarted.** The steps then end in `Failed to connect to Roku` and the console stops. Read `uptime` (in seconds) from `curl -s http://<ROKU_IP>:8060/query/device-info`: a small number means it restarted. Then run `npm run device:status`, which says whether the registry still needs `npm run rta:restore`.

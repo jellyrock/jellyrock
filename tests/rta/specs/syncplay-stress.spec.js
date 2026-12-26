@@ -133,8 +133,8 @@ const groupState = () => syncPlayManager.read('groupState');
 /** The gap between the two inputs of a pair is the race being exercised. */
 const gap = () => sleep(GAP_MS);
 
-// Vitest hides a passing test's console output, so the result goes to a file in the gitignored
-// `.device-runs/` folder, named for the case, and its path is printed.
+// The result is printed and kept in a file in the gitignored `.device-runs/` folder, named for the
+// case, so it outlives the terminal. The path is printed.
 const outFile = path.join(process.cwd(), '.device-runs', `syncplay-stress-${CASE}.log`);
 const note = (line) => {
   console.log(line);
