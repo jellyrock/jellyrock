@@ -10,6 +10,11 @@ export const syncPlay = (who, action, body = {}) =>
     body,
   );
 
+/**
+ * The groups `who` may join. `Participants` holds distinct user names, not sessions, so two
+ * sessions of one user count once. To prove a member left, make it the last one and check that
+ * the group is gone.
+ */
 export const listGroups = (who) =>
   getJson(`${who.serverUrl}/SyncPlay/List`, tokenHeader(who.token));
 export const serverDeviceName = () => getGlobalVal('device.serverDeviceName');

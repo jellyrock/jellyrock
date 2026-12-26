@@ -93,11 +93,8 @@ it.skipIf(!BENCH_ENABLED)('measures the task ledger on the render thread', async
     rows.push({ depth, recordGlobal, recordLocal, count, prune });
   }
 
-  // Written to a FILE, not only logged. Vitest suppresses console output for a
-  // PASSING test in a non-TTY run, so a green measurement spec would print its
-  // table to nobody, so the numbers would exist only when the run failed. A device
-  // measurement is the output here, so it gets a durable home next to the other
-  // per-device run records.
+  // Written to a file as well as logged. A device measurement is the output here, so
+  // it outlives the terminal, next to the other per-device run records.
   const outDir = path.join(process.cwd(), '.device-runs');
   const outFile = path.join(outDir, `ledger-cost-${process.env.ROKU_IP ?? 'unknown'}.json`);
 
