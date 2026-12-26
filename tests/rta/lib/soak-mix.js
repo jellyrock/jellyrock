@@ -28,7 +28,7 @@ export const MIX_STEPS = Object.freeze({
   'double-ok': { from: 'playing', to: 'playing' },
   'replay-twice': { from: 'playing', to: 'playing' },
   'member-seeks': { from: 'playing', to: 'playing' },
-  // One of the app's own SyncPlay requests made late or lost.
+  // One of the app's own SyncPlay requests answered late, or lost.
   'late-seek': { from: 'playing', to: 'playing' },
   'lost-seek': { from: 'playing', to: 'playing' },
   'lost-ready': { from: 'playing', to: 'playing' },

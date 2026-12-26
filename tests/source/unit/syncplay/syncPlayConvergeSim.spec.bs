@@ -21,7 +21,8 @@ namespace tests
   class SyncPlayConvergeSimTests extends tests.BaseTestSuite
 
     ' A seed whose every event and action is printed to the console, to read a failing run; 0
-    ' for none.
+    ' for none. Trace a seed that starts to fail after an unrelated change before you narrow a
+    ' fault: a change that moves the random order usually moved the seed onto a real gap.
     private tracedSeed = 0
 
     ' What the runs of one case went through, summed (tests.syncPlaySim's counts).
