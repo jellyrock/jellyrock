@@ -33,7 +33,7 @@
  *      - group: the gallery section the screen sits in, an id from `GROUPS` below. A screen's
  *           place inside its group is its place in `SCREENS`.
  *      - caption: the gallery's label and the images' alt text; it reads on its own.
- *           Every `eligible` screen needs both, and `WANTED_SCREENS` entries carry them too.
+ *           Every `eligible` screen needs both.
  *      - backdrop: inject the in-film frame behind the OSD (store only)
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
@@ -817,10 +817,6 @@ export const GROUPS = [
   { id: 'live-tv', title: 'Live TV' },
   { id: 'item-details', title: 'Item details' },
 ];
-
-// Screens the gallery wants and the public demo server cannot serve. Each moves into
-// `SCREENS` with a `state` and a `nav` (and loses `needs`) once a server with that content exists.
-export const WANTED_SCREENS = [];
 
 export const SCREENS = [
   // The gallery's first screen, so it is first here.

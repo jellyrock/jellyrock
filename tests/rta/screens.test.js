@@ -24,7 +24,6 @@ import {
   withScreenState,
   SCREENS,
   GROUPS,
-  WANTED_SCREENS,
 } from './screens.js';
 import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
@@ -269,9 +268,7 @@ describe('listingProblem', () => {
 
 describe('the screen registry', () => {
   it('has a group and a caption for every capture-eligible screen, and no other gallery problem', () => {
-    expect(registryProblems({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS })).toEqual(
-      [],
-    );
+    expect(registryProblems({ screens: SCREENS, groups: GROUPS })).toEqual([]);
   });
 
   it("starts with serverSelect, the gallery's first screen", () => {

@@ -78,13 +78,7 @@ import {
   assertSeedTookEffect,
 } from '../tests/rta/lib/seed.js';
 import { snapshotRegistry, restoreRegistry } from '../tests/rta/lib/registry.js';
-import {
-  firstUnmetRequirement,
-  withScreenState,
-  SCREENS,
-  GROUPS,
-  WANTED_SCREENS,
-} from '../tests/rta/screens.js';
+import { firstUnmetRequirement, withScreenState, SCREENS, GROUPS } from '../tests/rta/screens.js';
 import {
   assertRegistry,
   galleryScreens,
@@ -362,7 +356,7 @@ function copyStoreFrame(name, fromLocale, toLocale) {
  * screen with no image yet is left out (and named) rather than listed as a missing file.
  */
 function writeManifest(server) {
-  assertRegistry({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS });
+  assertRegistry({ screens: SCREENS, groups: GROUPS });
   const hasImage = (name) =>
     fs.existsSync(path.join(CONFIG.outDir, GALLERY_LOCALE, `${name}.webp`));
   const { screens, storeScreens, groups, withoutImage } = manifestScreens(

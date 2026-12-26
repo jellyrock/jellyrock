@@ -1,8 +1,8 @@
 /**
  * The screenshot gallery's shape, from the screen registry (tests/rta/screens.js): the
- * groups in order, each capture-eligible screen's group and caption, and the screens wanted
- * but not yet capturable. The manifest writer (scripts/capture-screenshots.js) and the
- * gallery index (scripts/screenshots-index.js) both read it, so neither keeps a list.
+ * groups in order, and each capture-eligible screen's group and caption. The manifest writer
+ * (scripts/capture-screenshots.js) and the gallery index (scripts/screenshots-index.js) both
+ * read it, so neither keeps a list.
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -10,10 +10,10 @@ import path from 'node:path';
 /**
  * Every way the registry breaks the gallery's rules, one line each; [] when none.
  *
- * @param {{ screens: object[], groups: {id: string, title: string}[], wanted: object[] }} registry
+ * @param {{ screens: object[], groups: {id: string, title: string}[] }} registry
  * @returns {string[]}
  */
-export function registryProblems({ screens, groups, wanted }) {
+export function registryProblems({ screens, groups }) {
   const problems = [];
   const groupIds = new Set();
   for (const g of groups) {
@@ -34,18 +34,7 @@ export function registryProblems({ screens, groups, wanted }) {
       );
     } else captions.set(capture.caption, name);
   };
-  const names = new Set(screens.map((s) => s.name));
   for (const s of screens) if (s.capture?.eligible) checkCapture(s.name, s.capture);
-  for (const w of wanted) {
-    if (names.has(w.name)) problems.push(`${w.name}: wanted, and already in SCREENS`);
-    if (w.nav || w.state) {
-      problems.push(
-        `${w.name}: a wanted screen has no nav or state; move it to SCREENS once it can be captured`,
-      );
-    }
-    if (!w.needs) problems.push(`${w.name}: wanted with no "needs"`);
-    checkCapture(w.name, w.capture);
-  }
   for (const id of groupIds) if (!used.has(id)) problems.push(`group "${id}" has no screen`);
   return problems;
 }
@@ -73,15 +62,6 @@ export function galleryGroups({ screens, groups }, keep = () => true) {
         .map((s) => ({ name: s.name, caption: s.capture.caption })),
     }))
     .filter((g) => g.screens.length);
-}
-
-/** The wanted screens in group order: { name, caption, group (its title), needs }. */
-export function wantedList({ groups, wanted }) {
-  return groups.flatMap((g) =>
-    wanted
-      .filter((w) => w.capture?.group === g.id)
-      .map((w) => ({ name: w.name, caption: w.capture.caption, group: g.title, needs: w.needs })),
-  );
 }
 
 /** The extensions a kept store frame can have, by the content the device sent. */

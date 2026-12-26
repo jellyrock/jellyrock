@@ -4,7 +4,6 @@ import {
   registryProblems,
   assertRegistry,
   galleryGroups,
-  wantedList,
   storeBundle,
   galleryScreens,
   storeScreenNames,
@@ -35,7 +34,6 @@ const shot = (name, group, caption, extra = {}) => ({
 const valid = () => ({
   screens: [shot('one', 'a', 'One'), shot('two', 'b', 'Two'), shot('three', 'a', 'Three')],
   groups,
-  wanted: [{ name: 'later', capture: { group: 'b', caption: 'Later' }, needs: 'a thing' }],
 });
 
 describe('registryProblems', () => {
@@ -71,32 +69,6 @@ describe('registryProblems', () => {
     const r = valid();
     r.screens.push(shot('four', 'a', 'One'));
     expect(registryProblems(r)).toContain('four: caption "One" is also one\'s');
-  });
-
-  it('reports a wanted screen that is in screens too', () => {
-    const r = valid();
-    r.wanted.push({ name: 'one', capture: { group: 'a', caption: 'Other' }, needs: 'x' });
-    expect(registryProblems(r)).toContain('one: wanted, and already in SCREENS');
-  });
-
-  it('reports a wanted screen with a nav', () => {
-    const withNav = valid();
-    withNav.wanted[0].nav = () => {};
-    expect(registryProblems(withNav).join('\n')).toContain(
-      'later: a wanted screen has no nav or state',
-    );
-    // The same rule covers a `state` (one test, so a break in the rule fails one place).
-    const withState = valid();
-    withState.wanted[0].state = 'home';
-    expect(registryProblems(withState).join('\n')).toContain(
-      'later: a wanted screen has no nav or state',
-    );
-  });
-
-  it('reports a wanted screen with no needs', () => {
-    const r = valid();
-    delete r.wanted[0].needs;
-    expect(registryProblems(r)).toContain('later: wanted with no "needs"');
   });
 
   it('reports a group no screen uses', () => {
@@ -150,19 +122,6 @@ describe('galleryGroups', () => {
   it('honors keep', () => {
     const out = galleryGroups(valid(), (n) => n !== 'one');
     expect(out[0].screens).toEqual([{ name: 'three', caption: 'Three' }]);
-  });
-});
-
-describe('wantedList', () => {
-  it('returns group order and carries the group title', () => {
-    const r = valid();
-    r.wanted.unshift({ name: 'first', capture: { group: 'b', caption: 'First' }, needs: 'n' });
-    r.wanted.push({ name: 'inA', capture: { group: 'a', caption: 'In A' }, needs: 'm' });
-    expect(wantedList(r)).toEqual([
-      { name: 'inA', caption: 'In A', group: 'Group A', needs: 'm' },
-      { name: 'first', caption: 'First', group: 'Group B', needs: 'n' },
-      { name: 'later', caption: 'Later', group: 'Group B', needs: 'a thing' },
-    ]);
   });
 });
 

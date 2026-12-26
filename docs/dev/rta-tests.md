@@ -485,7 +485,7 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
 
 The new screen becomes a functional test (the spec loops over `SCREENS`) and, if `capture.eligible`, a screenshot.
 
-A screen the demo server cannot serve goes in `WANTED_SCREENS` with `group`, `caption` and `needs`, and no `nav`. The gallery index lists it under "Not captured yet", and it moves into `SCREENS` once a server with that content exists.
+A screen no server can show yet has no entry: its feature's `screens` in the [feature catalog](feature-catalog/) says `owed` and what is missing.
 
 A screen with a `view` skips itself, with a reason, when the server has no library of that `collectionType`. The skip comes from `firstUnmetRequirement()`, in the suite and the screenshot run alike: the demo server's libraries come and go, so a missing one says something about the fixture. That is why the spec is a plain `for` loop and not `it.each`, which passes no Vitest `TestContext` to skip with. A clean run's pass criterion is zero failures, and the number of skips follows the demo server's libraries, so it is not a baseline.
 
