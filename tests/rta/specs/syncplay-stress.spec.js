@@ -722,6 +722,8 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
       expect(frozenSteps, summary).toEqual([]);
       expect(errorSteps, summary).toEqual([]);
     },
+    // A step that waits longer than this allows (a long dwell) adds its wait here, or Vitest ends
+    // the run partway.
     ROUNDS * 90000 + 120000,
   );
 });

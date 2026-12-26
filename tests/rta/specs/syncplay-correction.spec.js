@@ -118,7 +118,9 @@ const slowSeeks = async () => {
   return count;
 };
 // `m.global.rtaSyncPlaySeekBudgetMs` (RTA builds only): the member's next seek of its own gets this
-// landing budget, once. Far under any real seek, so that seek outlasts it.
+// landing budget, once. Far under any real seek, so that seek outlasts it. Lowering the app's own
+// `SEEK_SETTLE_MS` is no substitute: it shortens the budget of the group's seeks, and a catch-up
+// takes its lead as its budget instead.
 const SHORT_SEEK_BUDGET_MS = 200;
 const armSlowSeek = () =>
   arrange('rtaSyncPlaySeekBudgetMs', SHORT_SEEK_BUDGET_MS, { from: 'global' });
@@ -136,8 +138,8 @@ const outOfStepNotices = async () => {
 let slowSeeksAnswered = 0;
 /**
  * Has the other member seek the group, and waits for the Unpause that follows this Roku's landing.
- * After a seek that outlasted its budget the member stops correcting by seeking
- * (`syncPlayPlayer.endSeek`), until a seek lands in time, and only the group can ask for that one.
+ * After a seek that never landed (`lastSeekGaveUp`) the member stops correcting by seeking until
+ * another seek lands, and the group can ask for that one. A seek that landed late does not stop it.
  */
 async function landGroupSeek() {
   const before = await syncPlayManager.read('sync.lastCommand.emittedatms');
@@ -172,8 +174,8 @@ async function resumeBehind() {
 /**
  * Plays on from a resume, reading behind the group, until a correction's seek is out. Two
  * notifications decide the check, so an offset raised after the second leaves it spent: resume
- * again rather than fail on that timing. A seek that outlasted its budget since the last group
- * Seek is answered first, or no correction would seek at all.
+ * again rather than fail on that timing. A slow seek since the last group Seek is answered first:
+ * the slow count cannot say whether it landed, and after one that never did no correction seeks.
  */
 async function forceCorrectionSeek() {
   for (let attempt = 0; attempt < 4; attempt++) {

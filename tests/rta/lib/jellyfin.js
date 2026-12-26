@@ -269,9 +269,9 @@ export async function setPlaybackPosition(
 }
 
 /**
- * Marks an item unplayed for the session's user: clears the played flag, the play count and
- * the last played date. It is the only way to clear the date, because the server ignores
- * `LastPlayedDate: null` on the UserData post. Throws on a failed request
+ * Marks an item unplayed for the session's user: clears the played flag, the play count, the
+ * saved place and the last played date. It is the only way to clear the date, because the
+ * server ignores `LastPlayedDate: null` on the UserData post. Throws on a failed request
  * (`JellyfinRequestError`).
  *
  * @param {{serverUrl: string, userId: string, token: string}} session
