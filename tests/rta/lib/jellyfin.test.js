@@ -40,6 +40,10 @@ import {
   isRequestError,
   letterThatSplitsMovies,
   libraryHasNetworks,
+  listedIds,
+  channelIds,
+  firstVideoFolder,
+  scopesCollections,
   getUserData,
   playOnSession,
   recentSearchTerms,
@@ -624,6 +628,87 @@ describe('libraryHasNetworks', () => {
   it('throws on a failed request instead of reading it as "no networks"', async () => {
     routes['/Studios'] = [500, {}];
     await expect(libraryHasNetworks(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('listedIds', () => {
+  let query;
+  beforeEach(() => {
+    routes['/Items'] = (req) => {
+      query = new URL(req.url, base).searchParams;
+      return [200, { Items: [{ Id: 'a' }, { Id: 'b' }] }];
+    };
+  });
+
+  it('asks for what the folder holds directly', async () => {
+    await expect(listedIds(session(), 'lib1')).resolves.toEqual(['a', 'b']);
+    expect(query.get('parentId')).toBe('lib1');
+    expect(query.get('userId')).toBe('u1');
+    expect(query.has('recursive')).toBe(false);
+  });
+
+  it('asks for one type at any depth', async () => {
+    await listedIds(session(), 'lib1', { type: 'BoxSet' });
+    expect(query.get('includeItemTypes')).toBe('BoxSet');
+    expect(query.get('recursive')).toBe('true');
+  });
+
+  it('throws on a failed request instead of reading it as an empty library', async () => {
+    routes['/Items'] = [500, {}];
+    await expect(listedIds(session(), 'lib1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('channelIds', () => {
+  it("lists the user's channels", async () => {
+    let url;
+    routes['/LiveTv/Channels'] = (req) => {
+      url = req.url;
+      return [200, { Items: [{ Id: 'c1' }, { Id: 'c2' }] }];
+    };
+    await expect(channelIds(session())).resolves.toEqual(['c1', 'c2']);
+    expect(url).toContain('userId=u1');
+  });
+});
+
+describe('firstVideoFolder', () => {
+  /** Answer /Items as a library holding `items`, where `videos` maps a folder to its videos. */
+  const hold = (items, videos) => {
+    routes['/Items'] = (req) => {
+      const query = new URL(req.url, base).searchParams;
+      const parent = query.get('parentId');
+      if (parent === 'lib1') return [200, { Items: items }];
+      return [200, { Items: query.get('includeItemTypes') === 'Video' ? videos[parent] : [] }];
+    };
+  };
+
+  it('passes over an album, a loose video and an empty folder', async () => {
+    hold(
+      [
+        { Id: 'album', Type: 'PhotoAlbum' },
+        { Id: 'loose', Type: 'Video' },
+        { Id: 'empty', Type: 'Folder' },
+        { Id: 'full', Type: 'Folder' },
+      ],
+      { album: [{ Id: 'v0' }], loose: [{ Id: 'v0' }], empty: [], full: [{ Id: 'v1' }] },
+    );
+    await expect(firstVideoFolder(session(), 'lib1')).resolves.toBe('full');
+  });
+
+  it('is null when no folder holds a video', async () => {
+    hold([{ Id: 'empty', Type: 'Folder' }], { empty: [] });
+    await expect(firstVideoFolder(session(), 'lib1')).resolves.toBeNull();
+  });
+});
+
+describe('scopesCollections', () => {
+  it.each([
+    ['12.0.0', true],
+    ['13.1.0', true],
+    ['10.11.6', false],
+    [undefined, false],
+  ])('on server %s is %s', (serverVersion, expected) => {
+    expect(scopesCollections(session({ serverVersion }))).toBe(expected);
   });
 });
 

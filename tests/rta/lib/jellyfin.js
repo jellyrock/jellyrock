@@ -1189,6 +1189,53 @@ export async function libraryHasNetworks(session, libraryId) {
 }
 
 /**
+ * The ids of what a library or a folder lists, in `SortName` order: what it holds directly, or
+ * with `type`, every item of that type in it at any depth. These are the queries the app's own
+ * library tabs send.
+ */
+export async function listedIds(session, parentId, { type } = {}) {
+  const data = await getJson(
+    `${session.serverUrl}/Items?userId=${session.userId}&parentId=${parentId}&sortBy=SortName` +
+      (type ? `&includeItemTypes=${type}&recursive=true` : ''),
+    tokenHeader(session.token),
+  );
+  return data.Items.map((item) => item.Id);
+}
+
+/** The ids of the Live TV channels this user sees. */
+export async function channelIds(session) {
+  const data = await getJson(
+    `${session.serverUrl}/LiveTv/Channels?userId=${session.userId}`,
+    tokenHeader(session.token),
+  );
+  return data.Items.map((channel) => channel.Id);
+}
+
+/**
+ * The first folder a library lists that holds a video, or `null` when none does. A photo album
+ * is its own type, so it is never the answer.
+ */
+export async function firstVideoFolder(session, libraryId) {
+  const data = await getJson(
+    `${session.serverUrl}/Items?userId=${session.userId}&parentId=${libraryId}&sortBy=SortName`,
+    tokenHeader(session.token),
+  );
+  for (const { Id, Type } of data.Items) {
+    if (Type !== 'Folder') continue;
+    if ((await listedIds(session, Id, { type: 'Video' })).length > 0) return Id;
+  }
+  return null;
+}
+
+/**
+ * Whether the server scopes a library's collections to that library: the app offers a movie or
+ * TV library's Collections tab from Jellyfin 12.0 (`collectionsView.MIN_SERVER`).
+ */
+export function scopesCollections(session) {
+  return Number.parseInt(session.serverVersion, 10) >= 12;
+}
+
+/**
  * An episode that has a NEXT episode in the same series, resolved at runtime:
  * `{ id, nextId, seriesName, runTimeSeconds }`, or `null` when the server answered and no
  * series has two.

@@ -4,8 +4,7 @@
   sees: A grid of live channels
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: The Channels tab is a wanted screen and not registered yet
+  screens: [liveTvChannels]
   unit: [tests/source/unit/GridView/LiveTVPresenter.spec.bs]
   rta: [tests/rta/specs/library-tabs.spec.js]
 
@@ -14,8 +13,7 @@
   page: live-tv
   fixture: [live-tv-guide]
   components: [Schedule]
-  screens:
-    owed: The TV guide is a wanted screen and not registered yet
+  screens: [liveTvGuide]
   unit:
     [
       tests/source/unit/utils/guidePrograms.spec.bs,

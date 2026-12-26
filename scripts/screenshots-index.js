@@ -8,8 +8,7 @@
  *   2. a screen gallery: each screen shown once (from the en_US set) as a labeled
  *      thumbnail, grouped into sections, so the index showcases the breadth of the
  *      app without repeating a near-identical image per language. The sections and
- *      captions come from the screen registry; the screens it wants but cannot
- *      capture yet are listed under "Not captured yet".
+ *      captions come from the screen registry.
  *
  * Regenerated alongside the screenshots (called by scripts/capture-screenshots.js)
  * and runnable standalone: `npm run screenshots:index`. The output is generated:
@@ -18,13 +17,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCREENS, GROUPS, WANTED_SCREENS } from '../tests/rta/screens.js';
+import { SCREENS, GROUPS } from '../tests/rta/screens.js';
 import {
   assertRegistry,
   galleryGroups,
   resolveScreenshotsDir,
   storeFrameDir,
-  wantedList,
 } from './lib/screenshot-gallery.js';
 
 const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +45,7 @@ export function generateIndex(shotsDir) {
     .filter((name) => fs.readdirSync(path.join(shotsDir, name)).some((f) => f.endsWith('.webp')))
     .sort((a, b) => nativeName(a).localeCompare(nativeName(b)));
 
-  assertRegistry({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS });
+  assertRegistry({ screens: SCREENS, groups: GROUPS });
 
   // Screens come from the registry, in its order; only those with an image on disk show.
   const galleryLang = captured.includes('en_US') ? 'en_US' : captured[0];
@@ -125,14 +123,6 @@ export function generateIndex(shotsDir) {
   for (const section of sections) {
     md += `## ${section.title}\n\n`;
     md += galleryTable(section.screens) + '\n';
-  }
-
-  const wanted = wantedList({ groups: GROUPS, wanted: WANTED_SCREENS });
-  if (wanted.length) {
-    md += '## Not captured yet\n\n';
-    md += "These screens need content the public demo server doesn't have.\n\n";
-    for (const w of wanted) md += `- **${w.caption}** (${w.group}): needs ${w.needs}\n`;
-    md += '\n';
   }
 
   md += '## Using these screenshots\n\n';

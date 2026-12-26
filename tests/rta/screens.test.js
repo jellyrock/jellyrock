@@ -17,13 +17,13 @@ import http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   firstUnmetRequirement,
+  listingProblem,
   FAVORITES_FIXTURE,
   RESUME_FIXTURE,
   PLAYBACK_FIXTURE,
   withScreenState,
   SCREENS,
   GROUPS,
-  WANTED_SCREENS,
 } from './screens.js';
 import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
@@ -178,11 +178,97 @@ describe('tvLibraryNetworks gate', () => {
   });
 });
 
+describe('the gates of the library and Live TV screens', () => {
+  let server;
+  let answers;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url, 'http://localhost');
+      const query = url.searchParams;
+      const key = url.pathname.startsWith('/LiveTv/')
+        ? 'channels'
+        : [query.get('parentId'), query.get('includeItemTypes')].filter(Boolean).join(' ');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ Items: answers[key] ?? [] }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+
+  const unmetOn = (name, collectionType, serverVersion = '12.0.0') =>
+    firstUnmetRequirement(
+      SCREENS.find((s) => s.name === name),
+      {
+        libraries: [{ name: 'Library', collectionType, id: 'lib' }],
+        session: {
+          serverUrl: `http://127.0.0.1:${server.address().port}`,
+          serverVersion,
+          userId: 'u1',
+          token: 't',
+        },
+      },
+    );
+  const item = { Id: 'i1' };
+
+  it.each([
+    ['moviesLibraryCollections', 'movies', { 'lib BoxSet': [item] }, /no collection/],
+    ['tvLibraryCollections', 'tvshows', { 'lib BoxSet': [item] }, /no collection/],
+    ['collectionsLibrary', 'boxsets', { lib: [item] }, /"boxsets" library is empty/],
+    ['musicVideosLibrary', 'musicvideos', { 'lib MusicVideo': [item] }, /is empty/],
+    ['musicVideosFolders', 'musicvideos', { lib: [item] }, /is empty/],
+    ['photosLibrary', 'homevideos', { 'lib Photo': [item] }, /no photo/],
+    [
+      'homeVideosLibrary',
+      'homevideos',
+      { lib: [{ Id: 'f1', Type: 'Folder' }], 'f1 Video': [item] },
+      /no folder of videos/,
+    ],
+    ['liveTvChannels', 'livetv', { channels: [item] }, /no Live TV channel/],
+    ['liveTvGuide', 'livetv', { channels: [item] }, /no Live TV channel/],
+  ])('%s is met by its content alone', async (name, collectionType, content, reason) => {
+    answers = {};
+    expect((await unmetOn(name, collectionType))?.reason).toMatch(reason);
+    answers = content;
+    expect(await unmetOn(name, collectionType)).toBeNull();
+  });
+
+  it.each(['moviesLibraryCollections', 'tvLibraryCollections'])(
+    '%s is unmet on a server that offers no Collections tab',
+    async (name) => {
+      answers = { 'lib BoxSet': [item] };
+      const type = name.startsWith('movies') ? 'movies' : 'tvshows';
+      expect((await unmetOn(name, type, '10.11.6'))?.reason).toMatch(/older than 12\.0/);
+    },
+  );
+});
+
+describe('listingProblem', () => {
+  it('is null when the screen shows what the server lists, in any order', () => {
+    expect(listingProblem(['b', 'a'], ['a', 'b'])).toBeNull();
+  });
+
+  it('names an id the server does not list and one the screen lacks', () => {
+    expect(listingProblem(['a', 'x'], ['a', 'b'])).toEqual({ strangers: ['x'], missing: ['b'] });
+  });
+
+  it('is a problem when the screen shows nothing, even if the server lists nothing', () => {
+    expect(listingProblem([], [])).toEqual({ empty: true });
+  });
+
+  it('counts an id that did not read as a stranger', () => {
+    expect(listingProblem(['a', undefined], ['a'])?.strangers).toEqual([undefined]);
+  });
+
+  it('allows ids not loaded yet only when the list is longer than one page', () => {
+    expect(listingProblem(['a', 'b'], ['a', 'b', 'c'], 2)).toBeNull();
+    expect(listingProblem(['a', 'x'], ['a', 'b', 'c'], 2)?.strangers).toEqual(['x']);
+    expect(listingProblem(['a', 'b'], ['a', 'b', 'c'], 3)?.missing).toEqual(['c']);
+  });
+});
+
 describe('the screen registry', () => {
   it('has a group and a caption for every capture-eligible screen, and no other gallery problem', () => {
-    expect(registryProblems({ screens: SCREENS, groups: GROUPS, wanted: WANTED_SCREENS })).toEqual(
-      [],
-    );
+    expect(registryProblems({ screens: SCREENS, groups: GROUPS })).toEqual([]);
   });
 
   it("starts with serverSelect, the gallery's first screen", () => {
