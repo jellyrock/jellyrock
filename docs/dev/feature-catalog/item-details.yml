@@ -41,8 +41,7 @@
   page:
     owed: item-details names the overview but not how to open it
   dialogs: [full-text]
-  screens:
-    owed: No registry screen opens the full text
+  screens: [movieOverview]
   unit: [tests/source/unit/components/dialogs/OverviewDialog.spec.bs]
   rta: [tests/rta/specs/dialogs.spec.js]
 
@@ -60,8 +59,7 @@
   sees: Choose which version of a video to play from its Video menu
   page: item-details
   fixture: [two-versions]
-  screens:
-    owed: No registry screen opens the Video menu
+  screens: [movieVersionMenu]
   unit:
     [
       tests/source/unit/components/ItemDetailsVersionLabels.spec.bs,
@@ -76,8 +74,7 @@
   sees: Choose a video's audio track before it plays
   page: item-details
   fixture: [several-audio-tracks]
-  screens:
-    owed: movieDetails shows the menu closed, and no screen opens it
+  screens: [movieAudioMenu]
   unit:
     [
       tests/source/unit/components/ItemDetailsTrackDropdowns.spec.bs,
@@ -91,8 +88,7 @@
   sees: Choose a video's subtitles, or none, before it plays
   page: item-details
   fixture: [several-subtitle-tracks]
-  screens:
-    owed: movieDetails shows the menu closed, and no screen opens it
+  screens: [movieSubtitleMenu]
   unit:
     [
       tests/source/unit/components/ItemDetailsTrackDropdowns.spec.bs,
@@ -133,8 +129,7 @@
   server: '12.0.0'
   page: jellyfin-12
   api: [BuildGetItemUserDataRequest, versionResume.isPerVersionServer]
-  screens:
-    owed: No registry screen shows a video with two versions
+  screens: [movieVersionMenu]
   unit:
     [
       tests/source/unit/components/ItemDetailsVersionResume.spec.bs,
@@ -199,8 +194,7 @@
   page: item-details
   fixture: [local-trailer]
   api: [BuildGetLocalTrailersRequest]
-  screens:
-    owed: No registry screen is known to show the button
+  screens: [movieTrailerButton]
   unit:
     [
       tests/source/unit/components/ItemDetailsRowFocus.spec.bs,
@@ -237,8 +231,7 @@
   sees: Download a subtitle from the search results and have it added to the video
   page: manage-subtitles
   fixture: [subtitle-provider, may-manage-subtitles]
-  screens:
-    owed: subtitlePanel shows the results but not a download
+  screens: [subtitlePanel]
   unit: [tests/source/unit/utils/remoteSubtitlesStreams.spec.bs]
   rta:
     owed: No test downloads a subtitle
@@ -248,8 +241,7 @@
   page: manage-subtitles
   fixture: [subtitle-file]
   dialogs: [subtitle-delete-confirm]
-  screens:
-    owed: No registry screen shows the question
+  screens: [subtitleDeleteQuestion]
   unit:
     [
       tests/source/unit/components/CurrentSubtitleRow.spec.bs,
@@ -283,8 +275,7 @@
 - id: seasons-row
   sees: A row of a show's seasons on its page
   page: item-details
-  screens:
-    owed: No registry screen shows the row
+  screens: [seriesSeasons]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta: [tests/rta/specs/screens.spec.js]
 
@@ -292,16 +283,15 @@
   sees: A row of a season's episodes on the season's page and on each episode's page
   page:
     owed: item-details does not mention it
-  screens:
-    owed: No registry screen shows the row
+  screens: [seasonEpisodes]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta: [tests/rta/specs/screens.spec.js]
 
 - id: chapters-row
   sees: A row of a video's chapters that plays from the one you pick
   page: item-details
-  screens:
-    owed: No registry screen shows the row
+  fixture: [chapters]
+  screens: [movieChapters]
   unit: [tests/source/unit/extras/extrasRows.spec.bs, tests/source/unit/utils/chapterItems.spec.bs]
   rta:
     owed: No test plays from a chapter
@@ -310,8 +300,7 @@
   sees: A row of the other parts of a movie split over several files
   page: item-details
   fixture: [several-parts]
-  screens:
-    owed: No registry screen shows the row
+  screens: [movieParts]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta:
     owed: No test opens a part from the row
@@ -320,8 +309,7 @@
   sees: A row of the people in a title, each opening their own page
   page: item-details
   components: [ExtrasSlider]
-  screens:
-    owed: No registry screen shows the row
+  screens: [movieCast]
   unit: [tests/source/unit/extras/extrasRows.spec.bs, tests/source/unit/utils/people.spec.bs]
   rta: [tests/rta/specs/screens.spec.js]
 
@@ -330,8 +318,7 @@
   page: item-details
   fixture: [special-feature]
   api: [BuildGetSpecialFeaturesRequest]
-  screens:
-    owed: No registry screen shows the row
+  screens: [movieSpecialFeatures]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta:
     owed: No test opens a special feature from the row
@@ -342,8 +329,7 @@
   page: jellyfin-12
   fixture: [movie-collection]
   api: [extrasRows.supportsItemCollections]
-  screens:
-    owed: No registry screen shows the row
+  screens: [movieCollections]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta:
     owed: No test opens a collection from the row
@@ -351,8 +337,7 @@
 - id: more-like-this-row
   sees: A row of similar titles on an item's page
   page: item-details
-  screens:
-    owed: No registry screen shows the row
+  screens: [movieSimilar]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
   rta:
     owed: No test opens a title from the row
@@ -386,15 +371,13 @@
   sees: A collection's page with everything in it
   page: item-details
   fixture: [movie-collection]
-  screens:
-    owed: No registry screen opens a collection
+  screens: [collectionDetails]
   unit:
     [
       tests/source/unit/components/ItemDetailsBoxSet.spec.bs,
       tests/source/unit/extras/extrasRows.spec.bs,
     ]
-  rta:
-    owed: No test opens a collection
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: playlist-page
   sees: A playlist's page with everything in it

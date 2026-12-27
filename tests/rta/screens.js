@@ -22,6 +22,10 @@
  *  - viewerOptional: true beside `viewer` for a screen that is also worth drawing without it.
  *           Where no account can be made, the screen is drawn as the consumer's own account
  *           in place of being skipped. `DELETE_RIGHT` below is both fields for the Delete button.
+ *  - asAdmin: true for a screen only an administrator can open. It is drawn as the tests' own
+ *           administrator (`ctx.admin`), and `ctx.shownTo` is the consumer's own session, so the
+ *           screen shows only what that account sees. It gives no account a right, so use it
+ *           where no `viewer` right opens the screen.
  *  - capture: screenshot metadata, consumed only by the store orchestrator /
  *           the RTA_CAPTURE flag:
  *      - eligible: include in screenshot capture (website gallery + RTA_CAPTURE).
@@ -37,7 +41,14 @@
  *      - backdrop: inject the in-film frame behind the OSD (store only)
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
-import { waitFor, waitHome, hasChildren, getActiveVal, getActiveVals } from './lib/steps.js';
+import {
+  waitFor,
+  waitHome,
+  hasChildren,
+  getActiveVal,
+  getActiveVals,
+  getVal,
+} from './lib/steps.js';
 import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
   channelIds,
@@ -64,6 +75,14 @@ import {
   tokenHeader,
   trickplayAvailable,
 } from './lib/jellyfin.js';
+import {
+  filmInCollection,
+  filmWith,
+  overviewOf,
+  ROW_LISTS,
+  SIMILAR_LIMIT,
+  TRACK_LISTS,
+} from './lib/detail-content.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
@@ -98,8 +117,18 @@ import {
   navCellSweepExtras,
   navCellSweepSearch,
   navGridScroll,
+  navSubtitleDeleteQuestion,
   navSubtitleLanguageList,
   navSubtitleResults,
+  navCollectionDetails,
+  navEpisodesRow,
+  navFilmRow,
+  navFullOverview,
+  navItemCollectionsRow,
+  navMoreLikeThisRow,
+  navSeasonsRow,
+  navTrackMenu,
+  navTrailerButton,
   navHomeGearMenu,
   navLibraryGearMenu,
   navLibraryChipMenu,
@@ -374,14 +403,18 @@ export function listingProblem(shown, listed, pageSize = GRID_PAGE_SIZE) {
   return strangers.length || missing.length ? { strangers, missing } : null;
 }
 
-/** Check the children of the content at `contentPath` against `listed`; returns how many. */
-async function assertListing(what, contentPath, listed) {
+/**
+ * Check the children of the node at `contentPath` against `listed`; returns how many. `field` is
+ * what identifies a child, and `pageSize` is passed to `listingProblem()`.
+ */
+async function assertListing(what, contentPath, listed, { field = 'id', pageSize } = {}) {
   const count = await getActiveVal(`${contentPath}.getChildCount()`);
-  const shown =
+  const read =
     count > 0
-      ? await getActiveVals(Array.from({ length: count }, (_, i) => `${contentPath}.${i}.id`))
+      ? await getActiveVals(Array.from({ length: count }, (_, i) => `${contentPath}.${i}.${field}`))
       : [];
-  const problem = listingProblem(shown, listed);
+  const shown = read.map((value) => (typeof value === 'number' ? String(value) : value));
+  const problem = listingProblem(shown, listed, pageSize);
   if (!problem) return shown.length;
   throw await diagnosedError(`${what} does not show what the server lists for it`, {
     kind: FAILURE_KINDS.LISTING_MISMATCH,
@@ -410,6 +443,80 @@ const assertGuideRows = async (ctx) =>
   assertListing('the TV guide', '#scheduleGrid.content', await channelIds(ctx.session));
 
 /**
+ * The `assert` of a details row: its tiles are what the server lists for the item on show, through
+ * `ROW_LISTS[list]`. It checks the row focus is on, or `row` when the nav leaves focus elsewhere.
+ */
+const assertDetailRow =
+  (list, { row, ...options } = {}) =>
+  async (ctx) => {
+    const [id, focused] = await getActiveVals([
+      '#extrasGrid.parentId',
+      '#extrasGrid.rowItemFocused',
+    ]);
+    const listed = await ROW_LISTS[list](ctx.session, id);
+    return assertListing(
+      `the ${list} row`,
+      `#extrasGrid.content.${row ?? focused[0]}`,
+      listed,
+      options,
+    );
+  };
+
+/** The `assert` of an open track menu: its rows are the versions or tracks the server lists. */
+const assertTrackMenu = (dropdownId) => async (ctx) => {
+  const [id, sourceId] = await getActiveVals(['#extrasGrid.parentId', 'selectedVideoStreamId']);
+  const listed = await TRACK_LISTS[dropdownId](ctx.session, id, sourceId);
+  return assertListing(`the ${dropdownId} menu`, `#${dropdownId}.#menuItems`, listed, {
+    field: 'itemId',
+  });
+};
+
+/** The mark on a version in progress: locale/custom/en_US.json LabelInProgress. */
+const IN_PROGRESS = 'In progress';
+
+/**
+ * The `setup` of the version menu: the film's second version is stopped partway, so the page opens
+ * on it and the menu marks it. It writes only to the account made for the screen, so there is no
+ * `teardown`. The date is what makes Jellyfin list that version first, as real playback does.
+ */
+async function stopSecondVersionPartway(ctx) {
+  const { film } = await filmWith(ctx.session, libraryIdFor(ctx.libraries, 'movies'), 'versions');
+  const { Id, RunTimeTicks } = film.MediaSources[1];
+  await setPlaybackPosition(ctx.session, Id, Math.round(RunTimeTicks * 0.4), {
+    lastPlayedDate: new Date().toISOString(),
+  });
+  ctx.versionInProgress = Id;
+}
+
+/** `movieVersionMenu`: every version is listed, and the one in progress is open and marked. */
+async function assertVersionMenu(ctx) {
+  const verified = await assertTrackMenu('videoDropdown')(ctx);
+  const rows = Array.from({ length: verified }, (_, i) => `#videoDropdown.#menuItems.${i}`);
+  const itemIds = await getActiveVals(rows.map((row) => `${row}.itemId`));
+  const texts = await getActiveVals(rows.map((row) => `${row}.text`));
+  const opened = await getActiveVal('selectedVideoStreamId');
+  const marked = itemIds.filter((_, i) => texts[i]?.includes(IN_PROGRESS));
+  if (opened === ctx.versionInProgress && marked.join() === ctx.versionInProgress) return verified;
+  throw await diagnosedError('the version menu does not show the version in progress', {
+    kind: FAILURE_KINDS.LISTING_MISMATCH,
+    label: 'version in progress',
+    observed: { inProgress: ctx.versionInProgress, opened, marked, texts },
+  });
+}
+
+/** `movieOverview`: the dialog holds the whole overview the server has. */
+async function assertFullOverview(ctx) {
+  const text = await getVal('#jrDialog.overview');
+  const overview = await overviewOf(ctx.session, await getActiveVal('#extrasGrid.parentId'));
+  if (overview && text === overview) return;
+  throw await diagnosedError('the dialog does not show the whole overview', {
+    kind: FAILURE_KINDS.LISTING_MISMATCH,
+    label: 'full overview',
+    observed: { shown: text?.length, listed: overview?.length },
+  });
+}
+
+/**
  * Build a view-seeded, home-state, website-gallery screen entry. `collectionType`
  * + `landing` are seeded as the library's deterministic landing view before launch
  * (see seedLibraryLanding); the library id is resolved at runtime, never hardcoded.
@@ -432,6 +539,7 @@ const vw = (
     requires,
     viewer,
     viewerOptional,
+    asAdmin,
     setup,
     teardown,
   } = {},
@@ -450,6 +558,7 @@ const vw = (
   ...(requires ? { requires } : {}),
   ...(viewer ? { viewer } : {}),
   ...(viewerOptional ? { viewerOptional } : {}),
+  ...(asAdmin ? { asAdmin } : {}),
   ...(setup ? { setup } : {}),
   ...(teardown ? { teardown } : {}),
 });
@@ -604,7 +713,8 @@ export const OWN_PLAYLIST_FIXTURE = {
  * Run `body` between a screen's `setup` and `teardown` (see the header). A screen with a `viewer`
  * gets its account first and has it switched off last, and `setup`, `body` and `teardown` are all
  * passed the context holding that account's session and the `viewer` rights. A `viewerOptional`
- * screen gets no account where none can be made, and the context unchanged. The teardown and the
+ * screen gets no account where none can be made, and the context unchanged. An `asAdmin` screen
+ * gets the administrator's session, with the consumer's own as `shownTo`. The teardown and the
  * switch-off run even when an earlier step fails, so a half-made change is put back. The first
  * error is the one thrown, since it names what went wrong with the screen, and a later one is
  * printed. Both registry consumers call this.
@@ -622,6 +732,7 @@ export async function withScreenState(screen, ctx, body) {
       at = { ...ctx, session, viewer: screen.viewer };
       if (ctx.libraries) at.libraries = await librariesFor(session, ctx.libraries);
     }
+    if (screen.asAdmin) at = { ...ctx, session: ctx.admin, shownTo: ctx.session };
     if (screen.setup) await screen.setup(at);
     result = await body(at);
   } catch (e) {
@@ -761,6 +872,39 @@ export const MAY_MAKE_VIEWER = {
   reason: NEEDS_ADMIN,
 };
 
+/** An `asAdmin` screen needs an administrator to be drawn as. */
+export const HAS_ADMIN = {
+  probe: (ctx) => canMakeViewer(ctx.admin),
+  reason: 'only an administrator can open this screen, and this user is not one',
+};
+
+/** A movie must have what an item details screen shows. */
+const filmHas = (need, what) => ({
+  probe: async (ctx) =>
+    (await filmWith(ctx.session, libraryIdFor(ctx.libraries, 'movies'), need)) !== null,
+  reason: `no movie on the server has ${what}`,
+});
+
+/** Jellyfin keeps a position for each version of a film from 12.0 (`versionResume.bs`). */
+const VERSION_POSITIONS = {
+  probe: (ctx) => Number.parseInt(ctx.session.serverVersion, 10) >= 12,
+  reason: 'the server is older than 12.0, so it keeps one position for every version of a film',
+};
+
+/** A movie must be in a collection, on a server that can say so (`supportsItemCollections`). */
+const FILM_IN_COLLECTION = {
+  probe: async (ctx) =>
+    scopesCollections(ctx.session) &&
+    (await filmInCollection(ctx.session, libraryIdFor(ctx.libraries, 'movies'))) !== null,
+  reason: 'no movie is in a collection, or the server is older than 12.0',
+};
+
+/** The film the similar titles are for must have some. */
+const SIMILAR_TITLES = {
+  probe: async (ctx) => (await ROW_LISTS.similar(ctx.session, ctx.heroId)).length > 0,
+  reason: 'the server finds no title similar to the film this screen opens',
+};
+
 /** The gate for a `view` screen: the server must hold a library of its collection type. */
 function libraryGate(screen) {
   return {
@@ -786,7 +930,7 @@ function libraryGate(screen) {
  * A screen with a `view` also needs its library on the server. That gate is checked before
  * the screen's own, so a later gate never runs against a library that is not there.
  * A screen with a `viewer` needs `MAY_MAKE_VIEWER`, checked between the two, unless it is
- * `viewerOptional`.
+ * `viewerOptional`, and an `asAdmin` screen needs `HAS_ADMIN` at the same place.
  *
  * @returns {Promise<{probe: Function, reason: string} | null>}
  */
@@ -794,6 +938,7 @@ export async function firstUnmetRequirement(screen, ctx) {
   const gates = [
     ...(screen.view ? [libraryGate(screen)] : []),
     ...(screen.viewer && !screen.viewerOptional ? [MAY_MAKE_VIEWER] : []),
+    ...(screen.asAdmin ? [HAS_ADMIN] : []),
     ...(screen.requires ? [screen.requires].flat() : []),
   ];
   for (const gate of gates) {
@@ -972,6 +1117,16 @@ export const SCREENS = [
     nav: navDeleteQuestion,
     viewer: { EnableContentDeletion: true },
     capture: { eligible: true, group: 'item-details', caption: 'Delete confirmation' },
+  },
+  // The nav stops at the question and never chooses Delete, because the file is a real one.
+  {
+    name: 'subtitleDeleteQuestion',
+    state: 'home',
+    nav: navSubtitleDeleteQuestion,
+    view: MOVIES_GRID,
+    asAdmin: true,
+    requires: [SUBTITLES_OFFERED, SUBTITLE_RESULTS],
+    capture: { eligible: true, group: 'item-details', caption: 'Subtitle delete confirmation' },
   },
 
   // --- Measurement navs: `npm run measure -- --nav <name>` --------------------
@@ -1274,4 +1429,99 @@ export const SCREENS = [
     nav: navPersonDetails,
     capture: { eligible: true, group: 'item-details', caption: 'Cast member details' },
   },
+
+  // --- Parts of a details page ------------------------------------------------
+  // Each opens a film chosen by what it has (`lib/detail-content.js`). The row titles are
+  // locale/custom/en_US.json LabelChapters, LabelAdditionalParts, LabelCastCrew and
+  // LabelSpecialFeatures: only the English gallery draws these screens.
+  vw('movieOverview', navFullOverview, 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Full overview',
+    requires: filmHas('overview', 'an overview'),
+    assert: assertFullOverview,
+  }),
+  vw('movieVersionMenu', navTrackMenu('versions', 'videoDropdown'), 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Version menu',
+    viewer: {},
+    requires: [VERSION_POSITIONS, filmHas('versions', 'two versions')],
+    setup: stopSecondVersionPartway,
+    assert: assertVersionMenu,
+  }),
+  vw('movieAudioMenu', navTrackMenu('audioTracks', 'audioDropdown'), 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Audio menu',
+    requires: filmHas('audioTracks', 'several audio tracks'),
+    assert: assertTrackMenu('audioDropdown'),
+  }),
+  vw('movieSubtitleMenu', navTrackMenu('subtitles', 'subtitleDropdown'), 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Subtitle menu',
+    requires: filmHas('subtitles', 'several subtitle tracks'),
+    assert: assertTrackMenu('subtitleDropdown'),
+  }),
+  vw('movieTrailerButton', navTrailerButton, 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Trailer button',
+    requires: filmHas('trailer', 'a trailer of its own'),
+  }),
+  vw('seriesSeasons', navSeasonsRow, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Seasons of a show',
+    assert: assertDetailRow('seasons'),
+  }),
+  vw('seasonEpisodes', navEpisodesRow, 'tvshows', 'shows', {
+    group: 'item-details',
+    caption: 'Episodes of a season',
+    assert: assertDetailRow('episodes'),
+  }),
+  vw('movieChapters', navFilmRow('chapters', 'Chapters'), 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Chapters',
+    requires: filmHas('chapters', 'chapters'),
+    assert: assertDetailRow('chapters', { field: 'playbackPositionTicks' }),
+  }),
+  vw('movieParts', navFilmRow('parts', 'Additional Parts'), 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Additional parts',
+    requires: filmHas('parts', 'several parts'),
+    assert: assertDetailRow('parts'),
+  }),
+  vw('movieCast', navFilmRow('cast', 'Cast & Crew'), 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Cast and crew',
+    requires: filmHas('cast', 'a cast'),
+    assert: assertDetailRow('cast'),
+  }),
+  vw(
+    'movieSpecialFeatures',
+    navFilmRow('specialFeatures', 'Special Features'),
+    'movies',
+    'movies',
+    {
+      group: 'item-details',
+      caption: 'Special features',
+      requires: filmHas('specialFeatures', 'a special feature'),
+      assert: assertDetailRow('specialFeatures'),
+    },
+  ),
+  vw('movieCollections', navItemCollectionsRow, 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'Collections a movie is in',
+    requires: FILM_IN_COLLECTION,
+    assert: assertDetailRow('collections'),
+  }),
+  vw('movieSimilar', navMoreLikeThisRow, 'movies', 'movies', {
+    group: 'item-details',
+    caption: 'More like this',
+    requires: [HERO_PRESENT, SIMILAR_TITLES],
+    assert: assertDetailRow('similar', { pageSize: SIMILAR_LIMIT }),
+  }),
+  // A collection's own row is its first (`extrasRows.plan`).
+  vw('collectionDetails', navCollectionDetails, 'boxsets', 'collections', {
+    group: 'item-details',
+    caption: 'Collection details',
+    requires: itemsIn('boxsets'),
+    assert: assertDetailRow('collectionItems', { row: 0 }),
+  }),
 ];

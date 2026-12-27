@@ -553,9 +553,9 @@ async function main() {
     CONFIG.trickplaySeekSeconds,
   );
   const wanted = galleryScreens(SCREENS).filter((s) => screens.includes(s.name));
-  // A `viewer` screen's account is made by the tests' own user, signed in only when one is
-  // wanted. Its own role, so it never ends the capture's session.
-  const admin = wanted.some((s) => s.viewer)
+  // The tests' own user makes a `viewer` screen's account and is who an `asAdmin` screen is drawn
+  // as, signed in only when one of those is wanted. Its own role, so it never ends the capture's session.
+  const admin = wanted.some((s) => s.viewer || s.asAdmin)
     ? await authenticate(server, { role: 'screenshots-admin', deviceKey: lock.meta?.deviceKey })
     : null;
   // `libraries` rides along so library navs resolve the SAME library the seed
@@ -591,7 +591,8 @@ async function main() {
 
   const localizedScreens = wanted.filter((s) => s.capture?.scope !== 'shared');
   const sharedScreens = wanted.filter((s) => s.capture?.scope === 'shared');
-  // `ctx` is the one `withScreenState()` passes: a `viewer` screen's session is its own account's.
+  // `ctx` is the one `withScreenState()` passes: a `viewer` screen's session is its own account's,
+  // and an `asAdmin` screen's is the administrator's.
   const seedAndNav = async (screen, ctx, locale, folder) => {
     let expectedServer;
     if (screen.state === 'home') expectedServer = await seedHome(ctx.session, locale);

@@ -9,12 +9,13 @@ import { odc } from 'roku-test-automation';
 import {
   activeScreenHasPageMenu,
   focusDetailButton,
+  focusDetailDescription,
   navAudioDetails,
   navCellSweepExtras,
   navMovieDetails,
   navSeriesDetails,
 } from '../nav.js';
-import { press as sendKey, waitFocused, waitSettled, walkFocusInto } from '../steps.js';
+import { press as sendKey, waitSettled } from '../steps.js';
 import { fieldIs, focusIn, Key, nonEmpty, press, read, see } from '../verbs.js';
 import { listDialog } from './listDialog.js';
 
@@ -96,19 +97,8 @@ export const itemDetails = Object.freeze({
   sweepMovieExtras: ({ ctx }) => navCellSweepExtras(ctx),
   buttonIds,
   chooseAction,
-  /**
-   * Walk focus up to the item description. Up from the button group targets an interactive
-   * track dropdown if there is one and falls through to the description if there is not, so the
-   * rung count depends on the fixture's tracks. It presses until focus arrives, and 8 s budgets
-   * a tick per rung (see `walkFocusInto`).
-   */
-  focusDescription: () =>
-    waitFocused((f) => f.node?.id === 'itemDescription', {
-      label: 'item description focused',
-      timeout: 8000,
-      interval: 500,
-      action: walkFocusInto(Key.Up, '#itemDescription'),
-    }),
+  /** Walk focus up to the item description, past the track menus when the item has any. */
+  focusDescription: () => focusDetailDescription(),
   /** The item's overview text, read once. */
   async overview() {
     return (await read({ text: '#itemDescription.text' }, { from: 'scene' })).text;

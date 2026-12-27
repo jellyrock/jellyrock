@@ -1,0 +1,80 @@
+/**
+ * Which film an item details screen opens, and what its rows and menus are compared with: a wrong
+ * answer here would make a screen check the wrong film, or agree with a row that lost a tile.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getJson, listedIds } from './jellyfin.js';
+import { filmIndexWith, filmInCollection, filmWith, TRACK_LISTS } from './detail-content.js';
+
+vi.mock('./jellyfin.js', () => ({
+  getJson: vi.fn(),
+  listedIds: vi.fn(),
+  tokenHeader: () => ({}),
+}));
+
+const session = { serverUrl: 'http://server', userId: 'u1', token: 't' };
+afterEach(() => vi.clearAllMocks());
+
+describe('filmIndexWith', () => {
+  it('takes the film with the most, and the first on a tie', () => {
+    const films = [{ People: [1] }, { People: [1, 2] }, { People: [1, 2] }, {}];
+    expect(filmIndexWith(films, 'cast')).toBe(1);
+  });
+
+  it('is -1 when no film has any, or there is no film', () => {
+    expect(filmIndexWith([{}, { People: [] }], 'cast')).toBe(-1);
+    expect(filmIndexWith([], 'cast')).toBe(-1);
+  });
+
+  it('counts one version, track, chapter or part as none', () => {
+    const one = {
+      MediaSources: [{}],
+      MediaStreams: [{ Type: 'Audio' }, { Type: 'Subtitle' }],
+      Chapters: [{}],
+      PartCount: 1,
+    };
+    for (const need of ['versions', 'audioTracks', 'subtitles', 'chapters', 'parts']) {
+      expect(filmIndexWith([one], need), need).toBe(-1);
+    }
+  });
+});
+
+describe('filmWith', () => {
+  it("answers the film's place in the library", async () => {
+    const film = { Id: 'b', PartCount: 2 };
+    getJson.mockResolvedValue({ Items: [{ Id: 'a' }, film] });
+    expect(await filmWith(session, 'lib', 'parts')).toEqual({ index: 1, id: 'b', film });
+    expect(getJson.mock.calls[0][0]).toContain('sortBy=SortName&fields=PartCount');
+  });
+
+  it('is null when the server answered and no film has it', async () => {
+    getJson.mockResolvedValue({ Items: [{ Id: 'a' }] });
+    expect(await filmWith(session, 'lib', 'parts')).toBeNull();
+  });
+});
+
+describe('filmInCollection', () => {
+  it('takes the first film of the library that any collection holds', async () => {
+    getJson.mockResolvedValue({ Items: [{ Id: 'set1' }, { Id: 'set2' }] });
+    const held = { set1: ['show'], set2: ['c', 'b'], lib: ['a', 'b', 'c'] };
+    listedIds.mockImplementation(async (_, id) => held[id]);
+    expect(await filmInCollection(session, 'lib')).toEqual({ index: 1, id: 'b' });
+    held.set2 = [];
+    expect(await filmInCollection(session, 'lib')).toBeNull();
+  });
+});
+
+describe('TRACK_LISTS', () => {
+  const stream = (Type, Index) => ({ Type, Index });
+  const versions = [
+    { Id: 'v1', MediaStreams: [stream('Audio', 1), stream('Subtitle', 2)] },
+    { Id: 'v2', MediaStreams: [stream('Video', 0), stream('Audio', 3), stream('Subtitle', 4)] },
+  ];
+
+  it('lists every version, and the tracks of the version on show with Off before the subtitles', async () => {
+    getJson.mockResolvedValue({ MediaSources: versions });
+    expect(await TRACK_LISTS.videoDropdown(session, 'f')).toEqual(['v1', 'v2']);
+    expect(await TRACK_LISTS.audioDropdown(session, 'f', 'v2')).toEqual(['3']);
+    expect(await TRACK_LISTS.subtitleDropdown(session, 'f', 'v2')).toEqual(['-1', '4']);
+  });
+});
