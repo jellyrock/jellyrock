@@ -41,7 +41,7 @@ namespace tests.syncPlayServerReplay
     differences = []
     sim = tests.syncPlaySim.newSim(1, false)
     start = transcript.start
-    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, otherBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& }
+    sim.server = { state: start.state, posMs: syncPlayTime.asLong(start.positionMs), activityMs: syncPlayTime.asLong(start.activityMs), meBuffering: false, otherBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: start.state, movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0&, mePingMs: pingMs(start.pings, transcript.me = "a"), otherPingMs: pingMs(start.pings, transcript.me <> "a") }
     for index = 0 to transcript.steps.count() - 1
       entry = transcript.steps[index]
       sim.now = syncPlayTime.asLong(entry.atMs)
@@ -63,6 +63,15 @@ namespace tests.syncPlayServerReplay
       compare(differences, index, sentFrames(sim), entry.frames[transcript.me])
     end for
     return differences
+  end function
+
+  ' The ping one recorded member reported before the scripted part, and the server's default for
+  ' one that reported none.
+  function pingMs(pings as object, isMemberA as boolean) as integer
+    reported = pings.b
+    if isMemberA then reported = pings.a
+    if not isValid(reported) then return tests.syncPlaySim.SERVER_DEFAULT_PING_MS
+    return reported
   end function
 
   ' The frames the simulator's server sent, in order and in a transcript's shape.

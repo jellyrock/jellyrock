@@ -3731,6 +3731,16 @@ Ruled out: a second seek to the point. A second seek to one place has preceded e
 
 Worth checking again: the case was found by a simulator run with the other member's readiness modeled. It was never seen on a device or a real server, and no device test reaches the rule.
 
+## decision-id: syncplay-sim-models-start-delay
+
+**date**: 2026-12-27
+**status**: accepted
+**related-files**: `tests/source/shared/syncPlaySim.bs`, `scripts/syncplay-record-server.js`
+
+The simulator's server dates an `Unpause` from each member's ping, as the real server does: twice the highest ping, at least 500 ms, and a member that never pinged counts as 500 ms. It used a fixed 500 ms. Measured 2026-12-27 on a 12.4.0 server with two scripted members: 500 ms with both pinging 10 ms, 1000 ms when one never pinged, and 800 ms with one pinging 400 ms. No member of a device test pings, so those runs start 1000 ms ahead, a lead the simulator never gave the app. A seeded run keeps 500 ms, so no seed moves, and scripted cases cover the longer leads.
+
+Three other things the server does that no recorded file covers are kept as limits of the model. It clamps a position to the film's length and drops the elapsed time of a `Ready` whose clock is over 2 s off: no path in the app is known to send either. It answers a `Ready` or `Buffering` that names the wrong playlist item: that waits for the simulator's second playlist item. The Idle state, `Stop`, a new queue, next and previous, queue edits, repeat, shuffle, `SetIgnoreWait` and a member that joins or leaves are not modeled: they belong to device tests, and modeling each in turn has no end. Ruled out: keeping all four as limits, which leaves the one gap every device run already differs on, and a scenario for every item. Reopen a limit when a fault is traced to it.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

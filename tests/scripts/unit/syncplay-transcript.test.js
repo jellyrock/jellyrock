@@ -38,11 +38,23 @@ const setup = [
 ];
 
 const build = (rows) =>
-  buildTranscript({ scenario, serverVersion: '12.4.0', recorded: '2026-12-24', t0: T0, rows });
+  buildTranscript({
+    scenario,
+    pings: { a: 10, b: null },
+    serverVersion: '12.4.0',
+    recorded: '2026-12-24',
+    t0: T0,
+    rows,
+  });
 
 describe('buildTranscript', () => {
   it('takes the start from the last command before the scripted part', () => {
-    expect(build(setup).start).toEqual({ state: 'Playing', positionMs: 60000, activityMs: 1500 });
+    expect(build(setup).start).toEqual({
+      state: 'Playing',
+      positionMs: 60000,
+      activityMs: 1500,
+      pings: { a: 10, b: null },
+    });
   });
 
   it('dates a request by the first command emitted for it, else by when it was sent', () => {
@@ -126,6 +138,8 @@ describe('validateTranscript', () => {
   it.each([
     ['a missing field', (t) => delete t.me, 'file: no me'],
     ['a missing start field', (t) => delete t.start.activityMs, 'start: no activityMs'],
+    ['no pings', (t) => delete t.start.pings, 'start: no pings'],
+    ['a member with no ping entry', (t) => delete t.start.pings.b, 'start pings: no b'],
     ['an unknown expect', (t) => (t.expect = 'maybe'), 'not match or differs'],
     ['a differs with no why', (t) => (t.expect = 'differs'), 'needs a why'],
     ['an empty step', (t) => delete t.steps[1].waitMs, 'neither a request nor a waitMs'],

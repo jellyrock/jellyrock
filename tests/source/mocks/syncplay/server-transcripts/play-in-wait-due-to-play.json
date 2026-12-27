@@ -1,7 +1,7 @@
 {
   "name": "play-in-wait-due-to-play",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
+  "recorded": "2026-12-27",
   "expect": "match",
   "why": "",
   "followup": "",
@@ -9,16 +9,20 @@
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3804
+    "activityMs": 3854,
+    "pings": {
+      "a": 10,
+      "b": 10
+    }
   },
   "steps": [
     {
-      "atMs": 8938,
+      "atMs": 8986,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64109,
+      "positionMs": 64104,
       "isPlaying": false,
-      "whenMs": 8913,
+      "whenMs": 8958,
       "frames": {
         "a": [
           {
@@ -31,8 +35,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65135,
-            "whenMs": 8938
+            "positionMs": 65132,
+            "whenMs": 8986
           },
           {
             "kind": "state",
@@ -43,7 +47,7 @@
       }
     },
     {
-      "atMs": 9564,
+      "atMs": 9624,
       "from": "b",
       "request": "Unpause",
       "frames": {
@@ -51,8 +55,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65135,
-            "whenMs": 10064
+            "positionMs": 65132,
+            "whenMs": 10124
           },
           {
             "kind": "state",
@@ -64,8 +68,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65135,
-            "whenMs": 10064
+            "positionMs": 65132,
+            "whenMs": 10124
           },
           {
             "kind": "state",
@@ -76,12 +80,12 @@
       }
     },
     {
-      "atMs": 10165,
+      "atMs": 10225,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64236,
+      "positionMs": 64233,
       "isPlaying": false,
-      "whenMs": 10165,
+      "whenMs": 10225,
       "frames": {
         "a": [],
         "b": []

@@ -1,19 +1,23 @@
 {
   "name": "seek-while-paused",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
+  "recorded": "2026-12-27",
   "expect": "match",
   "why": "",
   "followup": "",
   "me": "a",
   "start": {
     "state": "Paused",
-    "positionMs": 65123,
-    "activityMs": 8875
+    "positionMs": 65133,
+    "activityMs": 8982,
+    "pings": {
+      "a": 10,
+      "b": 10
+    }
   },
   "steps": [
     {
-      "atMs": 10497,
+      "atMs": 10617,
       "from": "b",
       "request": "Seek",
       "positionMs": 120000,
@@ -23,7 +27,7 @@
             "kind": "command",
             "command": "Seek",
             "positionMs": 120000,
-            "whenMs": 10497
+            "whenMs": 10617
           },
           {
             "kind": "state",
@@ -36,7 +40,7 @@
             "kind": "command",
             "command": "Seek",
             "positionMs": 120000,
-            "whenMs": 10497
+            "whenMs": 10617
           },
           {
             "kind": "state",
@@ -47,31 +51,31 @@
       }
     },
     {
-      "atMs": 11099,
+      "atMs": 11218,
       "from": "b",
       "request": "Ready",
       "positionMs": 120000,
       "isPlaying": false,
-      "whenMs": 11099,
+      "whenMs": 11218,
       "frames": {
         "a": [],
         "b": []
       }
     },
     {
-      "atMs": 11737,
+      "atMs": 11867,
       "from": "a",
       "request": "Ready",
       "positionMs": 120000,
       "isPlaying": false,
-      "whenMs": 11718,
+      "whenMs": 11841,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Pause",
             "positionMs": 120000,
-            "whenMs": 10497
+            "whenMs": 10617
           },
           {
             "kind": "state",
@@ -84,7 +88,7 @@
             "kind": "command",
             "command": "Pause",
             "positionMs": 120000,
-            "whenMs": 10497
+            "whenMs": 10617
           },
           {
             "kind": "state",
