@@ -788,7 +788,7 @@ sub onCommand(command as object)
     ' starts from the last command.
     m.log.debug("command recorded while halted", "command", command.command)
     m.lastCommand = command
-    syncPlayGroup.command(m.comparison.group, command, m.estimator)
+    syncPlayGroup.command(m.comparison.group, command)
     publish()
     return
   end if
@@ -798,7 +798,7 @@ sub onCommand(command as object)
   if command.command = "Seek" then m.groupSeeks++
   ' Before the model takes the command, which ends the ask.
   if syncPlayGroup.answersLandingAsk(m.comparison.group, command) then m.landingSeeks++
-  syncPlayGroup.command(m.comparison.group, command, m.estimator)
+  syncPlayGroup.command(m.comparison.group, command)
   m.log.info("command taken", "command", command.command, "positionTicks", syncPlayTime.asLong(command.positionTicks).toStr())
   if command.command = "Unpause" then logUnpauseReach()
   publish()
