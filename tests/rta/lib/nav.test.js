@@ -120,6 +120,7 @@ const {
   reportSweep,
   backToHome,
   firstTileWithImage,
+  focusDetailRow,
   openChildDetailByRowType,
   focusOverhangIcon,
   walkToOsdButton,
@@ -849,6 +850,30 @@ describe('openChildDetailByRowType — the Down waits for the rows (#1142)', () 
       record: { kind: FAILURE_KINDS.DETAIL_ROW_NOT_FOUND },
     });
     expect(press.mock.calls.some(([key]) => key === 'Down')).toBe(false);
+  });
+});
+
+describe('focusDetailRow — a row found by its title', () => {
+  const rows = ['Chapters', 'Cast & Crew'];
+  const answer = async (keyPath) => {
+    if (keyPath === '#extrasGrid.content.getChildCount()') return rows.length;
+    return rows[/^#extrasGrid\.content\.(\d)\.title$/.exec(keyPath)?.[1]];
+  };
+
+  it('stops at the row with that title, and names the titles it saw when there is none', async () => {
+    getActiveVal.mockImplementation(answer);
+    press.mockReset();
+    await focusDetailRow('Cast & Crew', { by: 'title' });
+    expect(press.mock.calls.map(([key]) => key)).toEqual(['Down', 'Down']);
+
+    getActiveVals.mockResolvedValue(['Movie', true, 'abc']);
+    let now = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 15001));
+    await expect(focusDetailRow('Collections', { by: 'title' })).rejects.toMatchObject({
+      message: expect.stringContaining('detail row with title "Collections" not found'),
+      record: { observed: { rowTitles: rows } },
+    });
+    clock.mockRestore();
   });
 });
 

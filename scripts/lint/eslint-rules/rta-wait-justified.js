@@ -171,6 +171,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // position holds until the user backs out: terminal, not a pulse. Read against the app
   // source 2026-12-22.
   '#panelSurface.translation',
+  // `pplAnime`'s slide writes it, and `ItemDetails.onKeyEvent` starts that toward `PANEL_OPEN_Y`
+  // on Down from the buttons. The slide ends there and only Up from the first row starts another,
+  // so the open position holds: terminal, not a pulse. Read against the app source 2026-12-27.
+  '#extrasGrp.translation',
   // `SubtitlePanel.renderResults` sets it true when a search found results, and only
   // `clearResults` (the next search, or a reopen) or a render of no results sets it false.
   // Terminal until the user acts. Read against the app source 2026-12-22.

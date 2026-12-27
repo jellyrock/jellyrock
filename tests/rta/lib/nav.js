@@ -19,9 +19,11 @@ import { RTA_CONFIG } from '../config.js';
 import {
   firstVideoFolder,
   libraryIdFor,
+  listedIds,
   movieWithBothSubtitles,
   recentSearchTerms,
 } from './jellyfin.js';
+import { filmInCollection, filmWith } from './detail-content.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -1406,6 +1408,7 @@ const FIRST_TILE_DETAIL_TYPES = Object.freeze({
   // an Artists / AlbumArtists-view first tile a MusicArtist. Both are correct here.
   music: ['MusicAlbum', 'MusicArtist'],
   playlist: ['Playlist'],
+  collection: ['BoxSet'],
 });
 
 /**
@@ -1552,23 +1555,26 @@ export async function navPlaylistDetails(ctx) {
   await openFirstGridTileDetail('playlist', { itemId: ctx?.ownPlaylistId });
 }
 
+/** How `focusDetailRow` can name a row: by the type of its tiles, or by its title. */
+const DETAIL_ROW_NAMES = Object.freeze({
+  type: { field: '0.type', what: 'tile type', seen: 'rowTypes' },
+  title: { field: 'title', what: 'title', seen: 'rowTitles' },
+});
+
 /**
- * From an ItemDetails screen, open the first tile of the detail row whose tiles are
- * of `tileType` (for example "Person" for Cast & Crew, "Season", "Episode", "Audio") ->
- * that child's ItemDetails.
+ * From an ItemDetails screen, move focus onto the detail row `wanted` names: the type of its
+ * tiles (for example "Person" for Cast & Crew, "Season", "Episode", "Audio"), or with
+ * `by: 'title'` its title, for rows that hold the same type.
  *
  * The detail rows (`#extrasGrid`) are not in a fixed order (Movie's first row is
  * often "Chapters") and can change, so, like the Home "My Media" row, we resolve
- * the target row by CONTENT (tile type), never by index. Moving between rows runs a
+ * the target row by CONTENT, never by index. Moving between rows runs a
  * panel-slide animation; an OK pressed mid-animation is swallowed, so we settle
- * after each Down. Loaded gate: focus landing on the child detail's button row.
- * (`#videoTitle` is not used: with the parent ItemDetails still in the scene tree,
- * the recursive lookup can resolve to the PARENT's title; selecting a child instead
- * moves focus from the parent's `#extrasGrid` into the child's `#buttons`, which is
- * unambiguous.) Waits for the rows and for focus on the parent's buttons before its
+ * after each Down. Waits for the rows and for focus on the parent's buttons before its
  * Down, so it does not depend on the caller having waited for the detail to settle.
  */
-export async function openChildDetailByRowType(tileType) {
+export async function focusDetailRow(wanted, { by = 'type' } = {}) {
+  const { field, what, seen } = DETAIL_ROW_NAMES[by];
   // Scope `#extrasGrid` reads to the active routed view: every ItemDetails has an
   // `#extrasGrid`, so a recursive scene-root lookup can read a suspended view's grid
   // instead of the active one's. getActiveVal anchors to m.global.activeRoutedView, which
@@ -1608,18 +1614,18 @@ export async function openChildDetailByRowType(tileType) {
   const rowsStart = Date.now();
   let targetRow = -1;
   let rowCount;
-  // The types the LAST pass saw, retained from reads the loop already makes. This
+  // The names the LAST pass saw, retained from reads the loop already makes. This
   // is the #789 data point made structural: "2 row(s) present" said the rows had
   // not all landed but never which ones had, so "Season is late" and "Season is
   // absent" were indistinguishable after the fact.
-  let seenTypes;
+  let seenNames;
   for (;;) {
     rowCount = (await getActiveVal('#extrasGrid.content.getChildCount()')) || 0;
-    seenTypes = [];
+    seenNames = [];
     for (let r = 0; r < rowCount; r++) {
-      const type = await getActiveVal(`#extrasGrid.content.${r}.0.type`);
-      seenTypes.push(type ?? '?');
-      if (type === tileType) {
+      const name = await getActiveVal(`#extrasGrid.content.${r}.${field}`);
+      seenNames.push(name ?? '?');
+      if (name === wanted) {
         targetRow = r;
         break;
       }
@@ -1638,14 +1644,14 @@ export async function openChildDetailByRowType(tileType) {
     // before anyone opens failures.jsonl, and "wanted Season, showing Movie" is the
     // difference between a two-minute triage and an afternoon of them.
     throw await diagnosedError(
-      `detail row with tile type "${tileType}" not found after ` +
+      `detail row with ${what} "${wanted}" not found after ` +
         `${Math.round((Date.now() - rowsStart) / 1000)}s (${rowCount} row(s) present) — ` +
         `detail is showing type="${shownType ?? '?'}", contentReady=${contentReady ?? '?'}`,
       {
         kind: FAILURE_KINDS.DETAIL_ROW_NOT_FOUND,
-        label: `detail row "${tileType}"`,
+        label: `detail row "${wanted}"`,
         waitedMs: Date.now() - rowsStart,
-        observed: { wanted: tileType, rowTypes: seenTypes, shownType, contentReady, parentId },
+        observed: { wanted, [seen]: seenNames, shownType, contentReady, parentId },
       },
     );
   }
@@ -1669,6 +1675,20 @@ export async function openChildDetailByRowType(tileType) {
     });
     await sleep(1500); // panel slide animation
   }
+}
+
+/**
+ * From an ItemDetails screen, open the first tile of the detail row whose tiles are
+ * of `tileType` -> that child's ItemDetails.
+ *
+ * Loaded gate: focus landing on the child detail's button row.
+ * (`#videoTitle` is not used: with the parent ItemDetails still in the scene tree,
+ * the recursive lookup can resolve to the PARENT's title; selecting a child instead
+ * moves focus from the parent's `#extrasGrid` into the child's `#buttons`, which is
+ * unambiguous.)
+ */
+export async function openChildDetailByRowType(tileType) {
+  await focusDetailRow(tileType);
   // Read before the press: the child is an ItemDetails too, so only a load numbered above
   // the parent's counts as the child's.
   const parent = await readReadiness();
@@ -1719,6 +1739,37 @@ export async function navEpisodeDetails(ctx) {
 export async function navAudioDetails(ctx) {
   await navMusicDetail(ctx);
   await openChildDetailByRowType('Audio');
+}
+
+/** `extrasLayout.PANEL_OPEN_Y`: where the slide of the details rows and the subtitle panel ends. */
+const PANEL_OPEN_Y = 306;
+
+/** Focus the detail row titled `title`, with the rows' slide over so a picture is still. */
+async function showDetailRow(title) {
+  await focusDetailRow(title, { by: 'title' });
+  await waitFor('#extrasGrp.translation', (t) => t?.[1] === PANEL_OPEN_Y, {
+    label: 'detail rows slid in',
+    timeout: 5000,
+    read: getActiveVal,
+  });
+}
+
+/** Series detail -> its Seasons row. */
+export async function navSeasonsRow(ctx) {
+  await navSeriesDetails(ctx);
+  await showDetailRow('Seasons');
+}
+
+/** Season detail -> its Episodes row. */
+export async function navEpisodesRow(ctx) {
+  await navSeasonDetails(ctx);
+  await showDetailRow('Episodes');
+}
+
+/** Collections library -> its first collection's detail. */
+export async function navCollectionDetails(ctx) {
+  await navLibrary('boxsets')(ctx);
+  await openFirstGridTileDetail('collection');
 }
 
 /**
@@ -2167,6 +2218,102 @@ export async function navDeleteQuestion(ctx) {
   await waitFocusInside('#buttonRow', { label: 'delete question focused', timeout: 5000 });
 }
 
+/** Home -> Movies grid -> the details of the film `find(session, moviesLibraryId)` answers. */
+async function navFilm(ctx, find) {
+  const { index, id } = await find(ctx.session, libraryIdFor(ctx.libraries, 'movies'));
+  await navMovieDetails({ ...ctx, heroIndex: index, heroId: id });
+  await waitFor('#extrasGrid.parentId', (shown) => shown === id, {
+    read: getActiveVal,
+    label: `detail is film ${id}`,
+    timeout: 10000,
+  });
+}
+
+/** The details of the film with the most of what `need` names (`lib/detail-content.js`). */
+const navFilmWith = (ctx, need) => navFilm(ctx, (...at) => filmWith(...at, need));
+
+/** The nav to the row titled `title` of the film with the most of what `need` names. */
+export function navFilmRow(need, title) {
+  return async (ctx) => {
+    await navFilmWith(ctx, need);
+    await showDetailRow(title);
+  };
+}
+
+/** The details of a film that is in a collection -> its Collections row. */
+export async function navItemCollectionsRow(ctx) {
+  await navFilm(ctx, filmInCollection);
+  await showDetailRow('Collections');
+}
+
+/** The hero's details -> its More Like This row. */
+export async function navMoreLikeThisRow(ctx) {
+  await navMovieDetails(ctx);
+  await showDetailRow('More Like This');
+}
+
+/** The details of a film with a trailer, focus on its trailer button. */
+export async function navTrailerButton(ctx) {
+  await navFilmWith(ctx, 'trailer');
+  await focusDetailButton('trailerButton');
+}
+
+/**
+ * The nav to the open track menu `dropdownId` of the film with the most of what `need` names. Up
+ * from the buttons lands on whichever menu can take focus, and Right goes round them.
+ */
+export function navTrackMenu(need, dropdownId) {
+  const menu = `#${dropdownId}`;
+  return async (ctx) => {
+    await navFilmWith(ctx, need);
+    await waitFocusInside('#trackCluster', {
+      label: 'focus on the track menus',
+      timeout: 8000,
+      interval: 500,
+      action: walkFocusInto(ecp.Key.Up, '#trackCluster'),
+    });
+    await waitFocusInside(menu, {
+      label: `focus on ${menu}`,
+      timeout: 8000,
+      interval: 500,
+      action: walkFocusInto(ecp.Key.Right, menu),
+    });
+    await press(ecp.Key.Ok);
+    // eslint-disable-next-line jellyrock-rta/wait-justified -- `TrackDropdown.openMenu` sets it and only `closeMenu`, on a key, clears it
+    await waitFor(`${menu}.menuOpen`, (open) => open === true, {
+      label: `${menu} open`,
+      timeout: 5000,
+      read: getActiveVal,
+    });
+  };
+}
+
+/**
+ * Walk focus up to the item description. Up from the button group targets an interactive
+ * track dropdown if there is one and falls through to the description if there is not, so the
+ * rung count depends on the fixture's tracks. It presses until focus arrives, and 8 s budgets
+ * a tick per rung (see `walkFocusInto`).
+ */
+export function focusDetailDescription() {
+  return waitFocused((f) => f.node?.id === 'itemDescription', {
+    label: 'item description focused',
+    timeout: 8000,
+    interval: 500,
+    action: walkFocusInto(ecp.Key.Up, '#itemDescription'),
+  });
+}
+
+/** The details of the film with the longest overview -> its overview -> all of its text. */
+export async function navFullOverview(ctx) {
+  await navFilmWith(ctx, 'overview');
+  await focusDetailDescription();
+  await press(ecp.Key.Ok);
+  await waitFor('#jrDialog.dialogId', (id) => id === 'full-text', {
+    label: 'full overview open',
+    timeout: 10000,
+  });
+}
+
 /**
  * Home -> Movies grid -> movie details -> the subtitle management panel (#750).
  *
@@ -2188,9 +2335,6 @@ export async function navSubtitlePanel(ctx) {
   });
 }
 
-/** `extrasLayout.PANEL_OPEN_Y`: where the subtitle panel's slide ends. */
-const SUBTITLE_PANEL_OPEN_Y = 306;
-
 /**
  * Home -> Movies grid -> the first movie with subtitle files and built-in tracks -> its subtitle
  * panel, slid in and with its results listed. That movie fills both sections of "On this item",
@@ -2199,9 +2343,18 @@ const SUBTITLE_PANEL_OPEN_Y = 306;
  */
 export async function navSubtitleResults(ctx) {
   const moviesLibraryId = libraryIdFor(ctx.libraries, 'movies');
-  const film = await movieWithBothSubtitles(ctx.session, moviesLibraryId);
-  await navSubtitlePanel({ ...ctx, heroIndex: film.index, heroId: film.id });
-  await waitFor('#panelSurface.translation', (t) => t?.[1] === SUBTITLE_PANEL_OPEN_Y, {
+  const film = await movieWithBothSubtitles(ctx.shownTo ?? ctx.session, moviesLibraryId);
+  // An administrator's grid can hold films `shownTo` does not see, so its tile is looked up.
+  const heroIndex = ctx.shownTo
+    ? (await listedIds(ctx.session, moviesLibraryId, { type: 'Movie' })).indexOf(film.id)
+    : film.index;
+  await navSubtitlePanel({ ...ctx, heroIndex, heroId: film.id });
+  await waitFor('#extrasGrid.parentId', (id) => id === film.id, {
+    read: getActiveVal,
+    label: 'the subtitle panel is on the film chosen for it',
+    timeout: 10000,
+  });
+  await waitFor('#panelSurface.translation', (t) => t?.[1] === PANEL_OPEN_Y, {
     label: 'subtitle panel slid in',
     timeout: 5000,
   });
@@ -2209,6 +2362,29 @@ export async function navSubtitleResults(ctx) {
     label: 'subtitle search results',
     timeout: 20000,
   });
+}
+
+/**
+ * The same panel -> its first subtitle file -> the question that asks before deleting it, focus
+ * on Cancel. Only an administrator is asked. Nothing is pressed after the question opens:
+ * choosing Delete would remove a real file.
+ */
+export async function navSubtitleDeleteQuestion(ctx) {
+  await navSubtitleResults(ctx);
+  await waitFocused((f) => f.node?.id === 'searchButton', {
+    label: 'Search button focused',
+    timeout: 5000,
+  });
+  await press(ecp.Key.Down);
+  await waitFocusInside('#resultsList', { label: 'focus on the results', timeout: 5000 });
+  await press(ecp.Key.Right);
+  await waitFocusInside('#downloadedList', { label: 'focus on the files', timeout: 5000 });
+  await press(ecp.Key.Ok);
+  await waitFor('#jrDialog.dialogId', (id) => id === 'subtitle-delete-confirm', {
+    label: 'subtitle delete question open',
+    timeout: 10000,
+  });
+  await waitFocusInside('#buttonRow', { label: 'subtitle delete question focused', timeout: 5000 });
 }
 
 /** The same panel -> its language button -> the list of languages to search. */

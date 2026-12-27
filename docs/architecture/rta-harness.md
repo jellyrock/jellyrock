@@ -91,7 +91,7 @@ The reasons are structural. `waitFor` polls one `keyPath`, on ODC, and throws th
 | Loop | Why not `waitFor` |
 |---|---|
 | `findHomeLibraryTile` ([`lib/nav.js`](../../tests/rta/lib/nav.js)) | A multi-read **scan**: several reads per tick over a tree that changes under it, with a third exit for real ambiguity. `waitFor` polls one `keyPath` and has two outcomes. |
-| `openChildDetailByRowType` ([`lib/nav.js`](../../tests/rta/lib/nav.js)) | The same scan shape. |
+| `focusDetailRow` ([`lib/nav.js`](../../tests/rta/lib/nav.js)) | The same scan shape. |
 | `waitMediaPlaying` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) | Reads the OS media player over **ECP** (`ecp.getMediaPlayer()`). There is no `keyPath` because there is no node. |
 | `stopPlayback` ([`lib/steps.js`](../../tests/rta/lib/steps.js)) | It reads the app's active routed view and presses Back while that is a player view. That is a read-then-act loop, not a wait for one `keyPath`. It does not throw on purpose: it is cleanup on the way out of a step that already passed or failed, and a throw here would replace a real failure with a teardown one. `waitFor` always throws. |
 | `waitSceneAnswering` ([`lib/driver.js`](../../tests/rta/lib/driver.js)) | Polls for the scene answering at all, before the app has a screen. `diagnosedError` reads the device, so its diagnostic would fail on the same condition and bury the real message. |
