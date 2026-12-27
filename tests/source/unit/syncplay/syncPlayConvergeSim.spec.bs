@@ -15,6 +15,11 @@ namespace tests
   ' each run then ends with a quiet stretch, a clean pause and play, and a check that the member is
   ' in step.
   ' The fault sweep (seeds 101 to 180) is in syncPlayConvergeSweep.spec.bs, tagged `sweep`.
+  '
+  ' A branch or a draw added to the simulator can move every seed's order, and each seed pinned to
+  ' a fault can then stop meeting it, here and in the sweep. Find a new seed for that fault, and
+  ' never drop the count the case asserts. For the halt by design, print the seed in failures()
+  ' (tests.syncPlaySim) when totals.designedHalts grows, run the wide sweep once and pin the lowest.
   ' Tagged simulation: the coverage build (test:complete) leaves it out, since coverage slows its runs past the runner's no-output limit.
   @tags("simulation")
   @suite("syncPlayConverge: seeded runs against a simulated node and server")
