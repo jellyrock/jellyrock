@@ -353,6 +353,18 @@ const outcomes = (result) =>
   Object.fromEntries(JSON.parse(result.stdout).checks.map((row) => [row.check, row.status]));
 
 describe('RTA preflight on a loopback fixture', () => {
+  it('signs in under an id of its own on each run, so two at once keep their sessions', async () => {
+    await fixture(async ({ calls, env }) => {
+      await Promise.all([cli(env), cli(env)]);
+      const ids = calls
+        .filter(({ path }) => path === '/Users/AuthenticateByName')
+        .map(({ authorization }) => authorization.match(/DeviceId="([^"]+)"/)[1]);
+      expect(ids).toHaveLength(2);
+      expect(new Set(ids).size).toBe(2);
+      for (const id of ids) expect(id).toMatch(/^jellyrock-rta-preflight-.+-[0-9a-f]{8}$/);
+    });
+  });
+
   it('checks all prerequisites and logs out with its own role', async () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);

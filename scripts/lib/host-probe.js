@@ -34,12 +34,14 @@ import os from 'node:os';
 export const CPU_HOG_PCPU = 90;
 
 /**
- * Commands that belong to a soak: the server, its encoder and the runner itself. A hog
- * with one of these names is the work, not a stray load. The `load` mark likewise only
- * labels a run (a 1-minute load average at or above the core count), with no measured
- * harm behind it yet.
+ * Commands that belong to a soak: the server and its encoder. A hog with one of these
+ * names is the work, not a stray load. The soak's own Node processes are not listed: both
+ * readings are taken while the test run is not running, and the soak itself is then waiting
+ * for `top`. So a Node hog, which `top` names `node-MainThread`, is another program, such as
+ * a test suite in another checkout. The `load` mark likewise only labels a run (a 1-minute
+ * load average at or above the core count), with no measured harm behind it yet.
  */
-export const SOAK_OWN_COMMANDS = ['jellyfin', 'ffmpeg', 'node'];
+export const SOAK_OWN_COMMANDS = ['jellyfin', 'ffmpeg'];
 
 /**
  * Files the server keeps in its own transcode folder, which are not a stream's leftovers.

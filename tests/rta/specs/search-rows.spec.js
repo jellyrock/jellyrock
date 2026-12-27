@@ -52,6 +52,8 @@ beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   const headers = tokenHeader(session.token);
   for (const [type, row] of Object.entries(ROWS)) {
+    // `limit=0` for the true total: with a search term, Jellyfin counts at most three matches for
+    // each item the limit allows, so a small limit gives a count that only looks like the total.
     const r = await getJson(
       `${session.serverUrl}/Items?userId=${session.userId}&recursive=true&includeItemTypes=${type}` +
         `&searchTerm=${encodeURIComponent(QUERY)}&limit=0&enableTotalRecordCount=true`,
