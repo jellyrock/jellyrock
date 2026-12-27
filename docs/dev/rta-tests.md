@@ -409,6 +409,18 @@ await libraryGrid.open('movies', moviesId);
 
 The API coordinator answers a failed request itself and never sends it; a slowed one it sends and holds ([`api.md`](../architecture/api.md#a-request-a-test-makes-fail-or-slow-rta-builds-only)). Pooled requests are covered, and so are the `SideEffectTask` writes that carry a request id (the SyncPlay actions, as `syncPlay<Action>`, for example `syncPlaySeek`). A side effect has no answer to read, so any failing kind drops it unsent, and `slow` sends it late. The start-up sync sign-in calls are not covered. [`specs/fail-requests.spec.js`](../../tests/rta/specs/fail-requests.spec.js) is the reference. When the failure you want is a request failing, use this rather than a new `DebugFlags` flag.
 
+## Drop the socket or break a stream from the server
+
+To see what the app does when the server itself fails, act on the test server's container. Do it only on a server that is yours to stop, and check that no other run is using it. These are steps for a probe, not for a spec that CI runs.
+
+- **Restart the server to drop the socket:** `docker stop <container>`, then `docker start <container>`. The app marks the push channel unavailable 21 to 29 s after the stop (Jellyfin 12.4, measured 2026-11-16).
+- **Freeze the server to drop the socket while it stays up:** `docker pause <container>`, wait 90 s, then `docker unpause <container>`. The socket closed 44 s after the freeze ended (Jellyfin 12.4, measured 2026-11-17). A freeze of 40 s is too short to rely on: it dropped the socket in one run and lost nothing in another.
+- **Kill the transcode to raise a real stream error:** while the Roku plays a transcode, end the encoder and delete its files each second for about 20 s. Roku raised error `-5` 54 s after the video stalled (measured 2026-11-16). Jellyfin's own image has no `pkill`, so use `pidof`, with the transcode folder of your server:
+
+```sh
+docker exec <container> sh -c 'kill -9 $(pidof ffmpeg); rm -f /cache/transcodes/*'
+```
+
 ## Write a spec with screens and verbs
 
 A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/verbs.js`, `expect` and the setup modules. It never imports the transport, `steps.js` or `nav.js`.
