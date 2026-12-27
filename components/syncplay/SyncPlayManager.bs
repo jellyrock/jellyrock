@@ -1488,8 +1488,9 @@ function viewerAsk(request as object) as boolean
 end function
 
 ' Logs how long the group's Unpause leaves this member waiting where it stands: positive for a
-' member ahead of the group's line, negative for one behind. It is the wait the comparison holds
-' to aheadWaitMaxMs and behindBarMs for a paused node, so a log of it shows what those bars cost.
+' member ahead of the group's line, negative for one behind. It holds the time until the group's
+' start too, which aheadWaitMaxMs leaves out (syncPlayConverge.lineAction), so a start dated far
+' ahead logs a wait past that bar with nothing wrong.
 sub logUnpauseReach()
   nowMs& = syncPlayTime.nowMs()
   player = m.comparison.player

@@ -82,10 +82,11 @@ namespace syncPlayConverge
       stuckFullBufferMs: 10000,
       stuckPollMs: 1000,
       pauseWriteLimit: syncPlayPlayback.PAUSE_ATTEMPTS,
-      ' The longest a paused member ahead of the group waits for it. It covers the largest lead a
-      ' catch-up takes, so a member a catch-up lands ahead waits for the group with no second
-      ' seek and no ask. Past it the member seeks back, or with nothing left to try plays on
-      ' ahead of the group in place of a longer freeze.
+      ' The longest a paused member ahead of the group waits for it, counted from the group's start
+      ' when that is still to come (lineAction). It covers the largest lead a catch-up takes, so a
+      ' member a catch-up lands ahead waits for the group with no second seek and no ask. Past it
+      ' the member seeks back, or with nothing left to try plays on ahead of the group in place of
+      ' a longer freeze.
       aheadWaitMaxMs: syncPlayPlayback.CATCH_UP_LEAD_MAX_MS,
       ' How long a request may go without a result, how many times it is tried, how often a
       ' member asks where the group is, and how often a Ready the server may have refused goes again.

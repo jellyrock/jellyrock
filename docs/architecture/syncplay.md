@@ -344,7 +344,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 | A catch-up's lead: floor, ceiling, margin | `leadMs`, `leadMaxMs`, `leadMarginMs` | `defaultPolicy()`, from `CATCH_UP_LEAD_MS`, `CATCH_UP_LEAD_MAX_MS` and `CORRECTION_LEAD_MARGIN_MS` |
 | Corrections in a row | `catchUpLimit`, `holdLimit` | `defaultPolicy()` |
 | Asks to come to a short landing in one pause | `landingAskLimit` | `defaultPolicy()` |
-| A paused member's longest wait for the group | `aheadWaitMaxMs` | `defaultPolicy()` |
+| A paused member's longest wait for the group, counted from the group's start when that is still to come | `aheadWaitMaxMs` | `defaultPolicy()` |
 | A stuck seek, and how often a seek is looked at | `stuckFullBufferMs`, `stuckPollMs` | `defaultPolicy()` |
 | A playing node with no reading | `silentPlayingMs` | `defaultPolicy()` |
 | How long a member is out of step before the viewer is told | `outOfStepLimitMs` | `defaultPolicy()`, from `OUT_OF_STEP_LIMIT_MS` in `syncPlayPlayback.bs` |

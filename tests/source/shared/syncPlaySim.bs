@@ -31,7 +31,8 @@ namespace tests.syncPlaySim
   const SERVER_DEFAULT_PING_MS = 500
   ' The ping each member has reported unless a case says otherwise (server.mePingMs and
   ' otherPingMs). With it a start is dated the least ahead the server allows, the hardest case
-  ' for the app. No member of a device test pings, so those runs start a full second ahead.
+  ' for the app. The second member of a device test does not ping unless a case has it do so, so
+  ' those runs start a full second ahead.
   const MEMBER_PING_MS = 10
   ' How long a wait may last, and how often the server looks for one past it
   ' (Group.DefaultGroupWaitTimeout and SyncPlayManager.GroupWaitSweepInterval, v12.4).
