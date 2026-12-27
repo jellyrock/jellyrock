@@ -334,6 +334,8 @@ async function record(argv) {
   await sleep(options.settleSeconds * 1000);
   await syncPlay('Join', { GroupId: group.GroupId });
   await syncPlay('SetIgnoreWait', { IgnoreWait: true });
+  // A caller waits for this record. The group lists user names, so when the Roku signs in as the
+  // same user, its list of members never shows that this tool joined.
   log({ kind: 'joined', at: Date.now() });
 
   const driver =

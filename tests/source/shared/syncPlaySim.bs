@@ -848,6 +848,11 @@ namespace tests.syncPlaySim
 
   ' A command reaches this member only where the server's filter includes it (Group.FilterSessions).
   ' A state update goes to the whole group.
+  '
+  ' What a run shows is the app against this model, not against a server. Before you write down how
+  ' the server answers a request, read every branch of its handler in the server's source, since each
+  ' group state answers differently, and name the state and the server version. Then have a real
+  ' server answer it: add the scenario to scripts/syncplay-record-server.js.
   sub serverHandle(sim as object, request as object)
     server = sim.server
     what = request.what
