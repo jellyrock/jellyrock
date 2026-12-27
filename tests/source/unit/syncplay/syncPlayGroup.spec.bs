@@ -594,6 +594,42 @@ namespace tests
       m.assertEqual(group.waitCount, waits)
     end function
 
+    ' The estimator's server clock runs 1000 ms ahead of the device's, so a Ready sent at 5000 on
+    ' the device went out at 6000 on the server. cmd() dates a command 100 ms before its When.
+    @it("a command the server sent before this member's Ready leaves that Ready one an update can be about")
+    @params(0)
+    @params(-900)
+    function _(extraOffsetMs as integer)
+      group = m.groupOnItem()
+      est = m.estimator()
+      syncPlayOffset.setExtraOffsetMs(est, extraOffsetMs)
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.command(group, m.cmd("Pause", 6050&, 0&), est)
+      m.assertFalse(group.owesReady)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertTrue(group.owesReady)
+    end function
+
+    @it("a command the server sent after this member's Ready ends it, as one with no clock estimate does")
+    @params(true)
+    @params(false)
+    function _(hasEstimate as boolean)
+      group = m.groupOnItem()
+      ' With no estimate the command's time cannot be placed, even one that reads as older.
+      est = syncPlayOffset.newEstimator()
+      emittedMs& = 4000&
+      if hasEstimate
+        est = m.estimator()
+        emittedMs& = 6001&
+      end if
+      syncPlayGroup.requestSent(group, "report", "ready", 5000&)
+      syncPlayGroup.requestArrived(group, "report", "ready", group.report.id)
+      syncPlayGroup.command(group, m.cmd("Pause", emittedMs& + 100, 0&), est)
+      syncPlayGroup.stateUpdated(group, "Waiting", "Ready")
+      m.assertFalse(group.owesReady)
+    end function
+
     @it("a Waiting update for a Ready owes nothing when this member sent none since the last command")
     function _()
       group = m.groupOnItem()

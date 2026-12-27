@@ -431,6 +431,28 @@ namespace tests
       m.assertPausedTogether(sim)
     end function
 
+    ' A Pause the server sent before this member's Ready can arrive after the Ready went out. It
+    ' says nothing about that Ready, so the refusal that follows still draws one more.
+    @it("one such Seek lost after a Pause from before the Ready arrives late: the Ready goes again")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      sim = m.memberPastThePoint(oldServerReady)
+      sim.script.dropsNextCommands = 1
+      readies = sim.counts.readies
+      untilMs& = sim.now + 20000
+      while sim.counts.readies = readies and sim.now < untilMs&
+        tests.syncPlaySim.runUntil(sim, sim.now + 1)
+      end while
+      m.assertEqual(sim.counts.readies, readies + 1, "readies")
+      sentMs& = sim.now - 30
+      late = { kind: "syncplaycommand", command: "Pause", whenMs: sentMs&, emittedAtMs: sentMs&, positionTicks: sim.server.posMs * tests.syncPlaySim.TICKS_PER_MS, playlistItemId: "p-1", groupId: "g-1" }
+      tests.syncPlaySim.push(sim, sim.now + 1, { kind: "frame", frame: "command", command: late })
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.counts.droppedCommands, 1, "droppedCommands")
+      m.assertPausedTogether(sim)
+    end function
+
     @it("every such Seek lost: the member keeps to its pace, and the first Seek to arrive ends it")
     @params(false)
     @params(true)

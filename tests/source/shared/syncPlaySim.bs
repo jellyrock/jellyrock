@@ -695,7 +695,7 @@ namespace tests.syncPlaySim
       ' The app's own function, which reads and keeps `group` and `groupState` on what it is given.
       syncPlayConverge.groupStateChanged(sim, evt.current, sim.estimator, sim.now, evt.reason)
     else
-      syncPlayGroup.command(sim.group, evt.command)
+      syncPlayGroup.command(sim.group, evt.command, sim.estimator)
     end if
   end sub
 

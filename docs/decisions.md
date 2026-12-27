@@ -3741,6 +3741,16 @@ The simulator's server dates an `Unpause` from each member's ping, as the real s
 
 Three other things the server does that no recorded file covers are kept as limits of the model. It clamps a position to the film's length and drops the elapsed time of a `Ready` whose clock is over 2 s off: no path in the app is known to send either. It answers a `Ready` or `Buffering` that names the wrong playlist item: that waits for the simulator's second playlist item. The Idle state, `Stop`, a new queue, next and previous, queue edits, repeat, shuffle, `SetIgnoreWait` and a member that joins or leaves are not modeled: they belong to device tests, and modeling each in turn has no end. Ruled out: keeping all four as limits, which leaves the one gap every device run already differs on, and a scenario for every item. Reopen a limit when a fault is traced to it.
 
+## decision-id: syncplay-late-command-keeps-ready
+
+**date**: 2026-12-27
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayGroup.bs`, `components/syncplay/SyncPlayManager.bs`, `tests/source/shared/syncPlaySim.bs`, `tests/source/unit/syncplay/syncPlayConvergeScripted.spec.bs`
+
+A command the server sent before this member's last `Ready` no longer ends that `Ready` in the group model: `syncPlayGroup.command()` clears `readySinceCommand` only for a command sent after it (`sentBeforeReady()`). Any command used to clear it, so a `Pause` from before the `Ready` that arrived after it hid a refusal whose corrective `Seek` was lost, the gap decision `syncplay-refused-ready-sent-again` left open. The model keeps when the `Ready` went out on the device clock, which `requestSent()` already receives, and `command()` takes the clock estimator, as `stateChanged()` and `wants()` do, to place the command's `emittedAtMs` on that clock. With no estimate, every command clears the flag as before. The viewer's own time offset is left out of the comparison, since it is part of neither clock.
+
+Ruled out: carrying the server time of each `Ready` from the manager through `applied()` into `requestSent()`, which adds a value at every call of `applied()` and misses the simulator's own send path; never clearing the flag on a command, which has every refusal draw a `Ready` from every Roku in the group; and a recorded no, because the wait lasts for good on a server up to 12.0. Cost accepted: a command sent within the clock estimate's error of the `Ready` can be misjudged, which costs one more paced `Ready` or a refusal missed as before. Checked on 2026-12-27 in the simulator on a Streaming Stick 4K: the scripted case "one such Seek lost after a Pause from before the Ready arrives late" ended in `Waiting` after 20 s without the change, against both server behaviors, and pauses together with it. Not run: a real group on a device, where no known tool delays one command. Not covered: the other things `command()` ends for any command, such as the viewer's unanswered press. Reopen on the console line `group may have refused this member's ready` repeating on a healthy link, or on a group stuck waiting after a member's `Ready` with a command logged between.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

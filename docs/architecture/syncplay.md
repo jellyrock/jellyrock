@@ -261,6 +261,8 @@ Each update owes one `Ready`, and `resendIsHeld()` sets the pace. The first goes
 
 A new wait, rather than the old one kept open, means the result of a `Ready` still in flight cannot settle it. A `Seek` that did arrive clears `readySinceCommand`, so the update after it starts nothing.
 
+Only a command the server sent after the `Ready` clears it. One sent before can arrive after the `Ready` went out, and it says nothing about that `Ready`, which the server may still refuse. `syncPlayGroup.sentBeforeReady()` places the command's `emittedAtMs` on the device clock with the clock estimate and compares it with when the `Ready` went out (`readySentAtMs`). With no estimate yet, every command clears the flag. A clock error can misjudge a command sent within that error of the `Ready`: the cost is one more paced `Ready`, or a refusal missed as before.
+
 In a group of three or more, the correction of one member can draw an extra `Ready` from another Roku. It comes only from one that has had no command since its own `Ready`, which is mostly in a group due to pause. In a group due to resume that still waits for someone, the server answers an accepted `Ready` with a `Pause` to that member, and the command clears `readySinceCommand`.
 
 The manager logs `group may have refused this member's ready: it goes again` for each such update, with the group's state and the update's reason.
@@ -397,7 +399,6 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A load in a group that never reaches a first frame, cause unknown.
 - A previous step right after a transcoding item's `Ready`.
 - A join whose frame never arrived, seen once.
-- A command that arrives late can hide a refused `Ready`. One sent before the refusal and delivered after this member's `Ready` went out clears `readySinceCommand`, so if the corrective `Seek` is then lost, the update after it starts nothing (read from the code and the group model, not reproduced in a simulator run).
 - A frame lost with neither a reconnect nor an inbox gap seen is still not caught in three cases: a `Stop`, the state updates of a wait this member caused, and an `Unpause` lost with its state update. One known path loses frames that way: a Companion plugin older than 0.3.0 does not deliver an unconfirmed batch again, so a lost poll answer takes its frames with it ([at-least-once delivery](remote-control-longpoll-contract.md#at-least-once-delivery)).
 - A member that lost a queue update keeps asking once the group plays the new item, because the answer names an item it does not hold (read from the code, not reproduced).
 - A group's stream restart after a real playback error has not been captured.
