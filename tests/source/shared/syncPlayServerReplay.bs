@@ -10,6 +10,8 @@ namespace tests.syncPlayServerReplay
   ' How far a position or a When may be from the recorded one. It allows for rounding to whole
   ' milliseconds, and for the server's clock moving between reading the time for a command's
   ' position and stamping the command with the time the replay runs it at.
+  ' A `match` file that goes past it is a fault in the simulator's server or a change in the real
+  ' one: find which, and never raise this or mark the file `differs` to make it pass.
   const POINT_TOLERANCE_MS = 5
 
   ' The scenario names in the folder, sorted.

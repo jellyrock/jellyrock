@@ -89,6 +89,7 @@ namespace syncPlayConverge
       aheadWaitMaxMs: syncPlayPlayback.CATCH_UP_LEAD_MAX_MS,
       ' How long a request may go without a result, how many times it is tried, how often a
       ' member asks where the group is, and how often a Ready the server may have refused goes again.
+      ' Those last two keep separate times, so a member that owes both sends up to two Readys in each.
       requestLimitMs: 3000,
       requestTries: 3,
       whereEveryMs: 3000,

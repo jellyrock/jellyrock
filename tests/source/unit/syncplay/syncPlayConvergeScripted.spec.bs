@@ -25,6 +25,8 @@ namespace tests
   '   - a stall that outlasts such a forced start by more than the out-of-step limit;
   '   - a wait that outlasts the server's limit on it, which the server then ends;
   '   - the other member's readiness: ready after this member, stalling, or never ready.
+  ' After a change to the rules, also run the nearest case with its times stretched past the limits
+  ' (a stall longer than the server's 30 s wait, for one): a fault can start only past a limit.
   ' Each case says what its node and server do (sim.script) and draws no random fault. The seeded
   ' runs are in syncPlayConvergeSim.spec.bs and syncPlayConvergeSweep.spec.bs.
   @suite("syncPlayConverge: scripted waits ahead of the group, and give-ups")

@@ -14,17 +14,21 @@ namespace tests
   ' server checks a Ready, and again with runs of frames lost and the app told after each. It runs in
   ' the nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The default builds leave it out for time.
   '
-  ' For a wider sweep after a change to the rules, list this spec and syncPlayConvergeSim.spec.bs in
+  ' Run a wider sweep before you call a change to the rules done: a change can pass every seed here
+  ' and still halt the member on a few in a thousand. List this spec and syncPlayConvergeSim.spec.bs in
   ' bsconfig-tdd.json, raise the seed ranges in their failures() calls for one run (1 to 1000 there,
   ' 10001 to 11000 here), and run `ROKU_TEST_IDLE_TIMEOUT_MS=900000 npm run test:tdd`: a case prints
-  ' nothing while its seeds run, and the runner's own limit would end it.
+  ' nothing while its seeds run, and the runner's own limit would end it. It takes several minutes, so
+  ' an agent runs it in the background.
   @tags("sweep")
   @suite("syncPlayConverge: seeded fault sweep on a simulated node and server")
   class SyncPlayConvergeSweepTests extends tests.BaseTestSuite
 
     ' A seed whose every event and action is printed to the console, to read a failing run; 0
     ' for none. Trace a seed that starts to fail after an unrelated change before you narrow a
-    ' fault: a change that moves the random order usually moved the seed onto a real gap.
+    ' fault: a change that moves the random order usually moved the seed onto a real gap. With a
+    ' range cut to that one seed, "no run went through any ..." is the case's check of its faults,
+    ' not the seed's failure, which names the seed.
     private tracedSeed = 0
 
     ' What the runs of one case went through, summed (tests.syncPlaySim's counts).

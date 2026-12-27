@@ -156,7 +156,7 @@ These notes are for running tests outside Visual Studio Code, for example from a
 
 - One spec file: `npm run test:tdd`. It builds with `bsconfig-tdd.json` and runs on the Roku at `ROKU_IP`.
 - Wider runs: `npm run test:unit`, `npm run test:integration`, `npm run test:all`.
-- The runner, [`scripts/run-roku-tests.js`](../../scripts/run-roku-tests.js), opens the Roku's debug console, zips the build with a run id added to the app's title, installs it and reads the console until it sees `[Rooibos Result]: PASS` or `FAIL`. The console replays the previous app's output when you connect, so the runner ignores every line before the `Running dev` line that carries this run's id. It saves the full log, replay included, to `roku-test-output.log`.
+- The runner, [`scripts/run-roku-tests.js`](../../scripts/run-roku-tests.js), opens the Roku's debug console, zips the build with a run id added to the app's title, installs it and reads the console until it sees `[Rooibos Result]: PASS` or `FAIL`. The console replays the previous app's output when you connect, so the runner ignores every line before the `Running dev` line that carries this run's id. It saves the full log, replay included, to `roku-test-output.log`, and prints the replay too. A script that looks for failed cases in either must start at that `Running dev` line, or it counts the previous run's failures as this one's.
 
 ### Roku settings: `.env` and your per-user file
 
