@@ -336,7 +336,7 @@ namespace tests
     end function
 
     ' With the missed-Seek rule off (syncPlayGroup.stateUpdated) this member still ends in step, and
-    ' only its count of asks fails: ending in step here does not show that the rule works.
+    ' the case fails first on its count of asks: ending in step here does not show that the rule works.
     @it("a second Seek lost while the group waits: the member asks where the group is and plays with it")
     @params(false)
     @params(true)
