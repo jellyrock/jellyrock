@@ -93,6 +93,19 @@ describe('firstUnmetRequirement', () => {
     });
   });
 
+  it('needs an administrator for an `asAdmin` screen, and asks before its own gates', async () => {
+    const gate = met('content');
+    const admin = { userId: 'admin' };
+    vi.mocked(canMakeViewer).mockReset().mockResolvedValue(false);
+    const unmet = await firstUnmetRequirement({ asAdmin: true, requires: gate }, { admin });
+    expect(unmet?.reason).toMatch(/only an administrator/);
+    expect(canMakeViewer).toHaveBeenCalledWith(admin);
+    expect(gate.probe).not.toHaveBeenCalled();
+
+    vi.mocked(canMakeViewer).mockResolvedValue(true);
+    expect(await firstUnmetRequirement({ asAdmin: true, requires: gate }, { admin })).toBeNull();
+  });
+
   it('returns null for a screen that declares no requirements', async () => {
     expect(await firstUnmetRequirement({ name: 'home' }, {})).toBeNull();
   });
@@ -242,6 +255,73 @@ describe('the gates of the library and Live TV screens', () => {
   );
 });
 
+describe('the gates of the item details screens', () => {
+  let server;
+  let answers;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const { pathname, searchParams: query } = new URL(req.url, 'http://localhost');
+      const key =
+        pathname === '/Items'
+          ? [query.get('parentId'), query.get('includeItemTypes')].filter(Boolean).join(' ')
+          : pathname;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ Items: answers[key] ?? [] }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+  beforeEach(() => vi.mocked(canMakeViewer).mockReset().mockResolvedValue(true));
+
+  const unmetOn = (name, serverVersion = '12.0.0') =>
+    firstUnmetRequirement(
+      SCREENS.find((s) => s.name === name),
+      {
+        heroId: 'hero',
+        libraries: [
+          { name: 'Movies', collectionType: 'movies', id: 'lib' },
+          { name: 'Collections', collectionType: 'boxsets', id: 'sets' },
+        ],
+        session: {
+          serverUrl: `http://127.0.0.1:${server.address().port}`,
+          serverVersion,
+          userId: 'u1',
+          token: 't',
+        },
+      },
+    );
+  const film = (has) => ({ 'lib Movie': [{ Id: 'f1', ...has }] });
+  const tracks = (Type) => [{ Type }, { Type }];
+
+  it.each([
+    ['movieOverview', film({ Overview: 'x' }), /an overview/],
+    ['movieVersionMenu', film({ MediaSources: [{}, {}] }), /two versions/],
+    ['movieAudioMenu', film({ MediaStreams: tracks('Audio') }), /several audio tracks/],
+    ['movieSubtitleMenu', film({ MediaStreams: tracks('Subtitle') }), /several subtitle tracks/],
+    ['movieTrailerButton', film({ LocalTrailerCount: 1 }), /a trailer/],
+    ['movieChapters', film({ Chapters: [{}, {}] }), /chapters/],
+    ['movieParts', film({ PartCount: 2 }), /several parts/],
+    ['movieCast', film({ People: [{}] }), /a cast/],
+    ['movieSpecialFeatures', film({ SpecialFeatureCount: 1 }), /a special feature/],
+    ['movieCollections', { BoxSet: [{ Id: 'b1' }], b1: [{ Id: 'f1' }], ...film() }, /collection/],
+    ['movieSimilar', { '/Items/hero/Similar': [{ Id: 'f2' }] }, /no title similar/],
+    ['collectionDetails', { sets: [{ Id: 'b1' }] }, /"boxsets" library is empty/],
+  ])('%s is met by its content alone', async (name, content, reason) => {
+    answers = film();
+    expect((await unmetOn(name))?.reason).toMatch(reason);
+    answers = content;
+    expect(await unmetOn(name)).toBeNull();
+  });
+
+  it.each([
+    ['movieVersionMenu', film({ MediaSources: [{}, {}] })],
+    ['movieCollections', { BoxSet: [{ Id: 'b1' }], b1: [{ Id: 'f1' }], ...film() }],
+  ])('%s is unmet on a server older than 12.0', async (name, content) => {
+    answers = content;
+    expect((await unmetOn(name, '10.11.6'))?.reason).toMatch(/older than 12\.0/);
+  });
+});
+
 describe('listingProblem', () => {
   it('is null when the screen shows what the server lists, in any order', () => {
     expect(listingProblem(['b', 'a'], ['a', 'b'])).toBeNull();
@@ -299,6 +379,11 @@ describe('the screen registry', () => {
       expect(screen.viewer, screen.name).toEqual({ EnableContentDeletion: true });
     }
     expect(SCREENS.find((s) => s.name === 'personDetails')).not.toHaveProperty('viewer');
+  });
+
+  it('draws only the subtitle delete question as an administrator', () => {
+    const asAdmin = SCREENS.filter((s) => s.asAdmin).map((s) => s.name);
+    expect(asAdmin).toEqual(['subtitleDeleteQuestion']);
   });
 
   it('adds no account, setup or teardown to a view screen that declares none', () => {
@@ -666,6 +751,17 @@ describe('withScreenState', () => {
       ),
     ).rejects.toThrow('setup failed');
     expect(teardown).toHaveBeenCalledOnce();
+  });
+
+  it('draws an `asAdmin` screen as the administrator and keeps whose content it shows', async () => {
+    const own = { userId: 'own' };
+    const admin = { userId: 'admin' };
+    const ctx = { session: own, admin, heroId: 'h' };
+    vi.mocked(newViewerLike).mockReset();
+    const at = await withScreenState(screen({ asAdmin: true }), ctx, async (seen) => seen);
+    expect(at).toEqual({ session: admin, shownTo: own, admin, heroId: 'h' });
+    expect(ctx.session).toBe(own);
+    expect(newViewerLike).not.toHaveBeenCalled();
   });
 
   describe('a screen with a `viewer`', () => {

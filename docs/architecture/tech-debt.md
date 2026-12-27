@@ -315,7 +315,7 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 - **area**: [`components/subtitles/SubtitlePanel.bs`](../../components/subtitles/SubtitlePanel.bs) and [`SubtitlePanel.xml`](../../components/subtitles/SubtitlePanel.xml) (`downloadedHeading`, `downloadedList`, `downloadedCount`, `onDownloadedFocusMoved`), [`source/constants/subtitleLayout.bs`](../../source/constants/subtitleLayout.bs) (`downloadedRows`, "downloaded section" comments)
 - **issue**: The panel's first section is headed "External files" (`LabelExternalFiles`, renamed in #1121), but its node ids, members, the layout result field and the comments still say "downloaded". That change left them alone to stay one-purpose. Someone looking for the External files section by name will not find it, and the term misleads: the list holds every subtitle file kept outside the video, not only ones fetched through the panel.
-- **direction**: Rename in one mechanical pass to an intent-based term such as `external*`: the XML ids, the `m.` members, the `downloadedRows` field, the comments, `subtitleLayout.spec.bs`, and the `#downloadedList` paths in `tests/rta/lib/screens/subtitlePanel.js` and `scripts/lint/eslint-rules/rta-wait-justified.js`.
+- **direction**: Rename in one mechanical pass to an intent-based term such as `external*`: the XML ids, the `m.` members, the `downloadedRows` field, the comments, `subtitleLayout.spec.bs`, and the `#downloadedList` paths in `tests/rta/lib/screens/subtitlePanel.js`, `tests/rta/lib/nav.js` (`navSubtitleDeleteQuestion`) and `scripts/lint/eslint-rules/rta-wait-justified.js`.
 - **severity**: Low. Naming only; it costs a reader a grep miss.
 
 #### `queued-relaunch-stale-stop`

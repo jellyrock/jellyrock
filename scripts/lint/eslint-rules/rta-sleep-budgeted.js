@@ -69,7 +69,7 @@ export const BUDGETS = new Map([
   ['tests/rta/lib/driver.js', 4],
 
   // The 4 bare sleeps in the navs (a sleep inside a loop is a poll tick and is not counted,
-  // which is why the panel slide wait in `openChildDetailByRowType`, inside its row walk,
+  // which is why the panel slide wait in `focusDetailRow`, inside its row walk,
   // is not one of them):
   //  - `navSearchRecent`: the overlay finishes sliding in before the shot (animation settle;
   //    the image check sees images, not motion).
