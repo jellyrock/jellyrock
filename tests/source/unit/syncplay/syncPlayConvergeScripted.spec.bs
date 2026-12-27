@@ -335,6 +335,8 @@ namespace tests
       m.assertTrue(offMs& <= tests.syncPlaySim.SERVER_MAX_PLAYBACK_OFFSET_MS, "the node is not at the group's point")
     end function
 
+    ' With the missed-Seek rule off (syncPlayGroup.stateUpdated) this member still ends in step, and
+    ' only its count of asks fails: ending in step here does not show that the rule works.
     @it("a second Seek lost while the group waits: the member asks where the group is and plays with it")
     @params(false)
     @params(true)
@@ -353,8 +355,9 @@ namespace tests
       m.assertGroupPlaysNow(sim)
     end function
 
-    ' The server answers that pause with a state update and no command, so nothing but the member's
-    ' own ask can end the wait.
+    ' The server answers that pause with a state update and no command, so up to 12.0 nothing but the
+    ' member's own ask can end the wait. A later server's limit ends it too, and there only the count
+    ' of asks shows that the rule works.
     @it("a Seek lost as the viewer presses pause: the member still asks, and the group pauses")
     @params(false, 1)
     @params(true, 1)
