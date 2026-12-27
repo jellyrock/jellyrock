@@ -11,7 +11,8 @@ namespace tests
   ' far landings, slow seeks, stalls, lost requests, results that come after their try was called
   ' failed, and catch-ups on a young transcode that fall back to the stream's start, over seeds 101
   ' to 180. The same seeds run again with some of the group's Seek commands lost, against both ways a
-  ' server checks a Ready, and again with runs of frames lost and the app told after each. It runs in
+  ' server checks a Ready, and again with runs of frames lost and the app told after each. The runs
+  ' against the older check also date the start after a wait as a server older than 12.0 does. It runs in
   ' the nightly device run, in a PR that changes SyncPlay and with `npm run test:unit:sweep`. The default builds leave it out for time.
   '
   ' Run a wider sweep before you call a change to the rules done: a change can pass every seed here
@@ -52,7 +53,7 @@ namespace tests
     @params(false)
     @params(true)
     function _(oldServerReady as boolean)
-      failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed, { losesSeekPercent: 40, oldServerReady: oldServerReady })
+      failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed, { losesSeekPercent: 40, oldServerReady: oldServerReady, startsSoonAfterWait: oldServerReady })
       m.assertEqual(failed.count(), 0, failed.join(" | "))
       for each name in ["lostSeeks", "wedgedPauses", "whereAsks"]
         m.assertTrue(m.totals[name] > 0, "no run went through any " + name)
@@ -63,7 +64,7 @@ namespace tests
     @params(false)
     @params(true)
     function _(oldServerReady as boolean)
-      failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed, { losesBurstPercent: 15, oldServerReady: oldServerReady })
+      failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed, { losesBurstPercent: 15, oldServerReady: oldServerReady, startsSoonAfterWait: oldServerReady })
       m.assertEqual(failed.count(), 0, failed.join(" | "))
       for each name in ["frameBursts", "droppedFrames", "whereAsks"]
         m.assertTrue(m.totals[name] > 0, "no run went through any " + name)

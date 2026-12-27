@@ -30,9 +30,9 @@ namespace tests.syncPlaySim
   ' the server counts for a member that never reported one, and the least a start is dated ahead.
   const SERVER_DEFAULT_PING_MS = 500
   ' The ping each member has reported unless a case says otherwise (server.mePingMs and
-  ' otherPingMs). With it a start is dated the least ahead the server allows, the hardest case
-  ' for the app. The second member of a device test does not ping unless a case has it do so, so
-  ' those runs start a full second ahead.
+  ' otherPingMs). With it a start is dated the least ahead a server from 12.0 allows. An older one
+  ' can date the start after a wait sooner (sim.script.startsSoonAfterWait). The second member of
+  ' a device test does not ping unless a case has it do so, so those runs start a full second ahead.
   const MEMBER_PING_MS = 10
   ' How long a wait may last, and how often the server looks for one past it
   ' (Group.DefaultGroupWaitTimeout and SyncPlayManager.GroupWaitSweepInterval, v12.4).
@@ -128,10 +128,13 @@ namespace tests.syncPlaySim
       '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
       '     position of a Ready only when the Ready says not playing (WaitingGroupState, v12.0).
       '     Such a server also has no limit on a wait.
+      '   startsSoonAfterWait: the server is older than 12.0: it dates the start after a wait twice
+      '     the highest ping ahead, with no minimum (WaitingGroupState, v10.7 to v10.11). A play
+      '     press in a paused group, or one that forces the start, still gets the minimum.
       '   otherTakesTime: the other member takes a drawn time to report ready after a seek
       '     (runSeed turns it on).
       '   otherReadyAfterMs: a fixed time in its place, for a scripted case.
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAskResults: false, losesReportResults: false, oldServerReady: false, otherTakesTime: false, otherReadyAfterMs: invalid },
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAskResults: false, losesReportResults: false, oldServerReady: false, startsSoonAfterWait: false, otherTakesTime: false, otherReadyAfterMs: invalid },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
@@ -1057,6 +1060,7 @@ namespace tests.syncPlaySim
         setServerState(sim, "Playing", "Ready")
       else
         server.activityMs = sim.now + startDelayMs(server)
+        if sim.script.startsSoonAfterWait then server.activityMs = sim.now + 2 * highestPingMs(server)
         server.state = "Playing"
         server.ignoreBuffering = false
         sendCommand(sim, "Unpause")

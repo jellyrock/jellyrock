@@ -1026,6 +1026,24 @@ namespace tests
       m.assertEqual(sim.notices, 0, "the viewer was told")
     end function
 
+    ' A server older than 12.0 has no minimum after a wait, so with fast links the start is due
+    ' about when its command arrives.
+    @it("a server older than 12.0 dates the start after a wait 20 ms ahead, and the member plays with the group")
+    function _()
+      sim = m.memberInStep(40)
+      sim.script.oldServerReady = true
+      sim.script.startsSoonAfterWait = true
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 10000)
+      cmd = sim.group.command
+      m.assertEqual(cmd.command, "Unpause")
+      m.assertEqual(syncPlayTime.asLong(cmd.whenMs) - syncPlayTime.asLong(cmd.emittedAtMs), 20&, "how far ahead the start is dated")
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertEqual(sim.notices, 0, "the viewer was told")
+    end function
+
   end class
 
 end namespace
