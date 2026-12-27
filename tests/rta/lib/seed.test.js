@@ -42,6 +42,19 @@ it('writes Home settings once, over defaults and under identity fields', async (
   });
 });
 
+it('refuses a setting that is not text, by its key, before it writes', async () => {
+  writeRegistry.mockClear();
+  const seed = (userSettings) =>
+    seedHome({ userId: 'test-user', token: 'test-token' }, 'en_US', { userSettings });
+  await expect(seed({ playbackBitrateLimit: 60 })).rejects.toThrow(
+    "seed: playbackBitrateLimit is a number, and the registry holds only text. Pass '60' in quotes.",
+  );
+  await expect(seed({ uiDesignHideClock: true })).rejects.toThrow('uiDesignHideClock is a boolean');
+  expect(writeRegistry).not.toHaveBeenCalled();
+  await seed({ uiDesignHideClock: null, playbackBitrateLimit: '60' });
+  expect(writeRegistry).toHaveBeenCalledTimes(1);
+});
+
 it('deletes the recent searches so a cold start begins with none', async () => {
   writeRegistry.mockClear();
   await seedHome({ userId: 'test-user', token: 'test-token' }, 'en_US');

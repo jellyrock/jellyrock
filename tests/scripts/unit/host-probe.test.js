@@ -204,9 +204,17 @@ describe('marks', () => {
     const own = [
       { pid: 1, pcpu: 300, comm: 'jellyfin' },
       { pid: 2, pcpu: 300, comm: 'ffmpeg' },
-      { pid: 3, pcpu: 300, comm: 'node' },
     ];
     expect(marks({ ...quiet, start: reading({ topCpu: own }) })).toEqual([]);
+  });
+
+  it('marks a Node hog, which is never the soak: its test run is over at both readings', () => {
+    for (const comm of ['node', 'node-MainThread']) {
+      const hog = { pid: 3, pcpu: 112, comm };
+      expect(marks({ ...quiet, end: { ...quiet.end, topCpu: [hog] } })).toEqual([
+        `cpu-hog: ${comm} (pid 3, 112%)`,
+      ]);
+    }
   });
 
   it('names each reading that could not be taken, once, with its reason', () => {
