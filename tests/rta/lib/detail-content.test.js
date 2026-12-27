@@ -4,7 +4,14 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getJson, listedIds } from './jellyfin.js';
-import { filmIndexWith, filmInCollection, filmWith, TRACK_LISTS } from './detail-content.js';
+import {
+  filmIndexWith,
+  filmInCollection,
+  filmWith,
+  hasTrailer,
+  showWithMostSeasons,
+  TRACK_LISTS,
+} from './detail-content.js';
 
 vi.mock('./jellyfin.js', () => ({
   getJson: vi.fn(),
@@ -19,6 +26,12 @@ describe('filmIndexWith', () => {
   it('takes the film with the most, and the first on a tie', () => {
     const films = [{ People: [1] }, { People: [1, 2] }, { People: [1, 2] }, {}];
     expect(filmIndexWith(films, 'cast')).toBe(1);
+  });
+
+  it('takes the film with the most cast photos over one with more names', () => {
+    const photo = { PrimaryImageTag: 'tag' };
+    const films = [{ People: [{}, {}, {}] }, { People: [photo] }, { People: [photo, photo] }];
+    expect(filmIndexWith(films, 'cast')).toBe(2);
   });
 
   it('is -1 when no film has any, or there is no film', () => {
@@ -50,6 +63,37 @@ describe('filmWith', () => {
   it('is null when the server answered and no film has it', async () => {
     getJson.mockResolvedValue({ Items: [{ Id: 'a' }] });
     expect(await filmWith(session, 'lib', 'parts')).toBeNull();
+  });
+});
+
+describe('showWithMostSeasons', () => {
+  it('answers the show with the most, asking for shows only', async () => {
+    const shows = [
+      { Id: 'a', ChildCount: 1 },
+      { Id: 'b', ChildCount: 2 },
+    ];
+    getJson.mockResolvedValue({ Items: shows });
+    expect(await showWithMostSeasons(session, 'lib')).toBe('b');
+    expect(getJson.mock.calls[0][0]).toContain('includeItemTypes=Series');
+    expect(getJson.mock.calls[0][0]).toContain('fields=ChildCount');
+  });
+
+  it('is undefined when the server counts no seasons', async () => {
+    getJson.mockResolvedValue({ Items: [{ Id: 'a' }] });
+    expect(await showWithMostSeasons(session, 'lib')).toBeUndefined();
+  });
+});
+
+describe('hasTrailer', () => {
+  it.each([
+    [[{ LocalTrailerCount: 1 }], true],
+    [[{ LocalTrailerCount: 0 }], false],
+    [[{}], false],
+    [[], false],
+  ])('reads %j as %s', async (Items, has) => {
+    getJson.mockResolvedValue({ Items });
+    expect(await hasTrailer(session, 'hero')).toBe(has);
+    expect(getJson.mock.calls[0][0]).toContain('ids=hero&fields=LocalTrailerCount');
   });
 });
 

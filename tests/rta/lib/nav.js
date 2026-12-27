@@ -23,7 +23,7 @@ import {
   movieWithBothSubtitles,
   recentSearchTerms,
 } from './jellyfin.js';
-import { filmInCollection, filmWith } from './detail-content.js';
+import { filmInCollection, filmWith, showWithMostSeasons } from './detail-content.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -1754,9 +1754,13 @@ async function showDetailRow(title) {
   });
 }
 
-/** Series detail -> its Seasons row. */
+/** Shows library -> the show with the most seasons -> its Seasons row. */
 export async function navSeasonsRow(ctx) {
-  await navSeriesDetails(ctx);
+  await navTvLibrary(ctx);
+  const showsLibraryId = libraryIdFor(ctx.libraries, 'tvshows');
+  await openFirstGridTileDetail('series', {
+    itemId: await showWithMostSeasons(ctx.session, showsLibraryId),
+  });
   await showDetailRow('Seasons');
 }
 
@@ -2232,11 +2236,23 @@ async function navFilm(ctx, find) {
 /** The details of the film with the most of what `need` names (`lib/detail-content.js`). */
 const navFilmWith = (ctx, need) => navFilm(ctx, (...at) => filmWith(...at, need));
 
-/** The nav to the row titled `title` of the film with the most of what `need` names. */
-export function navFilmRow(need, title) {
+/**
+ * The nav to the row titled `title` of the film with the most of what `need` names, with focus
+ * on its tile `tile`, counted from 0.
+ */
+export function navFilmRow(need, title, { tile = 0 } = {}) {
   return async (ctx) => {
     await navFilmWith(ctx, need);
     await showDetailRow(title);
+    await scrollFocus({
+      keyPath: '#extrasGrid.rowItemFocused',
+      select: (focused) => focused?.[1],
+      target: tile,
+      forwardKey: ecp.Key.Right,
+      backKey: ecp.Key.Left,
+      read: getActiveVal,
+      label: `${title} row -> tile ${tile}`,
+    });
   };
 }
 

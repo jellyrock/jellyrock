@@ -212,6 +212,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // next run removes it, and adds it again in the same call, so it holds: terminal, not a pulse.
   // Read against the app source 2026-12-24.
   '#deleteButton.id',
+  // `ItemDetails.onTrailerAvailableChanged` adds the Play Trailer button once the server lists a
+  // trailer, and `setupButtons` puts it back on a refresh. Only an answer with no trailer removes
+  // it, so it holds: terminal, not a pulse. Read against the app source 2026-12-27.
+  '#trailerButton.id',
   // `JRTabBar.onTabReady` sets it true once every tab has sized, and only a tabs change that
   // rebuilds the tabs sets it false again: terminal for a given set of tabs. Read against the
   // app source 2026-11-12. `tab-strip.spec.js` waits on it after setting the tabs.

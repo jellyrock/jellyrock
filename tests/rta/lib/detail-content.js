@@ -1,6 +1,6 @@
 /**
- * What the item details screens ask the server: which film to open, chosen by what it has, and
- * what each details row and track menu must then list. A screen names a need (`'chapters'`) and
+ * What the item details screens ask the server: which film or show to open, chosen by what it has,
+ * and what each details row and track menu must then list. A screen names a need (`'chapters'`) and
  * never a title. The nav and the screen's `requires` gate choose the film through the same call,
  * so they cannot disagree about which one a screen shows.
  */
@@ -11,7 +11,12 @@ const get = ({ serverUrl, token }, path) => getJson(`${serverUrl}${path}`, token
 const tracks = (film, type) => (film.MediaStreams ?? []).filter((s) => s.Type === type).length;
 const several = (count) => (count > 1 ? count : 0);
 
-/** What each need asks the server for, and how much of it a film has: 0 is none. */
+/** One cast photo outweighs a cast list of any length, so names decide only between equals. */
+const PHOTO_WEIGHT = 10000;
+const castAmount = (people = []) =>
+  people.filter((person) => person.PrimaryImageTag).length * PHOTO_WEIGHT + people.length;
+
+/** What each need asks the server for, and how much of it a title has: 0 is none. */
 const NEEDS = Object.freeze({
   overview: { fields: 'Overview', amount: (film) => film.Overview?.length ?? 0 },
   versions: { fields: 'MediaSources', amount: (film) => several(film.MediaSources?.length) },
@@ -19,12 +24,13 @@ const NEEDS = Object.freeze({
   subtitles: { fields: 'MediaStreams', amount: (film) => several(tracks(film, 'Subtitle')) },
   chapters: { fields: 'Chapters', amount: (film) => several(film.Chapters?.length) },
   parts: { fields: 'PartCount', amount: (film) => several(film.PartCount) },
-  cast: { fields: 'People', amount: (film) => film.People?.length ?? 0 },
+  cast: { fields: 'People', amount: (film) => castAmount(film.People) },
   trailer: { fields: 'LocalTrailerCount', amount: (film) => film.LocalTrailerCount ?? 0 },
   specialFeatures: {
     fields: 'SpecialFeatureCount',
     amount: (film) => film.SpecialFeatureCount ?? 0,
   },
+  seasons: { fields: 'ChildCount', amount: (show) => show.ChildCount ?? 0 },
 });
 
 /** The index of the film with the most of what `need` names, the first on a tie, or -1. */
@@ -34,19 +40,43 @@ export function filmIndexWith(films, need) {
   return most > 0 ? amounts.indexOf(most) : -1;
 }
 
+/** The titles of `type` in a library, in the order of its grid, with the fields `need` reads. */
+const titlesFor = async (session, libraryId, type, need) =>
+  (
+    await get(
+      session,
+      `/Items?userId=${session.userId}&parentId=${libraryId}&includeItemTypes=${type}` +
+        `&recursive=true&sortBy=SortName&fields=${NEEDS[need].fields}`,
+    )
+  ).Items;
+
 /**
  * The film of a movies library with the most of what `need` names: `{ index, id, film }`, with
  * `index` its tile in the Movies grid, or `null` when the server answered and none has any.
  * Throws on a failed request.
  */
 export async function filmWith(session, moviesLibraryId, need) {
-  const { Items } = await get(
-    session,
-    `/Items?userId=${session.userId}&parentId=${moviesLibraryId}&includeItemTypes=Movie` +
-      `&recursive=true&sortBy=SortName&fields=${NEEDS[need].fields}`,
-  );
+  const Items = await titlesFor(session, moviesLibraryId, 'Movie', need);
   const index = filmIndexWith(Items, need);
   return index < 0 ? null : { index, id: Items[index].Id, film: Items[index] };
+}
+
+/**
+ * The id of the show of a TV library with the most seasons, the first on a tie, or `undefined`
+ * when the server answered and counts none. Throws on a failed request.
+ */
+export async function showWithMostSeasons(session, showsLibraryId) {
+  const shows = await titlesFor(session, showsLibraryId, 'Series', 'seasons');
+  return shows[filmIndexWith(shows, 'seasons')]?.Id;
+}
+
+/** Whether the server has a trailer of its own for the film `id`. Throws on a failed request. */
+export async function hasTrailer(session, id) {
+  const { Items } = await get(
+    session,
+    `/Items?userId=${session.userId}&ids=${id}&fields=${NEEDS.trailer.fields}`,
+  );
+  return Items.some((film) => NEEDS.trailer.amount(film) > 0);
 }
 
 /** The first film of a movies library that is in a collection: `{ index, id }`, or `null`. */
