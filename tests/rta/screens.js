@@ -78,6 +78,7 @@ import {
 import {
   filmInCollection,
   filmWith,
+  hasTrailer,
   overviewOf,
   ROW_LISTS,
   SIMILAR_LIMIT,
@@ -185,9 +186,20 @@ async function assertDeleteButton(ctx) {
   });
 }
 
-/** `movieDetails`: the Resume button, and the Delete button too. */
+/** The Play Trailer button, when the server has a trailer of the hero's own. */
+async function assertTrailerButton(ctx) {
+  if (!ctx?.heroId || !(await hasTrailer(ctx.session, ctx.heroId))) return;
+  await waitFor('#trailerButton.id', (id) => id === 'trailerButton', {
+    label: 'details Play Trailer button drawn',
+    timeout: 15000,
+    read: getActiveVal,
+  });
+}
+
+/** `movieDetails`: the Resume button, and the Play Trailer and Delete buttons too. */
 async function assertMovieDetails(ctx) {
   await assertResumeButton(ctx);
+  await assertTrailerButton(ctx);
   await assertDeleteButton(ctx);
 }
 
@@ -1475,7 +1487,8 @@ export const SCREENS = [
     caption: 'Episodes of a season',
     assert: assertDetailRow('episodes'),
   }),
-  vw('movieChapters', navFilmRow('chapters', 'Chapters'), 'movies', 'movies', {
+  // The second chapter: a film's first one often starts on a studio's logo or a black frame.
+  vw('movieChapters', navFilmRow('chapters', 'Chapters', { tile: 1 }), 'movies', 'movies', {
     group: 'item-details',
     caption: 'Chapters',
     requires: filmHas('chapters', 'chapters'),
