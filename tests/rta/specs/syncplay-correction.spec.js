@@ -4,6 +4,7 @@
  * - a member ahead of the group holds where it is and lands in step;
  * - a member behind it seeks past the group, holds and lands in step;
  * - a member's own stall recovery keeps its place, since the group waited for it;
+ * - a start the server dates past the longest wait of a member ahead is waited for;
  * - the viewer's Pause during a correction's seek or hold pauses the group and stays paused;
  * - another member's Pause during a hold brings up the OSD;
  * - a resume that seeks reports no stall to the group;
@@ -53,6 +54,11 @@ const PAUSE_ROUNDS = 5;
 // Where the drift must sit after those rounds: inside the hold's bar with room to spare. Twelve
 // such rounds settled within 13 ms on a remote member's pause (same device and date).
 const PAUSE_ROUND_DRIFT_MS = 100;
+// The server dates a start twice the highest ping a member reported ahead. This one dates it 10 s
+// ahead, past `aheadWaitMaxMs` in `syncPlayConverge.defaultPolicy()` (6 s).
+const SLOW_LINK_PING_MS = 5000;
+// What the server counts for a member that never reported a ping (`Group.DefaultPing`).
+const SERVER_DEFAULT_PING_MS = 500;
 
 let session;
 let member;
@@ -371,6 +377,46 @@ it('pause rounds leave this member in step, with no correction', async (testCtx)
   expect(await syncPlayManager.read('sync.correctionsDone'), 'no correction ran').toBe(before);
   expect(typeof drift, 'the drift is read').toBe('number');
   expect(Math.abs(drift), 'the drift after the rounds').toBeLessThan(PAUSE_ROUND_DRIFT_MS);
+});
+
+it('a start the server dates far ahead is waited for, and the member plays with the group', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await setOffset(0);
+  // The app compares a paused node with the start only once it has read where the node stands. A
+  // node paused before its first reading resumes on the start's time whatever the comparison does,
+  // so this case would pass with the comparison broken.
+  await waitDriftInside();
+  const told = await outOfStepNotices();
+  await syncPlay(member, 'Pause');
+  await waitPaused();
+  const stoppedAt = await playerPosition();
+  expect(typeof stoppedAt, 'the position before the start was read').toBe('number');
+  try {
+    await syncPlay(member, 'Ping', { Ping: SLOW_LINK_PING_MS });
+    await syncPlay(member, 'Unpause');
+    await waitLastCommand('Unpause');
+    const heardAt = Date.now();
+    const start = await syncPlayManager.read('sync.lastCommand');
+    const leadMs = start.whenms - start.emittedatms;
+    expect(leadMs, 'the server dated the start by the ping').toBeGreaterThan(
+      2 * SLOW_LINK_PING_MS - 500,
+    );
+    // The last 2 s are left out: the command took time to arrive, and a resume is written early by
+    // the lag the player model learned.
+    let reads = 0;
+    while (Date.now() - heardAt < leadMs - 2000) {
+      expect(await playerState(), 'paused until the start').toBe('paused');
+      reads++;
+    }
+    expect(reads, 'the state read during the wait').toBeGreaterThan(0);
+    const waitedAt = await playerPosition();
+    expect(Math.abs(waitedAt - stoppedAt), 'seconds moved during the wait').toBeLessThan(1);
+    await waitPlaying();
+    await expectBackInStep();
+    expect(await outOfStepNotices(), 'nothing told to the viewer').toBe(told);
+  } finally {
+    await syncPlay(member, 'Ping', { Ping: SERVER_DEFAULT_PING_MS }).catch(() => {});
+  }
 });
 
 it("the viewer's Play key during a correction's seek pauses the group at the landing, and a second press plays on", async (testCtx) => {

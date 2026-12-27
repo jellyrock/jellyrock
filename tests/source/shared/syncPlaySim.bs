@@ -26,8 +26,14 @@
 namespace tests.syncPlaySim
 
   const TICKS_PER_MS = 10000&
-  ' The server's own values (Group.cs and IGroupStateContext.cs, master).
+  ' The server's own values (Group.cs and IGroupStateContext.cs, master). The default ping is what
+  ' the server counts for a member that never reported one, and the least a start is dated ahead.
   const SERVER_DEFAULT_PING_MS = 500
+  ' The ping each member has reported unless a case says otherwise (server.mePingMs and
+  ' otherPingMs). With it a start is dated the least ahead the server allows, the hardest case
+  ' for the app. The second member of a device test does not ping unless a case has it do so, so
+  ' those runs start a full second ahead.
+  const MEMBER_PING_MS = 10
   ' How long a wait may last, and how often the server looks for one past it
   ' (Group.DefaultGroupWaitTimeout and SyncPlayManager.GroupWaitSweepInterval, v12.4).
   const SERVER_WAIT_LIMIT_MS = 30000
@@ -133,7 +139,7 @@ namespace tests.syncPlaySim
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", seekTargetMs: 0&, epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
-      server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: false, otherBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: "Paused", movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0& },
+      server: { state: "Paused", posMs: 60000&, activityMs: 100000&, meBuffering: false, otherBuffering: false, ignoreBuffering: false, resumePlaying: false, jumped: false, waitFrom: "Paused", movedMs: 0&, waitDeadlineMs: invalid, sweepPhaseMs: 0&, mePingMs: MEMBER_PING_MS, otherPingMs: MEMBER_PING_MS },
       lastFrameAtMs: 0&,
       ' Which of the other member's Ready events is current: a later seek or stall stales it.
       otherEpoch: 0,
@@ -846,6 +852,21 @@ namespace tests.syncPlaySim
     end if
   end sub
 
+  ' The highest ping a member reported (Group.GetHighestPing, v12.4). A member that never
+  ' reported one counts as SERVER_DEFAULT_PING_MS: a case sets that as its ping.
+  function highestPingMs(server as object) as integer
+    if server.otherPingMs > server.mePingMs then return server.otherPingMs
+    return server.mePingMs
+  end function
+
+  ' How far ahead the server dates a start: twice the highest ping, and its default ping at the
+  ' least (PlayingGroupState and WaitingGroupState, v12.4).
+  function startDelayMs(server as object) as integer
+    delayMs = 2 * highestPingMs(server)
+    if delayMs < SERVER_DEFAULT_PING_MS then return SERVER_DEFAULT_PING_MS
+    return delayMs
+  end function
+
   ' A command reaches this member only where the server's filter includes it (Group.FilterSessions).
   ' A state update goes to the whole group.
   '
@@ -873,7 +894,7 @@ namespace tests.syncPlaySim
     else if what = "unpause"
       if state = "Paused"
         server.movedMs = 0&
-        server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
+        server.activityMs = sim.now + startDelayMs(server)
         server.state = "Playing"
         server.ignoreBuffering = false
         sendCommand(sim, "Unpause")
@@ -940,7 +961,7 @@ namespace tests.syncPlaySim
     server.meBuffering = false
     server.otherBuffering = false
     server.ignoreBuffering = true
-    server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
+    server.activityMs = sim.now + startDelayMs(server)
     server.state = "Playing"
     sim.counts.forcedStarts++
     sendCommand(sim, "Unpause")
@@ -1026,7 +1047,7 @@ namespace tests.syncPlaySim
         end if
         return
       end if
-      if delayMs& > 2 * 10
+      if delayMs& > 2 * highestPingMs(server)
         ' The member that was buffering is recovering: the others resume as it catches up, and
         ' it hears of it only when it was paused.
         server.activityMs = sim.now + delayMs&
@@ -1035,7 +1056,7 @@ namespace tests.syncPlaySim
         if not request.fromMe or not request.isPlaying then sendCommand(sim, "Unpause")
         setServerState(sim, "Playing", "Ready")
       else
-        server.activityMs = sim.now + SERVER_DEFAULT_PING_MS
+        server.activityMs = sim.now + startDelayMs(server)
         server.state = "Playing"
         server.ignoreBuffering = false
         sendCommand(sim, "Unpause")

@@ -1,7 +1,7 @@
 {
   "name": "pause-then-play",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
+  "recorded": "2026-12-27",
   "expect": "match",
   "why": "",
   "followup": "",
@@ -9,11 +9,15 @@
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3758
+    "activityMs": 3839,
+    "pings": {
+      "a": 10,
+      "b": 10
+    }
   },
   "steps": [
     {
-      "atMs": 8877,
+      "atMs": 8969,
       "from": "b",
       "request": "Pause",
       "frames": {
@@ -21,8 +25,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65118,
-            "whenMs": 8877
+            "positionMs": 65131,
+            "whenMs": 8969
           },
           {
             "kind": "state",
@@ -34,8 +38,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65118,
-            "whenMs": 8877
+            "positionMs": 65131,
+            "whenMs": 8969
           },
           {
             "kind": "state",
@@ -46,7 +50,7 @@
       }
     },
     {
-      "atMs": 9499,
+      "atMs": 9605,
       "from": "a",
       "request": "Pause",
       "frames": {
@@ -54,15 +58,15 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65118,
-            "whenMs": 8877
+            "positionMs": 65131,
+            "whenMs": 8969
           }
         ],
         "b": []
       }
     },
     {
-      "atMs": 10119,
+      "atMs": 10232,
       "from": "b",
       "request": "Unpause",
       "frames": {
@@ -70,8 +74,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65118,
-            "whenMs": 10619
+            "positionMs": 65131,
+            "whenMs": 10732
           },
           {
             "kind": "state",
@@ -83,8 +87,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65118,
-            "whenMs": 10619
+            "positionMs": 65131,
+            "whenMs": 10732
           },
           {
             "kind": "state",
@@ -95,7 +99,7 @@
       }
     },
     {
-      "atMs": 10742,
+      "atMs": 10862,
       "from": "a",
       "request": "Unpause",
       "frames": {
@@ -103,8 +107,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65118,
-            "whenMs": 10619
+            "positionMs": 65131,
+            "whenMs": 10732
           }
         ],
         "b": []

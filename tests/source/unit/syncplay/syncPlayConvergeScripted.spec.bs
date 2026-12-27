@@ -920,6 +920,54 @@ namespace tests
       m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a start the server dates by the members' pings")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' The server dates a start twice the highest ping ahead (tests.syncPlaySim.startDelayMs).
+    ' Every other case here has the least it allows, 500 ms. The first ping is the server's
+    ' count for a member that never reported one, as the second member of a device test. The
+    ' last two date a start on each side of the longest wait of a member ahead (aheadWaitMaxMs),
+    ' and the last is the highest ping a server takes.
+    @it("the other member's ping dates each start further ahead, and the member plays with the group")
+    @params(500, 1000)
+    @params(400, 800)
+    @params(2500, 5000)
+    @params(10000, 20000)
+    function _(otherPingMs, leadMs)
+      sim = tests.syncPlaySim.newSim(1, false)
+      sim.tracing = m.isTracing
+      sim.isTranscoded = false
+      sim.resumeLagMs = 0
+      sim.server.otherPingMs = otherPingMs
+      tests.syncPlaySim.runUntil(sim, sim.now + 6000)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 100)
+      leftMs& = sim.server.activityMs - sim.now
+      m.assertTrue(leftMs& > leadMs - 200 and leftMs& <= leadMs, "the start is " + leftMs&.toStr() + " ms ahead")
+      tests.syncPlaySim.runUntil(sim, sim.now + leadMs + 5000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      ' A pause and a play, a seek, and this member's own stall: each start is dated the same way.
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 2000)
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + leadMs + 5000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.otherAsks(sim, "seek", 200000&)
+      tests.syncPlaySim.runUntil(sim, sim.now + leadMs + 10000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 4000 })
+      tests.syncPlaySim.runUntil(sim, sim.now + leadMs + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertEqual(sim.notices, 0, "the viewer was told")
+    end function
+
   end class
 
 end namespace

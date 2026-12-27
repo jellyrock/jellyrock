@@ -1,0 +1,152 @@
+{
+  "name": "start-delay-high-ping",
+  "server": "12.4.0",
+  "recorded": "2026-12-27",
+  "expect": "match",
+  "why": "",
+  "followup": "",
+  "me": "a",
+  "start": {
+    "state": "Playing",
+    "positionMs": 60000,
+    "activityMs": 4139,
+    "pings": {
+      "a": 10,
+      "b": 400
+    }
+  },
+  "steps": [
+    {
+      "atMs": 8968,
+      "from": "b",
+      "request": "Pause",
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 64830,
+            "whenMs": 8968
+          },
+          {
+            "kind": "state",
+            "state": "Paused",
+            "reason": "Pause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 64830,
+            "whenMs": 8968
+          },
+          {
+            "kind": "state",
+            "state": "Paused",
+            "reason": "Pause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 9608,
+      "from": "b",
+      "request": "Unpause",
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 64830,
+            "whenMs": 10408
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Unpause"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 64830,
+            "whenMs": 10408
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Unpause"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 12235,
+      "from": "a",
+      "request": "Buffering",
+      "positionMs": 65633,
+      "isPlaying": false,
+      "whenMs": 12211,
+      "frames": {
+        "a": [
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Pause",
+            "positionMs": 66657,
+            "whenMs": 12235
+          },
+          {
+            "kind": "state",
+            "state": "Waiting",
+            "reason": "Buffer"
+          }
+        ]
+      }
+    },
+    {
+      "atMs": 15869,
+      "from": "a",
+      "request": "Ready",
+      "positionMs": 66357,
+      "isPlaying": true,
+      "whenMs": 15838,
+      "frames": {
+        "a": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 66657,
+            "whenMs": 16669
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ],
+        "b": [
+          {
+            "kind": "command",
+            "command": "Unpause",
+            "positionMs": 66657,
+            "whenMs": 16669
+          },
+          {
+            "kind": "state",
+            "state": "Playing",
+            "reason": "Ready"
+          }
+        ]
+      }
+    }
+  ]
+}

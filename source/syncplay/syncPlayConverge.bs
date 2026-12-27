@@ -82,10 +82,11 @@ namespace syncPlayConverge
       stuckFullBufferMs: 10000,
       stuckPollMs: 1000,
       pauseWriteLimit: syncPlayPlayback.PAUSE_ATTEMPTS,
-      ' The longest a paused member ahead of the group waits for it. It covers the largest lead a
-      ' catch-up takes, so a member a catch-up lands ahead waits for the group with no second
-      ' seek and no ask. Past it the member seeks back, or with nothing left to try plays on
-      ' ahead of the group in place of a longer freeze.
+      ' The longest a paused member ahead of the group waits for it, counted from the group's start
+      ' when that is still to come (lineAction). It covers the largest lead a catch-up takes, so a
+      ' member a catch-up lands ahead waits for the group with no second seek and no ask. Past it
+      ' the member seeks back, or with nothing left to try plays on ahead of the group in place of
+      ' a longer freeze.
       aheadWaitMaxMs: syncPlayPlayback.CATCH_UP_LEAD_MAX_MS,
       ' How long a request may go without a result, how many times it is tried, how often a
       ' member asks where the group is, and how often a Ready the server may have refused goes again.
@@ -456,11 +457,15 @@ namespace syncPlayConverge
           ' Judged at the time the resume is to be written, lag and all: a node that runs on
           ' past its stop waits past the line's arrival for it, and is not behind meanwhile.
           reach& = syncPlayTime.asLong(reachAt) - syncPlayTime.asLong(player.resumeLagMs)
-          if reach& - nowMs > policy.aheadWaitMaxMs or nowMs - reach& > policy.behindBarMs
+          ' How long the node would wait past the group's own start. A start can be dated many
+          ' seconds from now, and the time until it says nothing of where the node stands.
+          aheadWaitMs& = reach& - nowMs
+          if resumeAt& > nowMs then aheadWaitMs& = reach& - resumeAt&
+          if aheadWaitMs& > policy.aheadWaitMaxMs or nowMs - reach& > policy.behindBarMs
             action = catchUp(player, group, ctx, policy, nowMs, result)
             ' A resume from here plays where the node is: right for a member behind, wrong for
             ' one ahead, which is left to play on only past the wait (aheadWaitMaxMs).
-            isAhead = reach& - nowMs > policy.aheadWaitMaxMs
+            isAhead = aheadWaitMs& > policy.aheadWaitMaxMs
             if not isAhead or not isValid(action) or action.kind <> "resume" then return action
             ' Its own ask to the group is awaited: the answer is a group command, and the
             ' comparison looks again when the request limit passes.

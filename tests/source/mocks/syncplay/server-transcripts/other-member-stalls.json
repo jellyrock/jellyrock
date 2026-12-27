@@ -1,7 +1,7 @@
 {
   "name": "other-member-stalls",
   "server": "12.4.0",
-  "recorded": "2026-12-25",
+  "recorded": "2026-12-27",
   "expect": "match",
   "why": "",
   "followup": "",
@@ -9,16 +9,20 @@
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3768
+    "activityMs": 3864,
+    "pings": {
+      "a": 10,
+      "b": 10
+    }
   },
   "steps": [
     {
-      "atMs": 8903,
+      "atMs": 9000,
       "from": "a",
       "request": "Buffering",
       "positionMs": 64103,
       "isPlaying": false,
-      "whenMs": 8871,
+      "whenMs": 8967,
       "frames": {
         "a": [
           {
@@ -31,8 +35,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65135,
-            "whenMs": 8903
+            "positionMs": 65136,
+            "whenMs": 9000
           },
           {
             "kind": "state",
@@ -43,19 +47,19 @@
       }
     },
     {
-      "atMs": 12538,
+      "atMs": 12635,
       "from": "a",
       "request": "Ready",
-      "positionMs": 65135,
+      "positionMs": 65136,
       "isPlaying": false,
-      "whenMs": 12507,
+      "whenMs": 12604,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65135,
-            "whenMs": 13038
+            "positionMs": 65136,
+            "whenMs": 13135
           },
           {
             "kind": "state",
@@ -67,8 +71,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65135,
-            "whenMs": 13038
+            "positionMs": 65136,
+            "whenMs": 13135
           },
           {
             "kind": "state",

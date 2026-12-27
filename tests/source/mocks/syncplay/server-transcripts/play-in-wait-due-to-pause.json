@@ -1,7 +1,7 @@
 {
   "name": "play-in-wait-due-to-pause",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
+  "recorded": "2026-12-27",
   "expect": "match",
   "why": "",
   "followup": "",
@@ -9,16 +9,20 @@
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3752
+    "activityMs": 3878,
+    "pings": {
+      "a": 10,
+      "b": 10
+    }
   },
   "steps": [
     {
-      "atMs": 8870,
+      "atMs": 9012,
       "from": "a",
       "request": "Buffering",
-      "positionMs": 64102,
+      "positionMs": 64104,
       "isPlaying": false,
-      "whenMs": 8854,
+      "whenMs": 8982,
       "frames": {
         "a": [
           {
@@ -31,8 +35,8 @@
           {
             "kind": "command",
             "command": "Pause",
-            "positionMs": 65118,
-            "whenMs": 8870
+            "positionMs": 65134,
+            "whenMs": 9012
           },
           {
             "kind": "state",
@@ -43,7 +47,7 @@
       }
     },
     {
-      "atMs": 9471,
+      "atMs": 9615,
       "from": "b",
       "request": "Pause",
       "frames": {
@@ -64,7 +68,7 @@
       }
     },
     {
-      "atMs": 10095,
+      "atMs": 10248,
       "from": "b",
       "request": "Unpause",
       "frames": {
@@ -85,19 +89,19 @@
       }
     },
     {
-      "atMs": 10733,
+      "atMs": 10899,
       "from": "a",
       "request": "Ready",
-      "positionMs": 65118,
+      "positionMs": 65134,
       "isPlaying": false,
-      "whenMs": 10714,
+      "whenMs": 10879,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65118,
-            "whenMs": 11233
+            "positionMs": 65134,
+            "whenMs": 11399
           },
           {
             "kind": "state",
@@ -109,8 +113,8 @@
           {
             "kind": "command",
             "command": "Unpause",
-            "positionMs": 65118,
-            "whenMs": 11233
+            "positionMs": 65134,
+            "whenMs": 11399
           },
           {
             "kind": "state",

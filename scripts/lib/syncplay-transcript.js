@@ -26,12 +26,14 @@ const PRIVATE_VALUE = [/(https?|wss?):\/\//i, /\b\d{1,3}(\.\d{1,3}){3}\b/, /\b[0
 /**
  * @param {object} input
  * @param {{ name: string, expect: string, why?: string, followup?: string, me: string }} input.scenario
+ * @param {{ a: number | null, b: number | null }} input.pings - the ping each member reported
+ *   before the scripted part in ms, or `null` for a member that reported none
  * @param {string} input.serverVersion
  * @param {string} input.recorded - the day of the recording, `YYYY-MM-DD`
  * @param {number} input.t0 - the recording's start, absolute
  * @param {Array<Record<string, any>>} input.rows
  */
-export function buildTranscript({ scenario, serverVersion, recorded, t0, rows }) {
+export function buildTranscript({ scenario, pings, serverVersion, recorded, t0, rows }) {
   const since = (at) => Math.round(at - t0);
   const startIndex = rows.findIndex((row) => row.kind === 'start');
   if (startIndex < 0) throw new Error('the rows have no start');
@@ -98,6 +100,7 @@ export function buildTranscript({ scenario, serverVersion, recorded, t0, rows })
       state: rows[startIndex].state,
       positionMs: Math.round(last.positionMs),
       activityMs: since(last.whenMs),
+      pings: { a: pings.a, b: pings.b },
     },
     steps,
   };
@@ -128,7 +131,8 @@ export function validateTranscript(transcript) {
     ['name', 'server', 'recorded', 'expect', 'why', 'followup', 'me', 'start', 'steps'],
     'file',
   );
-  need(transcript?.start, ['state', 'positionMs', 'activityMs'], 'start');
+  need(transcript?.start, ['state', 'positionMs', 'activityMs', 'pings'], 'start');
+  need(transcript?.start?.pings, ['a', 'b'], 'start pings');
   if (!EXPECTATIONS.includes(transcript?.expect)) {
     problems.push(`file: expect is "${transcript?.expect}", not match or differs`);
   }

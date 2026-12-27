@@ -47,8 +47,12 @@ const START_MS = 60000;
 const SEEK_MS = 120000;
 /** After each request, so the frames it caused are all in before the next step. */
 const AFTER_REQUEST_MS = 600;
-/** The ping each member reports, which is the one the simulator assumes. */
+/**
+ * The ping each member reports unless its scenario names others (`pings`), which is the one the
+ * simulator assumes. A `null` there is a member that reports none: the server counts it as 500 ms.
+ */
 const PING_MS = 10;
+const DEFAULT_PINGS = Object.freeze({ a: PING_MS, b: PING_MS });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -152,6 +156,21 @@ const seek = (member, positionMs) => member.ask('Seek', { positionMs });
 /** A stall of this member as the group plays: its picture stopped a second ago. */
 const stall = (member, group) => buffering(member, group.lineMs() - 1000);
 
+/**
+ * A pause and a play by the other member, then this member's stall and its recovery 300 ms behind
+ * the point. With a ping of 10 ms that recovery is past twice the highest ping, so the server
+ * dates the start by it (`stall-and-recover-playing`). The scenarios that share this run have a
+ * higher ping, so the server dates both starts by the ping.
+ */
+async function playThenRecover(a, b, group) {
+  await b.ask('Pause');
+  await b.ask('Unpause');
+  await sleep(2000);
+  await stall(a, group);
+  await sleep(3000);
+  await ready(a, group.pauseMs('b') - 300, true);
+}
+
 // --- what a recording has to hold, per step, for its scenario to have happened ---
 
 const framesOf = (steps, who) => steps.flatMap((step) => step.frames[who]);
@@ -159,6 +178,13 @@ const commandsOf = (steps, who) => framesOf(steps, who).filter((f) => f.kind ===
 const got = (frames, command) => frames.some((f) => f.command === command);
 const gotState = (frames, state, reason) =>
   frames.some((f) => f.kind === 'state' && f.state === state && f.reason === reason);
+
+/** How far ahead of its step the server dated each `Unpause` the member got. */
+const unpauseLeads = (steps, who) =>
+  steps.flatMap((step) =>
+    step.frames[who].filter((f) => f.command === 'Unpause').map((f) => f.whenMs - step.atMs),
+  );
+const near = (value, target) => Math.abs(value - target) <= 20;
 
 /** Whether the member got these commands in this order, others between them allowed. */
 const inOrder = (steps, who, names) => {
@@ -355,11 +381,34 @@ export const SCENARIOS = [
     },
     mustSee: (steps) => got(steps[0].frames.b, 'Pause'),
   },
+  {
+    name: 'start-delay-other-never-pinged',
+    expect: 'match',
+    me: 'a',
+    pings: { a: PING_MS, b: null },
+    run: playThenRecover,
+    mustSee: (steps) => {
+      const leads = unpauseLeads(steps, 'a');
+      return leads.length === 2 && leads.every((lead) => near(lead, 1000));
+    },
+  },
+  {
+    name: 'start-delay-high-ping',
+    expect: 'match',
+    me: 'a',
+    pings: { a: PING_MS, b: 400 },
+    run: playThenRecover,
+    mustSee: (steps) => {
+      const leads = unpauseLeads(steps, 'a');
+      return leads.length === 2 && leads.every((lead) => near(lead, 800));
+    },
+  },
 ];
 
 /** Make the group, play the scenario and write its file. Throws when it did not happen. */
 async function record(scenario, context) {
   const { a, b, movieId, serverVersion, rows } = context;
+  const pings = scenario.pings ?? DEFAULT_PINGS;
   rows.length = 0;
   const t0 = Date.now();
   let transcript;
@@ -375,8 +424,9 @@ async function record(scenario, context) {
     if (!found) throw new Error('the server does not list the group just made');
     await b.post('Join', { GroupId: found.GroupId });
     await sleep(500);
-    await a.post('Ping', { Ping: PING_MS });
-    await b.post('Ping', { Ping: PING_MS });
+    // A member's ping lasts for its membership, so each new group starts with none reported.
+    if (pings.a !== null) await a.post('Ping', { Ping: pings.a });
+    if (pings.b !== null) await b.post('Ping', { Ping: pings.b });
     await a.post('SetNewQueue', {
       PlayingQueue: [movieId],
       PlayingItemPosition: 0,
@@ -403,6 +453,7 @@ async function record(scenario, context) {
     await scenario.run(a, b, groupView(rows));
     transcript = buildTranscript({
       scenario,
+      pings,
       serverVersion,
       recorded: new Date(t0).toISOString().slice(0, 10),
       t0,

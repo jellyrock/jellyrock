@@ -1,7 +1,7 @@
 {
   "name": "seek-while-playing",
   "server": "12.4.0",
-  "recorded": "2026-12-24",
+  "recorded": "2026-12-27",
   "expect": "match",
   "why": "",
   "followup": "",
@@ -9,11 +9,15 @@
   "start": {
     "state": "Playing",
     "positionMs": 60000,
-    "activityMs": 3758
+    "activityMs": 3840,
+    "pings": {
+      "a": 10,
+      "b": 10
+    }
   },
   "steps": [
     {
-      "atMs": 8888,
+      "atMs": 8991,
       "from": "b",
       "request": "Seek",
       "positionMs": 120000,
@@ -23,7 +27,7 @@
             "kind": "command",
             "command": "Seek",
             "positionMs": 120000,
-            "whenMs": 8888
+            "whenMs": 8991
           },
           {
             "kind": "state",
@@ -36,7 +40,7 @@
             "kind": "command",
             "command": "Seek",
             "positionMs": 120000,
-            "whenMs": 8888
+            "whenMs": 8991
           },
           {
             "kind": "state",
@@ -47,12 +51,12 @@
       }
     },
     {
-      "atMs": 9504,
+      "atMs": 9623,
       "from": "b",
       "request": "Ready",
       "positionMs": 120000,
       "isPlaying": false,
-      "whenMs": 9489,
+      "whenMs": 9594,
       "frames": {
         "a": [],
         "b": [
@@ -60,25 +64,25 @@
             "kind": "command",
             "command": "Pause",
             "positionMs": 120000,
-            "whenMs": 9504
+            "whenMs": 9623
           }
         ]
       }
     },
     {
-      "atMs": 10124,
+      "atMs": 10254,
       "from": "a",
       "request": "Ready",
       "positionMs": 120000,
       "isPlaying": false,
-      "whenMs": 10104,
+      "whenMs": 10224,
       "frames": {
         "a": [
           {
             "kind": "command",
             "command": "Unpause",
             "positionMs": 120000,
-            "whenMs": 10624
+            "whenMs": 10754
           },
           {
             "kind": "state",
@@ -91,7 +95,7 @@
             "kind": "command",
             "command": "Unpause",
             "positionMs": 120000,
-            "whenMs": 10624
+            "whenMs": 10754
           },
           {
             "kind": "state",
