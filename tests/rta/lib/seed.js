@@ -68,8 +68,18 @@ async function defaultSettingsValues(userId) {
 /**
  * Write a signed-in seed: `globalValues` and `userValues` laid over default settings
  * (defaultSettingsValues), in one registry write.
+ *
+ * The registry holds only text, and the device refuses a write with any other value by naming
+ * the section alone, so a value that is not text is refused here by its key.
  */
 async function writeSignedInSeed(userId, globalValues, userValues) {
+  for (const [key, value] of Object.entries({ ...globalValues, ...userValues })) {
+    // Null deletes the key, and an undefined value is never sent.
+    if (value === null || value === undefined || typeof value === 'string') continue;
+    throw new Error(
+      `seed: ${key} is a ${typeof value}, and the registry holds only text. Pass '${value}' in quotes.`,
+    );
+  }
   const defaults = await defaultSettingsValues(userId);
   await odc.writeRegistry({
     values: {

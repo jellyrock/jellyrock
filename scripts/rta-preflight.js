@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -6,6 +7,9 @@ const PROGRAM_SEARCH_LIMIT = 20;
 const ROLE = 'rta-preflight';
 const PICKER_ROLE = 'rta-preflight-picker';
 const SCREENSHOT_ROLE = 'rta-preflight-screenshot';
+// Jellyfin ends the older session when a second sign-in uses the same DeviceId
+// (`sessionDeviceId()`), so two runs at once would sign each other out without an id each.
+const RUN_ID = randomBytes(4).toString('hex');
 const AUTH_REJECTED = Symbol('authentication rejected');
 // The segment types with a setting of their own in settings/settings.json.
 const SEGMENT_TYPES = ['Commercial', 'Intro', 'Outro', 'Preview', 'Recap', 'Unknown'];
@@ -549,7 +553,7 @@ async function inspectFixture(timeoutMs) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `MediaBrowser Client="JellyRock-${role}", Device="${role}", DeviceId="${jellyfin.sessionDeviceId(role)}", Version="1.0.0"`,
+        Authorization: `MediaBrowser Client="JellyRock-${role}", Device="${role}", DeviceId="${jellyfin.sessionDeviceId(role)}-${RUN_ID}", Version="1.0.0"`,
       },
       body: JSON.stringify({ Username: username, Pw: password }),
       allowAuthRejection,

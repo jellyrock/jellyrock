@@ -618,12 +618,20 @@ async function waitFocusedUntimed(
  * over-match for a silent under-match: the same class of bug, failing the other way.
  *
  * Ids containing a `.` would break the split; the app has none, and one would break RTA's
- * own keyPath addressing long before it reached here.
+ * own keyPath addressing long before it reached here. So a `.` in `containerId` is a nested
+ * path, which works in other reads but equals no one segment: it throws, since the wait would
+ * otherwise time out as if focus never arrived.
  *
  * @param {unknown} keyPath the focused node's `keyPath`, however it was read
  * @param {string} containerId the container's id, with or without a leading `#`
  */
 export function focusIsInside(keyPath, containerId) {
+  if (containerId.includes('.')) {
+    // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause
+    throw new Error(
+      `focus inside "${containerId}": pass one container's id, such as "${containerId.split('.').at(-1)}", not a nested path`,
+    );
+  }
   const want = containerId.startsWith('#') ? containerId : `#${containerId}`;
   return typeof keyPath === 'string' && keyPath.split('.').includes(want);
 }

@@ -393,6 +393,15 @@ describe('focusIsInside', () => {
     for (const bad of [undefined, null, '', 0, {}])
       expect(focusIsInside(bad, '#itemGrid')).toBe(false);
   });
+
+  it('refuses a nested path, which can equal no one segment', () => {
+    const refusal = `pass one container's id, such as "#optionList", not a nested path`;
+    expect(() => focusIsInside('#jrDialog.#optionList.0', '#jrDialog.#optionList')).toThrow(
+      refusal,
+    );
+    // Even when the focus read failed, so the mistake shows on the first check.
+    expect(() => focusIsInside(undefined, '#jrDialog.#optionList')).toThrow(refusal);
+  });
 });
 
 describe('waitFocusInside', () => {
