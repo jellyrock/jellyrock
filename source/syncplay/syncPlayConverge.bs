@@ -467,6 +467,9 @@ namespace syncPlayConverge
             ' one ahead, which is left to play on only past the wait (aheadWaitMaxMs).
             isAhead = aheadWaitMs& > policy.aheadWaitMaxMs
             if not isAhead or not isValid(action) or action.kind <> "resume" then return action
+            ' Nothing plays before the group's start: a resume now would add the time until then to
+            ' its lead. decide() looks again at the start.
+            if nowMs < resumeAt& then return invalid
             ' Its own ask to the group is awaited: the answer is a group command, and the
             ' comparison looks again when the request limit passes.
             if awaitsWaitAnswer(group, policy, nowMs, result) then return invalid

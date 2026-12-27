@@ -2745,6 +2745,21 @@ namespace tests
       m.assertEqual(result.action.targetTicks, m.at60s)
     end function
 
+    @it("a node too far ahead of a start still to come, with nothing left to try, resumes at the start and not before")
+    function _()
+      group = m.groupWith(m.cmd("Unpause", 31000&, m.at60s))
+      group.askedWait = true
+      player = m.pausedAt(m.at60s + 7000 * m.oneMs, "hold")
+      player.seekSamples = [7000&, 6500&]
+      waiting = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(waiting), "")
+      m.assertEqual(waiting.wakeAtMs, 30000&)
+      m.assertEqual(m.kindOf(m.decide(player, group, 29999&)), "")
+      due = m.decide(player, group, 30000&)
+      m.assertEqual(m.kindOf(due), "resume")
+      m.assertTrue(due.action.leftAhead = true)
+    end function
+
     @it("a node stopped at no known position resumes on the command's time")
     function _()
       group = m.groupWith(m.cmd("Unpause", 11500&, m.at60s))

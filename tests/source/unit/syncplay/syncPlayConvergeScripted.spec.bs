@@ -218,6 +218,36 @@ namespace tests
       m.assertToldOnceThenMended(sim)
     end function
 
+    @it("left ahead of a start the server dates far ahead: the member waits for the start, and its lead does not grow")
+    function _()
+      sim = m.memberInStep(40)
+      m.learnSlowSeeks(sim, 6000)
+      ' Seeks this slow are not tried: the member asks the group to wait, and is refused.
+      sim.script.refusesAsks = true
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 700 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 6000)
+      m.assertEqual(sim.counts.waitAsks, 1, "asks to wait")
+      ' The group pauses and this member never hears of it, so it plays on past the longest wait.
+      sim.script.dropsNextFrames = 2
+      m.otherAsks(sim, "pause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 8000)
+      m.assertEqual(sim.script.dropsNextFrames, 0, "frames still to lose")
+      ' A slow link dates the next start 20 s ahead.
+      sim.server.otherPingMs = 10000
+      m.otherAsks(sim, "unpause", 0&)
+      tests.syncPlaySim.runUntil(sim, sim.now + 15000)
+      m.assertEqual(sim.node.state, "paused", "the node before the start")
+      m.assertEqual(sim.counts.leftAheads, 0, "left ahead before the start")
+      tests.syncPlaySim.runUntil(sim, sim.now + 10000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.leftAheads, 1, "left ahead")
+      leadMs& = -tests.syncPlaySim.driftMs(sim)
+      m.assertTrue(leadMs& > sim.policy.aheadWaitMaxMs and leadMs& < 9000, "the member is " + leadMs&.toStr() + " ms ahead")
+      ' The link is fast again, so the pause and play below starts in time.
+      sim.server.otherPingMs = sim.server.mePingMs
+      m.assertToldOnceThenMended(sim)
+    end function
+
     @it("the group plays and no command reaches the member: the viewer is told once")
     function _()
       sim = tests.syncPlaySim.newSim(1, false)
