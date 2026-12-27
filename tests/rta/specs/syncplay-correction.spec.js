@@ -382,6 +382,10 @@ it('pause rounds leave this member in step, with no correction', async (testCtx)
 it('a start the server dates far ahead is waited for, and the member plays with the group', async (testCtx) => {
   skipWithoutPush(testCtx);
   await setOffset(0);
+  // The app compares a paused node with the start only once it has read where the node stands. A
+  // node paused before its first reading resumes on the start's time whatever the comparison does,
+  // so this case would pass with the comparison broken.
+  await waitDriftInside();
   const told = await outOfStepNotices();
   await syncPlay(member, 'Pause');
   await waitPaused();
