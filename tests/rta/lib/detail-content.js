@@ -94,7 +94,7 @@ export const ROW_LISTS = Object.freeze({
     ids(await get(session, `/Items/${id}/SpecialFeatures?userId=${session.userId}`)),
   collections: async (session, id) =>
     ids((await get(session, `/Items/${id}/Collections?userId=${session.userId}`)).Items),
-  // Without the app's limit, because which of the equally similar titles make its cut is random.
+  // Without the app's limit, so `listingProblem()` can tell a full row from one that lost a tile.
   similar: async (session, id) =>
     ids((await get(session, `/Items/${id}/Similar?userId=${session.userId}&limit=1000`)).Items),
   collectionItems: (session, id) => listedIds(session, id),

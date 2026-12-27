@@ -2279,7 +2279,7 @@ export function navTrackMenu(need, dropdownId) {
       action: walkFocusInto(ecp.Key.Right, menu),
     });
     await press(ecp.Key.Ok);
-    // eslint-disable-next-line jellyrock-rta/wait-justified -- `TrackDropdown.openMenu` sets it and only `closeMenu`, on a key, clears it
+    // eslint-disable-next-line jellyrock-rta/wait-justified -- `TrackDropdown.openMenu` sets it, and it holds until a key, a lost focus or new tracks call `closeMenu`
     await waitFor(`${menu}.menuOpen`, (open) => open === true, {
       label: `${menu} open`,
       timeout: 5000,
