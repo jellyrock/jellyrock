@@ -279,6 +279,8 @@ Taking a series:
 - **Don't `git pull` during a series.** `commit` is stamped per run, so a pull splits one series into two, silently.
 - **Check `npm run device:status` between runs.** A failed registry restore is not in the run record: `rta-run` folds the record before it restores. A restore that doesn't converge spoils every later run, and those are the ones that look normal in the ledger.
 - **Budget the device time first.** `durationMs` in the ledger's `runs.jsonl` says how long each past run took. Multiply it by the runs you plan before you take the device.
+- **To judge a change, alternate it with the build before it,** one run of each per round, and swap which goes first each round. A pass rate from an earlier series was set on other code, and maybe on another Roku OS version, so it is no bar for today's build.
+- **Take each verdict from `outcome` in the ledger, never from the printed summary.** A search for `passed (25)` also matches `24 passed (25)`. In a script, a pipe or an `echo` after the run replaces the run's exit code with its own. `jq -c 'select(.commit == "<short sha>") | {startedAt, outcome}' ~/.local/state/jellyrock/device-runs/rta/runs.jsonl` lists one commit's verdicts.
 - **Stop at the first failure and read its console,** before you spend device time on more runs. A plain `for` loop starts the next run after a failed one, so end its body with `|| break`. Killing the loop's shell leaves the current run going: stop that run itself.
 
 ### Read a spec's history
