@@ -2725,6 +2725,26 @@ namespace tests
       m.assertEqual(m.decide(m.pausedAt(m.at60s - 100 * m.oneMs, "group"), group, 10000&).wakeAtMs, 10400&)
     end function
 
+    @it("a node at the position of a start dated far ahead waits for it")
+    function _()
+      ' Server 31000 is device 30000: the start is 20 s away, past the longest wait of a node
+      ' ahead. A server dates a start that far for a member with a slow link.
+      group = m.groupWith(m.cmd("Unpause", 31000&, m.at60s))
+      player = m.pausedAt(m.at60s, "group")
+      waiting = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(waiting), "")
+      m.assertEqual(waiting.wakeAtMs, 30000&)
+      m.assertEqual(m.kindOf(m.decide(player, group, 30000&)), "resume")
+    end function
+
+    @it("a node too far ahead of a start dated far ahead still seeks back to its position")
+    function _()
+      group = m.groupWith(m.cmd("Unpause", 31000&, m.at60s))
+      result = m.decide(m.pausedAt(m.at60s + 7000 * m.oneMs, "group"), group, 10000&)
+      m.assertEqual(m.kindOf(result), "seek")
+      m.assertEqual(result.action.targetTicks, m.at60s)
+    end function
+
     @it("a node stopped at no known position resumes on the command's time")
     function _()
       group = m.groupWith(m.cmd("Unpause", 11500&, m.at60s))
