@@ -71,6 +71,17 @@ namespace tests
       end for
     end function
 
+    @it("with many presses of the viewer's and most asks lost, no press the server never heard is dropped")
+    @params(false)
+    @params(true)
+    function _(oldServerReady as boolean)
+      failed = tests.syncPlaySim.failures(101, 180, true, m.totals, m.tracedSeed, { extraPresses: 10, losesAsksPercent: 50, oldServerReady: oldServerReady, startsSoonAfterWait: oldServerReady })
+      m.assertEqual(failed.count(), 0, failed.join(" | "))
+      for each name in ["lostPresses", "seekPresses", "otherStalls", "forcedStarts"]
+        m.assertTrue(m.totals[name] > 0, "no run went through any " + name)
+      end for
+    end function
+
     @it("a pause that never takes, with the group's command lost: the member asks where the group is and is not halted")
     @params(false)
     @params(true)

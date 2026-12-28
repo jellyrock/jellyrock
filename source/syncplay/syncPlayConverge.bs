@@ -92,7 +92,7 @@ namespace syncPlayConverge
       ' member asks where the group is, and how often a Ready the server may have refused goes again.
       ' Those last two keep separate times, so a member that owes both sends up to two Readys in each.
       requestLimitMs: 3000,
-      requestTries: 3,
+      requestTries: syncPlayGroup.USUAL_TRIES,
       whereEveryMs: 3000,
       ' How often a request that has used up its tries goes again. It never stops: a Ready the
       ' server waits for holds the whole group until it arrives.
@@ -161,6 +161,7 @@ namespace syncPlayConverge
   ' A join or a leave: nothing of the last membership's playback carries over.
   sub membershipChanged(comparison as object, groupState as string)
     syncPlayGroup.reset(comparison.group)
+    comparison.group.state = groupState
     comparison.groupState = groupState
   end sub
 
@@ -301,6 +302,7 @@ namespace syncPlayConverge
         group.toldOutOfStep = true
       else
         group.toldUnreachable = true
+        if isValid(group.viewerAsk) then group.viewerAsk.wasTold = true
       end if
     else if kind = "settled"
       group.pickPending = false
@@ -580,7 +582,7 @@ namespace syncPlayConverge
     recover = false
     if player.lastSeekGaveUp or seeksTooSlow(player, policy) or group.catchUps >= policy.catchUpLimit
       position = syncPlayPlayer.positionAt(player, nowMs)
-      if group.ask.state <> "flight" and isValid(position) and waitIsWanted(group, policy, nowMs, result)
+      if not askIsTaken(group) and isValid(position) and waitIsWanted(group, policy, nowMs, result)
         return { kind: "ask", what: "seek", positionTicks: syncPlayTime.asLong(position), waitOnMe: true }
       end if
       ' A playing node that sends no position cannot ask, and would stay frozen until the next
@@ -590,7 +592,7 @@ namespace syncPlayConverge
         ' Nothing more can bring it in: it plays where it is, never left frozen.
         if player.activity = "paused" then return groupResume(player)
         ' Said once, and only when no answer from the group can still bring it in.
-        if not group.catchUpSpentTold and group.ask.state <> "flight" and not awaitsWaitAnswer(group, policy, nowMs, result) then return { kind: "catchUpSpent" }
+        if not group.catchUpSpentTold and not askIsTaken(group) and not awaitsWaitAnswer(group, policy, nowMs, result) then return { kind: "catchUpSpent" }
         return invalid
       end if
     end if
@@ -679,7 +681,7 @@ namespace syncPlayConverge
       if ctx.loadPending = true then return invalid
       isHeld = resendIsHeld(group, policy, nowMs, result)
       ' A press of the viewer's the server may not have heard goes first, as it does before the
-      ' ask below: the answer to a Ready is a command, and one of the press's kind ends their ask.
+      ' ask below: the answer to a Ready is a command, and one that answers the press ends it.
       if pressHoldsReady(group, policy) then isHeld = true
       if activity = "paused"
         ' A node its seeks left short of the group's point asks the group to come to where it
@@ -706,7 +708,7 @@ namespace syncPlayConverge
     ' A member that may have missed a command asks whatever the mode: a pause of the viewer's own
     ' is a mode too, and a waiting server answers that with no command.
     ' A press of the viewer's the server may not have heard goes first: the answer to this ask is a
-    ' command, and one of the press's kind ends their ask: the press would be lost.
+    ' command, and one that answers the press ends it: the press would be lost.
     asksWhere = (want.mode = "unknown" or group.commandMissed) and not syncPlayGroup.isViewerAskUndelivered(group)
     if asksWhere and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
       ' The server answers a Ready from a member it is not waiting on with the group's current
@@ -744,7 +746,7 @@ namespace syncPlayConverge
   ' one pause are capped, so two members whose sync frames differ cannot pull the group back in
   ' turns for good; the count is whole again when the group plays.
   function landingAsk(player as object, group as object, want as object, ctx as object, policy as object, nowMs as longinteger) as dynamic
-    if group.landingAsked or group.landingAsks >= policy.landingAskLimit or group.ask.state = "flight" then return invalid
+    if group.landingAsked or group.landingAsks >= policy.landingAskLimit or askIsTaken(group) then return invalid
     if not isValid(want.pointTicks) or not standsAtCommand(group) then return invalid
     point& = syncPlayTime.asLong(want.pointTicks)
     if not soughtPoint(group, point&, policy) then return invalid
@@ -787,7 +789,9 @@ namespace syncPlayConverge
     slot = group.ask
     if slot.state = "flight" then return invalid
     if outOfTries(slot, policy)
-      if not group.toldUnreachable then return { kind: "notice", what: "unreachable" }
+      ' A press made after the viewer was told is told of too: they pressed again to see it work.
+      isUntoldPress = syncPlayGroup.isViewerAskUndelivered(group) and not group.viewerAsk.wasTold
+      if isUntoldPress or not group.toldUnreachable then return { kind: "notice", what: "unreachable" }
       if not retryIsDue(slot, policy, nowMs, result) then return invalid
     end if
     if player.activity = "finished"
@@ -820,6 +824,13 @@ namespace syncPlayConverge
   end function
 
   ' --- helpers ---
+
+  ' Whether an ask of this member's own has to wait: one is in flight, or the viewer's press has yet
+  ' to reach the server. They share one request, so an ask sent now would take the press's place, and
+  ' the press would never be sent again.
+  function askIsTaken(group as object) as boolean
+    return group.ask.state = "flight" or syncPlayGroup.isViewerAskUndelivered(group)
+  end function
 
   ' Whether the owed Ready still waits for a press the server may not have heard. It waits out the
   ' press's usual tries, and after them it goes out only beside a slower try, so the press is on its

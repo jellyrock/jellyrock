@@ -123,6 +123,10 @@ namespace tests.syncPlaySim
       '     update still arrives (runSeed ends it before the quiet stretch).
       '   losesRequests: no request of this member reaches the server, as while its link is down.
       '   losesAsks: no ask of this member reaches the server, and its reports do.
+      '   losesAsksPercent: each ask of this member is lost with this chance (runSeed ends it before the
+      '     quiet stretch).
+      '   extraPresses: this many more pauses, plays and seeks of the viewer's in a seeded run, some of
+      '     them while an earlier press is still on its way (runSeed).
       '   losesAskResults, losesReportResults: the server acts on each ask, or each report, and its
       '     reply never comes inside the limit, as on a link slower than that.
       '   oldServerReady: the server is 12.0 or older: with the group due to resume, it checks the
@@ -134,11 +138,16 @@ namespace tests.syncPlaySim
       '   otherTakesTime: the other member takes a drawn time to report ready after a seek
       '     (runSeed turns it on).
       '   otherReadyAfterMs: a fixed time in its place, for a scripted case.
-      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAskResults: false, losesReportResults: false, oldServerReady: false, startsSoonAfterWait: false, otherTakesTime: false, otherReadyAfterMs: invalid },
+      script: { seekTookMs: [], seekLandsShortMs: [], resumeLagMs: [], refusesAsks: false, dropsCommands: false, dropsNextCommands: 0, dropsNextFrames: 0, losesBurstPercent: 0, losesSeekPercent: 0, losesRequests: false, losesAsks: false, losesAsksPercent: 0, extraPresses: 0, losesAskResults: false, losesReportResults: false, oldServerReady: false, startsSoonAfterWait: false, otherTakesTime: false, otherReadyAfterMs: invalid },
       ' The stretch out of step with a playing group now running: since when (invalid for none),
       ' the last look that found the member in step or not judged, and whether the viewer was told
       ' since the member was last in step (noteStretch).
       stretch: { startMs: invalid, okAtMs: 100000&, wasTold: false },
+      ' The viewer's last press, until the server hears it or it is given up for a reason
+      ' (notePress), and when the server last stood as each kind of press asks.
+      press: invalid,
+      pressCount: 0,
+      serverStoodAtMs: { pause: 0&, unpause: 0&, seek: 0& },
       node: { state: "none", posMs: 0&, atMs: 0&, moving: false, busy: "", seekTargetMs: 0&, epoch: 0, noteEpoch: 0, wedged: false },
       ' This run's file has a keyframe every so many ms, from 0 (set below, from the seed).
       keyframeGapMs: 1000,
@@ -160,10 +169,11 @@ namespace tests.syncPlaySim
       caughtUp: false,
       isAheadWaiting: false,
       ' What the run went through, so a spec can check its faults happened at all.
-      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, readies: 0, reloads: 0, pointReloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0, lostSeeks: 0, droppedFrames: 0, frameBursts: 0, forcedStarts: 0, waitLimits: 0, readyBeforeOther: 0, otherStalls: 0, spentBehind: 0 }
+      counts: { farLandings: 0, slowSeeks: 0, longSeeks: 0, slowResumes: 0, scrubs: 0, barCloses: 0, lostRequests: 0, lostPresses: 0, seekPresses: 0, stalls: 0, wedgedPauses: 0, silentCatchUps: 0, recoverSeeks: 0, designedHalts: 0, catchUps: 0, holds: 0, waitAsks: 0, whereAsks: 0, readies: 0, reloads: 0, pointReloads: 0, fellBackReloads: 0, playerReloads: 0, fallBacks: 0, lateResults: 0, lateAfterRetry: 0, aheadWaits: 0, leftAheads: 0, holdsSpent: 0, catchUpSpent: 0, outOfStepNotices: 0, refusedAsks: 0, droppedCommands: 0, lostSeeks: 0, droppedFrames: 0, frameBursts: 0, forcedStarts: 0, waitLimits: 0, readyBeforeOther: 0, otherStalls: 0, spentBehind: 0 }
     }
     ' The group stands paused on one item, and this member's player mounts for it.
     syncPlayGroup.itemChanged(sim.group, "p-1", 99000&)
+    sim.group.state = sim.groupState
     sim.resumeLagMs = nextInt(sim, 0, 80)
     ' The measured file's keyframes were up to 10 s apart.
     sim.keyframeGapMs = 1000 * nextInt(sim, 1, 10)
@@ -262,6 +272,7 @@ namespace tests.syncPlaySim
       syncPlayConverge.noteStep(sim.player, sim.group, ctx, sim.policy, sim.now)
       result = syncPlayConverge.decide(sim.player, sim.group, ctx, sim.policy, sim.now)
       if not isValid(result.action)
+        notePress(sim)
         noteAheadWait(sim)
         if isValid(result.wakeAtMs)
           wakeAt& = syncPlayTime.asLong(result.wakeAtMs)
@@ -302,6 +313,30 @@ namespace tests.syncPlaySim
     if stretch.wasTold or sim.now - syncPlayTime.asLong(stretch.startMs) <= sim.policy.outOfStepLimitMs + UNTOLD_SLACK_MS then return
     violate(sim, "out of step past the limit with nothing said")
     stretch.wasTold = true
+  end sub
+
+  ' Checks the engine's promise on a press: one the server never heard is sent again, for its usual
+  ' tries. The model may let go of it sooner only when the group stood where the press asks, which it
+  ' hears of up to a frame's delay later. Judged on the server and on what was sent, not on the model's
+  ' own reasons.
+  sub notePress(sim as object)
+    server = sim.server
+    if server.state = "Paused" then sim.serverStoodAtMs.pause = sim.now
+    if server.state = "Playing" then sim.serverStoodAtMs.unpause = sim.now
+    press = sim.press
+    if not isValid(press) then return
+    if press.what = "seek" and server.posMs = press.posMs then sim.serverStoodAtMs.seek = sim.now
+    if press.isHeard or not sim.following
+      sim.press = invalid
+      return
+    end if
+    ask = sim.group.viewerAsk
+    isKept = isValid(ask) and ask.kind = press.what and sim.group.ask.what = press.what and sim.group.ask.state <> "idle"
+    if isKept then return
+    sim.press = invalid
+    if press.sends >= sim.policy.requestTries then return
+    if sim.serverStoodAtMs[press.what] >= press.atMs - 2 * FRAME_DELAY_MAX_MS then return
+    violate(sim, "a " + press.what + " press the server never heard was dropped after " + press.sends.toStr() + " tries")
   end sub
 
   ' Takes the last look's wake off the queue. The app has one converge timer, which each look
@@ -639,6 +674,7 @@ namespace tests.syncPlaySim
       if sim.script.refusesAsks and evt.slot = "ask"
         sim.counts.refusedAsks++
       else
+        if evt.slot = "ask" and isValid(sim.press) and sim.press.id = evt.request.pressId then sim.press.isHeard = true
         serverHandle(sim, evt.request)
         if evt.request.what = "seek" and sim.server.otherBuffering then otherLoads(sim)
       end if
@@ -670,7 +706,7 @@ namespace tests.syncPlaySim
       sim.otherEpoch++
       push(sim, sim.now + evt.forMs, { kind: "other", what: "ready", epoch: sim.otherEpoch })
     else if kind = "viewer"
-      viewerPress(sim, evt.what)
+      viewerPress(sim, evt.what, evt.posMs)
     else if kind = "waitLimit"
       ' A deadline cleared or set again since leaves its event stale.
       if isValid(sim.server.waitDeadlineMs) and sim.server.waitDeadlineMs = evt.deadlineMs then serverWaitLimit(sim)
@@ -702,15 +738,23 @@ namespace tests.syncPlaySim
     end if
   end sub
 
-  ' The viewer's own pause or play: the group is asked, and the comparison pauses the node as
-  ' theirs at once.
-  sub viewerPress(sim as object, what as string)
+  ' The viewer's own pause, play or seek: the group is asked, and the comparison pauses the node as
+  ' theirs at once. A seek is a jump with no trick-play bar.
+  ' @param posMs - where a seek asks to go
+  sub viewerPress(sim as object, what as string, posMs = invalid as dynamic)
     activity = sim.player.activity
     if what = "pause" and activity <> "playing" then return
     if what = "unpause" and activity <> "paused" then return
-    if sim.group.ask.state = "flight" then return
-    syncPlayGroup.viewerAsked(sim.group, what, invalid, sim.now)
-    action = { kind: "ask", what: what }
+    if sim.group.ask.state = "flight" and sim.script.extraPresses = 0 then return
+    positionTicks = invalid
+    if what = "seek"
+      sim.counts.seekPresses++
+      positionTicks = syncPlayTime.asLong(posMs) * TICKS_PER_MS
+    end if
+    syncPlayGroup.viewerAsked(sim.group, what, positionTicks, sim.now)
+    sim.pressCount++
+    sim.press = { id: sim.pressCount, what: what, posMs: posMs, atMs: sim.now, sends: 0, isHeard: false }
+    action = { kind: "ask", what: what, positionTicks: positionTicks }
     sendRequest(sim, "ask", action)
     syncPlayConverge.applied(sim.player, sim.group, action, sim.now)
   end sub
@@ -734,15 +778,24 @@ namespace tests.syncPlaySim
   ' --- requests ---
 
   sub sendRequest(sim as object, slot as string, action as object)
-    ' A lost request draws no result: the model's own limit calls it failed.
-    if sim.script.losesRequests or (sim.script.losesAsks and slot = "ask") or (sim.faults and chance(sim, 5))
+    ' This member's own asks to wait or to come to a landing are no try of the press.
+    pressId = 0
+    if slot = "ask" and isValid(sim.press) and action.what = sim.press.what and action.waitOnMe <> true and action.landing <> true
+      pressId = sim.press.id
+      sim.press.sends++
+    end if
+    ' A lost request draws no result: the model's own limit calls it failed. The percent is read
+    ' before its draw: a draw moves the run's random order, and most runs lose none.
+    losesAsk = slot = "ask" and (sim.script.losesAsks or (sim.script.losesAsksPercent > 0 and chance(sim, sim.script.losesAsksPercent)))
+    if sim.script.losesRequests or losesAsk or (sim.faults and chance(sim, 5))
       sim.counts.lostRequests++
+      if pressId > 0 then sim.counts.lostPresses++
       return
     end if
     posMs& = 0&
     if isValid(action.positionTicks) then posMs& = syncPlayTime.ticksToMs(action.positionTicks)
     ' applied() runs right after the send and numbers this request.
-    request = { what: action.what, fromMe: true, posMs: posMs&, isPlaying: action.isPlaying = true, whenMs: sim.now }
+    request = { what: action.what, fromMe: true, pressId: pressId, posMs: posMs&, isPlaying: action.isPlaying = true, whenMs: sim.now }
     id = syncPlayGroup.nextRequestId(sim.group)
     ' A late request is held on its way back: the server acts on it at once, and its result comes
     ' after the limit called the try failed, as in the soak's late-seek step.
@@ -1136,11 +1189,16 @@ namespace tests.syncPlaySim
     ' The load, its first frame and its Ready.
     runUntil(sim, sim.now + 6000)
     scheduleRandom(sim, sim.now, 40000, 14)
+    for n = 1 to sim.script.extraPresses
+      what = ["pause", "unpause", "seek"][nextInt(sim, 0, 2)]
+      push(sim, sim.now + nextInt(sim, 0, 40000), { kind: "viewer", what: what, posMs: 1000& * nextInt(sim, 30, 600) })
+    end for
     runUntil(sim, sim.now + 45000)
     ' A quiet stretch with no faults, then one clean pause and play from the other member.
     sim.faults = false
     sim.script.losesSeekPercent = 0
     sim.script.losesBurstPercent = 0
+    sim.script.losesAsksPercent = 0
     runUntil(sim, sim.now + 12000)
     ' Left alone with no faults, the member is in step with whatever the group does, before
     ' any new command helps it.

@@ -1577,7 +1577,7 @@ namespace tests
         syncPlayGroup.requestSent(group, "ask", "pause", 9900&)
         if attempt < tries or askState = "failed" then syncPlayGroup.requestFailed(group, "ask", "pause", group.ask.id)
       end for
-      group.toldUnreachable = true
+      syncPlayConverge.applied(player, group, { kind: "notice", what: "unreachable" }, 9900&)
       result = m.decide(player, group, 10000&)
       if goesOut
         m.assertEqual(m.kindOf(result), "report")
@@ -1586,6 +1586,68 @@ namespace tests
         m.assertEqual(m.kindOf(result), "")
         m.assertTrue(isValid(result.wakeAtMs), "wakeAtMs")
       end if
+    end function
+
+    ' This member's own asks share the request slot with the press: one sent in its place would leave
+    ' the press with no try to send again.
+    @it("a node short of the group's point sends a lost press again before it asks the group to come")
+    @params("pause")
+    @params("unpause")
+    @params("seek")
+    function _(press as string)
+      group = m.seekGroup()
+      group.pointSoughtTicks = m.at100s
+      player = m.pausedAt(m.at100s - 3000 * m.oneMs, "viewer")
+      positionTicks = invalid
+      if press = "seek" then positionTicks = m.at65s
+      syncPlayGroup.viewerAsked(group, press, positionTicks, 9900&)
+      syncPlayGroup.requestSent(group, "ask", press, 9900&)
+      syncPlayGroup.requestFailed(group, "ask", press, group.ask.id)
+      result = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(result), "ask")
+      if isValid(result.action)
+        m.assertEqual(result.action.what, press)
+        m.assertInvalid(result.action.landing)
+        m.assertEqual(result.action.positionTicks, positionTicks)
+      end if
+    end function
+
+    @it("a member that cannot catch up sends a lost press again before it asks the group to wait")
+    @params("unpause")
+    @params("seek")
+    function _(press as string)
+      group = m.playingLine()
+      player = m.playingAt(m.at65s - 2000 * m.oneMs, 10000&)
+      player.seekSamples = [7000&, 6500&]
+      positionTicks = invalid
+      if press = "seek" then positionTicks = m.at100s
+      syncPlayGroup.viewerAsked(group, press, positionTicks, 9900&)
+      syncPlayGroup.requestSent(group, "ask", press, 9900&)
+      syncPlayGroup.requestFailed(group, "ask", press, group.ask.id)
+      result = m.decide(player, group, 10000&)
+      m.assertEqual(m.kindOf(result), "ask")
+      if isValid(result.action)
+        m.assertEqual(result.action.what, press)
+        m.assertInvalid(result.action.waitOnMe)
+        m.assertEqual(result.action.positionTicks, positionTicks)
+      end if
+    end function
+
+    @it("a new press that cannot be delivered is told to the viewer too, once")
+    function _()
+      group = m.playingLine()
+      player = m.pausedAt(m.at65s, "viewer")
+      group.toldUnreachable = true
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 9900&)
+      for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
+        if attempt > 1 then m.assertEqual(m.kindOf(m.decide(player, group, 9900&)), "ask", "try " + attempt.toStr())
+        syncPlayGroup.requestSent(group, "ask", "pause", 9900&)
+        syncPlayGroup.requestFailed(group, "ask", "pause", group.ask.id)
+      end for
+      told = m.decide(player, group, 9900&)
+      m.assertEqual(m.kindOf(told), "notice")
+      if isValid(told.action) then syncPlayConverge.applied(player, group, told.action, 9900&)
+      m.assertEqual(m.kindOf(m.decide(player, group, 9900&)), "")
     end function
 
     @it("a Ready owed again after a refusal waits for such a press too")
@@ -2830,8 +2892,9 @@ namespace tests
       again = m.decide(player, group, 10000&)
       m.assertEqual(m.kindOf(again), "ask")
       m.assertEqual(again.action.what, "pause")
-      ' A command answered it meanwhile: nothing is repeated.
+      ' The group paused meanwhile: nothing is repeated.
       syncPlayGroup.command(group, m.cmd("Pause", 10900&, m.at65s))
+      syncPlayGroup.stateChanged(group, "Playing", "Paused", m.ctx().estimator, 10050&)
       m.assertEqual(m.kindOf(m.decide(player, group, 10100&)), "")
     end function
 
