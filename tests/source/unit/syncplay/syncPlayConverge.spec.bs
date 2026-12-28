@@ -2840,8 +2840,8 @@ namespace tests
       player = m.playingAt(m.at65s, 10000&)
       group = m.playingLine()
       for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
-        syncPlayGroup.viewerAsked(group, "seek", m.at65s, 6900&)
-        syncPlayGroup.requestSent(group, "ask", "seek", 6900&)
+        syncPlayGroup.viewerAsked(group, "unpause", invalid, 6900&)
+        syncPlayGroup.requestSent(group, "ask", "unpause", 6900&)
         ' The group's command answers the ask at once; the HTTP reply has not come by the limit.
         syncPlayGroup.command(group, m.cmd("Unpause", 6000&, m.at60s))
         syncPlayGroup.advance(group, 3000&, 9900&)
@@ -2855,8 +2855,8 @@ namespace tests
       player = m.playingAt(m.at65s, 10000&)
       group = m.playingLine()
       for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
-        syncPlayGroup.viewerAsked(group, "seek", m.at65s, 6900&)
-        syncPlayGroup.requestSent(group, "ask", "seek", 6900&)
+        syncPlayGroup.viewerAsked(group, "unpause", invalid, 6900&)
+        syncPlayGroup.requestSent(group, "ask", "unpause", 6900&)
         syncPlayGroup.advance(group, 3000&, 9900&)
         m.assertEqual(group.ask.state, "failed")
         syncPlayGroup.command(group, m.cmd("Unpause", 6000&, m.at60s))

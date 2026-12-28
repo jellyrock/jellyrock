@@ -679,7 +679,7 @@ namespace syncPlayConverge
       if ctx.loadPending = true then return invalid
       isHeld = resendIsHeld(group, policy, nowMs, result)
       ' A press of the viewer's the server may not have heard goes first, as it does before the
-      ' ask below: the answer to a Ready is a command, which ends their ask.
+      ' ask below: the answer to a Ready is a command, and one of the press's kind ends their ask.
       if pressHoldsReady(group, policy) then isHeld = true
       if activity = "paused"
         ' A node its seeks left short of the group's point asks the group to come to where it
@@ -706,8 +706,8 @@ namespace syncPlayConverge
     ' A member that may have missed a command asks whatever the mode: a pause of the viewer's own
     ' is a mode too, and a waiting server answers that with no command.
     ' A press of the viewer's the server may not have heard goes first: the answer to this ask is a
-    ' command, which ends their ask, and the press would be lost.
-    asksWhere = (want.mode = "unknown" or group.commandMissed) and not isViewerAskUndelivered(group)
+    ' command, and one of the press's kind ends their ask: the press would be lost.
+    asksWhere = (want.mode = "unknown" or group.commandMissed) and not syncPlayGroup.isViewerAskUndelivered(group)
     if asksWhere and ctx.estimator.hasEstimate = true and group.playingItemId <> "" and (activity = "playing" or activity = "paused")
       ' The server answers a Ready from a member it is not waiting on with the group's current
       ' command, to that member alone. While a command may have been missed it may wait on
@@ -821,19 +821,12 @@ namespace syncPlayConverge
 
   ' --- helpers ---
 
-  ' Whether the server may not have heard the viewer's own ask: it is in flight, or its last try failed.
-  ' The ask for where the group is waits on it, and the owed Ready does for a time (pressHoldsReady).
-  function isViewerAskUndelivered(group as object) as boolean
-    if not isValid(group.viewerAsk) or group.ask.what <> group.viewerAsk.kind then return false
-    return group.ask.state = "flight" or group.ask.state = "failed"
-  end function
-
   ' Whether the owed Ready still waits for a press the server may not have heard. It waits out the
   ' press's usual tries, and after them it goes out only beside a slower try, so the press is on its
   ' way whichever arrives first. It never waits for good: the whole group waits for that Ready, and
   ' a waiting server answers a pause with no command, so its reply may be all that says it arrived.
   function pressHoldsReady(group as object, policy as object) as boolean
-    if not isViewerAskUndelivered(group) then return false
+    if not syncPlayGroup.isViewerAskUndelivered(group) then return false
     return group.ask.state = "failed" or group.ask.tries <= policy.requestTries
   end function
 

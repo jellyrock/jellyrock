@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-12-27
+last-reviewed: 2026-12-28
 ---
 
 # SyncPlay: staying in step with a group
@@ -286,7 +286,7 @@ The ask recovers any lost command, because the server answers by the state the g
 
 The answer is a command with no state update, so the state the app keeps can stay behind the group's. That is why `syncPlayGroup.stateChanged()` is told of every state update, and not only of one that names a new state.
 
-A press of the viewer's that the server may not have heard goes before the ask (`syncPlayConverge.isViewerAskUndelivered()`). A command ends the viewer's own ask, so the answer would otherwise undo a pause pressed while the link was down.
+A press of the viewer's that the server may not have heard goes before the ask (`syncPlayGroup.isViewerAskUndelivered()`). A command of the press's own kind ends the viewer's ask, so the answer could otherwise undo a pause pressed while the link was down.
 
 The manager logs `frames may be lost: forgot where the group is`, with which event it was, the command it forgot, the group's state and whether this member follows. A halted member asks nothing until it follows again.
 
@@ -313,7 +313,7 @@ Two more recoveries share the `recoverSeeks` count. A node that reads playing bu
 - `Buffering` goes out once per load (`group.bufferingForLoad` against the player's `loadCount`), once per group `Seek`, and for a stall that outlasts `syncPlayPlayback.STALL_MS`.
 - `Ready` goes out from a paused node. A playing node reports `Ready` only when it plays on purpose: after a stall, in a playing group, or with nothing known.
 - No `Ready` goes out while the queue layer still owes the new item's load (`ctx.loadPending`). The node is on the item before, and the server would correct its position with a `Seek`.
-- No `Ready` goes out while a press of the viewer's may not have reached the server (`syncPlayConverge.isViewerAskUndelivered()`). The server answers a `Ready` with a command. A command ends the viewer's ask, so the press would never be sent again. The press goes again first (`askAction()`), and the `Ready` follows once its request arrives. The wait has a limit (`syncPlayConverge.pressHoldsReady()`), because the whole group waits for that `Ready` and a waiting server answers a pause with no command. After the press's usual tries, the `Ready` goes out beside its next slower try.
+- No `Ready` goes out while a press of the viewer's may not have reached the server (`syncPlayGroup.isViewerAskUndelivered()`). The server answers a `Ready` with a command. A command of the press's own kind ends the viewer's ask, so the press would never be sent again. The press goes again first (`askAction()`), and the `Ready` follows once its request arrives. The wait has a limit (`syncPlayConverge.pressHoldsReady()`), because the whole group waits for that `Ready` and a waiting server answers a pause with no command. After the press's usual tries, the `Ready` goes out beside its next slower try.
 - A `Ready` settles only the wait it was sent in (`waitCount`), and a result is matched to its try by number (`requestCount`). A late result from an earlier try changes nothing.
 - A failed request goes again while it is wanted. After `requestTries` the viewer is told once, and it keeps going every `retryEveryMs`. It never stops, because a `Ready` the server waits for holds the whole group.
 - A client-error status (400 to 499) to an ask counts as answered: the server heard it and said no (`SyncPlayManager.onRequestResult()`).
@@ -322,7 +322,9 @@ Two more recoveries share the `recoverSeeks` count. A node that reads playing bu
 ### The viewer's controls
 
 - A pause, play or seek is asked of the group (`SyncPlayManager.viewerAsk()`). The group model holds the ask until a command answers it. For a pause, `wants()` answers "paused" at once, and the comparison pauses the node as the viewer's own.
-- A command from the group ends an unanswered press, whether or not the server heard it. So a later command from another member wins over a press that was lost. The member's own ask for where the group is waits for the press instead, and so does its owed `Ready`, for a limited time.
+- A command from the group ends a press the server took. A press the server may not have heard (`syncPlayGroup.isViewerAskUndelivered()`) ends only on a command that answers it (`answersViewerAsk()`): a `Pause` for a pause, an `Unpause` for a play, a `Seek` to the asked position for a seek. The server may have sent any other command before the press reached it, and no clock on the member's side can tell. Such a command still says where the group is.
+- That lasts while the press is on its usual tries. Once the viewer was told the group cannot be reached (`toldUnreachable`), any command ends the press: the group has moved on without it, and a later command from another member wins. A `Stop` always ends it.
+- The member's own ask for where the group is waits for such a press, and so does its owed `Ready`, for a limited time.
 - The player writes the pause itself only when the ask cannot be sent (`viewerPause()` answers true).
 - A scrub sets `player.scrubbing`. The node pauses itself under the trick-play bar, and the comparison leaves it alone: no resume, hold or catch-up. The one write allowed is a seek to where the group stands.
 - OK on the bar posts the target to the group and writes nothing to the node. The group's `Seek` closes the bar. `VideoPlayerView`'s `groupSeekFallbackTimer` closes it when no `Seek` comes.
@@ -402,6 +404,8 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A frame lost with neither a reconnect nor an inbox gap seen is still not caught in three cases: a `Stop`, the state updates of a wait this member caused, and an `Unpause` lost with its state update. One known path loses frames that way: a Companion plugin older than 0.3.0 does not deliver an unconfirmed batch again, so a lost poll answer takes its frames with it ([at-least-once delivery](remote-control-longpoll-contract.md#at-least-once-delivery)).
 - A member that lost a queue update keeps asking once the group plays the new item, because the answer names an item it does not hold (read from the code, not reproduced).
 - A group's stream restart after a real playback error has not been captured.
+- An `Unpause` the server sent before it handled this member's `Buffering` ends the member's hold on the group. The member then seeks to where it takes the group to be, is refused with a `Seek` and comes back. In the simulator the group stood about 6.8 s where it would have stood about 4.0 s, and ended in step (Streaming Stick 4K, 2026-12-28).
+- A play press a waiting server took, with its reply lost, goes a second time when another member's command arrives during its usual tries. A wait due to play takes the second press as forcing the start (simulator, 2026-12-28).
 - No queue edits from the Roku, and voice fast-forward and rewind are unchecked.
 - After a stall and a pause pressed during its wait, the server pauses the group ahead of where every member stands, by the length of the wait. A paused member does not follow the point there. It catches up at the next play, about 3 s late in the simulator (Streaming Stick 4K, 2026-12-24). The film that passed during the wait is skipped for the whole group, which is the server's doing.
 
