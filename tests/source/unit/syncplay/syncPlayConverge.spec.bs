@@ -1633,6 +1633,61 @@ namespace tests
       end if
     end function
 
+    ' The member asked where the group is, and no try got through. A command then says it, so
+    ' nothing is left to ask.
+    @it("a command that answers a failed ask for where the group is leaves nothing to tell the viewer")
+    @params("Pause")
+    @params("Unpause")
+    function _(command as string)
+      group = m.playingLine()
+      player = m.pausedAt(m.at65s, "viewer")
+      for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
+        syncPlayGroup.requestSent(group, "report", "ready", 9900&)
+        syncPlayGroup.requestFailed(group, "report", "ready", group.report.id)
+      end for
+      syncPlayConverge.applied(player, group, { kind: "notice", what: "unreachable" }, 9900&)
+      syncPlayGroup.command(group, m.cmd(command, 11000&, m.at65s))
+      m.assertNotEqual(m.kindOf(m.decide(player, group, 10000&)), "notice")
+      m.assertEqual(group.report.state, "idle")
+    end function
+
+    @it("such an ask still in flight as the command comes tells the viewer nothing when it then fails")
+    function _()
+      group = m.playingLine()
+      player = m.pausedAt(m.at65s, "viewer")
+      for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
+        if attempt > 1 then syncPlayGroup.requestFailed(group, "report", "ready", group.report.id)
+        syncPlayGroup.requestSent(group, "report", "ready", 9900&)
+      end for
+      syncPlayGroup.command(group, m.cmd("Pause", 11000&, m.at65s))
+      m.assertEqual(group.report.state, "flight")
+      syncPlayGroup.requestFailed(group, "report", "ready", group.report.id)
+      m.assertNotEqual(m.kindOf(m.decide(player, group, 10000&)), "notice")
+    end function
+
+    @it("a failed Ready the server still waits for goes on being tried after a command")
+    function _()
+      group = m.seekGroup()
+      syncPlayGroup.requestSent(group, "report", "ready", 9900&)
+      syncPlayGroup.requestFailed(group, "report", "ready", group.report.id)
+      syncPlayGroup.command(group, m.cmd("Pause", 11000&, m.at100s))
+      m.assertTrue(group.owesReady)
+      m.assertEqual(group.report.state, "failed")
+      m.assertEqual(group.report.tries, 1)
+    end function
+
+    @it("a new item ends a failed ask for the next one")
+    function _()
+      group = m.playingLine()
+      for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
+        syncPlayGroup.requestSent(group, "ask", "next", 9900&)
+        syncPlayGroup.requestFailed(group, "ask", "next", group.ask.id)
+      end for
+      syncPlayGroup.itemChanged(group, "p-2", 10900&)
+      m.assertEqual(group.ask.state, "idle")
+      m.assertEqual(group.ask.tries, 0)
+    end function
+
     @it("a new press that cannot be delivered is told to the viewer too, once")
     function _()
       group = m.playingLine()
