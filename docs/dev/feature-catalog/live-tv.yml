@@ -138,8 +138,7 @@
   screens:
     owed: home stops above the row
   unit: [tests/source/unit/home/homeSections.spec.bs]
-  rta:
-    owed: No test checks what the row holds
+  rta: [tests/rta/specs/on-now.spec.js]
 
 - id: active-recordings-row
   sees: A row on Home of what the server is recording now

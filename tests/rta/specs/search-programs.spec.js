@@ -13,10 +13,11 @@
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { readSearchReadLimit, resolveProgramsQuery } from '../lib/fixture-contract.js';
-import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
+import { authenticate, channelLogos, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { search } from '../lib/screens/index.js';
+import { expectChannelLogos, LOGO_FIELDS } from '../lib/channel-logos.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const QUERY = resolveProgramsQuery();
@@ -66,4 +67,5 @@ it('lists only the guide programs that match the search', async (testCtx) => {
   for (const t of titles)
     expect(String(t).toLowerCase(), 'every program matches').toContain(QUERY.toLowerCase());
   expect([...titles].sort(), 'exactly the matching programs').toEqual([...expected].sort());
+  expectChannelLogos(await search.rowTiles(rowIndex, LOGO_FIELDS), await channelLogos(session));
 });

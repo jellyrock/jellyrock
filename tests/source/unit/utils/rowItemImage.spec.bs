@@ -522,6 +522,40 @@ namespace tests
       m.assertTrue(url.inStr("chantag") > -1)
     end function
 
+    @it("falls back to the channel's logo for a recording with no picture of its own")
+    function _()
+      url = getRowItemImageUrl(m.liveTvItem("Recording"), 324, 324, invalid)
+
+      m.assertTrue(url.inStr("chan1") > -1, "should use the channel's id")
+      m.assertTrue(url.inStr("chantag") > -1, "should use the channel's tag")
+    end function
+
+    @it("shows a recording's own picture ahead of the channel's logo")
+    @params("primaryImageTag", "owntag")
+    @params("thumbImageTag", "owntag")
+    @params("backdropImageTags", ["owntag"])
+    function _(field, value)
+      item = m.liveTvItem("Recording")
+      item[field] = value
+
+      url = getRowItemImageUrl(item, 324, 324, invalid)
+
+      m.assertTrue(url.inStr("live1") > -1, "should use the recording's id")
+      m.assertTrue(url.inStr("owntag") > -1, "should use the recording's tag")
+    end function
+
+    @it("shows a program's series poster ahead of the channel's logo")
+    function _()
+      item = m.liveTvItem("Program")
+      item.seriesId = "series1"
+      item.seriesPrimaryImageTag = "seriestag"
+
+      url = getRowItemImageUrl(item, 324, 324, invalid)
+
+      m.assertTrue(url.inStr("series1") > -1, "should use the series id")
+      m.assertTrue(url.inStr("seriestag") > -1, "should use the series tag")
+    end function
+
     @it("returns empty string when program and channel have no images")
     function _()
       item = CreateObject("roSGNode", "JellyfinBaseItem")
@@ -696,6 +730,27 @@ namespace tests
       m.assertEqual(getRowItemArt(m.portraitEpisode(true, true, true), 468, 264, false, userSettings), RowItemArt.STANDARD)
     end function
 
+    @it("labels a program or a recording with no picture of its own as its channel's logo")
+    @params("Program")
+    @params("Recording")
+    function _(itemType)
+      m.assertEqual(getRowItemArt(m.liveTvItem(itemType), 324, 324), RowItemArt.CHANNEL_LOGO)
+    end function
+
+    @it("is standard for a program or a recording with a picture of its own or no logo to show")
+    @params("Program", "primaryImageTag", "owntag")
+    @params("Program", "channelPrimaryImageTag", "")
+    @params("Program", "channelId", "")
+    @params("Recording", "primaryImageTag", "owntag")
+    @params("Recording", "thumbImageTag", "owntag")
+    @params("Recording", "backdropImageTags", ["owntag"])
+    @params("Recording", "channelPrimaryImageTag", "")
+    function _(itemType, field, value)
+      item = m.liveTvItem(itemType)
+      item[field] = value
+      m.assertEqual(getRowItemArt(item, 324, 324), RowItemArt.STANDARD)
+    end function
+
     @it("is standard for another type")
     function _()
       item = m.portraitEpisode(false, false, true)
@@ -735,13 +790,26 @@ namespace tests
       m.assertTrue(isRowItemFitted("Audio", RowItemArt.STANDARD))
       m.assertTrue(isRowItemFitted("Chapter", RowItemArt.STANDARD))
       m.assertTrue(isRowItemFitted("Episode", RowItemArt.FITTED_OWN_IMAGE))
+      m.assertTrue(isRowItemFitted("Program", RowItemArt.CHANNEL_LOGO))
+      m.assertTrue(isRowItemFitted("Recording", RowItemArt.CHANNEL_LOGO))
     end function
 
     @it("fills the slot with everything else")
     function _()
       m.assertFalse(isRowItemFitted("Movie", RowItemArt.STANDARD))
+      m.assertFalse(isRowItemFitted("Program", RowItemArt.STANDARD))
       m.assertFalse(isRowItemFitted("Episode", RowItemArt.STANDARD))
       m.assertFalse(isRowItemFitted("Episode", RowItemArt.PARENT_POSTER))
+    end function
+
+    ' A program or recording with no picture of its own, on a channel with a logo.
+    private function liveTvItem(itemType as string) as object
+      item = CreateObject("roSGNode", "JellyfinBaseItem")
+      item.id = "live1"
+      item.type = itemType
+      item.channelId = "chan1"
+      item.channelPrimaryImageTag = "chantag"
+      return item
     end function
 
     private function portraitEpisode(hasParent as boolean, hasSeries as boolean, hasOwn as boolean) as object

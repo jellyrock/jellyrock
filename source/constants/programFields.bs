@@ -1,0 +1,10 @@
+' @fileoverview The item fields a request for Live TV program tiles asks the server for.
+
+namespace programFields
+
+  ' ChannelInfo gives the tile its channel line. ChannelImage gives it the channel's logo, which
+  ' the tile shows when the program has no picture of its own (showsChannelLogo in
+  ' source/utils/rowItemImage.bs): the server leaves the logo out of a list unless asked.
+  const TILE = "ChannelInfo,ChannelImage,PrimaryImageAspectRatio"
+
+end namespace

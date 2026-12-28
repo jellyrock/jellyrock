@@ -20,6 +20,7 @@ import {
   getActiveVal,
   getActiveVals,
   press as sendKey,
+  readRowTiles,
   waitFocused,
   waitFor,
   walkFocusUntil,
@@ -154,14 +155,11 @@ export const search = Object.freeze({
       count: values[2 * i + 1],
     }));
   },
-  /** The title of each tile in row `rowIndex`, in one batch after its count. */
-  async rowTitles(rowIndex) {
-    const count = await getActiveVal(`#searchSelect.content.${rowIndex}.getChildCount()`);
-    if (!(count > 0)) return [];
-    return getActiveVals(
-      Array.from({ length: count }, (_, j) => `#searchSelect.content.${rowIndex}.${j}.title`),
-    );
-  },
+  /** The title of each tile in row `rowIndex`. */
+  rowTitles: async (rowIndex) =>
+    (await readRowTiles(`#searchSelect.content.${rowIndex}`, ['title'])).map(({ title }) => title),
+  /** `fields` of each tile in row `rowIndex`, as one object per tile. */
+  rowTiles: (rowIndex, fields) => readRowTiles(`#searchSelect.content.${rowIndex}`, fields),
   /** How many suggestions the column holds. */
   suggestionTotal: () => getActiveVal('#suggestions.#list.content.getChildCount()'),
   /** Which suggestion the column has focused. */

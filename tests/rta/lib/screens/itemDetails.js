@@ -15,7 +15,7 @@ import {
   navMovieDetails,
   navSeriesDetails,
 } from '../nav.js';
-import { press as sendKey, waitSettled } from '../steps.js';
+import { press as sendKey, readRowTiles, waitSettled } from '../steps.js';
 import { fieldIs, focusIn, Key, nonEmpty, press, read, see } from '../verbs.js';
 import { listDialog } from './listDialog.js';
 
@@ -116,6 +116,10 @@ export const itemDetails = Object.freeze({
    */
   identity: () =>
     read({ type: '#extrasGrid.type', id: '#extrasGrid.parentId', title: '#videoTitle.text' }),
+  /** The details screen has its rows, every row of the load at once. */
+  hasRows: fieldIs('#extrasGrid.content.getChildCount()', (count) => count > 0),
+  /** `fields` of each tile in the row at `rowIndex`, as one object per tile. */
+  rowTiles: (rowIndex, fields) => readRowTiles(`#extrasGrid.content.${rowIndex}`, fields),
   /**
    * Wait for the Resume button, then read its text and position and the id of the version the page
    * opened on. The button says it is loading until it knows the position.
