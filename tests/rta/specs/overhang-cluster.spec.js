@@ -554,6 +554,23 @@ it('a long user name ends at the line on Settings, Search and Home', async () =>
   if (CAPTURE) await captureRawUI('overhang-long-name-home');
 });
 
+// A library hides the user menu, so Back to Home shows it anew with its whole name still to be
+// measured. That is also how the menu first appears after sign-in.
+it('a long user name ends at the line when the menu appears', async () => {
+  await freshApp('overhang-cluster long name appears');
+  await home.settled();
+  await arrange('user.name', LONG_NAME, { from: 'global' });
+
+  await openLibrary();
+  await see(overhang.userMenuShown(false), { label: 'no user menu on the library' });
+  await backToHome('Home, Back from the library');
+  await see(
+    overhang.userMenuText((t) => t === LONG_NAME),
+    { label: 'the long name on Home' },
+  );
+  await assertMenuStopsAtTheLine('Home');
+});
+
 it('the audio player shows no cluster: leaving a player through it would strand the music', async () => {
   const audio = await getAudioItems(session);
   const song = selectSeekTrack(audio, 'flac', RTA_CONFIG.audioFlacTrack) ?? audio[0];
