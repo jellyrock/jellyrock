@@ -1,5 +1,5 @@
 // scripts/device-time-check.js: the per-suite comparison of a PR's device test time
-// with the median of `main`'s clean passed `test:all` runs.
+// with the slowest of `main`'s newest clean passed `test:all` runs.
 
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,9 +37,11 @@ function run({ startedAt, timings = [], ...overrides } = {}) {
 
 const suite = (name, ms) => ({ name, ms, state: 'passed' });
 const baselineOf = (n, timings) => Array.from({ length: n }, () => run({ timings }));
+/** One baseline run of suite A per value, newest first, as `baselineRuns()` returns them. */
+const newestFirst = (...values) => values.map((ms) => run({ timings: [suite('A', ms)] }));
 
 describe('compareTimes', () => {
-  it('flags a suite at least 3 s and 25% over its median', () => {
+  it('flags a suite at least 3 s and 25% over the newest runs', () => {
     const result = compareTimes(
       run({ timings: [suite('A', 37700)] }),
       baselineOf(5, [suite('A', 12300)]),
@@ -67,7 +69,7 @@ describe('compareTimes', () => {
     expect(result.status).toBe('ok');
   });
 
-  it('flags the suites in both at 10% over their medians', () => {
+  it('flags the suites in both at 10% over the newest runs', () => {
     const names = Array.from({ length: 30 }, (_, i) => `S${i}`);
     const result = compareTimes(
       run({ timings: names.map((n) => suite(n, 2240)) }),
@@ -91,12 +93,44 @@ describe('compareTimes', () => {
     expect(result.shared.ms).toBe(1000);
   });
 
-  it('reports no baseline under five runs', () => {
-    const result = compareTimes(
-      run({ timings: [suite('A', 1000)] }),
-      baselineOf(4, [suite('A', 1000)]),
-    );
-    expect(result.status).toBe('no-baseline');
+  it('reports no baseline under three runs', () => {
+    const candidate = run({ timings: [suite('A', 1000)] });
+    expect(compareTimes(candidate, baselineOf(2, [suite('A', 1000)])).status).toBe('no-baseline');
+    expect(compareTimes(candidate, baselineOf(3, [suite('A', 1000)])).status).toBe('ok');
+  });
+
+  it('does not blame a PR for a slowdown already merged, from the first main run that has it', () => {
+    const baseline = newestFirst(8900, 3900, 3900, 3900, 3900, 3900, 3900, 3900, 3900, 3900);
+    expect(compareTimes(run({ timings: [suite('A', 9000)] }), baseline).status).toBe('ok');
+  });
+
+  it('flags a further slowdown on top of a merged one', () => {
+    const baseline = newestFirst(8900, 3900, 3900, 3900, 3900);
+    const result = compareTimes(run({ timings: [suite('A', 12000)] }), baseline);
+    expect(result.slowSuites).toEqual([{ name: 'A', ms: 12000, mainMs: 8900 }]);
+    expect(result.creptSuites).toEqual([]);
+  });
+
+  it('ignores a slow run older than the newest three', () => {
+    const baseline = newestFirst(3900, 3900, 3900, 9000, 9000);
+    expect(compareTimes(run({ timings: [suite('A', 9000)] }), baseline).status).toBe('slower');
+  });
+
+  it('compares a suite that only the newest main run has', () => {
+    const baseline = [
+      run({ timings: [suite('A', 1000), suite('N', 5000)] }),
+      ...baselineOf(4, [suite('A', 1000)]),
+    ];
+    const result = compareTimes(run({ timings: [suite('A', 1000), suite('N', 60000)] }), baseline);
+    expect(result.slowSuites.map((s) => s.name)).toEqual(['N']);
+    expect(result.newSuites).toEqual([]);
+  });
+
+  it('reports a suite that crept up over the older runs without flagging it', () => {
+    const baseline = newestFirst(6600, 6400, 4200, 3900, 3900, 3900, 3900, 3900, 3900, 3900);
+    const result = compareTimes(run({ timings: [suite('A', 7000)] }), baseline);
+    expect(result.status).toBe('ok');
+    expect(result.creptSuites).toEqual([{ name: 'A', ms: 7000, medianMs: 3900 }]);
   });
 });
 
@@ -134,6 +168,18 @@ describe('formatSummary', () => {
     const md = formatSummary(result);
     expect(md).toContain('a&#124;b &#60;script&#62;&#96;x&#96;');
     expect(md).not.toContain('<script>');
+  });
+});
+
+describe('formatSummary on a suite that crept up', () => {
+  it('names it apart from the flagged ones, with its name escaped', () => {
+    const at = (ms) => run({ timings: [suite('a|b', ms)] });
+    const md = formatSummary(
+      compareTimes(at(7000), [6600, 6400, 3900, 3900, 3900, 3900, 3900].map(at)),
+    );
+    expect(md).toContain('| a&#124;b | 7.0 s | 3.9 s | +3.1 s (+79%) |');
+    expect(md).toContain('Not flagged');
+    expect(md).not.toContain('| Slowest on main |');
   });
 });
 
