@@ -43,8 +43,9 @@ function getRowItemImageUrl(item as object, slotWidth as integer, posterHeight a
 
   ' Recordings: standalone items, not episodes of a series, so the episode image setting
   ' (show art vs episode art) does not apply. Use only the item's own images (no parent/series
-  ' inheritance), falling back from Primary to Thumb, then Backdrop.
+  ' inheritance), falling back from Primary to Thumb, then Backdrop, then the channel's logo.
   if item.type = "Recording"
+    if showsChannelLogo(item) then return channelLogoUrl(item, size)
     url = getItemImageUrl(item, "Primary", size)
     if url <> "" then return url
     url = getItemImageUrl(item, "Thumb", size)
@@ -72,14 +73,10 @@ function getRowItemImageUrl(item as object, slotWidth as integer, posterHeight a
     return getItemPosterUrl(item, size)
   end if
 
-  ' Program: portrait poster with inline channel art fallback
-  ' (channelId and channelPrimaryImageTag are fields on the Program item itself)
+  ' Program: portrait poster, then the channel's logo
   if item.type = "Program"
-    url = getItemPosterUrl(item, size)
-    if url = "" and isValidAndNotEmpty(item.channelId) and isValidAndNotEmpty(item.channelPrimaryImageTag)
-      url = ImageURL(item.channelId, "Primary", { tag: item.channelPrimaryImageTag, maxWidth: slotWidth, maxHeight: posterHeight })
-    end if
-    return url
+    if showsChannelLogo(item) then return channelLogoUrl(item, size)
+    return getItemPosterUrl(item, size)
   end if
 
   ' TvChannel: Primary image (channel logo stored as Primary, not Thumb/Backdrop)
@@ -138,6 +135,7 @@ end function
 ' @param useEpisodeImages - see getRowItemImageUrl
 ' @returns a RowItemArt value
 function getRowItemArt(item as object, slotWidth as integer, posterHeight as integer, usesHomeEpisodeArt = true as boolean, userSettings = invalid as object, useEpisodeImages = false as boolean) as string
+  if showsChannelLogo(item) then return RowItemArt.CHANNEL_LOGO
   if item.type <> "Episode" or not usesHomeEpisodeArt then return RowItemArt.STANDARD
   if posterHeight > slotWidth
     if isValid(getItemParentPosterSource(item)) then return RowItemArt.PARENT_POSTER
@@ -153,6 +151,20 @@ function getRowItemArt(item as object, slotWidth as integer, posterHeight as int
   return RowItemArt.STANDARD
 end function
 
+' Whether a program or recording shows its channel's logo: it has no picture of its own, and the
+' server sent the logo's tag, which a list request gets only by asking (programFields.TILE).
+function showsChannelLogo(item as object) as boolean
+  if item.type <> "Program" and item.type <> "Recording" then return false
+  if not isValidAndNotEmpty(item.channelId) or not isValidAndNotEmpty(item.channelPrimaryImageTag) then return false
+  if isValidAndNotEmpty(item.primaryImageTag) then return false
+  if item.type = "Program" then return not isValid(getItemParentPosterSource(item))
+  return not isValidAndNotEmpty(item.thumbImageTag) and not isValidAndNotEmpty(item.backdropImageTags)
+end function
+
+function channelLogoUrl(item as object, size as object) as string
+  return ImageURL(item.channelId, "Primary", { tag: item.channelPrimaryImageTag, maxWidth: size.width, maxHeight: size.height })
+end function
+
 ' Whether an item's image gets the unwatched blur, once the user has turned it on. The blur
 ' hides spoilers in an episode's own image. A poster or the series' wide art shows none.
 function shouldBlurRowItem(itemType as string, isWatched as boolean, art as string) as boolean
@@ -160,9 +172,10 @@ function shouldBlurRowItem(itemType as string, isWatched as boolean, art as stri
 end function
 
 ' Whether an item's image is fitted rather than cropped to the slot.
-' TvChannel logos may be any aspect ratio. Audio album art is square, which a portrait slot would
-' crop (for example, a mixed-content Playlist row). An episode's own image in a portrait slot is
-' wide, for the same reason. All other types fill the slot, since their images match its shape.
+' Channel logos may be any aspect ratio, on a channel's tile or a program's. Audio album art is
+' square, which a portrait slot would crop (for example, a mixed-content Playlist row). An
+' episode's own image in a portrait slot is wide, for the same reason. All other types fill the
+' slot, since their images match its shape.
 function isRowItemFitted(itemType as string, art as string) as boolean
-  return itemType = "TvChannel" or itemType = "Audio" or itemType = "Chapter" or art = RowItemArt.FITTED_OWN_IMAGE
+  return itemType = "TvChannel" or itemType = "Audio" or itemType = "Chapter" or art = RowItemArt.FITTED_OWN_IMAGE or art = RowItemArt.CHANNEL_LOGO
 end function

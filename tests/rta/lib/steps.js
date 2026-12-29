@@ -1101,6 +1101,24 @@ export function homeRow(snapshot, sectionId) {
 }
 
 /**
+ * `fields` of every tile in the row at `rowKeyPath`, as one object per tile: the row's count, then
+ * every field in one batch, so the tiles describe the same frame. `readMany` is `getVals` for a
+ * scene keyPath, such as Home's.
+ */
+export async function readRowTiles(rowKeyPath, fields, { readMany = getActiveVals } = {}) {
+  const [count] = await readMany([`${rowKeyPath}.getChildCount()`]);
+  if (!(count > 0)) return [];
+  const paths = [];
+  for (let col = 0; col < count; col++) {
+    for (const field of fields) paths.push(`${rowKeyPath}.${col}.${field}`);
+  }
+  const values = await readMany(paths);
+  return Array.from({ length: count }, (_, col) =>
+    Object.fromEntries(fields.map((field, i) => [field, values[col * fields.length + i]])),
+  );
+}
+
+/**
  * One field of every tile in some of Home's rows, in ONE batch, so every tile describes the
  * same frame.
  *

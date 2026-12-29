@@ -1,0 +1,36 @@
+import "pkg:/source/utils/misc.bs"
+
+' A recording in progress comes from the server with its channel's name and logo tag but no channel
+' id, which the logo's address needs. The recording's timer has the id.
+namespace recordingChannels
+
+  ' Whether any of these recordings needs its channel's id: it has no picture of its own, so its
+  ' tile shows the channel's logo.
+  '
+  ' @param items - BaseItemDto AAs from GET /LiveTv/Recordings
+  function areNeeded(items as object) as boolean
+    for each item in items
+      if not isValidAndNotEmpty(item.ChannelId) and isValidAndNotEmpty(item.ChannelPrimaryImageTag) and isValidAndNotEmpty(item.TimerId)
+        if not isValidAndNotEmpty(item.ImageTags) and not isValidAndNotEmpty(item.BackdropImageTags) then return true
+      end if
+    end for
+    return false
+  end function
+
+  ' Give each recording with no channel id the one its timer has.
+  '
+  ' @param items - as above, changed in place
+  ' @param timers - TimerInfoDto AAs from GET /LiveTv/Timers
+  sub fill(items as object, timers as object)
+    channelIds = {}
+    for each timer in timers
+      if isValidAndNotEmpty(timer.Id) then channelIds[timer.Id] = timer.ChannelId
+    end for
+    for each item in items
+      if not isValidAndNotEmpty(item.ChannelId) and isValidAndNotEmpty(item.TimerId)
+        item.ChannelId = channelIds[item.TimerId]
+      end if
+    end for
+  end sub
+
+end namespace

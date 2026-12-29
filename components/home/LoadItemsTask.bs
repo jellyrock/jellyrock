@@ -3,12 +3,14 @@ import "pkg:/source/api/apiPipeline.bs"
 import "pkg:/source/api/apiPool.bs"
 import "pkg:/source/api/apiResponse.bs"
 import "pkg:/source/api/items.bs"
+import "pkg:/source/constants/programFields.bs"
 import "pkg:/source/constants/timeouts.bs"
 import "pkg:/source/data/JellyfinDataTransformer.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/recordingChannels.bs"
 import "pkg:/source/utils/versionDisplay.bs"
 
 sub init()
@@ -98,8 +100,9 @@ sub loadItems()
     params["SortOrder"] = "Ascending"
     params["EnableTotalRecordCount"] = false
     ' ChildCount gives a collection or photo album tile its "N items" line, as in the details
-    ' Collections row; a list query returns it for those only when asked.
-    params["Fields"] = "MediaSourceCount,ChildCount"
+    ' Collections row; a list query returns it for those only when asked. ChannelImage gives a
+    ' program with no picture of its own its channel's logo.
+    params["Fields"] = "MediaSourceCount,ChildCount,ChannelImage"
 
     items = fetchRowItems(GetApi().BuildGetItemsByQueryRequest(params), "favorites")
     status = statusOf(items)
@@ -155,7 +158,7 @@ sub loadItems()
     params["imageTypeLimit"] = 1
     params["enableImageTypes"] = "Primary,Thumb,Backdrop"
     params["enableTotalRecordCount"] = false
-    params["fields"] = "ChannelInfo,PrimaryImageAspectRatio"
+    params["fields"] = programFields.TILE
 
     items = fetchRowItems(GetApi().BuildGetLiveTvRecommendedProgramsRequest(params), "onNow")
     status = statusOf(items)
@@ -173,11 +176,16 @@ sub loadItems()
     params["imageTypeLimit"] = 1
     params["enableImageTypes"] = "Primary,Thumb,Backdrop"
     params["enableTotalRecordCount"] = false
-    params["fields"] = "ChannelInfo,PrimaryImageAspectRatio"
+    params["fields"] = programFields.TILE
 
     items = fetchRowItems(GetApi().BuildGetLiveTvRecordingsRequest(params), "activeRecordings")
     status = statusOf(items)
     if isValid(items)
+      if recordingChannels.areNeeded(items)
+        ' With no answer the row still shows, its tiles without a logo.
+        timers = apiResponse.listFrom(fetchJson(GetApi().BuildGetLiveTvTimersRequest({ isActive: true }), "activeRecordingTimers"))
+        if isValid(timers) then recordingChannels.fill(items, timers)
+      end if
       for each item in items
         results.push(m.transformer.transformBaseItem(item))
       end for

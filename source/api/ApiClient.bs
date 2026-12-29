@@ -1105,6 +1105,13 @@ class ApiClient
     return m.validatedReq("GET", buildURL("/LiveTv/Timers/Defaults", { programId: programId }))
   end function
 
+  ' Build a request AA to list the Live TV recording timers, for use with fetchRes() or fetchJson().
+  ' @param params - Query parameters (isActive, channelId, etc.)
+  ' @returns Request AA: { method, url } or invalid if server URL not set
+  function BuildGetLiveTvTimersRequest(params = {} as object) as dynamic
+    return m.validatedReq("GET", buildURL("/LiveTv/Timers", params))
+  end function
+
   ' Build a request AA to create a Live TV recording timer, for use with fetchRes() or fetchJson().
   ' @param defaults - Timer defaults AA from BuildGetLiveTvTimerDefaultsRequest response
   ' @returns Request AA: { method, url, body, headers } or invalid if server URL not set
