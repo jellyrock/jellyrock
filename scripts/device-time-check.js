@@ -3,10 +3,14 @@
  *
  *   node scripts/device-time-check.js --run <runs.jsonl> --baseline <dir> [--summary <file>]
  *
- * It compares each Rooibos suite with its own median over the newest clean, passed
+ * It compares each Rooibos suite with its slowest time in the newest few clean, passed
  * `test:all` runs from `main` on the same device. A total alone flags added tests and
  * hides one suite doubling, so a suite is slow when it is both a few seconds and a
- * quarter over its median, and the total counts only the suites present on both sides.
+ * quarter over that time, and the total counts only the suites present on both sides.
+ *
+ * Merging a slower PR accepts its time: the first `main` run that has it raises the
+ * bar, so the next PR answers only for what it adds. The summary also compares with the
+ * median of the older runs and never flags on it, so a slow creep stays in view.
  *
  * The run record is untrusted: suite names come from the PR's code. The Markdown
  * escapes them, and the CI job prints the output inside `stop-commands`.
@@ -17,8 +21,11 @@ import path from 'node:path';
 import { selectBaseline } from './flake-baseline.js';
 import { readRuns, RUN_OUTCOMES } from './run-record.js';
 
+/** The runs a PR is held to. */
+export const NEWEST_RUNS = 3;
+/** The runs the creep report takes its medians over, and the fewest a suite needs. */
 export const BASELINE_RUNS = 10;
-export const MIN_BASELINE_RUNS = 5;
+export const MIN_MEDIAN_RUNS = 5;
 export const SUITE_FLOOR_MS = 3000;
 export const SUITE_RATIO = 1.25;
 export const TOTAL_RATIO = 1.1;
@@ -43,37 +50,47 @@ const median = (values) => {
   return sorted[Math.floor(sorted.length / 2)];
 };
 
+/** Each suite's times over the runs that have it. */
+function suiteTimes(runs) {
+  const times = new Map();
+  for (const t of runs.flatMap((r) => r.timings ?? [])) {
+    if (!times.has(t.name)) times.set(t.name, []);
+    times.get(t.name).push(t.ms);
+  }
+  return times;
+}
+
+const isSlow = (ms, base) => ms >= base + SUITE_FLOOR_MS && ms >= base * SUITE_RATIO;
+
+/** @param baseline - `main`'s runs, newest first, as `baselineRuns()` returns them */
 export function compareTimes(candidate, baseline) {
-  if (baseline.length < MIN_BASELINE_RUNS)
+  if (baseline.length < NEWEST_RUNS)
     return { status: 'no-baseline', baselineCount: baseline.length };
 
-  const samples = new Map();
-  for (const run of baseline) {
-    for (const t of run.timings ?? []) {
-      if (!samples.has(t.name)) samples.set(t.name, []);
-      samples.get(t.name).push(t.ms);
-    }
-  }
-  const medians = new Map();
-  for (const [name, values] of samples) {
-    if (values.length >= MIN_BASELINE_RUNS) medians.set(name, median(values));
-  }
+  const newest = suiteTimes(baseline.slice(0, NEWEST_RUNS));
+  const older = suiteTimes(baseline);
 
   const slowSuites = [];
+  const creptSuites = [];
   const newSuites = [];
-  const shared = { ms: 0, medianMs: 0 };
+  const shared = { ms: 0, mainMs: 0 };
   for (const t of candidate.timings ?? []) {
-    const known = medians.get(t.name);
-    if (known === undefined) {
+    if (!newest.has(t.name)) {
       newSuites.push(t);
       continue;
     }
+    const mainMs = Math.max(...newest.get(t.name));
     shared.ms += t.ms;
-    shared.medianMs += known;
-    const slow = t.ms >= known + SUITE_FLOOR_MS && t.ms >= known * SUITE_RATIO;
-    if (slow) slowSuites.push({ name: t.name, ms: t.ms, medianMs: known });
+    shared.mainMs += mainMs;
+    if (isSlow(t.ms, mainMs)) {
+      slowSuites.push({ name: t.name, ms: t.ms, mainMs });
+      continue;
+    }
+    const all = older.get(t.name);
+    if (all.length >= MIN_MEDIAN_RUNS && isSlow(t.ms, median(all)))
+      creptSuites.push({ name: t.name, ms: t.ms, medianMs: median(all) });
   }
-  const totalSlower = shared.ms >= shared.medianMs * TOTAL_RATIO;
+  const totalSlower = shared.ms >= shared.mainMs * TOTAL_RATIO;
 
   return {
     status: slowSuites.length || totalSlower ? 'slower' : 'ok',
@@ -81,7 +98,8 @@ export function compareTimes(candidate, baseline) {
     newestBaseline: baseline[0].startedAt,
     shared,
     totalSlower,
-    slowSuites: slowSuites.sort((a, b) => b.ms - b.medianMs - (a.ms - a.medianMs)),
+    slowSuites: slowSuites.sort((a, b) => b.ms - b.mainMs - (a.ms - a.mainMs)),
+    creptSuites: creptSuites.sort((a, b) => b.ms - b.medianMs - (a.ms - a.medianMs)),
     newSuites: newSuites.sort((a, b) => b.ms - a.ms),
   };
 }
@@ -96,39 +114,46 @@ const sec = (ms) => (ms / 1000).toFixed(1);
 const pct = (ms, base) => (base > 0 ? Math.round(((ms - base) / base) * 100) : 0);
 const signed = (n) => `${n >= 0 ? '+' : ''}${n}`;
 
+const suiteTable = (heading, suites, baseOf) => [
+  '',
+  `| Suite | This run | ${heading} | Change |`,
+  '| --- | --- | --- | --- |',
+  ...suites.map((s) => {
+    const base = baseOf(s);
+    return `| ${escapeCell(s.name)} | ${sec(s.ms)} s | ${sec(base)} s | +${sec(s.ms - base)} s (+${pct(s.ms, base)}%) |`;
+  }),
+];
+
 export function formatSummary(result) {
   const lines = ['### Device test time against main', ''];
   if (result.status === 'no-baseline') {
     lines.push(
-      `No baseline: ${result.baselineCount} clean passed \`test:all\` runs from \`main\` on this device, and the check needs ${MIN_BASELINE_RUNS}.`,
+      `No baseline: ${result.baselineCount} clean passed \`test:all\` runs from \`main\` on this device, and the check needs ${NEWEST_RUNS}.`,
     );
     return `${lines.join('\n')}\n`;
   }
   const { shared } = result;
   lines.push(
-    `Compared with ${result.baselineCount} clean passed \`test:all\` runs from \`main\` on this device, the newest started ${result.newestBaseline}.`,
+    `Compared with the slowest of the newest ${NEWEST_RUNS} clean passed \`test:all\` runs from \`main\` on this device, the newest started ${result.newestBaseline}.`,
     '',
-    `Suites in both: ${sec(shared.ms)} s against a median of ${sec(shared.medianMs)} s (${signed(pct(shared.ms, shared.medianMs))}%).${result.totalSlower ? ' Slower than the 10% limit.' : ''}`,
+    `Suites in both: ${sec(shared.ms)} s against ${sec(shared.mainMs)} s on \`main\` (${signed(pct(shared.ms, shared.mainMs))}%).${result.totalSlower ? ' Slower than the 10% limit.' : ''}`,
   );
   if (result.slowSuites.length) {
+    lines.push('', 'Suites at least 3 s and 25% slower than on `main`:');
+    lines.push(...suiteTable('Slowest on main', result.slowSuites, (s) => s.mainMs));
+  }
+  if (result.creptSuites.length) {
     lines.push(
       '',
-      'Suites at least 3 s and 25% over their median:',
-      '',
-      '| Suite | This run | Median | Change |',
-      '| --- | --- | --- | --- |',
+      `Not flagged: suites that far over their median across the newest ${result.baselineCount} runs. Most of the time is on \`main\` already.`,
     );
-    for (const s of result.slowSuites) {
-      lines.push(
-        `| ${escapeCell(s.name)} | ${sec(s.ms)} s | ${sec(s.medianMs)} s | +${sec(s.ms - s.medianMs)} s (+${pct(s.ms, s.medianMs)}%) |`,
-      );
-    }
+    lines.push(...suiteTable('Median', result.creptSuites, (s) => s.medianMs));
   }
   if (result.newSuites.length) {
     const total = result.newSuites.reduce((sum, t) => sum + t.ms, 0);
     lines.push(
       '',
-      `Suites with no baseline (new in this run, or in under ${MIN_BASELINE_RUNS} baseline runs), not compared: ${result.newSuites.length}, ${sec(total)} s in all.`,
+      `Suites with no baseline (in none of those ${NEWEST_RUNS} runs), not compared: ${result.newSuites.length}, ${sec(total)} s in all.`,
       '',
     );
     for (const t of result.newSuites.slice(0, 5))

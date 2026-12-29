@@ -14,7 +14,7 @@ related-files:
   - tests/scripts/unit/run-record.test.js
   - scripts/device-time-check.js
   - scripts/ci/device-time-baseline.sh
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-28
 ---
 
 # Device runs
@@ -95,10 +95,12 @@ In watch mode (`test:rta:tdd`) the window spans the whole session, so both the r
 
 ### The PR time check
 
-The `device-time` job in [`device-unit-tests.yml`](../../.github/workflows/device-unit-tests.yml) runs [`device-time-check.js`](../../scripts/device-time-check.js) on each PR. It compares each Rooibos suite in both runs with its median over the newest 10 clean passed `test:all` runs from `main` pushes on the same device, and fails a non-required check when a suite is slower than its limit or the suites in both sum to 10% over theirs. It never blocks the merge.
+The `device-time` job in [`device-unit-tests.yml`](../../.github/workflows/device-unit-tests.yml) runs [`device-time-check.js`](../../scripts/device-time-check.js) on each PR. It compares each Rooibos suite in both runs with its slowest time in the newest 3 clean passed `test:all` runs from `main` pushes on the same device, and fails a non-required check when a suite is slower than its limit or the suites in both sum to 10% over those times. It never blocks the merge.
 
-- **It compares per suite** because a total flags added tests and hides one suite doubling. A suite new in the run, or in under 5 baseline runs, is listed with its time and never flagged.
-- **The limits sit above the run-to-run wobble of `main`'s runs:** a suite is slow at 3 s and 25% over its median, the total at 10%. The measurement behind them is in the commit message.
+- **It compares per suite** because a total flags added tests and hides one suite doubling. A suite in none of those 3 runs is listed with its time and never flagged.
+- **The limits sit above the run-to-run wobble of `main`'s runs:** a suite is slow at 3 s and 25% over its slowest newest time, the total at 10%. The measurement behind them is in the commit message.
+- **Merging a slower PR accepts its time.** An expected slowdown turns its own PR red once, and the person merging decides. The first `main` run that has it raises the bar, so later PRs answer only for what they add. There is no label or list of accepted times to keep.
+- **Creep is reported, never flagged.** Several PRs can each add a little under the limit. The job summary names a suite that is over the same limits against its median across the newest 10 runs, and the PR that crosses that line is rarely the one that caused it.
 - **It runs from the base checkout on a GitHub-hosted runner.** The workflow is `pull_request_target`, so the job gets `main`'s copy of the scripts, and the token that reads other runs' artifacts never meets PR code. The PR's run record is data the PR's code wrote: suite names come from the PR, so the summary escapes them and the output runs inside `stop-commands`.
 
 ## The registry lifecycle
