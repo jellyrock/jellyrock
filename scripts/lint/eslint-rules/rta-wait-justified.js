@@ -610,6 +610,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // the program's row again: terminal. The empty cell a reload leaves lasts until the details
   // answer, which the spec holds back with a failRequests rule. Read 2026-12-28.
   '#scheduleGrid.content.overview',
+  // What the guide says over an empty grid (guide-voice-filter.spec.js). Schedule writes it when a
+  // first page comes back empty or failed, and clears it when the next page lands or a reload starts:
+  // terminal for an empty list. After a failure the retry replaces it, and the shortest delay
+  // before that is backoff.bs's first step. Read 2026-12-29.
+  '#gridMessage.text',
   // The scene's favorite counter, read off the scene (guide-favorites.spec.js). In the app only
   // favorites.request() writes it, and the spec's own ODC write models that toggle; both only
   // raise it, so a "higher than" predicate stays true once true: terminal. Read 2026-11-30.

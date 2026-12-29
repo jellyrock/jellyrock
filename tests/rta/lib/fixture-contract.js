@@ -52,6 +52,11 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   'tests/rta/specs/guide-record-series.spec.js': [
     "Record Series keeps the program's details and the highlighted button while the guide reloads",
   ],
+  'tests/rta/specs/guide-voice-filter.spec.js': [
+    'a channel name or a program on soon keeps only the channels that match',
+    'a search that matches nothing says so, and "All" lists every channel again',
+    'a program search the server fails is tried again, and never reads as no match',
+  ],
   'tests/rta/specs/header-strip.spec.js': [
     'a sort change keeps the letter picked on the rail',
     'the TV guide shows the Filter chip only, and names the focused program',
@@ -394,6 +399,21 @@ export function readFavoriteTypes() {
   if (types.length === 0)
     throw new Error('source/constants/itemTypeOrder.bs declares no `const FAVORITES = [ ... ]`');
   return types;
+}
+
+// How far ahead a program may start and still keep its channel in a voice search of the TV guide,
+// in seconds: guideVoice.SOON_S. A spec reads it here instead of keeping its own copy.
+export function readGuideSoonSeconds() {
+  const source = fs.readFileSync(
+    new URL('../../../source/utils/guideVoice.bs', import.meta.url),
+    'utf8',
+  );
+  const seconds = Number(/const SOON_S = (\d+)/.exec(source)?.[1]);
+  if (!(seconds > 0))
+    throw new Error(
+      'source/utils/guideVoice.bs declares no `const SOON_S = <n>` with a positive number',
+    );
+  return seconds;
 }
 
 // The most items one search read asks for, so the most one row shows: SearchTask's

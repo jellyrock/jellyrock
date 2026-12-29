@@ -75,8 +75,12 @@ end sub
 sub onChannelUpdated()
   if not isValid(m.top.channel)
     m.top.summary = { title: "", metadata: [] }
+    m.image.uri = ""
+    m.favorite.visible = false
+    m.noInfoView.visible = false
   else
     if not isValid(m.top.programDetails)
+      m.noInfoView.visible = true
       m.top.summary = { title: m.top.channel.Title, metadata: [] }
       m.image.uri = getItemImageUrl(m.top.channel, "Primary", imageSize.POSTER_MD)
     end if
@@ -105,7 +109,6 @@ sub onProgramUpdated()
   if not isValid(prog)
     onChannelUpdated()
     m.detailsView.visible = "false"
-    m.noInfoView.visible = "true"
     return
   end if
 

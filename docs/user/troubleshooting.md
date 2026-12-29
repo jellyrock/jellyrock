@@ -42,6 +42,7 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 
 ## Live TV and recordings
 
+- [No results for in the guide](features/live-tv.md#troubleshooting)
 - [No schedule information in the guide](features/live-tv.md#troubleshooting)
 - [Schedule unavailable in the guide](features/live-tv.md#troubleshooting)
 - [A recording won't schedule or cancel](features/live-tv.md#troubleshooting)

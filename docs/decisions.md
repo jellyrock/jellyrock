@@ -3791,6 +3791,16 @@ The side-effect task owns the wait (`SubmitSideEffect(req, sendAfterMs)`, `sideE
 
 Ruled out: a timer in the player host, which is destroyed with the player and so covers only an item change inside it; a new app-wide node with a timer, a component and a global field for one use; sending the stop-encoding request at once, which comes before the restart it is meant to end; and a recovery only in the server, which this app cannot ship to the servers its viewers run.
 
+## decision-id: guide-voice-search-window
+
+**date**: 2026-12-29
+**status**: accepted
+**related-files**: `source/utils/guideVoice.bs`, `components/liveTv/LoadChannelsTask.bs`, `components/liveTv/schedule.bs`
+
+A voice search in the TV guide keeps the channels it names, by name or number, and the channels with a matching program on now or starting within 2 hours (`guideVoice.SOON_S`). The app matches the titles itself, because the server's schedule request (`/LiveTv/Programs`) takes no search term and ignores one, but does honor a time window. Two hours is about what the guide shows without scrolling, so a viewer can see why each channel is listed. The Search screen finds programs that air later.
+
+Ruled out: the whole week of programs, because a common word is then on nearly every channel and the filter hides nothing; programs on now only, because it misses what is about to start; and the server's item search (`/Items`), which does match titles but ignored every date filter tried on Jellyfin 12.4, so it also returns programs that have ended. Measured 2026-12-29 on a generated guide of 500 channels, "football" kept all 500 over the week, 89 to 109 within 2 hours and 27 to 51 on now only, depending on the hour. Reopen if the server's schedule request gains a search term.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

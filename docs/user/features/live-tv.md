@@ -21,6 +21,8 @@ Watch the live channels your Jellyfin server offers, see what's on now and later
 2. Use the tabs at the top of the screen to switch between **Channels**, a grid of channel logos, and **TV Guide**, a schedule of every channel.
 3. On either tab, **Filter** in the row under the tabs narrows the list to your favorite channels.
 
+With a Roku voice remote, you can also narrow the TV guide by speaking while it is open. Say a channel's name or number, or the name of a program. The guide lists the channels that match, and the channels showing that program now or within the next two hours. Say **all** to see every channel again. To find a program that airs later, use [Search](search.md).
+
 When you add a channel to your favorites or take it off, from its page or by asking your voice remote to like it while it plays, the TV guide shows the change when you come back. Your place stays on that channel, or on the same row if the channel has left a Favorites list, at the time you had scrolled to.
 
 When you come back to the TV guide after the program you were on has ended, for example after a long time watching a channel, the guide moves to what is on now, or to what comes on next if that channel has nothing on. On a channel without guide information, the guide moves to the current time. A program that is still airing or has not started stays where you left it.
@@ -70,6 +72,7 @@ Both are part of the standard Home arrangement. By default Home follows your web
 
 ## Troubleshooting
 
+- **"No results for"** in the guide. No channel matches what you said, and no program on now or within the next two hours does. Say **all** to see every channel again.
 - **"No schedule information"** in the guide. Your server has no guide data for that channel at that time. Ask your server's admin to check its guide data.
 - **"Schedule unavailable"** in the guide. JellyRock couldn't load the schedule from your server. It tries again by itself.
 - **A recording won't schedule or cancel.** JellyRock says "Failed to schedule recording" or "Failed to cancel recording". Your server refused the change or couldn't be reached. Check that your account may manage recordings, then try again.

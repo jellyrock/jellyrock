@@ -47,16 +47,17 @@
   rta: [tests/rta/specs/guide-favorites.spec.js]
 
 - id: guide-voice-filter
-  sees: Say a channel's name to find it in the guide
-  page:
-    owed: No page covers it
+  sees: Say a channel or a program to list only the channels that match in the guide
+  page: live-tv
   fixture: [live-tv-guide]
   screens:
     owed: No registry screen shows it
   unit:
-    owed: No spec covers a voice search in the guide
-  rta:
-    owed: The voice tests use a movie library only
+    [
+      tests/source/unit/utils/guideVoice.spec.bs,
+      tests/source/unit/components/liveTv/ProgramDetailsEmpty.spec.bs,
+    ]
+  rta: [tests/rta/specs/guide-voice-filter.spec.js]
 
 - id: channel-page
   sees: A channel's page with what is on now and a row of what is up next
