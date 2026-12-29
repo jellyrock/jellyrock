@@ -34,6 +34,12 @@ export const guide = Object.freeze({
   focused: focusIn('#scheduleGrid'),
   /** How many channels the guide holds. */
   channels: (predicate) => fieldIs('#scheduleGrid.content.getChildCount()', predicate),
+  /** What the guide says over an empty grid: no match, no favorites, or a schedule that failed. */
+  message: (predicate) => fieldIs('#gridMessage.text', predicate),
+  /** Whether that message shows, read once. */
+  async isMessageShown() {
+    return (await read({ shown: '#gridMessage.visible' })).shown;
+  },
   /** The row the guide has focused. */
   channel: (predicate) => fieldIs('#scheduleGrid.channelFocused', predicate),
   /** The time at the guide's left edge, in seconds. */

@@ -1019,9 +1019,11 @@ class ApiClient
     return m.validatedReq("GET", buildURL("/livetv/channels", params))
   end function
 
-  ' Build a request AA for GetLiveTVPrograms (full EPG search), for use with fetchRes() or fetchJson().
+  ' Build a request AA for GetLiveTVPrograms, for use with fetchRes() or fetchJson().
   ' Mirrors GetLiveTVPrograms(): applies injectDefaults.
-  ' @param params - Query parameters (SearchTerm, Limit, etc.)
+  ' The endpoint takes no search term, and ignores one: programs are searched by name through
+  ' BuildGetItemsByQueryRequest, with LiveTvProgram as the item type.
+  ' @param params - Query parameters (channelIds, minEndDate, maxStartDate, limit, etc.)
   ' @returns Request AA: { method, url } or invalid if server URL not set
   function BuildGetLiveTVProgramsRequest(params = {} as object) as dynamic
     mergedParams = m.injectDefaults(params)

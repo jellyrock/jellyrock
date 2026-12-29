@@ -2,10 +2,12 @@ import "pkg:/source/api/ApiClient.bs"
 import "pkg:/source/api/apiPool.bs"
 import "pkg:/source/api/apiPromise.bs"
 import "pkg:/source/data/JellyfinDataTransformer.bs"
+import "pkg:/source/GridView/gridQuery.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/backoff.bs"
 import "pkg:/source/utils/guidePrograms.bs"
+import "pkg:/source/utils/guideVoice.bs"
 import "pkg:/source/utils/liveTv.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/paging.bs"
@@ -29,6 +31,7 @@ sub init()
   m.log = new log.Logger("Schedule")
   m.EPGLaunchCompleteSignaled = false
   m.scheduleGrid = m.top.findNode("scheduleGrid")
+  m.gridMessage = m.top.findNode("gridMessage")
   m.detailsPane = m.top.findNode("detailsPane")
 
   m.detailsPane.observeField("shouldWatchSelectedChannel", "onWatchChannelSelected")
@@ -158,6 +161,8 @@ sub reloadChannels()
   m.refocusProgram = invalid
   resetPrograms()
   m.scheduleGrid.content = createObject("roSGNode", "ContentNode")
+  ' The spinner takes the place of what an empty or failed list said
+  showGridMessage("")
   beginChannelsWait()
   runChannelsPage(0)
 end sub
@@ -270,15 +275,19 @@ sub onChannelsLoaded(event as object)
     return
   end if
   m.channelPageFailure = invalid
-  ' After a failed first page the grid's loading message says the schedule is unavailable
-  if m.scheduleGrid.loadingDataText <> m.textLoading then m.scheduleGrid.loadingDataText = m.textLoading
+  showGridMessage("")
 
   if channels.count() = 0 and isFirstPage
-    ' No channels at all: end the wait and restore focus so user can navigate back
+    ' No channels at all: say so over the grid, take the last program off the pane and its count
+    ' off the strip, and restore focus so the viewer can move on
     m.channelsComplete = true
     m.refocus = invalid
     endChannelsWait()
+    m.channelTotal = 0
+    onProgramFocused()
+    publishFocusedSummary()
     m.scheduleGrid.showLoadingDataFeedback = false
+    showGridMessage(guideVoice.emptyText(m.channelQuery.searchTerm, m.channelQuery.filter = gridQuery.FAVORITES_VALUE))
     if hostAllowsLoadFocus() then m.scheduleGrid.setFocus(true)
     return
   end if
@@ -394,6 +403,14 @@ function focusProgramAt(pending as object) as boolean
   return true
 end function
 
+' Says `text` in the middle of a grid with no rows, or nothing for "". A label of the guide's own,
+' because the firmware draws the grid's loadingDataText too dark to read on the app's background and
+' has no field for its color.
+sub showGridMessage(text as string)
+  m.gridMessage.text = text
+  m.gridMessage.visible = text <> ""
+end sub
+
 ' A failed channel page is not the end of the list: keep the rows already here and fetch the
 ' same page again after a backoff delay (scheduleRetry).
 sub onChannelPageFailed(startIndex as integer)
@@ -406,8 +423,8 @@ sub onChannelPageFailed(startIndex as integer)
 
   if startIndex = 0
     ' Nothing to show yet: say so over the whole grid in place of the spinner
-    m.scheduleGrid.loadingDataText = m.textUnavailable
-    m.scheduleGrid.showLoadingDataFeedback = true
+    m.scheduleGrid.showLoadingDataFeedback = false
+    showGridMessage(m.textUnavailable)
     endChannelsWait()
     if hostAllowsLoadFocus() then m.scheduleGrid.setFocus(true)
   end if
@@ -1057,6 +1074,7 @@ sub onDestroy()
   ' Clear node references
   m.detailsPane = invalid
   m.scheduleGrid = invalid
+  m.gridMessage = invalid
   m.gridMoveAnimation = invalid
   m.gridMoveAnimationPosition = invalid
   m.retryTimer = invalid

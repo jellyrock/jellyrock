@@ -1,0 +1,107 @@
+import "pkg:/source/utils/guideVoice.bs"
+
+namespace tests
+
+  @suite("guideVoice - which channels a voice search keeps in the TV guide")
+  class GuideVoiceTests extends tests.BaseTestSuite
+
+    private channels as object
+
+    protected override function setup()
+      super.setup()
+    end function
+
+    protected override sub beforeEach()
+      super.beforeEach()
+      m.channels = [
+        { id: "a", name: "Sports One", channelNumber: "1" },
+        { id: "b", name: "City Television", channelNumber: "12" },
+        { id: "c", name: "Arts Three", channelNumber: "3" }
+      ]
+    end sub
+
+    private function idsFor(searchTerm as string, programs = [] as object) as object
+      ids = []
+      for each channel in guideVoice.channelsFor(m.channels, searchTerm, programs)
+        ids.push(channel.id)
+      end for
+      return ids
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("channelsFor()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("keeps only the channels whose name or number holds the spoken words, in any case")
+    @params("three", ["c"])
+    @params("CITY", ["b"])
+    @params("1", ["a", "b"])
+    @params("12", ["b"])
+    function _(searchTerm as string, expected as object)
+      m.assertEqual(m.idsFor(searchTerm), expected)
+    end function
+
+    @it("keeps nothing when no name, number or program matches")
+    function _()
+      m.assertEqual(m.idsFor("football", [{ Name: "Evening News", ChannelId: "a" }]), [])
+    end function
+
+    @it("keeps a channel with a matching program, and not one with another program")
+    function _()
+      programs = [
+        { Name: "Evening News", ChannelId: "a" },
+        { Name: "Football Tonight", ChannelId: "b" }
+      ]
+      m.assertEqual(m.idsFor("football", programs), ["b"])
+    end function
+
+    @it("lists the channels it names first, then the others in the guide's order, each once")
+    function _()
+      programs = [
+        { Name: "Three Wishes", ChannelId: "b" },
+        { Name: "Three Wishes", ChannelId: "a" },
+        { Name: "Three Wishes", ChannelId: "a" },
+        { Name: "Three Wishes", ChannelId: "c" }
+      ]
+      m.assertEqual(m.idsFor("three", programs), ["c", "a", "b"])
+    end function
+
+    @it("ignores a program without a name or a channel, and one on a channel that is not listed")
+    function _()
+      programs = [
+        { ChannelId: "a" },
+        { Name: "Football Tonight" },
+        { Name: "Football Tonight", ChannelId: "not listed" }
+      ]
+      m.assertEqual(m.idsFor("football", programs), [])
+    end function
+
+    @it("reads a channel without a number")
+    function _()
+      m.channels.push({ id: "d", name: "Radio" })
+      m.assertEqual(m.idsFor("radio"), ["d"])
+      m.assertEqual(m.idsFor("9"), [])
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("emptyText()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("names the search when one is in force, on the Favorites filter too")
+    @params(false)
+    @params(true)
+    function _(isFavorites as boolean)
+      text = guideVoice.emptyText(" football ", isFavorites)
+      m.assertEqual(text, translate(translationKeys.MessageNoResultsFor, ["football"]))
+      m.assertTrue(text.Instr("football") >= 0, "the message names the search")
+    end function
+
+    @it("says there are no favorites on the Favorites filter, and no items without one")
+    function _()
+      m.assertEqual(guideVoice.emptyText("", true), translate(translationKeys.LabelNoFavoritesYet))
+      m.assertEqual(guideVoice.emptyText("", false), translate(translationKeys.LabelNoItems))
+    end function
+
+  end class
+
+end namespace

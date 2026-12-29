@@ -4,6 +4,7 @@ import "pkg:/source/api/image.bs"
 import "pkg:/source/data/JellyfinDataTransformer.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/translationKeys.bs"
+import "pkg:/source/utils/guideVoice.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/translate.bs"
 
@@ -38,7 +39,7 @@ sub loadChannels()
   }
 
   if hasSearch
-    ' Fetch all channels for client-side name filtering (no pagination)
+    ' Every channel in one request: filterByVoiceSearch chooses among them all
     m.log.info("loadChannels: fetching all via /LiveTv/Channels (voice search)", "searchTermLength", Len(searchTerm))
   else
     ' Normal paginated load
@@ -101,9 +102,11 @@ sub loadChannels()
     end for
   end if
 
-  ' Voice search: client-side filter by channel name/number + program name search
   if hasSearch and results.count() > 0
-    results = filterByVoiceSearch(results, searchTerm, timer)
+    kept = filterByVoiceSearch(results, searchTerm)
+    ok = isValid(kept)
+    results = ok ? kept : []
+    m.top.totalRecordCount = results.count()
   end if
 
   m.log.info("loadChannels: result", "ok", ok, "channelCount", results.Count())
@@ -111,58 +114,36 @@ sub loadChannels()
   m.top.channels = results
 end sub
 
-' Filters channels by voice search term using two strategies:
-' 1) Client-side match on channel name and channel number
-' 2) Server-side /LiveTv/Programs search to find channels airing matching content
-' Results are merged and deduplicated.
+' The channels a voice search keeps (guideVoice.channelsFor). The server's schedule request takes
+' no search term, so it is asked for the programs on now or starting soon, and their titles are
+' matched here.
 ' @param channels - Array of transformed channel nodes
 ' @param searchTerm - Trimmed, non-empty voice search text
-' @param timer - Running roTimespan for elapsed logging
-' @returns Filtered array of channel nodes
-function filterByVoiceSearch(channels as object, searchTerm as string, timer as object) as object
-  lowerSearch = LCase(searchTerm)
-
-  ' Build a lookup of all channels by ID for merging program results
-  channelById = {}
-  for each node in channels
-    channelById[node.id] = node
-  end for
-
-  ' 1) Filter channels by name/number substring match
-  filtered = []
-  matchedIds = {}
-  for each node in channels
-    nameMatch = LCase(node.name).Instr(lowerSearch) >= 0
-    numberMatch = isValidAndNotEmpty(node.channelNumber) and node.channelNumber.Instr(searchTerm) >= 0
-    if nameMatch or numberMatch
-      filtered.push(node)
-      matchedIds[node.id] = true
-    end if
-  end for
-  m.log.info("filterByVoiceSearch: channel name/number matches", "count", filtered.count())
-
-  ' 2) Search programs to find channels airing matching content
-  programParams = {
-    SearchTerm: searchTerm,
-    Limit: 100,
-    UserId: m.global.user.id
+' @returns The channels to list, or invalid when none is named and the programs did not load, which
+'   does not mean that nothing matched
+function filterByVoiceSearch(channels as object, searchTerm as string) as dynamic
+  now = CreateObject("roDateTime")
+  soon = CreateObject("roDateTime")
+  soon.FromSeconds(now.AsSeconds() + guideVoice.SOON_S)
+  params = {
+    UserId: m.global.user.id,
+    MinEndDate: now.ToISOString(),
+    MaxStartDate: soon.ToISOString(),
+    EnableImages: false,
+    EnableTotalRecordCount: false,
+    EnableUserData: false
   }
-  programRes = fetchRes(GetApi().BuildGetLiveTVProgramsRequest(programParams), "liveTvPrograms")
 
-  programElapsed = timer.TotalMilliseconds()
-  m.log.info("filterByVoiceSearch: program search completed", "elapsed_ms", programElapsed, "ok", isValid(programRes) and programRes.ok)
+  timer = CreateObject("roTimespan")
+  res = fetchRes(GetApi().BuildGetLiveTvScheduleRequest(params), "liveTvVoicePrograms")
+  ok = isValid(res) and res.ok and isValid(res.json) and isValid(res.json.Items)
+  programs = []
+  if ok then programs = res.json.Items
+  fetchedMs = timer.TotalMilliseconds()
 
-  if isValid(programRes) and programRes.ok and isValid(programRes.json) and isValid(programRes.json.Items)
-    for each program in programRes.json.Items
-      channelId = program.ChannelId ?? ""
-      if channelId <> "" and not matchedIds.DoesExist(channelId) and channelById.DoesExist(channelId)
-        filtered.push(channelById[channelId])
-        matchedIds[channelId] = true
-      end if
-    end for
-    m.log.info("filterByVoiceSearch: total after program merge", "count", filtered.count())
-  end if
-
-  m.top.totalRecordCount = filtered.count()
-  return filtered
+  kept = guideVoice.channelsFor(channels, searchTerm, programs)
+  m.log.info("filterByVoiceSearch: programs fetched", "ok", ok, "count", programs.count(), "elapsed_ms", fetchedMs)
+  m.log.info("filterByVoiceSearch: matched", "channels", kept.count(), "elapsed_ms", timer.TotalMilliseconds() - fetchedMs)
+  if not ok and kept.count() = 0 then return invalid
+  return kept
 end function

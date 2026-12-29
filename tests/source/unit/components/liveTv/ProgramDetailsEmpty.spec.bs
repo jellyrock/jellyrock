@@ -1,0 +1,65 @@
+namespace tests
+
+  ' The guide can end up with no channels, when a voice search or the Favorites filter matches none.
+  ' Nothing of the last program may stay on the pane then.
+  @suite("ProgramDetails - a guide with no channels")
+  class ProgramDetailsEmptyTests extends tests.BaseTestSuite
+
+    private pane as object
+
+    protected override sub beforeEach()
+      super.beforeEach()
+      m.pane = CreateObject("roSGNode", "ProgramDetails")
+      m.pane.channel = m.item("channel")
+    end sub
+
+    protected override sub afterEach()
+      m.pane = invalid
+      super.afterEach()
+    end sub
+
+    private function item(id as string) as object
+      node = CreateObject("roSGNode", "JellyfinBaseItem")
+      node.id = id
+      node.title = id
+      node.isFavorite = true
+      node.primaryImageTag = "tag"
+      return node
+    end function
+
+    private function shown() as object
+      return {
+        picture: m.pane.findNode("image").uri <> "",
+        favorite: m.pane.findNode("favorite").visible,
+        noSchedule: m.pane.findNode("noInformation").visible,
+        title: m.pane.summary.title
+      }
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("channel")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("shows a channel without programs, and says it has no schedule information")
+    function _()
+      m.assertEqual(m.shown(), { picture: true, favorite: true, noSchedule: true, title: "channel" })
+    end function
+
+    @it("clears the pane when there is no channel")
+    function _()
+      m.pane.channel = invalid
+
+      m.assertEqual(m.shown(), { picture: false, favorite: false, noSchedule: false, title: "" })
+    end function
+
+    @it("shows a channel without programs again after an empty guide")
+    function _()
+      m.pane.channel = invalid
+      m.pane.channel = m.item("channel")
+
+      m.assertEqual(m.shown(), { picture: true, favorite: true, noSchedule: true, title: "channel" })
+    end function
+
+  end class
+
+end namespace

@@ -7,6 +7,8 @@
     <ProgramDetails id="detailsPane" focusable="true" />
 
     <JRTimeGrid id="scheduleGrid" translation="[0,531]" />
+    <!-- What an empty grid says (showGridMessage), in the middle of its rows -->
+    <LabelPrimaryLarge id="gridMessage" isBold="true" width="1920" horizAlign="center" vertAlign="center" height="64" translation="[0,790]" visible="false" />
     <!-- Retries a failed channel page or program block when its backoff delay is up -->
     <Timer id="retryTimer" repeat="false" />
     <Animation id="gridMoveAnimation" duration="1" repeat="false" easeFunction="outQuad">

@@ -1,0 +1,53 @@
+import "pkg:/source/translationKeys.bs"
+import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/translate.bs"
+
+' Which channels the TV guide keeps for a voice search: those the spoken words name, and those
+' with a program on now or starting soon whose title holds them. Pure decisions only:
+' LoadChannelsTask does the fetching.
+namespace guideVoice
+
+  ' How far ahead a program may start and still keep its channel (seconds): about what the guide
+  ' shows without scrolling, so the viewer can see why each channel is listed. Over a whole week
+  ' a common word is on nearly every channel, and the filter would hide nothing.
+  const SOON_S = 7200 ' 2 h
+
+  ' The channels to list: the ones named first, then the ones with a matching program, each group
+  ' in the order the guide had them.
+  '
+  ' @param channels - the guide's channels, each with `id`, `name` and `channelNumber`
+  ' @param searchTerm - what the viewer said, trimmed and not empty
+  ' @param programs - the programs on now or starting soon, as the server sent them
+  ' @return the channels to keep
+  function channelsFor(channels as object, searchTerm as string, programs as object) as object
+    spoken = LCase(searchTerm)
+    showing = {}
+    for each program in programs
+      if LCase(textOrEmpty(program.Name)).Instr(spoken) >= 0 then showing[textOrEmpty(program.ChannelId)] = true
+    end for
+
+    named = []
+    others = []
+    for each channel in channels
+      if LCase(textOrEmpty(channel.name)).Instr(spoken) >= 0 or textOrEmpty(channel.channelNumber).Instr(spoken) >= 0
+        named.push(channel)
+      else if showing.DoesExist(channel.id)
+        others.push(channel)
+      end if
+    end for
+    named.append(others)
+    return named
+  end function
+
+  ' What a guide with no channels says.
+  '
+  ' @param searchTerm - the voice search in force, "" for none
+  ' @param isFavorites - whether the guide lists only favorites
+  function emptyText(searchTerm as string, isFavorites as boolean) as string
+    spoken = searchTerm.trim()
+    if spoken <> "" then return translate(translationKeys.MessageNoResultsFor, [spoken])
+    if isFavorites then return translate(translationKeys.LabelNoFavoritesYet)
+    return translate(translationKeys.LabelNoItems)
+  end function
+
+end namespace

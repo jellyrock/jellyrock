@@ -22,11 +22,12 @@ export const rtaInclude = (env) => (env.RTA_PROBE_FILE ? [env.RTA_PROBE_FILE] : 
 export const RTA_AREAS = [
   {
     name: 'Live TV',
-    roots: ['components/liveTv/', 'source/utils/guidePrograms.bs'],
+    roots: ['components/liveTv/', 'source/utils/guidePrograms.bs', 'source/utils/guideVoice.bs'],
     specs: [
       'go-to-live',
       'guide-favorites',
       'guide-record-series',
+      'guide-voice-filter',
       'on-now',
       'recordings',
       'search-programs',
