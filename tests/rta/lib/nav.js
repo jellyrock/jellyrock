@@ -24,6 +24,9 @@ import {
   recentSearchTerms,
 } from './jellyfin.js';
 import { filmInCollection, filmWith, showWithMostSeasons } from './detail-content.js';
+import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
+import { seriesOnNow, voiceMatches } from './live-tv.js';
+import { arrange } from './arrange.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -67,6 +70,9 @@ import {
   readReadiness,
   readHomeRows,
   readHomeTiles,
+  readRowTiles,
+  waitHomeRows,
+  homeRow,
 } from './steps.js';
 import { focusIn, type } from './verbs.js';
 
@@ -1388,6 +1394,144 @@ export async function navTvGuide(ctx) {
   });
 }
 
+/** Down or Up in the TV guide to the row of the channel `channelId`. */
+async function walkGuideTo(channelId) {
+  const count = await getActiveVal('#scheduleGrid.content.getChildCount()');
+  const ids = await getActiveVals(
+    Array.from({ length: count }, (_, i) => `#scheduleGrid.content.${i}.id`),
+  );
+  await scrollFocus({
+    keyPath: '#scheduleGrid.channelFocused',
+    target: ids.indexOf(channelId),
+    forwardKey: ecp.Key.Down,
+    backKey: ecp.Key.Up,
+    read: getActiveVal,
+    label: `the guide on channel ${channelId}`,
+    timeout: 15000,
+  });
+}
+
+/** TV guide -> the series on now -> its details, with focus on View Channel. */
+export async function navGuideProgram(ctx) {
+  await navTvGuide(ctx);
+  const program = await seriesOnNow(ctx.session);
+  await walkGuideTo(program.ChannelId);
+  await waitFor('#overview.text', (text) => text === program.Overview, {
+    label: `the details of ${program.Name}`,
+    timeout: 20000,
+    read: getActiveVal,
+  });
+  await press(ecp.Key.Ok);
+  await waitFocusInside('#viewChannelButton', { label: 'View Channel', timeout: 15000 });
+}
+
+/** TV guide -> its Filter menu -> Favorites, with focus back in the guide. */
+export async function navGuideFavorites(ctx) {
+  await navTvGuide(ctx);
+  await openLibraryChipMenu('filter');
+  // Favorites is the menu's one row
+  await pickListDialogRow(0, 'Favorites');
+  await waitFor('#scheduleGrid.content.getChildCount()', (n) => n === ctx.favoriteChannels.length, {
+    label: 'the guide listing the favorite channels',
+    timeout: 30000,
+    read: getActiveVal,
+  });
+  await press(ecp.Key.Back);
+  await waitDialogClosed('the Filter menu after Favorites');
+  await waitFocusInside('#scheduleGrid', {
+    label: 'the guide after Favorites',
+    timeout: 20000,
+    action: resendUntilFocusInside(ecp.Key.Down, '#scheduleGrid'),
+  });
+}
+
+/**
+ * TV guide -> a voice search in it. The firmware writes the spoken words to the voice box, so
+ * `arrange` stands in for it.
+ */
+export async function navGuideVoiceSearch(ctx) {
+  await navTvGuide(ctx);
+  const words = resolveProgramsQuery();
+  const { length } = await voiceMatches(ctx.session, words, readGuideSoonSeconds() * 1000);
+  await arrange('#VoiceBox.text', words, { from: 'scene' });
+  await waitFor('#headerStrip.#narrowedBy.text', (text) => text === `Filtered by: ${words}`, {
+    label: `the guide narrowed to "${words}"`,
+    timeout: 30000,
+    read: getActiveVal,
+  });
+  // The strip names the words before the guide has loaded again, so wait for its channels too
+  await waitFor('#scheduleGrid.content.getChildCount()', (n) => n === length, {
+    label: `the guide listing the channels for "${words}"`,
+    timeout: 30000,
+    read: getActiveVal,
+  });
+  await waitFor('#headerStrip.#count.text', (text) => text === `1 of ${length}`, {
+    label: `the strip counting the channels for "${words}"`,
+    timeout: 30000,
+    read: getActiveVal,
+  });
+}
+
+/** Live TV library -> its Channels tab -> the page of the channel that has a series on now. */
+export async function navChannelPage(ctx) {
+  const { ChannelId } = await seriesOnNow(ctx.session);
+  await navLibrary('livetv')(ctx);
+  await openFirstGridTileDetail('channel', { itemId: ChannelId });
+}
+
+/** The tile fields of Home's row `sectionId`, once it holds an item of `type`: its index and ids. */
+async function homeRowIds(sectionId, type) {
+  const { rows } = await waitHomeRows((snap) => homeRow(snap, sectionId)?.firstType === type, {
+    label: `Home's ${sectionId} row`,
+  });
+  const row = rows.findIndex((r) => r.sectionId === sectionId);
+  const tiles = await readRowTiles(`${await homeListId()}.content.${row}`, ['id'], {
+    readMany: getVals,
+  });
+  return { row, ids: tiles.map(({ id }) => id) };
+}
+
+/** Home -> its row `sectionId`, whose tiles are of `type`, with focus on its first tile. */
+export const navHomeRow = (sectionId, type) => async () => {
+  const { row } = await homeRowIds(sectionId, type);
+  await focusHomeRow(row, sectionId);
+};
+
+/** Home -> the tile of `itemId` in the row `sectionId` -> its page. */
+async function openHomeTile(sectionId, type, itemId) {
+  const { row, ids } = await homeRowIds(sectionId, type);
+  const col = ids.indexOf(itemId);
+  if (col < 0) {
+    throw await diagnosedError(`Home's ${sectionId} row has no tile for ${itemId}`, {
+      kind: FAILURE_KINDS.LISTING_MISMATCH,
+      label: `Home's ${sectionId} row`,
+      observed: { wanted: itemId, ids },
+    });
+  }
+  await walkHomeRowsTo(await homeListId(), { row, col }, sectionId);
+  await press(ecp.Key.Ok);
+  await waitFor('#extrasGrid.parentId', (id) => id === itemId, {
+    label: `the page of ${itemId}`,
+    timeout: 20000,
+    read: getActiveVal,
+  });
+  await waitFocusInside('#buttons', { label: `the page of ${itemId}: its buttons` });
+  await waitSettled({ component: 'itemDetails', label: 'the item details settled' });
+}
+
+/** Home -> On Now -> the page of the series on now. */
+export async function navProgramPage(ctx) {
+  await openHomeTile('livetv', 'Program', (await seriesOnNow(ctx.session)).Id);
+}
+
+/** Home -> Active Recordings -> the page of the recording the screen made. */
+export async function navRecordingPage(ctx) {
+  await openHomeTile('activeRecordings', 'Recording', ctx.recordingId);
+}
+
+/** Home -> Search -> the TV programs that match, which are its only results. */
+export const navSearchPrograms = () => navSearch({ query: resolveProgramsQuery() });
+
 /**
  * Open the first tile of the currently-loaded grid and wait for its detail
  * screen. The grid focuses tile 0 on load, so a single OK opens a representative
@@ -1409,6 +1553,7 @@ const FIRST_TILE_DETAIL_TYPES = Object.freeze({
   music: ['MusicAlbum', 'MusicArtist'],
   playlist: ['Playlist'],
   collection: ['BoxSet'],
+  channel: ['TvChannel'],
 });
 
 /**

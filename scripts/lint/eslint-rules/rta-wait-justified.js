@@ -605,11 +605,19 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // and Schedule writes it once when it restores a refresh; between writes it holds: terminal.
   // Read against the app source and measured on a Stick 4K, 2026-11-30.
   '#scheduleGrid.leftEdgeTargetTime',
-  // The focused program's description in its grid cell (guide-record-series.spec.js).
+  // The focused program's description in its grid cell (record-programs.spec.js).
   // Schedule.loadProgramDetails swaps in the cell that has one, and it holds until the guide loads
   // the program's row again: terminal. The empty cell a reload leaves lasts until the details
   // answer, which the spec holds back with a failRequests rule. Read 2026-12-28.
   '#scheduleGrid.content.overview',
+  // The guide details' description. ProgramDetails.onProgramUpdated sets it from the program it is
+  // given, and it holds until the next program: terminal. Read against the app source 2026-12-29.
+  '#overview.text',
+  // A Record button's text, in the guide's details and on a program's page (record-programs.spec.js).
+  // ProgramDetails.onProgramUpdated writes the first and ItemDetails.onRecordResult the second, when
+  // a program lands or a press has its answer, and each holds until the next one: terminal. Read
+  // against the app source 2026-12-29.
+  '#recordButton.text',
   // What the guide says over an empty grid (guide-voice-filter.spec.js). Schedule writes it when a
   // first page comes back empty or failed, and clears it when the next page lands or a reload starts:
   // terminal for an empty list. After a failure the retry replaces it, and the shortest delay

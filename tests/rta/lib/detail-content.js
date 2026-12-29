@@ -5,6 +5,7 @@
  * so they cannot disagree about which one a screen shows.
  */
 import { getJson, listedIds, tokenHeader } from './jellyfin.js';
+import { JUST_ENDED_MS } from './live-tv.js';
 
 const get = ({ serverUrl, token }, path) => getJson(`${serverUrl}${path}`, tokenHeader(token));
 
@@ -103,6 +104,21 @@ const ids = (items) => items.map((item) => item.Id);
 /** The most tiles the app asks for in a More Like This row: `limit` in `buildRowRequest()`. */
 export const SIMILAR_LIMIT = 16;
 
+/** The most programs a channel's row asks for: `Limit` in `buildRowRequest()`. */
+export const CHANNEL_PROGRAMS_LIMIT = 20;
+
+/** The ids of the TV programs Search finds for `query`. */
+export const programsFound = async (session, query) =>
+  ids(
+    (
+      await get(
+        session,
+        `/Items?userId=${session.userId}&recursive=true&includeItemTypes=LiveTvProgram` +
+          `&searchTerm=${encodeURIComponent(query)}`,
+      )
+    ).Items,
+  );
+
 /**
  * What the server lists for each details row of the item `id`: the ids its tiles carry, or for
  * chapters, whose tiles all carry the film's own id, where each one starts.
@@ -128,6 +144,12 @@ export const ROW_LISTS = Object.freeze({
   similar: async (session, id) =>
     ids((await get(session, `/Items/${id}/Similar?userId=${session.userId}&limit=1000`)).Items),
   collectionItems: (session, id) => listedIds(session, id),
+  // Without the app's limit, for the reason `similar` has none. The row leaves out what has ended.
+  channelPrograms: async (session, channelId) => {
+    const since = new Date(Date.now() - JUST_ENDED_MS).toISOString();
+    const query = `userId=${session.userId}&channelIds=${channelId}&minEndDate=${since}`;
+    return ids((await get(session, `/LiveTv/Programs?${query}`)).Items);
+  },
 });
 
 /** The row that turns subtitles off, first in the Subtitles menu. */

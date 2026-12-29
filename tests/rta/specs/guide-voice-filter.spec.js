@@ -17,6 +17,7 @@ import { authenticate, getJson, getLibraries, libraryIdFor, tokenHeader } from '
 import { liveLanding, seedHome } from '../lib/seed.js';
 import { startFrom } from '../lib/launch.js';
 import { arrange } from '../lib/arrange.js';
+import { channelsMatching } from '../lib/live-tv.js';
 import { failRequests } from '../lib/failRequests.js';
 import { guide, headerStrip, home, libraryGrid } from '../lib/screens/index.js';
 import { Key, press, see, settled } from '../lib/verbs.js';
@@ -44,18 +45,8 @@ beforeAll(async () => {
 const holds = (text, words) => (text ?? '').toLowerCase().includes(words.toLowerCase());
 
 /** The channel ids a search for `words` keeps at `at`, the named ones first. */
-function kept(words, programs, at) {
-  const showing = new Set(
-    programs
-      .filter((p) => Date.parse(p.EndDate) >= at && Date.parse(p.StartDate) <= at + SOON_MS)
-      .filter((p) => holds(p.Name, words))
-      .map((p) => p.ChannelId),
-  );
-  const isNamed = (c) => holds(c.Name, words) || holds(c.ChannelNumber, words);
-  const named = channels.filter(isNamed);
-  const others = channels.filter((c) => !isNamed(c) && showing.has(c.Id));
-  return [...named, ...others].map((c) => c.Id);
-}
+const kept = (words, programs, at) =>
+  channelsMatching(words, { guide: channels, programs, at, soonMs: SOON_MS });
 
 /**
  * The first of `candidates` that keeps some channels and not all, the same ones for the whole

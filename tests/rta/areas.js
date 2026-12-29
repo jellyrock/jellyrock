@@ -26,9 +26,9 @@ export const RTA_AREAS = [
     specs: [
       'go-to-live',
       'guide-favorites',
-      'guide-record-series',
       'guide-voice-filter',
       'on-now',
+      'record-programs',
       'recordings',
       'search-programs',
     ],
