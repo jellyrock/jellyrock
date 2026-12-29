@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (playback) Stop transcodes left running after their stream ends ([#1766](https://github.com/jellyrock/jellyrock/pull/1766)) by [@cewert](https://github.com/cewert)
 - (player) Show LIVE while watching live, and keep times current ([#1768](https://github.com/jellyrock/jellyrock/pull/1768)) by [@cewert](https://github.com/cewert)
 - (live-tv) Keep a program's details in the guide after Record Series ([#1764](https://github.com/jellyrock/jellyrock/pull/1764)) by [@cewert](https://github.com/cewert)
 - (syncplay) Stop lost presses and repeated unreachable messages ([#1760](https://github.com/jellyrock/jellyrock/pull/1760)) by [@cewert](https://github.com/cewert)
