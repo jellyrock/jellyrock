@@ -64,8 +64,7 @@
   page: player-controls
   screens: [osd]
   unit: [tests/source/unit/utils/misc-disambiguatedTime.spec.bs]
-  rta:
-    owed: No test checks the times
+  rta: [tests/rta/specs/player-times.spec.js]
 
 - id: pause-and-resume
   sees: Pause the video and play it again

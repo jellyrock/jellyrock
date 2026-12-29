@@ -125,6 +125,37 @@ async function closeAfterBack(itemId) {
   );
 }
 
+/** Seconds behind live in the OSD's readout (`-1:02:03`, `-00:12`), 0 at LIVE, else undefined. */
+function readoutSeconds({ readout, liveEnabled }) {
+  if (readout === 'LIVE' && liveEnabled === false) return 0;
+  if (typeof readout !== 'string' || !/^-(\d+:)+\d+$/.test(readout) || liveEnabled !== true)
+    return undefined;
+  return readout
+    .slice(1)
+    .split(':')
+    .reduce((total, part) => total * 60 + Number(part), 0);
+}
+
+/**
+ * How far behind live the OSD says the viewer is. **LIVE** is grayed out exactly at live, so a
+ * readout and a button that disagree are read as no answer.
+ */
+const behindLive = (itemId, predicate) =>
+  fieldFrom(
+    '#osd.#videoRemainingTime.text',
+    (s) => s !== undefined && predicate(s),
+    async () =>
+      readoutSeconds(
+        await read(
+          {
+            readout: `#${itemId}.#osd.#videoRemainingTime.text`,
+            liveEnabled: `#${itemId}.#osd.#goToLive.isEnabled`,
+          },
+          { from: 'scene' },
+        ),
+      ),
+  );
+
 /** Whether the OSD has the button `buttonId`: it drops a button it has nothing to show. */
 const hasOsdButton = async (buttonId) => (await getVal(`#${buttonId}.id`)) === buttonId;
 
@@ -138,6 +169,10 @@ export const videoPlayer = Object.freeze({
   positionIs: (itemId, predicate) => fieldFrom('position', predicate, readPlayer(itemId)),
   osdIs: (itemId, visible) =>
     fieldFrom('#osd.visible', (value) => value === visible, readPlayer(itemId)),
+  /** On a live channel, the seconds behind live the OSD shows. */
+  behindLive,
+  /** On a live channel, the OSD says LIVE and its LIVE button is grayed out. */
+  atLive: (itemId) => behindLive(itemId, (seconds) => seconds === 0),
   scrubIs: (itemId, visible) =>
     fieldFrom('trickPlayBar.visible', (value) => value === visible, readPlayer(itemId)),
   videoIdIs: (itemId, predicate) => fieldFrom('videoId', predicate, readPlayer(itemId)),

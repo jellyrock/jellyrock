@@ -1932,6 +1932,10 @@ sub onPositionChanged()
   ' `playing` edge (syncPlayPlayback.bs). Nothing is sent while not following.
   syncPlayHooks.notify({ kind: "position", position: m.top.position, duration: effectiveDuration, scrubbing: m.top.trickPlayBar.visible, isTranscoded: m.top.isTranscoded })
 
+  ' Before progressPercentage, whose observer redraws the OSD from both: written after it, they
+  ' draw each time half a second late, enough to flip a live channel between LIVE and -00:02.
+  m.osd.positionTime = m.top.position
+  m.osd.remainingPositionTime = effectiveDuration - m.top.position
   ' Without the content.length fallback (see getEffectiveDuration), progressPercentage stays
   ' pinned at 0 on live-transcoded MKV, and since the OSD only observes progressPercentage,
   ' the progress bar never advances and timestamps never refresh.
@@ -1940,8 +1944,6 @@ sub onPositionChanged()
   else
     m.osd.progressPercentage = m.top.position / effectiveDuration
   end if
-  m.osd.positionTime = m.top.position
-  m.osd.remainingPositionTime = effectiveDuration - m.top.position
 
   if isValid(m.captionRenderer)
     m.captionRenderer.currentPos = Int(m.top.position * 1000)

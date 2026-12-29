@@ -653,11 +653,12 @@ sub onPlaybackStateChanged()
   end if
 end sub
 
-' Anchor m.liveTvEpochAtPosition0 on first play tick. Idempotent.
+' Anchor m.liveTvEpochAtPosition0 on the first play tick with a real position. Idempotent.
 sub calibrateLiveTvIfNeeded()
   if not isLiveTvItem() then return
   if m.liveTvCalibrated then return
   if LCase(m.top.playbackState) <> "playing" then return
+  if not isLiveStreamPosition(m.top.positionTime) then return
   position = int(m.top.positionTime)
   m.liveTvEpochAtPosition0 = CreateObject("roDateTime").AsSeconds() - position
   m.liveTvLastPosition = position
@@ -698,6 +699,12 @@ end sub
 
 sub onPositionTimeChanged()
   if not isLiveTvItem() then return
+  ' The player is joining the live edge, so an anchor from before the join is stale. The LIVE
+  ' button clears it too, but a tick before the join can set it again from the old position.
+  if not isLiveStreamPosition(m.top.positionTime)
+    m.liveTvCalibrated = false
+    return
+  end if
   calibrateLiveTvIfNeeded()
   ' Detect user scrubs during pause via large positionTime deltas. Roku's auto-advance
   ' during pause arrives in small per-fire increments (<1s) and is filtered out by the

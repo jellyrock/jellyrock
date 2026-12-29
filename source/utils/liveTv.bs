@@ -6,6 +6,16 @@ import "pkg:/source/utils/translate.bs"
 ' Roku clips this to the manifest's available range, landing at the live edge.
 const LIVE_EDGE_SEEK = 999999
 
+' Whether the player's position is a place in the live stream. LIVE_EDGE_SEEK is not: the Roku
+' reports it back as the position while the player joins the live edge, and can still report it at
+' the first `playing`. Ask this before measuring anything from a live position.
+'
+' @param {double} positionSeconds - the player's position
+' @returns {boolean}
+function isLiveStreamPosition(positionSeconds as double) as boolean
+  return positionSeconds >= 0 and positionSeconds < LIVE_EDGE_SEEK
+end function
+
 ' Maximum behind-live offset (seconds) at which we still consider the user to be at
 ' the live edge. Absorbs 1-tick rounding flicker between the integer wall-clock
 ' (roDateTime.AsSeconds) and int(m.top.position). Both tick discretely but can be
@@ -265,14 +275,14 @@ end function
 ' One position notification. A forward step of at most LIVE_PROGRESS_MAX_STEP_MS past the furthest
 ' position so far is playing and adds to the progress; a larger one is a jump (the live-edge join, a
 ' seek) that moves the mark without counting; a step back (a seek back, a replayed window) counts
-' nothing and leaves the mark where it was. The live-edge seek sentinel is not a position at all.
+' nothing and leaves the mark where it was. What isLiveStreamPosition refuses is ignored.
 '
 ' @param {object} progress - from newLiveProgress
 ' @param {double} positionSeconds - the player's position
 ' @returns {integer} the size of a forward jump this notification made, in milliseconds, or 0, for
 '   the caller's debug log
 function liveProgressOnPosition(progress as object, positionSeconds as double) as integer
-  if positionSeconds < 0 or positionSeconds >= LIVE_EDGE_SEEK then return 0
+  if not isLiveStreamPosition(positionSeconds) then return 0
   positionMs = int(positionSeconds * 1000)
   if progress.markMs < 0
     progress.markMs = positionMs
