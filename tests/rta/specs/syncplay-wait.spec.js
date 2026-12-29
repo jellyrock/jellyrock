@@ -24,7 +24,7 @@ import {
   serverDeviceName,
   syncPlayManager,
 } from '../lib/syncPlayFixture.js';
-import { openMember } from '../lib/syncPlayMember.js';
+import { openMember, TICKS_PER_MS } from '../lib/syncPlayMember.js';
 import { fieldIs, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -100,7 +100,7 @@ async function groupPausePointMs(before) {
   expect(pause?.command, 'the server paused the group for the stall').toBe('Pause');
   expect(pause.emittedatms, 'the Pause is newer than the stall').toBeGreaterThan(before);
   expect(typeof pause.positionticks, "the Pause's point was read").toBe('number');
-  return pause.positionticks / 10000;
+  return pause.positionticks / TICKS_PER_MS;
 }
 /** The other member's socket has told it the group's playlist item, which its `Ready` must name. */
 async function waitPlaylistItem() {
