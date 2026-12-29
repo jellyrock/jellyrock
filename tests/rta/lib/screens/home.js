@@ -17,6 +17,7 @@ import {
   openLibraryByType,
   selectHomeTab,
   startPlayback,
+  openHomeTile,
 } from '../nav.js';
 import {
   focusIsInside,
@@ -84,6 +85,8 @@ export const home = Object.freeze({
     readRowTiles(`${await homeListId()}.content.${index}`, fields, { readMany: getVals }),
   /** Walk focus to the row at `index` in Home's rows; `sectionId` names it in a failure. */
   focusRow: (index, sectionId) => focusHomeRow(index, sectionId),
+  /** Open the page of the item `itemId` from its tile, of `type`, in the row `sectionId`. */
+  openTile: (sectionId, type, itemId) => openHomeTile(sectionId, type, itemId),
   /** Walk Home's rows to the library's tile; returns `{ list, tile }`. */
   focusLibraryTile: (collectionType, libraryId) => focusHomeLibraryTile(collectionType, libraryId),
   /** The key path of the active list, for reads of its own fields. */

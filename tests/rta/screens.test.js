@@ -288,22 +288,26 @@ describe('the gates of the guide and program screens', () => {
     '/LiveTv/Channels': guide(1),
     '/LiveTv/Programs': onNow({ IsSeries: true, Overview: 'About it.' }),
   };
+  const recording = { '/LiveTv/Timers': { Items: [{ ProgramId: 'p1', ChannelId: 'c0' }] } };
   const mayRecord = { '/Users/Me': { Policy: { EnableLiveTvManagement: true } } };
   const mayNot = { '/Users/Me': { Policy: { EnableLiveTvManagement: false } } };
   const eddie = onNow({ Name: 'Steady Eddie' });
 
-  const unmetOn = (name) =>
-    firstUnmetRequirement(
+  const unmetOn = (name) => {
+    const session = {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    };
+    return firstUnmetRequirement(
       SCREENS.find((s) => s.name === name),
       {
         libraries: [{ name: 'Live TV', collectionType: 'livetv', id: 'lib' }],
-        session: {
-          serverUrl: `http://127.0.0.1:${server.address().port}`,
-          userId: 'u1',
-          token: 't',
-        },
+        session,
+        admin: session,
       },
     );
+  };
 
   it.each([
     ['guideProgramDetails', { ...series, ...mayRecord }, mayRecord, /no channel has a series/],
@@ -334,8 +338,8 @@ describe('the gates of the guide and program screens', () => {
     ['channelPage', series, {}, /no channel has a series/],
     ['programPage', series, {}, /no channel has a series/],
     ['homeOnNow', series, {}, /no channel has a series/],
-    ['homeActiveRecordings', series, {}, /no channel has a series/],
-    ['recordingPage', series, {}, /no channel has a series/],
+    ['homeActiveRecordings', series, { ...series, ...recording }, /nothing is recording/],
+    ['recordingPage', series, { ...series, ...recording }, /nothing is recording/],
     ['searchPrograms', { '/Items': eddie }, {}, /no program in the TV guide/],
   ])('%s is met by its content alone', async (name, content, lacking, reason) => {
     answers = lacking;

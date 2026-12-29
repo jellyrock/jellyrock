@@ -133,6 +133,25 @@ export async function deleteTimersSince(session, before) {
 }
 
 /**
+ * The programs on now that a test may record: not one being recorded already, nor one on a channel
+ * that is, since two runs share a server and each deletes what it recorded.
+ */
+export async function programsToRecord(admin) {
+  const timers = await list(admin, 'Timers');
+  const isTaken = (program) =>
+    timers.some(
+      ({ ProgramId, ChannelId, Status }) =>
+        ProgramId === program.Id || (ChannelId === program.ChannelId && Status === 'InProgress'),
+    );
+  const airing = await programsBetween(admin, { from: Date.now() });
+  return airing.filter((program) => !isTaken(program));
+}
+
+/** The first series on now that a test may record, or `null`. */
+export const seriesToRecord = async (admin) =>
+  firstSeriesOn(await channels(admin), await programsToRecord(admin));
+
+/**
  * Let an account that sees only some libraries see the one the recording `id` is saved in. The
  * server lists a recording only to an account that may open its folder.
  */

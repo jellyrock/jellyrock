@@ -11,6 +11,7 @@ import {
   deleteTimersSince,
   firstSeriesOn,
   newRecording,
+  programsToRecord,
 } from './live-tv.js';
 
 vi.mock('./jellyfin.js', () => ({
@@ -115,6 +116,25 @@ describe('barProblem', () => {
   it('refuses a program that is not on, and a row with no tile', () => {
     expect(barProblem([{ id: 'x', percent: 50 }], [half], NOW)?.wrong).toHaveLength(1);
     expect(barProblem([], [half], NOW)).toEqual({ empty: true });
+  });
+});
+
+describe('programsToRecord', () => {
+  it('leaves out a program being recorded, and the others on a channel that is', async () => {
+    const programs = ['c1', 'c2', 'c3', 'c4'].map((channel) =>
+      program(`on-${channel}`, channel, 0),
+    );
+    answer({
+      '/LiveTv/Programs': { Items: programs },
+      '/LiveTv/Timers': {
+        Items: [
+          { ProgramId: 'on-c1', ChannelId: 'c1', Status: 'New' },
+          { ProgramId: 'before', ChannelId: 'c2', Status: 'InProgress' },
+          { ProgramId: 'later', ChannelId: 'c3', Status: 'New' },
+        ],
+      },
+    });
+    expect((await programsToRecord(admin)).map(({ Id }) => Id)).toEqual(['on-c3', 'on-c4']);
   });
 });
 

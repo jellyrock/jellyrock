@@ -99,6 +99,7 @@ import {
   programsOn,
   recordingsInProgress,
   seriesOnNow,
+  seriesToRecord,
   voiceMatches,
 } from './lib/live-tv.js';
 import {
@@ -912,14 +913,14 @@ async function favoriteTwoChannels(ctx) {
 
 /**
  * The account, `setup` and `teardown` of a screen that shows a recording in progress. The
- * administrator records the series on now, and the account made for the screen, which may delete
+ * administrator records a series on now, and the account made for the screen, which may delete
  * media, deletes the recording after it. Spread it into the entry.
  */
 export const RECORDING_FIXTURE = {
   viewer: { EnableContentDeletion: true },
   setup: async (ctx) => {
     ctx.recording = newRecording(ctx.admin);
-    const { id } = await ctx.recording.start(await seriesOnNow(ctx.session));
+    const { id } = await ctx.recording.start(await seriesToRecord(ctx.admin));
     ctx.recordingId = id;
     await allowRecording(ctx.admin, ctx.session, id);
   },
@@ -1070,6 +1071,12 @@ export const CHANNEL_PRESENT = {
 const SERIES_ON_NOW = {
   probe: async (ctx) => (await seriesOnNow(ctx.session)) !== null,
   reason: 'no channel has a series on now',
+};
+
+/** A series must be on that no other run on this server is recording. */
+const SERIES_TO_RECORD = {
+  probe: async (ctx) => (await seriesToRecord(ctx.admin)) !== null,
+  reason: 'no channel has a series on now that nothing is recording',
 };
 
 /** The account must be allowed to record. */
@@ -1674,7 +1681,7 @@ export const SCREENS = [
     name: 'homeActiveRecordings',
     state: 'home',
     nav: navHomeRow('activeRecordings', 'Recording'),
-    requires: SERIES_ON_NOW,
+    requires: SERIES_TO_RECORD,
     ...RECORDING_FIXTURE,
     assert: assertActiveRecordings,
     capture: { eligible: true, group: 'live-tv', caption: 'Active recordings on Home' },
@@ -1683,7 +1690,7 @@ export const SCREENS = [
     name: 'recordingPage',
     state: 'home',
     nav: navRecordingPage,
-    requires: SERIES_ON_NOW,
+    requires: SERIES_TO_RECORD,
     ...RECORDING_FIXTURE,
     assert: assertRecordingPage,
     capture: { eligible: true, group: 'live-tv', caption: "A recording's page" },

@@ -1498,7 +1498,7 @@ export const navHomeRow = (sectionId, type) => async () => {
 };
 
 /** Home -> the tile of `itemId` in the row `sectionId` -> its page. */
-async function openHomeTile(sectionId, type, itemId) {
+export async function openHomeTile(sectionId, type, itemId) {
   const { row, ids } = await homeRowIds(sectionId, type);
   const col = ids.indexOf(itemId);
   if (col < 0) {

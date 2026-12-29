@@ -13,9 +13,9 @@ import { RTA_CONFIG } from '../config.js';
 import { expectChannelLogos, LOGO_FIELDS } from '../lib/channel-logos.js';
 import { authenticate, channelLogos, TICKS_PER_SECOND } from '../lib/jellyfin.js';
 import { deepLink } from '../lib/launch.js';
-import { newRecording, programsBetween, recordingsInProgress } from '../lib/live-tv.js';
+import { newRecording, programsToRecord } from '../lib/live-tv.js';
 import { home, itemDetails, videoPlayer } from '../lib/screens/index.js';
-import { fieldIs, Key, press, read, see } from '../lib/verbs.js';
+import { fieldIs, read, see } from '../lib/verbs.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewer, retireViewer } from '../lib/viewer.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -34,9 +34,7 @@ let recording; // { id, channel }
 
 /** A program on now on a channel nothing is recording, one with no picture where there is one. */
 async function programToRecord() {
-  const airing = await programsBetween(admin, { from: Date.now() });
-  const recorded = (await recordingsInProgress(admin)).map(({ ChannelId }) => ChannelId);
-  const free = airing.filter(({ ChannelId }) => !recorded.includes(ChannelId));
+  const free = await programsToRecord(admin);
   return free.find(({ ImageTags }) => !ImageTags?.Primary) ?? free[0];
 }
 
@@ -77,9 +75,7 @@ it('a program being recorded is in Active Recordings, and its page names its cha
   const index = rows.findIndex(({ sectionId }) => sectionId === ROW);
   expect(index, 'Home has an Active Recordings row').toBeGreaterThan(-1);
   expectChannelLogos(await home.rowTiles(index, LOGO_FIELDS), await channelLogos(admin));
-  await home.focusRow(index, ROW);
-  await press(Key.Ok, { causes: itemDetails.shown, timeout: 15000, label: "the recording's page" });
-  await itemDetails.settled();
+  await home.openTile(ROW, 'Recording', recording.id);
 
   const { id, type } = await itemDetails.identity();
   expect(id).toBe(recording.id);
