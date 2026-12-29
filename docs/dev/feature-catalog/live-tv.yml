@@ -31,8 +31,7 @@
   page: live-tv
   fixture: [live-tv-guide]
   components: [ProgramDetails]
-  screens:
-    owed: No registry screen shows the details
+  screens: [guideProgramDetails]
   unit: [tests/source/unit/components/liveTv/ProgramDetailsReload.spec.bs]
   rta: [tests/rta/specs/guide-favorites.spec.js]
 
@@ -40,8 +39,7 @@
   sees: Show only your favorite channels in the guide
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: No registry screen shows the filtered guide
+  screens: [guideFavorites]
   unit:
     owed: No spec covers the filter in the guide
   rta: [tests/rta/specs/guide-favorites.spec.js]
@@ -50,8 +48,7 @@
   sees: Say a channel or a program to list only the channels that match in the guide
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: No registry screen shows it
+  screens: [guideVoiceSearch]
   unit:
     [
       tests/source/unit/utils/guideVoice.spec.bs,
@@ -63,28 +60,23 @@
   sees: A channel's page with what is on now and a row of what is up next
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: No registry screen opens a channel's page
+  screens: [channelPage]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta:
-    owed: No test checks what is on now or the up next row on a channel's page
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: program-page
   sees: A program's page with its time, a button to its channel and a row of what else that channel shows
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: No registry screen opens a program's page
+  screens: [programPage]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta:
-    owed: No test opens a program's page
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: watch-channel
   sees: Watch a live channel with the Watch button on its page or the Play key on the remote
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: No registry screen shows the Watch button
+  screens: [channelPage]
   unit:
     owed: liveTv.spec.bs covers a channel that is already playing and not its start
   rta:
@@ -134,8 +126,7 @@
   sees: A row on Home of the programs on now
   page: live-tv
   fixture: [live-tv-guide]
-  screens:
-    owed: home stops above the row
+  screens: [homeOnNow]
   unit: [tests/source/unit/home/homeSections.spec.bs]
   rta: [tests/rta/specs/on-now.spec.js]
 
@@ -143,8 +134,7 @@
   sees: A row on Home of what the server is recording now
   page: live-tv
   fixture: [recording-in-progress]
-  screens:
-    owed: No registry screen shows the row
+  screens: [homeActiveRecordings]
   unit: [tests/source/unit/home/homeSections.spec.bs]
   rta: [tests/rta/specs/recordings.spec.js]
 
@@ -152,8 +142,7 @@
   sees: Search finds programs in the TV guide and lists them in their own row
   page: search
   fixture: [live-tv-guide]
-  screens:
-    owed: search is not pictured with a program found
+  screens: [searchPrograms]
   unit: [tests/source/unit/utils/searchOutcome.spec.bs]
   rta: [tests/rta/specs/search-programs.spec.js]
 
@@ -162,38 +151,32 @@
   page:
     owed: No page covers it
   fixture: [live-tv-guide]
-  screens:
-    owed: No registry screen shows a program that is on now
+  screens: [homeOnNow]
   unit: [tests/source/unit/utils/misc-computeProgramBroadcastProgress.spec.bs]
-  rta:
-    owed: No test checks the bar
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: record-program
   sees: Record a program, or cancel its recording, from the guide or its page
   page: live-tv
   fixture: [live-tv-guide, may-manage-recordings]
-  screens:
-    owed: No registry screen shows the Record button
+  screens: [guideProgramDetails, programPage]
   unit: [tests/source/unit/utils/liveTv.spec.bs]
-  rta:
-    owed: No test records a program
+  rta: [tests/rta/specs/record-programs.spec.js]
 
 - id: record-series
   sees: Record every airing of a series, or cancel it, from the guide
   page: live-tv
   fixture: [live-tv-guide, guide-series, may-manage-recordings]
-  screens:
-    owed: No registry screen shows the Record Series button
+  screens: [guideProgramDetails]
   unit: [tests/source/unit/utils/liveTv.spec.bs]
-  rta: [tests/rta/specs/guide-record-series.spec.js]
+  rta: [tests/rta/specs/record-programs.spec.js]
 
 - id: recording-page
   sees: Open a recording's page, with its channel and date while it records, and play it once it has finished
   page:
     owed: live-tv says how to find a recording but not what its page shows
   fixture: [recording-in-progress, finished-recording]
-  screens:
-    owed: No registry screen opens a recording
+  screens: [recordingPage]
   unit:
     owed: Specs cover its rows and not these facts
   rta: [tests/rta/specs/recordings.spec.js]

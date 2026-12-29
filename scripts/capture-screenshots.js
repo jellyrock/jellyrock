@@ -262,6 +262,15 @@ async function showSyncPlayBadge() {
 }
 
 /**
+ * Draw a made account (a screen's `viewer`) under the name of the account it stands in for. Its
+ * own name is a long mark the tests find it by. A screen that shows no name stays as it is.
+ */
+async function showStandInName(ctx, username) {
+  if (!ctx.viewer || !(await getVal('#overhang.currentUser'))) return;
+  await odc.setValue({ base: 'scene', keyPath: '#overhang.currentUser', value: username });
+}
+
+/**
  * Wait for the splash uri before a capture. The user picker returns from its
  * readiness gate before the splash arrives: `UserSelect.loadSplashscreen()` fetches the branding
  * config and only then sets the backdrop uri. The app's own `isSplashscreenEnabled` cannot say
@@ -630,6 +639,7 @@ async function main() {
       await sleep(1000);
     }
     await showSyncPlayBadge();
+    await showStandInName(ctx, targetFor(screen).session.username);
     await waitSplashUri(screen, ctx.session.serverUrl);
     await capture(screen.name, folder, { keepFrame: !!screen.capture?.store });
   };

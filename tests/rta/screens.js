@@ -48,6 +48,9 @@ import {
   getActiveVal,
   getActiveVals,
   getVal,
+  homeListId,
+  homeRow,
+  readHomeRows,
 } from './lib/steps.js';
 import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
@@ -68,6 +71,7 @@ import {
   setPlaybackPosition,
   libraryHasNetworks,
   listedIds,
+  setFavorite,
   manageSubtitlesOffered,
   movieWithBothSubtitles,
   scopesCollections,
@@ -80,10 +84,30 @@ import {
   filmWith,
   hasTrailer,
   overviewOf,
+  CHANNEL_PROGRAMS_LIMIT,
+  programsFound,
   ROW_LISTS,
   SIMILAR_LIMIT,
   TRACK_LISTS,
 } from './lib/detail-content.js';
+import {
+  allowRecording,
+  barProblem,
+  channels,
+  itemOf,
+  newRecording,
+  programsOn,
+  recordingsInProgress,
+  seriesOnNow,
+  seriesToRecord,
+  voiceMatches,
+} from './lib/live-tv.js';
+import {
+  readGuideSoonSeconds,
+  readSearchReadLimit,
+  resolveProgramsQuery,
+} from './lib/fixture-contract.js';
+import { homeProgressBars } from './lib/progress-bars.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
@@ -96,6 +120,14 @@ import {
   navTrickplay,
   navSettings,
   navTvGuide,
+  navGuideProgram,
+  navGuideFavorites,
+  navGuideVoiceSearch,
+  navChannelPage,
+  navProgramPage,
+  navRecordingPage,
+  navHomeRow,
+  navSearchPrograms,
   navTvLibrary,
   navMusicLibrary,
   navPlaylistsLibrary,
@@ -454,6 +486,147 @@ const assertChannelGrid = async (ctx) =>
 const assertGuideRows = async (ctx) =>
   assertListing('the TV guide', '#scheduleGrid.content', await channelIds(ctx.session));
 
+/** Throw a listing mismatch that names what `what` got wrong. */
+async function mismatch(what, observed) {
+  throw await diagnosedError(`${what} does not show what the server has for it`, {
+    kind: FAILURE_KINDS.LISTING_MISMATCH,
+    label: what,
+    observed,
+  });
+}
+
+/**
+ * `guideProgramDetails`: the details are the focused program's own, with Record, and with Record
+ * Series because it is a series.
+ */
+async function assertGuideProgram(ctx) {
+  const [row, index] = await getActiveVals([
+    '#scheduleGrid.channelFocused',
+    '#scheduleGrid.programFocused',
+  ]);
+  const [id, overview, record, series, seriesShown] = await getActiveVals([
+    `#scheduleGrid.content.${row}.${index}.id`,
+    '#overview.text',
+    '#recordButton.text',
+    '#recordSeriesButton.text',
+    '#recordSeriesButton.visible',
+  ]);
+  const program = await itemOf(ctx.session, id);
+  const observed = { overview, record, series, seriesShown };
+  const expected = {
+    overview: program.Overview,
+    record: 'Record',
+    series: 'Record Series',
+    seriesShown: program.IsSeries === true,
+  };
+  if (Object.keys(expected).some((key) => observed[key] !== expected[key]))
+    await mismatch("the program's details", { observed, expected });
+}
+
+/** `guideFavorites`: the guide's rows are the favorite channels. */
+const assertGuideFavorites = async (ctx) =>
+  assertListing('the filtered TV guide', '#scheduleGrid.content', ctx.favoriteChannels);
+
+/** `guideVoiceSearch`: the guide's rows are the channels the words match. */
+const assertGuideVoiceSearch = async (ctx) =>
+  assertListing(
+    'the voice search in the TV guide',
+    '#scheduleGrid.content',
+    await voiceMatches(ctx.session, resolveProgramsQuery(), readGuideSoonSeconds() * 1000),
+  );
+
+/** The page's first row lists programs of the channel `channelId`, on now or later. */
+const assertChannelPrograms = async (ctx, channelId) =>
+  assertListing(
+    "the channel's programs",
+    '#extrasGrid.content.0',
+    await ROW_LISTS.channelPrograms(ctx.session, channelId),
+    { pageSize: CHANNEL_PROGRAMS_LIMIT },
+  );
+
+/** `channelPage`: its number, the program on now, Watch, and what is up next. */
+async function assertChannelPage(ctx) {
+  const [id, number, program, watch] = await getActiveVals([
+    '#extrasGrid.parentId',
+    '#channelNumber.text',
+    '#currentProgramName.text',
+    '#watchChannelButton.text',
+  ]);
+  const channel = (await channels(ctx.session)).find((c) => c.Id === id);
+  const onNow = (await programsOn(ctx.session, { channelId: id })).map(({ Name }) => Name);
+  if (number !== `CH ${channel.ChannelNumber}` || !onNow.includes(program) || watch !== 'Watch')
+    await mismatch("the channel's page", { number, program, watch, onNow });
+  return assertChannelPrograms(ctx, id);
+}
+
+/** `programPage`: its channel, its times, Go to Channel, and what else the channel shows. */
+async function assertProgramPage(ctx) {
+  const [id, channel, times, goToChannel] = await getActiveVals([
+    '#extrasGrid.parentId',
+    '#channelInfo.text',
+    '#broadcastTime.text',
+    '#goToChannelButton.text',
+  ]);
+  const { ChannelId, ChannelName, ChannelNumber } = await itemOf(ctx.session, id);
+  const expected = `CH ${ChannelNumber} - ${ChannelName}`;
+  if (channel !== expected || !/\d:\d\d.* - .*\d:\d\d/.test(times ?? '') || !goToChannel)
+    await mismatch("the program's page", { channel, expected, times, goToChannel });
+  return assertChannelPrograms(ctx, ChannelId);
+}
+
+/** The key path of Home's row `sectionId`. */
+async function homeRowPath(sectionId) {
+  const snap = await readHomeRows();
+  return `${await homeListId()}.content.${snap.rows.indexOf(homeRow(snap, sectionId))}`;
+}
+
+/**
+ * `homeOnNow`: each tile is a program on now, with a bar as long as the share of it that has
+ * aired.
+ */
+async function assertOnNow(ctx) {
+  const tiles = await homeProgressBars(await homeRowPath('livetv'));
+  const problem = barProblem(tiles, await programsOn(ctx.session));
+  if (problem) await mismatch('the On Now row', { problem });
+  return tiles.length;
+}
+
+/** `homeActiveRecordings`: the tiles are the recordings in progress. */
+const assertActiveRecordings = async (ctx) =>
+  assertListing(
+    'the Active Recordings row',
+    await homeRowPath('activeRecordings'),
+    (await recordingsInProgress(ctx.session)).map(({ Id }) => Id),
+  );
+
+/** `recordingPage`: the channel and the date of the recording in progress. */
+async function assertRecordingPage(ctx) {
+  const [type, channel, recorded] = await getActiveVals([
+    '#extrasGrid.type',
+    '#channelInfo.text',
+    '#recordedDate.text',
+  ]);
+  const { ChannelName } = await itemOf(ctx.session, ctx.recordingId);
+  if (type !== 'Recording' || !channel?.includes(ChannelName) || !/^Recorded: \S/.test(recorded))
+    await mismatch("the recording's page", { type, channel, recorded, ChannelName });
+}
+
+/** `searchPrograms`: the Programs row lists the programs the server finds. */
+async function assertSearchPrograms(ctx) {
+  const count = await getActiveVal('#searchSelect.content.getChildCount()');
+  const titles = await getActiveVals(
+    Array.from({ length: count }, (_, i) => `#searchSelect.content.${i}.title`),
+  );
+  const row = titles.indexOf('Programs');
+  if (row < 0) await mismatch('the search', { titles });
+  return assertListing(
+    'the Programs row',
+    `#searchSelect.content.${row}`,
+    await programsFound(ctx.session, resolveProgramsQuery()),
+    { pageSize: readSearchReadLimit() },
+  );
+}
+
 /**
  * The `assert` of a details row: its tiles are what the server lists for the item on show, through
  * `ROW_LISTS[list]`. It checks the row focus is on, or `row` when the nav leaves focus elsewhere.
@@ -721,6 +894,39 @@ export const OWN_PLAYLIST_FIXTURE = {
   },
 };
 
+/** How many channels the `guideFavorites` screen marks: some of the guide, not all of it. */
+const FAVORITE_CHANNELS = 2;
+
+/**
+ * The `setup` of `guideFavorites`: the account made for the screen has the guide's first and
+ * third channels as favorites, so the filter leaves a channel out between them. There is no
+ * `teardown`: the account is switched off after the screen.
+ */
+async function favoriteTwoChannels(ctx) {
+  const guide = await channels(ctx.session);
+  ctx.favoriteChannels = guide
+    .filter((_, i) => i % 2 === 0)
+    .slice(0, FAVORITE_CHANNELS)
+    .map(({ Id }) => Id);
+  for (const id of ctx.favoriteChannels) await setFavorite(ctx.session, id, true);
+}
+
+/**
+ * The account, `setup` and `teardown` of a screen that shows a recording in progress. The
+ * administrator records a series on now, and the account made for the screen, which may delete
+ * media, deletes the recording after it. Spread it into the entry.
+ */
+export const RECORDING_FIXTURE = {
+  viewer: { EnableContentDeletion: true },
+  setup: async (ctx) => {
+    ctx.recording = newRecording(ctx.admin);
+    const { id } = await ctx.recording.start(await seriesToRecord(ctx.admin));
+    ctx.recordingId = id;
+    await allowRecording(ctx.admin, ctx.session, id);
+  },
+  teardown: (ctx) => ctx.recording?.remove(ctx.session),
+};
+
 /**
  * Run `body` between a screen's `setup` and `teardown` (see the header). A screen with a `viewer`
  * gets its account first and has it switched off last, and `setup`, `body` and `teardown` are all
@@ -859,6 +1065,51 @@ export const HOME_VIDEO_FOLDER_PRESENT = {
 export const CHANNEL_PRESENT = {
   probe: async (ctx) => (await channelIds(ctx.session)).length > 0,
   reason: 'the server has no Live TV channel',
+};
+
+/** A series must be on now, on a channel the account sees. */
+const SERIES_ON_NOW = {
+  probe: async (ctx) => (await seriesOnNow(ctx.session)) !== null,
+  reason: 'no channel has a series on now',
+};
+
+/** A series must be on that no other run on this server is recording. */
+const SERIES_TO_RECORD = {
+  probe: async (ctx) => (await seriesToRecord(ctx.admin)) !== null,
+  reason: 'no channel has a series on now that nothing is recording',
+};
+
+/** The account must be allowed to record. */
+const MAY_RECORD = {
+  probe: async ({ session }) => {
+    const me = await getJson(`${session.serverUrl}/Users/Me`, tokenHeader(session.token));
+    return me.Policy.EnableLiveTvManagement === true;
+  },
+  reason: 'this user may not manage Live TV recordings',
+};
+
+/** The guide must have more channels than the favorites filter leaves. */
+const CHANNELS_TO_FILTER = {
+  probe: async (ctx) => (await channelIds(ctx.session)).length > FAVORITE_CHANNELS,
+  reason: `the server has no more than ${FAVORITE_CHANNELS} Live TV channels`,
+};
+
+/** The voice search must keep some of the guide's channels and hide others. */
+const VOICE_MATCH = {
+  probe: async ({ session }) => {
+    const words = resolveProgramsQuery();
+    const kept = await voiceMatches(session, words, readGuideSoonSeconds() * 1000);
+    return kept.length > 0 && kept.length < (await channelIds(session)).length;
+  },
+  reason:
+    `"${resolveProgramsQuery()}" (RTA_PROGRAMS_QUERY) matches none of the channels, ` +
+    'or all of them, now or soon',
+};
+
+/** The guide must have a program for Search to find. */
+const PROGRAM_TO_FIND = {
+  probe: async ({ session }) => (await programsFound(session, resolveProgramsQuery())).length > 0,
+  reason: `no program in the TV guide matches "${resolveProgramsQuery()}" (RTA_PROGRAMS_QUERY)`,
 };
 
 /** The app must offer Manage Subtitles to this user on this server. */
@@ -1384,6 +1635,74 @@ export const SCREENS = [
     requires: CHANNEL_PRESENT,
     assert: assertGuideRows,
   }),
+  vw('guideProgramDetails', navGuideProgram, 'livetv', 'guide', {
+    group: 'live-tv',
+    caption: "A program's details in the TV guide",
+    requires: [SERIES_ON_NOW, MAY_RECORD],
+    assert: assertGuideProgram,
+  }),
+  vw('guideFavorites', navGuideFavorites, 'livetv', 'guide', {
+    group: 'live-tv',
+    caption: 'Favorite channels in the TV guide',
+    viewer: {},
+    requires: CHANNELS_TO_FILTER,
+    setup: favoriteTwoChannels,
+    assert: assertGuideFavorites,
+  }),
+  vw('guideVoiceSearch', navGuideVoiceSearch, 'livetv', 'guide', {
+    group: 'live-tv',
+    caption: 'Voice search in the TV guide',
+    requires: VOICE_MATCH,
+    assert: assertGuideVoiceSearch,
+  }),
+  vw('channelPage', navChannelPage, 'livetv', 'channels', {
+    group: 'live-tv',
+    caption: "A channel's page",
+    requires: SERIES_ON_NOW,
+    assert: assertChannelPage,
+  }),
+  {
+    name: 'programPage',
+    state: 'home',
+    nav: navProgramPage,
+    requires: SERIES_ON_NOW,
+    assert: assertProgramPage,
+    capture: { eligible: true, group: 'live-tv', caption: "A program's page" },
+  },
+  {
+    name: 'homeOnNow',
+    state: 'home',
+    nav: navHomeRow('livetv', 'Program'),
+    requires: SERIES_ON_NOW,
+    assert: assertOnNow,
+    capture: { eligible: true, group: 'live-tv', caption: 'On Now on Home' },
+  },
+  {
+    name: 'homeActiveRecordings',
+    state: 'home',
+    nav: navHomeRow('activeRecordings', 'Recording'),
+    requires: SERIES_TO_RECORD,
+    ...RECORDING_FIXTURE,
+    assert: assertActiveRecordings,
+    capture: { eligible: true, group: 'live-tv', caption: 'Active recordings on Home' },
+  },
+  {
+    name: 'recordingPage',
+    state: 'home',
+    nav: navRecordingPage,
+    requires: SERIES_TO_RECORD,
+    ...RECORDING_FIXTURE,
+    assert: assertRecordingPage,
+    capture: { eligible: true, group: 'live-tv', caption: "A recording's page" },
+  },
+  {
+    name: 'searchPrograms',
+    state: 'home',
+    nav: navSearchPrograms,
+    requires: PROGRAM_TO_FIND,
+    assert: assertSearchPrograms,
+    capture: { eligible: true, group: 'live-tv', caption: 'TV programs in Search' },
+  },
 
   // --- Per-item-type detail screens (Movie detail is `movieDetails`, above) ----
   // Each opens the first tile of its (view-seeded) library as a representative.

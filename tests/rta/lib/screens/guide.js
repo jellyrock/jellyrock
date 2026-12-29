@@ -62,10 +62,14 @@ export const guide = Object.freeze({
       picture: '#detailsPane.#image.uri',
       button: '#buttons.buttonFocused',
     }),
-  /** OK on the focused program, then Right to its details' Record Series button. */
-  async toRecordSeries() {
+  /** OK on the focused program, then Right to its details' Record button. */
+  async toRecord() {
     await press(Key.Ok, { causes: guide.viewChannel, timeout: 15000, label: 'the details' });
     await press(Key.Right, { causes: focusIn('#recordButton'), label: 'Record' });
+  },
+  /** OK on the focused program, then Right to its details' Record Series button. */
+  async toRecordSeries() {
+    await guide.toRecord();
     await press(Key.Right, { causes: focusIn('#recordSeriesButton'), label: 'Record Series' });
   },
   /** The row the TV guide has focused, read once. */

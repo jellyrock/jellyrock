@@ -255,6 +255,100 @@ describe('the gates of the library and Live TV screens', () => {
   );
 });
 
+describe('the gates of the guide and program screens', () => {
+  let server;
+  let answers;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const { pathname } = new URL(req.url, 'http://localhost');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(answers[pathname] ?? { Items: [] }));
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  });
+  afterAll(() => new Promise((r) => server.close(r)));
+  beforeEach(() => vi.mocked(canMakeViewer).mockReset().mockResolvedValue(true));
+
+  const HOUR = 60 * 60 * 1000;
+  const guide = (count) => ({
+    Items: Array.from({ length: count }, (_, i) => ({ Id: `c${i}`, Name: `Channel ${i}` })),
+  });
+  const onNow = (has) => ({
+    Items: [
+      {
+        Id: 'p1',
+        ChannelId: 'c0',
+        StartDate: new Date(Date.now() - HOUR / 2).toISOString(),
+        EndDate: new Date(Date.now() + HOUR / 2).toISOString(),
+        ...has,
+      },
+    ],
+  });
+  const series = {
+    '/LiveTv/Channels': guide(1),
+    '/LiveTv/Programs': onNow({ IsSeries: true, Overview: 'About it.' }),
+  };
+  const recording = { '/LiveTv/Timers': { Items: [{ ProgramId: 'p1', ChannelId: 'c0' }] } };
+  const mayRecord = { '/Users/Me': { Policy: { EnableLiveTvManagement: true } } };
+  const mayNot = { '/Users/Me': { Policy: { EnableLiveTvManagement: false } } };
+  const eddie = onNow({ Name: 'Steady Eddie' });
+
+  const unmetOn = (name) => {
+    const session = {
+      serverUrl: `http://127.0.0.1:${server.address().port}`,
+      userId: 'u1',
+      token: 't',
+    };
+    return firstUnmetRequirement(
+      SCREENS.find((s) => s.name === name),
+      {
+        libraries: [{ name: 'Live TV', collectionType: 'livetv', id: 'lib' }],
+        session,
+        admin: session,
+      },
+    );
+  };
+
+  it.each([
+    ['guideProgramDetails', { ...series, ...mayRecord }, mayRecord, /no channel has a series/],
+    [
+      'guideProgramDetails',
+      { ...series, ...mayRecord },
+      { ...series, ...mayNot },
+      /may not manage/,
+    ],
+    [
+      'guideFavorites',
+      { '/LiveTv/Channels': guide(3) },
+      { '/LiveTv/Channels': guide(2) },
+      /no more/,
+    ],
+    [
+      'guideVoiceSearch',
+      { '/LiveTv/Channels': guide(2), '/LiveTv/Programs': eddie },
+      { '/LiveTv/Channels': guide(2), '/LiveTv/Programs': onNow({ Name: 'Other' }) },
+      /matches none of the channels, or all/,
+    ],
+    [
+      'guideVoiceSearch',
+      { '/LiveTv/Channels': guide(2), '/LiveTv/Programs': eddie },
+      { '/LiveTv/Channels': guide(1), '/LiveTv/Programs': eddie },
+      /matches none of the channels, or all/,
+    ],
+    ['channelPage', series, {}, /no channel has a series/],
+    ['programPage', series, {}, /no channel has a series/],
+    ['homeOnNow', series, {}, /no channel has a series/],
+    ['homeActiveRecordings', series, { ...series, ...recording }, /nothing is recording/],
+    ['recordingPage', series, { ...series, ...recording }, /nothing is recording/],
+    ['searchPrograms', { '/Items': eddie }, {}, /no program in the TV guide/],
+  ])('%s is met by its content alone', async (name, content, lacking, reason) => {
+    answers = lacking;
+    expect((await unmetOn(name))?.reason).toMatch(reason);
+    answers = content;
+    expect(await unmetOn(name)).toBeNull();
+  });
+});
+
 describe('the gates of the item details screens', () => {
   let server;
   let answers;
