@@ -5,7 +5,7 @@
  * first.
  */
 import { getActiveVal, press as sendKey, scrollFocus } from '../steps.js';
-import { fieldFrom, fieldIs, focusIn, Key, read } from '../verbs.js';
+import { fieldFrom, fieldIs, focusIn, Key, press, read } from '../verbs.js';
 
 /** The start, in seconds, of the program the guide's focus is on; undefined until it has one. */
 async function focusedProgramStart() {
@@ -16,6 +16,17 @@ async function focusedProgramStart() {
   if (typeof row !== 'number' || typeof index !== 'number' || row < 0 || index < 0)
     return undefined;
   return getActiveVal(`#scheduleGrid.content.${row}.${index}.PlayStart`);
+}
+
+/** The description held by the guide cell the focus is on: empty until its details load. */
+async function focusedCellOverview() {
+  const { row, index } = await read({
+    row: '#scheduleGrid.channelFocused',
+    index: '#scheduleGrid.programFocused',
+  });
+  if (typeof row !== 'number' || typeof index !== 'number' || row < 0 || index < 0)
+    return undefined;
+  return getActiveVal(`#scheduleGrid.content.${row}.${index}.overview`);
 }
 
 export const guide = Object.freeze({
@@ -30,8 +41,27 @@ export const guide = Object.freeze({
   /** The start, in seconds, of the program the guide has focused. */
   programStart: (predicate) =>
     fieldFrom('#scheduleGrid.programFocused', predicate, focusedProgramStart),
+  /**
+   * The description in the focused program's grid cell. A cell gets it with the program's
+   * details, so an empty one is a row that has been loaded again and waits for them.
+   */
+  cellOverview: (predicate) =>
+    fieldFrom('#scheduleGrid.content.overview', predicate, focusedCellOverview),
   /** Focus is on the details pane's View Channel button. */
   viewChannel: focusIn('#viewChannelButton'),
+  /** What the details pane shows of its program, and which of its buttons is highlighted. */
+  details: () =>
+    read({
+      overview: '#overview.text',
+      picture: '#detailsPane.#image.uri',
+      button: '#buttons.buttonFocused',
+    }),
+  /** OK on the focused program, then Right to its details' Record Series button. */
+  async toRecordSeries() {
+    await press(Key.Ok, { causes: guide.viewChannel, timeout: 15000, label: 'the details' });
+    await press(Key.Right, { causes: focusIn('#recordButton'), label: 'Record' });
+    await press(Key.Right, { causes: focusIn('#recordSeriesButton'), label: 'Record Series' });
+  },
   /** The row the TV guide has focused, read once. */
   focusedChannel: () => read({ channel: '#scheduleGrid.channelFocused' }),
   /** The channel ids in row order, as the app holds them. */

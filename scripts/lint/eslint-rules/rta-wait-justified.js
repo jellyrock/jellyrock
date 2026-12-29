@@ -600,6 +600,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // and Schedule writes it once when it restores a refresh; between writes it holds: terminal.
   // Read against the app source and measured on a Stick 4K, 2026-11-30.
   '#scheduleGrid.leftEdgeTargetTime',
+  // The focused program's description in its grid cell (guide-record-series.spec.js).
+  // Schedule.loadProgramDetails swaps in the cell that has one, and it holds until the guide loads
+  // the program's row again: terminal. The empty cell a reload leaves lasts until the details
+  // answer, which the spec holds back with a failRequests rule. Read 2026-12-28.
+  '#scheduleGrid.content.overview',
   // The scene's favorite counter, read off the scene (guide-favorites.spec.js). In the app only
   // favorites.request() writes it, and the spec's own ODC write models that toggle; both only
   // raise it, so a "higher than" predicate stays true once true: terminal. Read 2026-11-30.

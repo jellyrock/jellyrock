@@ -80,6 +80,9 @@ sub init()
   ' Mirrors ItemDetails.checkTrailerAvailability's m.trailerCheckSeq.
   m.programDetailsSeq = 0
 
+  ' True while a refresh swaps the rows' programs (applyPrograms)
+  m.isSwappingPrograms = false
+
   ' Program state, including m.fullyLoadedProgramIds: the program IDs whose full details
   ' are loaded, so re-focusing one makes no redundant request. Used instead of a
   ' .fullyLoaded field on the (immutable) JellyfinBaseItem node.
@@ -580,7 +583,12 @@ sub applyPrograms(byChannel as object, fetch as object)
   ' A block trimmed away while its extension was in flight holds nothing left to extend
   if not isValid(state) then kind = GuideFetchKind.REPLACE
   focusedRow = guideFocusedRow(rowCount)
+  isRefresh = kind = GuideFetchKind.REPLACE and isValid(state)
 
+  ' Swapping the focused cell re-enters onProgramFocused at once, which would show the new
+  ' program without its description and picture. The pane keeps what it shows until
+  ' reloadFocusedProgram has the details.
+  m.isSwappingPrograms = isRefresh
   for row = rows[0] to rows[1]
     channel = content.getChild(row)
     programs = byChannel[m.channelIds[row]]
@@ -597,8 +605,8 @@ sub applyPrograms(byChannel as object, fetch as object)
       if programs.count() > 0 then channel.insertChildren(programs, 0)
     end if
   end for
+  m.isSwappingPrograms = false
 
-  isRefresh = kind = GuideFetchKind.REPLACE and isValid(state)
   if kind = GuideFetchKind.REPLACE
     m.guideHeld[key] = { from: fetch.from, until: fetch.until, stale: false }
   else if kind = GuideFetchKind.LATER
@@ -616,8 +624,11 @@ sub applyPrograms(byChannel as object, fetch as object)
 
   applyRefocusProgram(rows)
 
-  ' The focused row may have gained its programs while the details pane showed nothing
-  if focusedRow >= rows[0] and focusedRow <= rows[1] and not isValid(m.detailsPane.programDetails)
+  if focusedRow < rows[0] or focusedRow > rows[1] then return
+  if isRefresh
+    reloadFocusedProgram()
+  else if not isValid(m.detailsPane.programDetails)
+    ' The focused row may have gained its programs while the details pane showed nothing
     onProgramFocused()
   end if
 end sub
@@ -735,6 +746,8 @@ sub onChannelFocused()
 end sub
 
 sub onProgramFocused()
+  if m.isSwappingPrograms then return
+
   ' A details fetch still in flight is for the program the focus has left. Without this, one
   ' that lands while the focus is on a row without programs (or on a program whose details
   ' are already loaded, which starts no fetch of its own) fills the pane with the old program.
@@ -779,6 +792,25 @@ sub publishFocusedSummary()
   focusDetails = m.scheduleGrid.programFocusedDetails
   if isValid(focusDetails) and isValid(focusDetails.focusChannelIndex) then position = focusDetails.focusChannelIndex + 1
   m.top.focusedSummary = { title: summary.title, metadata: summary.metadata, position: position, total: m.channelTotal }
+end sub
+
+' Fetches the focused program's details again, whether or not they were loaded: its recording
+' state or its grid cell has changed. The details pane keeps showing the program until they land.
+' When the focus is now on another program, or on none, the pane follows it.
+sub reloadFocusedProgram()
+  focusDetails = m.scheduleGrid.programFocusedDetails
+  prog = invalid
+  if isValid(focusDetails)
+    channel = m.scheduleGrid.content.GetChild(focusDetails.focusChannelIndex)
+    if isValid(channel) then prog = channel.GetChild(focusDetails.focusIndex)
+  end if
+
+  shown = m.detailsPane.programDetails
+  if isValid(prog) and isValid(shown) and prog.id = shown.id
+    loadProgramDetails(prog.id, focusDetails.focusChannelIndex, focusDetails.focusIndex)
+  else
+    onProgramFocused()
+  end if
 end sub
 
 ' Fetch full program details for a focused grid cell and swap the lightweight schedule
@@ -950,13 +982,7 @@ sub onRecordOperationDone(event as object)
   else
     ' This reloads only the details for the currently selected program, so that we don't have to
     ' reload the entire grid...
-    focusDetails = m.scheduleGrid.programFocusedDetails
-    if not isValid(focusDetails) then return
-    channel = m.scheduleGrid.content.GetChild(focusDetails.focusChannelIndex)
-    prog = invalid
-    if isValid(channel) then prog = channel.GetChild(focusDetails.focusIndex)
-    ' Re-fetch unconditionally: the program's recording state has changed.
-    if isValid(prog) then loadProgramDetails(prog.id, focusDetails.focusChannelIndex, focusDetails.focusIndex)
+    reloadFocusedProgram()
   end if
 end sub
 

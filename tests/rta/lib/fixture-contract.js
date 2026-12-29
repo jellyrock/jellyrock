@@ -46,6 +46,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'All filter: a channel favorited while covered moves to the top and the focus follows its channel',
     'Favorites filter: unfavoriting a channel from its page drops it and the focus clamps to the row it was on',
   ],
+  'tests/rta/specs/guide-record-series.spec.js': [
+    "Record Series keeps the program's details and the highlighted button while the guide reloads",
+  ],
   'tests/rta/specs/header-strip.spec.js': [
     'a sort change keeps the letter picked on the rail',
     'the TV guide shows the Filter chip only, and names the focused program',
@@ -249,6 +252,10 @@ export const FIXTURE_NEEDS = Object.freeze({
   'live-tv-guide': {
     what: 'A Live TV tuner or channel list with several channels and guide data',
     provedBy: ['live-tv-view', 'guide-channels', 'guide-airing-program'],
+  },
+  'guide-series': {
+    what: 'Guide data with a series: its programs have an episode, a description and a picture',
+    provedBy: ['tests/rta/specs/guide-record-series.spec.js'],
   },
   'channel-that-stops': {
     what: 'A Live TV channel that stops sending video',

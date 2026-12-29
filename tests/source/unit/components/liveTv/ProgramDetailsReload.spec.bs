@@ -1,0 +1,96 @@
+namespace tests
+
+  ' The guide loads a program's details again after a recording is set or canceled, and the viewer
+  ' can be back on the details' buttons before they land.
+  @suite("ProgramDetails - a program loaded again")
+  class ProgramDetailsReloadTests extends tests.BaseTestSuite
+
+    private mountedIn as object
+    private pane as object
+    private grid as object
+    private buttons as object
+    private overview as object
+
+    protected override sub beforeEach()
+      super.beforeEach()
+      ' In the scene, because a node outside it never holds the focus
+      m.mountedIn = m.top.getScene()
+      m.pane = CreateObject("roSGNode", "ProgramDetails")
+      m.mountedIn.appendChild(m.pane)
+      ' Stands in for the guide's grid, beside the pane, which takes the focus when the viewer leaves
+      m.grid = CreateObject("roSGNode", "JRGroup")
+      m.mountedIn.appendChild(m.grid)
+      m.buttons = m.pane.findNode("buttons")
+      m.overview = m.pane.findNode("overview")
+    end sub
+
+    protected override sub afterEach()
+      m.mountedIn.removeChildren([m.pane, m.grid])
+      m.grid = invalid
+      m.overview = invalid
+      m.buttons = invalid
+      m.pane = invalid
+      m.mountedIn = invalid
+      super.afterEach()
+    end sub
+
+    private function program(id as string) as object
+      node = CreateObject("roSGNode", "JellyfinBaseItem")
+      node.id = id
+      node.title = "Field Notes"
+      node.isSeries = true
+      node.startDate = "2026-03-02T10:00:00Z"
+      node.endDate = "2026-03-02T11:00:00Z"
+      return node
+    end function
+
+    private sub highlight(index as integer)
+      m.pane.hasFocus = true
+      m.buttons.buttonFocused = index
+      m.assertTrue(m.buttons.isInFocusChain(), "the buttons have the focus")
+    end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("programDetails")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("keeps the highlighted button and the full description when the same program loads again")
+    function _()
+      m.pane.programDetails = m.program("one")
+      m.highlight(2)
+      fullLines = m.overview.maxLines
+
+      m.pane.programDetails = m.program("one")
+
+      m.assertEqual(m.buttons.buttonFocused, 2)
+      m.assertEqual(m.overview.maxLines, fullLines)
+    end function
+
+    @it("goes back to the first button when another program takes its place")
+    function _()
+      m.pane.programDetails = m.program("one")
+      m.highlight(2)
+
+      m.pane.programDetails = m.program("two")
+
+      m.assertEqual(m.buttons.buttonFocused, 0)
+    end function
+
+    @it("goes back to the first button when the program loads again after the viewer has left")
+    function _()
+      m.pane.programDetails = m.program("one")
+      previewLines = m.overview.maxLines
+      m.highlight(2)
+      m.pane.hasFocus = false
+      m.grid.setFocus(true)
+      m.assertFalse(m.buttons.isInFocusChain(), "the grid took the focus")
+
+      m.pane.programDetails = m.program("one")
+
+      m.assertEqual(m.buttons.buttonFocused, 0)
+      m.assertEqual(m.overview.maxLines, previewLines)
+    end function
+
+  end class
+
+end namespace

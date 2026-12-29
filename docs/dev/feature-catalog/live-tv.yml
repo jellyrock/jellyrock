@@ -33,8 +33,7 @@
   components: [ProgramDetails]
   screens:
     owed: No registry screen shows the details
-  unit:
-    owed: No spec covers the details under the guide or their buttons
+  unit: [tests/source/unit/components/liveTv/ProgramDetailsReload.spec.bs]
   rta: [tests/rta/specs/guide-favorites.spec.js]
 
 - id: guide-favorites-filter
@@ -182,12 +181,11 @@
 - id: record-series
   sees: Record every airing of a series, or cancel it, from the guide
   page: live-tv
-  fixture: [live-tv-guide, may-manage-recordings]
+  fixture: [live-tv-guide, guide-series, may-manage-recordings]
   screens:
     owed: No registry screen shows the Record Series button
   unit: [tests/source/unit/utils/liveTv.spec.bs]
-  rta:
-    owed: No test records a series
+  rta: [tests/rta/specs/guide-record-series.spec.js]
 
 - id: recording-page
   sees: Open a recording's page, with its channel and date while it records, and play it once it has finished

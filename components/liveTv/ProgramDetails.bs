@@ -11,6 +11,7 @@ sub init()
   ' Max "Overview" lines to show in Preview and Detail
   m.maxPreviewLines = 5
   m.maxDetailLines = 14
+  m.shownProgramId = ""
 
   m.detailsView = m.top.findNode("detailsView")
   m.noInfoView = m.top.findNode("noInformation")
@@ -91,7 +92,14 @@ sub onProgramUpdated()
   m.overview.maxLines = m.maxDetailLines
   prog = m.top.programDetails
 
-  m.buttons.buttonFocused = 0
+  ' The program on screen loaded again while the viewer is on its buttons: the highlighted button
+  ' and the full description stay as they are
+  programId = ""
+  if isValid(prog) then programId = prog.id
+  isReload = programId <> "" and programId = m.shownProgramId and m.buttons.isInFocusChain()
+  m.shownProgramId = programId
+
+  if not isReload then m.buttons.buttonFocused = 0
 
   ' If no program selected, hide details view
   if not isValid(prog)
@@ -193,7 +201,7 @@ sub onProgramUpdated()
   m.noInfoView.visible = "false"
 
   m.top.height = m.detailsView.boundingRect().height
-  m.overview.maxLines = m.maxPreviewLines
+  if not isReload then m.overview.maxLines = m.maxPreviewLines
 end sub
 
 '
