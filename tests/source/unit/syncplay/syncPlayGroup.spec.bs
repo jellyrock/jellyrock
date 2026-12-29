@@ -1,3 +1,4 @@
+import "pkg:/source/syncplay/syncPlayConverge.bs"
 import "pkg:/source/syncplay/syncPlayGroup.bs"
 import "pkg:/source/syncplay/syncPlayOffset.bs"
 import "pkg:/source/syncplay/syncPlayPlayback.bs"
@@ -437,6 +438,241 @@ namespace tests
       answered = syncPlayGroup.wants(group, m.estimator(), 7400&)
       m.assertFalse(answered.byViewer)
       m.assertEqual(answered.pointTicks, m.at60s + 5000000&)
+    end function
+
+    ' The server may have sent the command before the press reached it. flight: no result yet;
+    ' failed: the try failed. Either way the press may still have to go again.
+    @it("a command that does not answer a press the server may not have heard leaves it standing")
+    @params("pause", "Unpause", "flight")
+    @params("pause", "Seek", "flight")
+    @params("pause", "Seek", "failed")
+    @params("unpause", "Pause", "flight")
+    @params("unpause", "Seek", "failed")
+    function _(press as string, command as string, requestState as string)
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, press, invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", press, 7000&)
+      if requestState = "failed" then syncPlayGroup.requestFailed(group, "ask", press, group.ask.id)
+      syncPlayGroup.command(group, m.cmd(command, 6990&, m.at60s))
+      m.assertEqual(group.viewerAsk.kind, press)
+      m.assertEqual(group.ask.state, requestState)
+      m.assertEqual(group.command.command, command, "the command still says where the group is")
+      ' Its request failing after the command leaves a try to send again.
+      if requestState = "flight"
+        syncPlayGroup.requestFailed(group, "ask", press, group.ask.id)
+        m.assertEqual(group.ask.state, "failed")
+      end if
+    end function
+
+    @it("an Unpause ends a play press the server may not have heard")
+    @params("flight")
+    @params("failed")
+    function _(requestState as string)
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, "unpause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "unpause", 7000&)
+      if requestState = "failed" then syncPlayGroup.requestFailed(group, "ask", "unpause", group.ask.id)
+      syncPlayGroup.command(group, m.cmd("Unpause", 7100&, m.at60s))
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    ' The server sends the same Pause when a member stalls, and then plays on. Only the state update
+    ' behind it tells the two apart.
+    @it("a Pause ends a pause press the server may not have heard once the group says it is paused, not while it waits")
+    @params("flight")
+    @params("failed")
+    function _(requestState as string)
+      group = m.groupOnItem()
+      estimator = m.estimator()
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      if requestState = "failed" then syncPlayGroup.requestFailed(group, "ask", "pause", group.ask.id)
+      syncPlayGroup.command(group, m.cmd("Pause", 7100&, m.at60s))
+      syncPlayGroup.stateChanged(group, "Playing", "Waiting", estimator, 7110&)
+      m.assertEqual(group.viewerAsk.kind, "pause", "a wait ended the press")
+      m.assertEqual(group.ask.state, requestState)
+      syncPlayGroup.stateChanged(group, "Waiting", "Paused", estimator, 7200&)
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    @it("a Pause ends such a press at once in a group already paused, which sends no state update")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.stateChanged(group, "Playing", "Paused", m.estimator(), 6900&)
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      syncPlayGroup.command(group, m.cmd("Pause", 7100&, m.at60s))
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    ' The Unpause of another member's later press is lost, and its state update is not.
+    @it("a group that plays ends a pause press the server took, and leaves one it may not have heard")
+    @params(true)
+    @params(false)
+    function _(isTaken as boolean)
+      group = m.groupOnItem()
+      estimator = m.estimator()
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      if isTaken then syncPlayGroup.requestArrived(group, "ask", "pause", group.ask.id)
+      syncPlayGroup.stateChanged(group, "Waiting", "Playing", estimator, 7200&)
+      m.assertEqual(not isValid(group.viewerAsk), isTaken)
+    end function
+
+    @it("a paused group ends a pause press the server took, and leaves an ask of this member's own in flight")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      syncPlayGroup.command(group, m.cmd("Pause", 7100&, m.at60s))
+      syncPlayGroup.requestArrived(group, "ask", "pause", group.ask.id)
+      syncPlayGroup.requestSent(group, "ask", "seek", 7150&)
+      syncPlayGroup.stateChanged(group, "Playing", "Paused", m.estimator(), 7200&)
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "flight")
+    end function
+
+    @it("a new item ends a seek or play press made on the one before, and leaves a pause press")
+    @params("seek", true)
+    @params("unpause", true)
+    @params("pause", false)
+    function _(press as string, isEnded as boolean)
+      group = m.groupOnItem()
+      positionTicks = invalid
+      if press = "seek" then positionTicks = m.at60s
+      syncPlayGroup.viewerAsked(group, press, positionTicks, 7000&)
+      syncPlayGroup.requestSent(group, "ask", press, 7000&)
+      syncPlayGroup.itemChanged(group, "p-2", 7500&)
+      m.assertEqual(not isValid(group.viewerAsk), isEnded)
+      m.assertEqual(group.ask.state = "idle", isEnded)
+    end function
+
+    @it("the same item started over ends a seek press, and a queue change that starts nothing does not")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, "seek", m.at60s, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "seek", 7000&)
+      syncPlayGroup.itemChanged(group, "p-1", 7500&)
+      m.assertEqual(group.viewerAsk.kind, "seek", "a change to the queue ended the press")
+      syncPlayGroup.playbackStarted(group)
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    @it("a seek or play press the server took is over: a later ask of this member's own is not taken for it")
+    @params("seek")
+    @params("unpause")
+    function _(press as string)
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, press, m.at60s, 7000&)
+      syncPlayGroup.requestSent(group, "ask", press, 7000&)
+      syncPlayGroup.requestArrived(group, "ask", press, group.ask.id)
+      m.assertInvalid(group.viewerAsk)
+      syncPlayGroup.requestSent(group, "ask", "seek", 7100&)
+      m.assertFalse(syncPlayGroup.isViewerAskUndelivered(group))
+    end function
+
+    @it("each press counts its own tries")
+    function _()
+      group = m.groupOnItem()
+      for n = 1 to 3
+        syncPlayGroup.viewerAsked(group, "seek", m.at60s + n, 7000& + n)
+        syncPlayGroup.requestSent(group, "ask", "seek", 7000& + n)
+        m.assertEqual(group.ask.tries, 1)
+      end for
+    end function
+
+    @it("a press on its usual tries stands though the viewer was told of an earlier failure")
+    function _()
+      group = m.groupOnItem()
+      group.toldUnreachable = true
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      syncPlayGroup.command(group, m.cmd("Seek", 6990&, m.at60s))
+      m.assertEqual(group.viewerAsk.kind, "pause")
+    end function
+
+    @it("the viewer's pause names the point a Seek or a Pause sends the group to, and none on a playing line")
+    @params("Seek", true)
+    @params("Pause", true)
+    @params("Unpause", false)
+    function _(command as string, hasPoint as boolean)
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      syncPlayGroup.command(group, m.cmd(command, 6990&, m.at60s))
+      want = syncPlayGroup.wants(group, m.estimator(), 7100&)
+      m.assertEqual(want.mode, "paused")
+      m.assertTrue(want.byViewer)
+      m.assertEqual(isValid(want.pointTicks), hasPoint)
+      if hasPoint then m.assertEqual(want.pointTicks, m.at60s)
+    end function
+
+    @it("any command ends a press whose request the server took")
+    @params("pause", "Unpause")
+    @params("pause", "Seek")
+    @params("unpause", "Pause")
+    function _(press as string, command as string)
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, press, invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", press, 7000&)
+      syncPlayGroup.requestArrived(group, "ask", press, group.ask.id)
+      syncPlayGroup.command(group, m.cmd(command, 7100&, m.at60s))
+      m.assertInvalid(group.viewerAsk)
+    end function
+
+    @it("a seek press the server may not have heard ends on a Seek to its position, and on no other")
+    function _()
+      group = m.groupOnItem()
+      asked& = m.at60s + 50000000&
+      syncPlayGroup.viewerAsked(group, "seek", asked&, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "seek", 7000&)
+      syncPlayGroup.command(group, m.cmd("Seek", 6990&, m.at60s))
+      m.assertEqual(group.viewerAsk.kind, "seek", "another member's Seek ended the press")
+      m.assertEqual(group.ask.state, "flight")
+      syncPlayGroup.command(group, m.cmd("Pause", 6995&, m.at60s))
+      m.assertEqual(group.viewerAsk.kind, "seek", "a Pause ended the press")
+      syncPlayGroup.command(group, m.cmd("Seek", 7100&, asked&))
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    @it("once a press has used up its usual tries, any command ends it")
+    @params(false)
+    @params(true)
+    function _(isOnSlowerTry as boolean)
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      for attempt = 1 to syncPlayConverge.defaultPolicy().requestTries
+        syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+        syncPlayGroup.requestFailed(group, "ask", "pause", group.ask.id)
+      end for
+      if isOnSlowerTry then syncPlayGroup.requestSent(group, "ask", "pause", 7050&)
+      syncPlayGroup.command(group, m.cmd("Unpause", 7100&, m.at60s))
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    @it("a Stop ends a press the server may not have heard")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.viewerAsked(group, "pause", invalid, 7000&)
+      syncPlayGroup.requestSent(group, "ask", "pause", 7000&)
+      syncPlayGroup.command(group, m.cmd("Stop", 7100&, 0&))
+      m.assertInvalid(group.viewerAsk)
+      m.assertEqual(group.ask.state, "idle")
+    end function
+
+    @it("with no press, a command settles an ask of this member's own as before")
+    function _()
+      group = m.groupOnItem()
+      syncPlayGroup.requestSent(group, "ask", "seek", 7000&)
+      syncPlayGroup.command(group, m.cmd("Pause", 7100&, m.at60s))
+      m.assertEqual(group.ask.state, "idle")
+      m.assertEqual(group.ask.tries, 0)
     end function
 
     @it("the viewer's play or seek does not pause the member")

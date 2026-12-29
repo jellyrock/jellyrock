@@ -19,11 +19,17 @@
 ' time is a LongInteger: epoch milliseconds or Jellyfin ticks (decision syncplay-time-longinteger).
 namespace syncPlayGroup
 
+  ' How many times a request is tried before the viewer hears it cannot be delivered. Those are its
+  ' usual tries (syncPlayConverge.defaultPolicy, requestTries); after them it goes at a slower pace.
+  const USUAL_TRIES = 3
+
   function newGroup() as object
     return {
       ' The last command accepted for the playing item, or invalid when none says where the
       ' group is.
       command: invalid,
+      ' The group's state as last heard: "Idle", "Waiting", "Paused", "Playing" or "" for none yet.
+      state: "",
       playingItemId: "",
       queueChangedAtMs: 0&,
       ' The server waits for this member's Ready: after its own Buffering, a group Seek, a new
@@ -57,7 +63,9 @@ namespace syncPlayGroup
       seekForLoad: 0,
       ' Where the server paused the group for that Buffering (anchorWait), or invalid.
       waitPointTicks: invalid,
-      ' What the viewer asked that no command has answered yet: { kind, positionTicks, atMs }.
+      ' What the viewer asked and nothing has answered yet: { kind, positionTicks, atMs, wasTold }.
+      ' A play or a seek is over once the server took it. A pause stays until the group answers, since
+      ' this member pauses at once (wants). wasTold: the viewer heard that it cannot be delivered.
       viewerAsk: invalid,
       ' Catch-ups written since the member was last found in step (or the last command).
       catchUps: 0,
@@ -153,8 +161,7 @@ namespace syncPlayGroup
   ' --- facts in ---
 
   ' A command accepted for the playing item. It says where the group is, so it ends everything
-  ' that stood in for that: this member's hold on the group, the viewer's unanswered ask, the
-  ' catch-up count.
+  ' that stood in for that: this member's hold on the group, the viewer's ask, the catch-up count.
   sub command(group as object, cmd as object)
     group.command = cmd
     group.commandMissed = false
@@ -165,14 +172,12 @@ namespace syncPlayGroup
     group.heldByMe = false
     group.waitPointTicks = invalid
     group.heldFor = ""
-    group.viewerAsk = invalid
-    ' The server heard that ask, whatever became of its HTTP reply: a reply slower than the limit
-    ' is not a try that failed, and is not held against the next ask. An ask for the next item
-    ' is answered by the queue, never by a command.
-    if group.ask.state <> "idle" and group.ask.what <> "next"
-      group.ask.state = "idle"
-      group.ask.tries = 0
-    end if
+    ' A press the server may not have heard stands through a command that does not answer it: the
+    ' server may have sent that command before the press reached it, and no clock on this side can
+    ' tell. Only while the press is on its usual tries: after them, a command is the group moving on
+    ' without it. A Stop ends it all the same: a stopped group has nothing to pause, play or seek.
+    standsThrough = isViewerAskUndelivered(group) and isOnUsualTries(group.ask)
+    if not standsThrough or answersViewerAsk(group, cmd) or cmd.command = "Stop" then endAsk(group)
     group.catchUps = 0
     group.holds = 0
     group.holdsSpentTold = false
@@ -203,7 +208,65 @@ namespace syncPlayGroup
     if cmd.command = "Stop" then group.owesReady = false
     ' A Pause starts a new chain: this member may ask the group to wait on it once more.
     if cmd.command = "Pause" then group.askedWait = false
+    ' A Ready the server does not wait for only asked where the group is, which this command says, so
+    ' its failed tries count for nothing now. Kept, each command would tell the viewer again that the
+    ' group cannot be reached. One still in flight keeps its result to come.
+    if group.report.what = "ready" and not group.owesReady
+      group.report.tries = 0
+      if group.report.state = "failed" then group.report.state = "idle"
+    end if
   end sub
+
+  ' Whether the server may not have heard the viewer's own ask: it is in flight, or its last try
+  ' failed. Until it has, the ask for where the group is waits on it, the owed Ready does for a time
+  ' (syncPlayConverge.pressHoldsReady), and only a command that answers it ends it (command).
+  function isViewerAskUndelivered(group as object) as boolean
+    if not isValid(group.viewerAsk) or group.ask.what <> group.viewerAsk.kind then return false
+    return group.ask.state = "flight" or group.ask.state = "failed"
+  end function
+
+  ' Whether a request is still on its usual tries: one of them is in flight, or failed with another
+  ' to come.
+  function isOnUsualTries(request as object) as boolean
+    if request.state = "failed" then return request.tries < USUAL_TRIES
+    return request.tries <= USUAL_TRIES
+  end function
+
+  ' The viewer's ask is over, and so is the request for it or for an ask of this member's own. The
+  ' server heard that request, whatever became of its HTTP reply: a reply slower than the limit is
+  ' not a try that failed, and is not held against the next ask. An ask for the next item is
+  ' answered by the queue, never by a command.
+  sub endAsk(group as object)
+    group.viewerAsk = invalid
+    if group.ask.state = "idle" or group.ask.what = "next" then return
+    group.ask.state = "idle"
+    group.ask.tries = 0
+  end sub
+
+  ' The group starts an item. A seek or a play the viewer pressed before was about what played then:
+  ' sent now, the seek would move the new item, and the play would start it before every member has
+  ' loaded it. A pause still says what the viewer wants. An ask for the next item has its answer.
+  sub endAsksForLastItem(group as object)
+    if group.ask.what = "next"
+      group.ask.state = "idle"
+      group.ask.tries = 0
+    end if
+    if isValid(group.viewerAsk) and group.viewerAsk.kind <> "pause" then endAsk(group)
+  end sub
+
+  ' Whether a command is what the server sends when it takes the viewer's ask: a Pause for a pause,
+  ' an Unpause for a play, a Seek to the asked position for a seek. Another member's same press
+  ' reads the same, and leaves the group where the viewer asked. The server also sends a Pause when a
+  ' member stalls, and plays on after, so a Pause counts only in a group that says it is paused. When
+  ' the Pause is what pauses it, that word comes right behind it (stateChanged).
+  function answersViewerAsk(group as object, cmd as object) as boolean
+    ask = group.viewerAsk
+    if not isValid(ask) then return false
+    if ask.kind = "pause" then return cmd.command = "Pause" and group.state = "Paused"
+    if ask.kind = "unpause" then return cmd.command = "Unpause"
+    if ask.kind <> "seek" or cmd.command <> "Seek" or not isValid(ask.positionTicks) then return false
+    return syncPlayTime.asLong(cmd.positionTicks) = syncPlayTime.asLong(ask.positionTicks)
+  end function
 
   ' Whether a command is the group coming to where this member's short landing asked it to. Read
   ' before command() takes it. Any other Seek is another member's, or the server's correction.
@@ -215,6 +278,7 @@ namespace syncPlayGroup
   ' A queue update changed the playing item. A command from before it is about the item it
   ' replaced, and the server waits for every member's Ready on the new one.
   sub itemChanged(group as object, playingItemId as string, changedAtMs as longinteger)
+    if group.playingItemId <> playingItemId then endAsksForLastItem(group)
     group.playingItemId = playingItemId
     group.queueChangedAtMs = changedAtMs
     group.seekHeard = false
@@ -251,12 +315,14 @@ namespace syncPlayGroup
   ' is older than the Stop.
   sub playbackStarted(group as object)
     if isValid(group.command) and group.command.command = "Stop" then group.command = invalid
+    endAsksForLastItem(group)
   end sub
 
   ' A state update arrived, whether or not it moved the state.
   ' @param previous - the state last heard ("Idle", "Waiting", "Paused", "Playing" or "")
   ' @param estimator - the clock estimator (delayMs is the measured round trip)
   sub stateChanged(group as object, previous as string, current as string, estimator as object, nowMs as longinteger)
+    group.state = current
     ' A group that left Idle is no longer stopped, whatever started it again: a Stop stands only
     ' while the server says the group is idle.
     if current <> "Idle" and isValid(group.command) and group.command.command = "Stop" then group.command = invalid
@@ -279,6 +345,17 @@ namespace syncPlayGroup
     if isValid(cmd)
       isLost = (current = "Playing" and cmd.command <> "Unpause") or (current = "Paused" and cmd.command <> "Pause")
       if isLost then group.command = invalid
+    end if
+    ' A pause press is over once the group is paused where a Pause says, whoever paused it, and once a
+    ' group that heard it plays: another member pressed play since, and their Unpause may be lost.
+    if isValid(group.viewerAsk) and group.viewerAsk.kind = "pause"
+      isPausedWhere = current = "Paused" and isValid(group.command) and group.command.command = "Pause"
+      if isViewerAskUndelivered(group)
+        if isPausedWhere then endAsk(group)
+      else if isPausedWhere or current = "Playing"
+        ' The request slot is free by now, or holds an ask of this member's own.
+        group.viewerAsk = invalid
+      end if
     end if
   end sub
 
@@ -326,10 +403,12 @@ namespace syncPlayGroup
     if isValid(point) then group.waitPointTicks = syncPlayTime.asLong(point)
   end sub
 
-  ' The viewer pressed pause, play or a seek while following.
+  ' The viewer pressed pause, play or a seek while following. Call it before requestSent(), which
+  ' then counts the tries from this press on.
   ' @param kind - "pause", "unpause" or "seek"
   sub viewerAsked(group as object, kind as string, positionTicks as dynamic, nowMs as longinteger)
-    group.viewerAsk = { kind: kind, positionTicks: positionTicks, atMs: nowMs }
+    group.viewerAsk = { kind: kind, positionTicks: positionTicks, atMs: nowMs, wasTold: false }
+    group.ask.tries = 0
   end sub
 
   ' The viewer picked a time offset.
@@ -382,6 +461,9 @@ namespace syncPlayGroup
     if request.what <> what or request.state <> "flight" or request.id <> id then return
     request.state = "idle"
     request.tries = 0
+    ' Only a pause has more to do here once the server took it (wants). Kept, the others would be
+    ' taken for the next ask of this member's own by the same name.
+    if slot = "ask" and isValid(group.viewerAsk) and group.viewerAsk.kind = what and what <> "pause" then group.viewerAsk = invalid
     if slot = "report" and what = "ready" and request.waitCount = group.waitCount
       group.owesReady = false
       group.resendsReady = false
@@ -482,7 +564,8 @@ namespace syncPlayGroup
   ' @returns an AA with:
   '   mode: "unknown" (nothing says where the group is, or no clock estimate), "stopped",
   '     "paused", "waiting" (the group stands at a point until its members are ready) or "playing";
-  '   pointTicks: where a paused or waiting group stands, or invalid when not known;
+  '   pointTicks: where a paused or waiting group stands, or invalid when not known (as for the
+  '     viewer's own pause of a playing group);
   '   positionTicks: where a playing group is now;
   '   startsAtMs: for a paused group about to play, the device-clock time its Unpause applies;
   '   owesReady: the server waits for this member's Ready;
@@ -491,14 +574,17 @@ namespace syncPlayGroup
   function wants(group as object, estimator as object, nowMs as longinteger) as object
     want = { mode: "unknown", pointTicks: invalid, positionTicks: invalid, startsAtMs: invalid, owesReady: group.owesReady, byViewer: false, heldFor: "" }
     if estimator.hasEstimate <> true then return want
+    cmd = group.command
+    hasCommand = isValid(cmd) and commandIsCurrent(group, cmd)
     ask = group.viewerAsk
     if isValid(ask) and ask.kind = "pause"
       want.mode = "paused"
       want.byViewer = true
+      ' A Seek that crossed the press says where the group waits: a Ready from anywhere else is
+      ' refused, and the whole group waits one round longer.
+      if hasCommand and (cmd.command = "Pause" or cmd.command = "Seek") then want.pointTicks = syncPlayTime.asLong(cmd.positionTicks)
       return want
     end if
-    cmd = group.command
-    hasCommand = isValid(cmd) and commandIsCurrent(group, cmd)
     ' A group standing at a Pause or a Seek stays there through this member's Buffering. One
     ' playing along a line does not: the server paused it when it handled the report.
     standsStill = hasCommand and (cmd.command = "Pause" or cmd.command = "Seek" or cmd.command = "Stop")
