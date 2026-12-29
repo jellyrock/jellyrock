@@ -20,10 +20,12 @@ import {
 } from '../nav.js';
 import {
   focusIsInside,
+  getVals,
   homeListId,
   homeRow,
   press,
   readHomeRows,
+  readRowTiles,
   resendUntilFocused,
   waitFocused,
   waitHome,
@@ -77,6 +79,9 @@ export const home = Object.freeze({
   },
   /** The row with `sectionId` in a `rows` snapshot, or undefined. */
   row: homeRow,
+  /** `fields` of each tile in Home's row at `index`, as one object per tile. */
+  rowTiles: async (index, fields) =>
+    readRowTiles(`${await homeListId()}.content.${index}`, fields, { readMany: getVals }),
   /** Walk focus to the row at `index` in Home's rows; `sectionId` names it in a failure. */
   focusRow: (index, sectionId) => focusHomeRow(index, sectionId),
   /** Walk Home's rows to the library's tile; returns `{ list, tile }`. */

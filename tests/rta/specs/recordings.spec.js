@@ -10,8 +10,10 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
+import { expectChannelLogos, LOGO_FIELDS } from '../lib/channel-logos.js';
 import {
   authenticate,
+  channelLogos,
   deleteRequest,
   getJson,
   postJson,
@@ -43,16 +45,14 @@ const get = (pathAndQuery) =>
   getJson(`${admin.serverUrl}${pathAndQuery}`, tokenHeader(admin.token));
 const asAdmin = (query = '') => `userId=${admin.userId}${query}`;
 
-/** The program on now on the first channel nothing is recording. */
+/** A program on now on a channel nothing is recording, one with no picture where there is one. */
 async function programToRecord() {
-  const { Items: channels } = await get(`/LiveTv/Channels?${asAdmin('&sortBy=SortName')}`);
+  const { Items: airing } = await get(`/LiveTv/Programs?${asAdmin('&isAiring=true')}`);
   const { Items: timers } = await get('/LiveTv/Timers');
-  const free = channels.find(({ Id }) => !timers.some(({ ChannelId }) => ChannelId === Id));
-  if (!free) return undefined;
-  const airing = await get(
-    `/LiveTv/Programs?${asAdmin(`&channelIds=${free.Id}&isAiring=true&limit=1`)}`,
+  const free = airing.filter(
+    (program) => !timers.some(({ ChannelId }) => ChannelId === program.ChannelId),
   );
-  return airing.Items[0];
+  return free.find(({ ImageTags }) => !ImageTags?.Primary) ?? free[0];
 }
 
 const timerOf = async (program) =>
@@ -126,6 +126,7 @@ it('a program being recorded is in Active Recordings, and its page names its cha
   );
   const index = rows.findIndex(({ sectionId }) => sectionId === ROW);
   expect(index, 'Home has an Active Recordings row').toBeGreaterThan(-1);
+  expectChannelLogos(await home.rowTiles(index, LOGO_FIELDS), await channelLogos(admin));
   await home.focusRow(index, ROW);
   await press(Key.Ok, { causes: itemDetails.shown, timeout: 15000, label: "the recording's page" });
   await itemDetails.settled();

@@ -373,6 +373,23 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("recordButtonCancels()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("goes by the airing for Record and by the series for Record Series")
+    @params("", "", false, false)
+    @params("airing", "", true, false)
+    @params("", "series", false, true)
+    @params("airing", "series", true, true)
+    function _(timerId, seriesTimerId, recordCancels, recordSeriesCancels)
+      program = CreateObject("roSGNode", "JellyfinBaseItem")
+      program.timerId = timerId
+      program.seriesTimerId = seriesTimerId
+      m.assertEqual(recordButtonCancels(program, false), recordCancels)
+      m.assertEqual(recordButtonCancels(program, true), recordSeriesCancels)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("recordResultToast()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

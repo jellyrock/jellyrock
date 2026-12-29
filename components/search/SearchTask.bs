@@ -2,6 +2,7 @@ import "pkg:/source/api/ApiClient.bs"
 import "pkg:/source/api/apiPipeline.bs"
 import "pkg:/source/api/apiPool.bs"
 import "pkg:/source/api/apiRead.bs"
+import "pkg:/source/constants/programFields.bs"
 import "pkg:/source/data/JellyfinDataTransformer.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/translationKeys.bs"
@@ -93,6 +94,7 @@ function searchMedia(query as string)
         "searchTerm": query,
         "IncludeItemTypes": "LiveTvProgram",
         "Recursive": true,
+        "Fields": programFields.TILE,
         "EnableTotalRecordCount": false,
         "limit": SEARCH_READ_LIMIT
       })

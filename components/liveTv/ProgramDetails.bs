@@ -2,6 +2,7 @@ import "pkg:/source/constants/imageSize.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/itemImageUrl.bs"
+import "pkg:/source/utils/liveTv.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/translate.bs"
 
@@ -69,11 +70,6 @@ sub setupLabels()
     m.recordButton.isEnabled = false
     m.recordSeriesButton.isEnabled = false
   end if
-end sub
-
-sub updateLabels(recordText = translate(translationKeys.ButtonRecord), recordSeriesText = translate(translationKeys.ButtonRecordSeries))
-  m.recordButton.text = recordText
-  m.recordSeriesButton.text = recordSeriesText
 end sub
 
 sub onChannelUpdated()
@@ -188,16 +184,8 @@ sub onProgramUpdated()
 
   m.image.uri = getItemImageUrl(prog, "Primary", imageSize.POSTER_MD)
 
-  ' If currently being recorded, change button to "Stop Recording"
-  if isValidAndNotEmpty(prog.timerId)
-    if isValidAndNotEmpty(prog.seriesTimerId)
-      updateLabels(translate(translationKeys.LabelCancelRecording), translate(translationKeys.LabelCancelSeriesRecording))
-    else
-      updateLabels(translate(translationKeys.LabelCancelRecording), translate(translationKeys.ButtonRecordSeries))
-    end if
-  else
-    updateLabels()
-  end if
+  m.recordButton.text = translate(recordButtonCancels(prog, false) ? translationKeys.LabelCancelRecording : translationKeys.ButtonRecord)
+  m.recordSeriesButton.text = translate(recordButtonCancels(prog, true) ? translationKeys.LabelCancelSeriesRecording : translationKeys.ButtonRecordSeries)
 
   ' If not a series, hide Record Series button (doesn't make sense for non-series content)
   if prog.isSeries <> true ' could be invalid or false

@@ -1211,6 +1211,20 @@ export async function channelIds(session) {
   return data.Items.map((channel) => channel.Id);
 }
 
+/** Each Live TV channel's logo tag by channel id, for the channels that have a logo. */
+export async function channelLogos(session) {
+  const data = await getJson(
+    `${session.serverUrl}/LiveTv/Channels?userId=${session.userId}`,
+    tokenHeader(session.token),
+  );
+  return new Map(
+    data.Items.filter((channel) => channel.ImageTags?.Primary).map((channel) => [
+      channel.Id,
+      channel.ImageTags.Primary,
+    ]),
+  );
+}
+
 /**
  * The first folder a library lists that holds a video, or `null` when none does. A photo album
  * is its own type, so it is never the answer.

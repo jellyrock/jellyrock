@@ -473,6 +473,16 @@ namespace tests
       m.assertInvalid(result)
     end function
 
+    @it("returns invalid from BuildGetLiveTvTimersRequest when serverUrl is empty")
+    function _()
+      m.global.server.serverUrl = ""
+
+      result = m.apiClient.BuildGetLiveTvTimersRequest()
+
+      m.setupMockServer()
+      m.assertInvalid(result)
+    end function
+
     @it("returns invalid from BuildGetLiveTvTimerDefaultsRequest when serverUrl is empty")
     function _()
       m.global.server.serverUrl = ""

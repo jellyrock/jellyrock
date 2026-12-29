@@ -430,6 +430,7 @@
       "path": "/LiveTv/Timers",
       "normalized": "/livetv/timers",
       "methods": [
+        "GET",
         "POST"
       ],
       "minApiVersion": 1,

@@ -1,0 +1,67 @@
+import "pkg:/source/utils/recordingChannels.bs"
+
+namespace tests
+
+  @suite("recordingChannels - The channel of a recording in progress")
+  class RecordingChannelsTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("areNeeded()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is true when a recording has only its channel's logo to show")
+    function _()
+      m.assertTrue(recordingChannels.areNeeded([m.recording({ ChannelId: "chan2" }), m.recording({})]))
+    end function
+
+    @it("is false when no recording would use the id")
+    @params({ ChannelId: "chan1" })
+    @params({ ImageTags: { Primary: "owntag" } })
+    @params({ BackdropImageTags: ["owntag"] })
+    @params({ ChannelPrimaryImageTag: "" })
+    @params({ TimerId: invalid })
+    function _(fields)
+      m.assertFalse(recordingChannels.areNeeded([m.recording(fields)]))
+    end function
+
+    @it("is false for no recordings")
+    function _()
+      m.assertFalse(recordingChannels.areNeeded([]))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("fill()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("gives each recording its own timer's channel")
+    function _()
+      items = [m.recording({}), m.recording({ TimerId: "timer2" })]
+      recordingChannels.fill(items, [{ Id: "timer2", ChannelId: "chan2" }, { Id: "timer1", ChannelId: "chan1" }])
+      m.assertEqual(items[0].ChannelId, "chan1")
+      m.assertEqual(items[1].ChannelId, "chan2")
+    end function
+
+    @it("keeps a channel the server sent")
+    function _()
+      items = [m.recording({ ChannelId: "sent" })]
+      recordingChannels.fill(items, [{ Id: "timer1", ChannelId: "chan1" }])
+      m.assertEqual(items[0].ChannelId, "sent")
+    end function
+
+    @it("leaves a recording whose timer is not listed without a channel")
+    function _()
+      items = [m.recording({})]
+      recordingChannels.fill(items, [{ Id: "other", ChannelId: "chan1" }])
+      m.assertInvalid(items[0].ChannelId)
+    end function
+
+    ' What Jellyfin sends for a recording in progress with no picture, with `fields` laid over it.
+    private function recording(fields as object) as object
+      item = { ChannelId: invalid, ChannelPrimaryImageTag: "chantag", TimerId: "timer1", ImageTags: {}, BackdropImageTags: [] }
+      item.append(fields)
+      return item
+    end function
+
+  end class
+
+end namespace

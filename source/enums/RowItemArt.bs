@@ -10,4 +10,6 @@ enum RowItemArt
   SERIES_WIDE_ART = "seriesWideArt"
   ' An episode in a Home portrait slot with no parent poster, showing its own wide image.
   FITTED_OWN_IMAGE = "fittedOwnImage"
+  ' A program or recording with no picture of its own, showing its channel's logo.
+  CHANNEL_LOGO = "channelLogo"
 end enum
