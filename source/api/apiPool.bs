@@ -1,5 +1,6 @@
 import "pkg:/source/api/apiResponse.bs"
 import "pkg:/source/api/apiTimeout.bs"
+import "pkg:/source/api/baseRequest.bs"
 import "pkg:/source/constants/timeouts.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/tasks.bs"
@@ -406,9 +407,36 @@ end sub
 ' POST was silently dropped (issue #744). The 'enqueue' write is only a wake signal; the
 ' task reads the appended children, not the value.
 '
-' @param req - request AA: { method, url, headers?, body?, timeoutMs? }
-sub SubmitSideEffect(req as dynamic)
+' A delayed request keeps the login it was submitted under. The task adds the auth header as it
+' sends, and by then the viewer may have signed out or switched servers: the request would carry
+' the new server's token to the old one.
+'
+' @param {dynamic} req - request AA: { method, url, headers?, body?, timeoutMs? }
+' @param {integer} sendAfterMs - how long the task holds the request before sending it; 0 sends it now
+' @param {string} holdId - names a delayed request, so cancelHeldSideEffect() can take it back
+sub SubmitSideEffect(req as dynamic, sendAfterMs = 0 as integer, holdId = "" as string)
   if not isValid(req) then return
+  if sendAfterMs > 0
+    req.sendAfterMs = sendAfterMs
+    req.holdId = holdId
+    req.headers = headersWithLogin(req)
+  end if
+  queueSideEffect(req)
+end sub
+
+' Takes back the delayed requests submitted under `holdId` that are not sent yet. The task reads
+' its queue in order, so a cancel always finds a request submitted before it.
+'
+' @param {string} holdId - SubmitSideEffect's holdId; empty is a no-op
+sub cancelHeldSideEffect(holdId as string)
+  if holdId = "" then return
+  queueSideEffect({ cancelHoldId: holdId })
+end sub
+
+' Hands one request AA to the side-effect task: a fresh child, then the wake signal.
+'
+' @param {object} req - a request AA, or cancelHeldSideEffect()'s { cancelHoldId }
+sub queueSideEffect(req as object)
   sideEffectTask = m.global.sideEffectTask
   if not isValid(sideEffectTask) then return
 

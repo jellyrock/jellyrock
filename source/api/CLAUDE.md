@@ -25,7 +25,7 @@ Pick the right layer for the job:
 |---|---|---|
 | `fetchRes(req, id)` or `fetchJson(req, id)` | Blocking; the common case for an orchestrator Task | A Task thread |
 | `fetchAsync(req, id)` | A promise, for a component that needs the answer | The render thread |
-| `SubmitSideEffect(req)` | A write nobody reads the answer to (telemetry, mark watched) | Any thread |
+| `SubmitSideEffect(req)` | A write nobody reads the answer to (telemetry, mark watched), at once or after a delay | Any thread |
 | A dedicated `Task` with `roUrlTransfer` | Non-Jellyfin HTTP (font downloads, SSDP) | A Task component |
 | `apiPipelineBegin` and `apiPipelineNext` | Many independent requests that scale with server data (per library, per season) | A Task thread |
 

@@ -60,6 +60,30 @@ namespace tests
       m.assertEqual(header.instr(0, ", Device="), -1, "the raw ws handshake has no header-encoding layer, so the user-set Roku name is left off")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("headersWithLogin()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("adds the current login to a request's own headers, and leaves the request as it was")
+    function _()
+      req = { headers: { "Content-Type": "application/json" } }
+      headers = headersWithLogin(req)
+      m.assertEqual(headers.Authorization, buildAuthHeader())
+      m.assertEqual(headers["Content-Type"], "application/json")
+      m.assertInvalid(req.headers.Authorization)
+    end function
+
+    @it("keeps the login a request already carries, as a delayed one does")
+    function _()
+      headers = headersWithLogin({ headers: { Authorization: "the login it was submitted under" } })
+      m.assertEqual(headers.Authorization, "the login it was submitted under")
+    end function
+
+    @it("needs no headers on the request")
+    function _()
+      m.assertEqual(headersWithLogin({ url: "http://server/x" }).Authorization, buildAuthHeader())
+    end function
+
   end class
 
 end namespace

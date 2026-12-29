@@ -211,6 +211,11 @@ sub init()
   ' The source reports name, and the source most recently loaded (see reportPlayback).
   m.reportedMediaSourceId = ""
   m.loadedMediaSourceId = ""
+  ' The play session reports name and whether it is a server transcode, kept the same way, for
+  ' the second stop of its transcode (see reportPlaybackEnd).
+  m.reportedPlaySessionId = ""
+  m.reportedIsTranscoded = false
+  m.restopSessionId = "" ' the play session whose second stop was submitted last
   m.playerParked = false ' see parkPlayerAfterSupersede
   m.top.transcodeReasons = []
   m.bufferCheckTimer.duration = STALL_WINDOW_SECONDS
@@ -856,6 +861,10 @@ sub reloadInPlace(startTicks as dynamic, audioIndex as integer, subtitleIndex as
   ' A stop can surface as `finished`: PlayerHostView must not advance or exit on it.
   m.top.isReloading = true
   m.top.control = "stop"
+  ' The stop raises `stopped` as it is written, and onState reports the end. A stream replaced
+  ' before it began to buffer raises nothing, so its end is reported here; one already reported
+  ' reports nothing more.
+  reportTeardownStop()
   startVideoLoad(audioIndex, subtitleIndex)
 end sub
 
@@ -1229,6 +1238,7 @@ end sub
 ' whose end was already reported, and a `stopped` or `finished` that arrives later, report nothing.
 ' Without it, a stream the host left was never stopped on the server, which kept its transcode;
 ' a stalled Live TV channel's restart also left one consumer holding the live stream (#1018).
+' A reload calls it for the stream it replaces (reloadInPlace).
 sub reportTeardownStop()
   if not m.isContentLoaded then return
   reportPlaybackEnd(teardownEndState(m.top.state))
@@ -2542,6 +2552,15 @@ sub reportPlaybackEnd(playerState as string)
     SubmitSideEffect(GetApi().BuildCloseLiveStreamRequest(liveStreamId))
   end if
 
+  ' The stop above ends the stream's transcode, but a segment request already on its way can
+  ' start it again on the server. Ask once more, after the last such restart.
+  if stopsTranscodeAgain(m.reportedIsTranscoded, m.reportedPlaySessionId)
+    m.restopSessionId = m.reportedPlaySessionId
+    SubmitSideEffect(GetApi().BuildStopEncodingRequest(m.restopSessionId), TRANSCODE_RESTOP_DELAY_MS, m.restopSessionId)
+  end if
+  m.reportedPlaySessionId = ""
+  m.reportedIsTranscoded = false
+
   m.isPlayReported = false
   m.isEndReported = true
 end sub
@@ -2585,6 +2604,16 @@ sub submitPlaybackReport(state as string, failed as boolean, closesLiveStream = 
     m.reportedMediaSourceId = m.loadedMediaSourceId
   end if
   if m.reportedMediaSourceId <> "" then params.MediaSourceId = m.reportedMediaSourceId
+  if (state <> "stop" and state <> "finished") or m.reportedPlaySessionId = ""
+    m.reportedPlaySessionId = m.top.PlaySessionId
+    m.reportedIsTranscoded = m.top.isTranscoded
+  end if
+  ' A voice or remote `play` restarts a stopped stream under the same play session. Its second
+  ' stop would then end the transcode the viewer is watching.
+  if state = "start" and m.restopSessionId <> "" and m.restopSessionId = m.top.PlaySessionId
+    cancelHeldSideEffect(m.restopSessionId)
+    m.restopSessionId = ""
+  end if
   ' Live TV requires MediaSourceId/LiveStreamId for server-side stream tracking
   if isLiveTvPlayback() and isValid(m.top.transcodeParams)
     params.append(liveStreamReportFields(m.top.transcodeParams, closesLiveStream))

@@ -141,6 +141,17 @@ function buildAuthHeader(shouldIncludeDeviceName = true as boolean) as string
   return auth
 end function
 
+' The headers a request goes out with: the login of whoever is signed in now, then the request's
+' own headers, which win. So a request already carrying an Authorization header keeps it.
+'
+' @param {object} req - request AA: { headers?, ... }
+' @returns {object} a new headers AA
+function headersWithLogin(req as object) as object
+  headers = { Authorization: buildAuthHeader() }
+  if isValid(req.headers) and type(req.headers) = "roAssociativeArray" then headers.append(req.headers)
+  return headers
+end function
+
 ' Shared HTTP execution for the API task tiers. Builds the request args (auth header,
 ' timeout, Content-Type default) from a request AA and performs the roku-requests call.
 ' Returns the raw roku-requests result object, or invalid when the URL is missing/empty
@@ -161,11 +172,7 @@ function executeHttpRequest(req as object, defaultMethod as string, logLabel as 
   method = req.method
   if not isValid(method) or method = "" then method = defaultMethod
 
-  ' Auth header first; merge in any caller-provided extras
-  headers = { Authorization: buildAuthHeader() }
-  if isValid(req.headers) and type(req.headers) = "roAssociativeArray"
-    headers.append(req.headers)
-  end if
+  headers = headersWithLogin(req)
 
   args = {
     headers: headers,

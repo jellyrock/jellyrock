@@ -9,6 +9,9 @@
   executes them in order on its single thread, serialized and immune to SceneGraph
   event coalescing. The old single shared 'request' field was not: two back-to-back
   writes could merge and drop a request (see issue #744).
+
+  A request submitted with a delay is held on the task and sent once it is due, unless
+  cancelHeldSideEffect() takes it back first (source/api/sideEffectHold.bs).
 -->
 <component name="SideEffectTask" extends="Task">
   <interface>
