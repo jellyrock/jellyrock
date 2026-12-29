@@ -27,9 +27,12 @@ sub init()
   m.buttonBackground.visible = false
   m.buttonBorder.visible = false
 
-  ' Enable render tracking for trigger button sizing
+  ' The trigger is sized as soon as its name, avatar or limit is set, because a label measures as
+  ' soon as its text is. Any report from the renderer sizes one that could not be measured then,
+  ' never only "full": a long name not yet cut runs past the screen's edge, and a node there never
+  ' reports "full".
   m.top.enableRenderTracking = true
-  m.top.observeField("renderTracking", "onRenderComplete")
+  m.top.observeField("renderTracking", "sizeTriggerButton")
   m.top.observeField("focusedChild", "onFocusChanged")
 
   ' Interface observers are registered HERE rather than declared as XML onChange
@@ -52,9 +55,7 @@ end sub
 sub onTriggerTextChanged()
   m.triggerLabel.width = 0 ' hug the new text; sizeTriggerButton snaps and caps it again
   m.triggerLabel.text = m.top.triggerText
-  if m.top.renderTracking = "full"
-    sizeTriggerButton()
-  end if
+  sizeTriggerButton()
 end sub
 
 sub onTriggerIconChanged()
@@ -65,26 +66,17 @@ sub onTriggerIconChanged()
   else
     m.triggerIcon.visible = false
   end if
-  if m.top.renderTracking = "full"
-    sizeTriggerButton()
-  end if
+  sizeTriggerButton()
 end sub
 
 ' The box may be wider or narrower now: measure the name afresh, as a new name is
 sub onMaxWidthChanged()
   m.triggerLabel.width = 0
-  if m.top.renderTracking = "full"
-    sizeTriggerButton()
-  end if
+  sizeTriggerButton()
 end sub
 
 sub onTriggerIconBlendColorChanged()
   m.triggerIcon.blendColor = m.top.triggerIconBlendColor
-end sub
-
-sub onRenderComplete()
-  if m.top.renderTracking <> "full" then return
-  sizeTriggerButton()
 end sub
 
 ' Lays out the trigger's parts and sizes its background and border around them, with the
@@ -99,7 +91,7 @@ sub sizeTriggerButton()
   others = padding * 2 + TRIGGER_PART_GAP + m.triggerChevron.width
   if m.triggerIcon.visible then others += m.triggerIcon.width + TRIGGER_PART_GAP
   labelWidth = dropdownTrigger.labelWidth(-int(-m.triggerLabel.localBoundingRect().width), m.top.maxWidth, others)
-  if labelWidth = 0 then return ' not rendered yet: onRenderComplete runs this again
+  if labelWidth = 0 then return ' not measured yet: the next renderTracking report runs this again
   m.triggerLabel.width = labelWidth
 
   ' Place the parts left to right, each centered on the box's middle. A label's caps sit

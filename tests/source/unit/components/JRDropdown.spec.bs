@@ -196,6 +196,20 @@ namespace tests
       m.assertFalse(label.ellipsizeOnBoundary)
     end function
 
+    @it("sizes the box to its name before it is drawn")
+    function _()
+      m.dropdown.triggerText = "TestUser"
+      m.assertTrue(m.dropdown.triggerWidth > 0)
+      m.assertEqual(m.dropdown.findNode("buttonBackground").width, m.dropdown.triggerWidth * 1.0)
+    end function
+
+    @it("cuts a long name to maxWidth before it is drawn, because a box past the screen's edge never draws in full")
+    function _()
+      m.dropdown.maxWidth = 402
+      m.dropdown.triggerText = "Maximiliana Alexandra Featherstonehaugh-Worthington"
+      m.assertEqual(m.dropdown.triggerWidth, 402)
+    end function
+
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("Trigger icon")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
