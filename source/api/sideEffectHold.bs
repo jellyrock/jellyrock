@@ -1,0 +1,65 @@
+import "pkg:/source/utils/misc.bs"
+
+' The side-effect requests SideEffectTask holds back before sending. A request marked
+' `sendAfterMs` (SubmitSideEffect's second argument) waits that long on the task's thread while
+' unmarked requests go out as before. Pure, so a unit spec reaches it: the task owns the clock
+' and the list.
+namespace sideEffectHold
+
+  ' How long a request asks to be held.
+  '
+  ' @param {dynamic} req - a request AA
+  ' @returns {integer} the ms to hold it; 0 for a request with no mark, or a mark that is not above 0
+  function delayOf(req as dynamic) as integer
+    if not isValid(req) then return 0
+    delay = req.sendAfterMs
+    ' An AA hands a number back boxed, so ask what it can do, not what type() calls it.
+    if GetInterface(delay, "ifInt") = invalid then return 0
+    if delay <= 0 then return 0
+    return delay
+  end function
+
+  ' Adds a request to the held list.
+  '
+  ' @param {object} held - the held list, changed in place
+  ' @param {object} req - the request AA
+  ' @param {integer} nowMs - the task clock's reading
+  sub add(held as object, req as object, nowMs as integer)
+    held.push({ dueMs: nowMs + delayOf(req), request: req })
+  end sub
+
+  ' How long the task may sleep before a held request is due, as a `wait()` timeout.
+  '
+  ' @param {object} held - the held list
+  ' @param {integer} nowMs - the task clock's reading
+  ' @returns {integer} 0 with nothing held (`wait(0, port)` sleeps until a message), else 1 or more
+  function nextWaitMs(held as object, nowMs as integer) as integer
+    if held.count() = 0 then return 0
+    soonest = held[0].dueMs
+    for each entry in held
+      if entry.dueMs < soonest then soonest = entry.dueMs
+    end for
+    if soonest - nowMs < 1 then return 1
+    return soonest - nowMs
+  end function
+
+  ' Takes the requests that are due off the held list, in the order they were submitted.
+  '
+  ' @param {object} held - the held list, changed in place: the due entries are removed
+  ' @param {integer} nowMs - the task clock's reading
+  ' @returns {object} the due request AAs
+  function takeDue(held as object, nowMs as integer) as object
+    due = []
+    index = 0
+    while index < held.count()
+      if held[index].dueMs <= nowMs
+        due.push(held[index].request)
+        held.delete(index)
+      else
+        index++
+      end if
+    end while
+    return due
+  end function
+
+end namespace

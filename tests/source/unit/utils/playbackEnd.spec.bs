@@ -201,6 +201,31 @@ namespace tests
       end for
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("stopsTranscodeAgain() - the second stop of a stream's transcode")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("follows the end of a server transcode that has a play session")
+    function _()
+      m.assertTrue(stopsTranscodeAgain(true, "session-1"))
+    end function
+
+    @it("does not follow a direct play, which has no transcode to stop")
+    function _()
+      m.assertFalse(stopsTranscodeAgain(false, "session-1"))
+    end function
+
+    @it("does not follow a transcode with no play session to name")
+    function _()
+      m.assertFalse(stopsTranscodeAgain(true, ""))
+      m.assertFalse(stopsTranscodeAgain(true, invalid))
+    end function
+
+    @it("waits longer than the latest restart seen after a stop")
+    function _()
+      m.assertTrue(TRANSCODE_RESTOP_DELAY_MS >= 5000)
+    end function
+
   end class
 
 end namespace

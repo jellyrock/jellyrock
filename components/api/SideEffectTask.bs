@@ -1,5 +1,6 @@
 import "pkg:/source/api/apiFaults.bs"
 import "pkg:/source/api/baseRequest.bs"
+import "pkg:/source/api/sideEffectHold.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/utils/misc.bs"
 
@@ -23,6 +24,10 @@ end sub
 sub runSideEffectLoop()
   ' Index of the next unprocessed child (children accumulate, never re-processed).
   m.processedIndex = 0
+  ' Requests submitted with a delay (sideEffectHold), and the clock their due times are read on.
+  ' The clock restarts whenever the list goes from empty to held, so its reading stays small.
+  m.held = []
+  m.holdClock = CreateObject("roTimespan")
 
   port = CreateObject("roMessagePort")
   m.top.observeField("enqueue", port)
@@ -38,7 +43,8 @@ sub runSideEffectLoop()
   processNewChildren()
 
   while true
-    msg = wait(0, port)
+    ' Sleeps until a message with nothing held, else until the next held request is due.
+    msg = wait(sideEffectHold.nextWaitMs(m.held, m.holdClock.TotalMilliseconds()), port)
     ' Any wake (even coalesced enqueue events) drains the full backlog: read ALL
     ' unprocessed children from the tree, not the event payload.
     if type(msg) = "roSGNodeEvent"
@@ -50,7 +56,46 @@ sub runSideEffectLoop()
       #end if
       processNewChildren()
     end if
+    sendDueHeld()
   end while
+end sub
+
+' Send each held request whose delay has passed.
+sub sendDueHeld()
+  if m.held.count() = 0 then return
+  for each req in sideEffectHold.takeDue(m.held, m.holdClock.TotalMilliseconds())
+    sendRequest(req)
+  end for
+end sub
+
+' Send one request, or hold it when it carries a delay.
+sub sendOrHold(req as object)
+  if sideEffectHold.delayOf(req) = 0
+    sendRequest(req)
+    return
+  end if
+  if m.held.count() = 0 then m.holdClock.Mark()
+  sideEffectHold.add(m.held, req, m.holdClock.TotalMilliseconds())
+end sub
+
+' Blocking HTTP on this task thread, which serializes back-to-back side effects.
+' Fire-and-forget: the result is intentionally discarded.
+'
+' Per-request try/catch: this is a continuous-server loop, so an uncaught error
+' would kill the thread and silently drop every later side effect for the session.
+' The pre-#744 task re-ran per call (control="RUN" each submit), so a crash
+' self-healed on the next submit; the persistent loop has no such reset, which makes
+' per-request isolation essential rather than defensive nicety.
+sub sendRequest(req as object)
+  try
+    skipped = false
+    #if ENABLE_RTA
+      skipped = droppedOnPurpose(req)
+    #end if
+    if not skipped then executeHttpRequest(req, "POST", "[SideEffectTask]")
+  catch error
+    m.log.error("side-effect request threw; continuing drain", { message: error.message })
+  end try
 end sub
 
 ' Execute every unprocessed child's request AA in FIFO order, then prune processed
@@ -60,25 +105,7 @@ sub processNewChildren()
   while m.processedIndex < childCount
     child = m.top.getChild(m.processedIndex)
     m.processedIndex++
-    if isValid(child) and isValid(child.request)
-      ' Blocking HTTP on this task thread, which serializes back-to-back side effects.
-      ' Fire-and-forget: the result is intentionally discarded.
-      '
-      ' Per-request try/catch: this is a continuous-server loop, so an uncaught error
-      ' would kill the thread and silently drop every later side effect for the session.
-      ' The pre-#744 task re-ran per call (control="RUN" each submit), so a crash
-      ' self-healed on the next submit; the persistent loop has no such reset, which makes
-      ' per-request isolation essential rather than defensive nicety.
-      try
-        skipped = false
-        #if ENABLE_RTA
-          skipped = droppedOnPurpose(child.request)
-        #end if
-        if not skipped then executeHttpRequest(child.request, "POST", "[SideEffectTask]")
-      catch error
-        m.log.error("side-effect request threw; continuing drain", { message: error.message })
-      end try
-    end if
+    if isValid(child) and isValid(child.request) then sendOrHold(child.request)
   end while
 
   ' Prune processed children. Safe: side effects hold no post-execution references to

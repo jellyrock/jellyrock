@@ -83,3 +83,20 @@ function liveStreamReportFields(transcodeParams as object, closesLiveStream as b
   if not closesLiveStream then fields["LiveStreamId"] = transcodeParams.LiveStreamId
   return fields
 end function
+
+' How long after a transcoded stream's end the player asks the server to stop its transcode a
+' second time. The first stop can be undone: a segment request the Roku player sent before the
+' stop restarts ffmpeg on the server, and a job restarted that way can run to the film's end with
+' no viewer. The second request has to come after the last such restart, with room to spare.
+const TRANSCODE_RESTOP_DELAY_MS = 10000
+
+' Whether a stream's end is followed by that second stop. Only a server transcode has a job to
+' stop, and the server matches the job by the stream's play session.
+'
+' @param {boolean} isTranscoded - the stream that ended was a server transcode
+' @param {dynamic} playSessionId - that stream's PlaySessionId
+' @returns {boolean}
+function stopsTranscodeAgain(isTranscoded as boolean, playSessionId as dynamic) as boolean
+  if not isTranscoded then return false
+  return isValidAndNotEmpty(playSessionId)
+end function

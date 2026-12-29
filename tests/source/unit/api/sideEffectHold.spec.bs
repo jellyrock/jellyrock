@@ -1,0 +1,93 @@
+import "pkg:/source/api/sideEffectHold.bs"
+
+namespace tests
+
+  @suite("sideEffectHold.bs")
+  class SideEffectHoldTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("delayOf() - how long a request asks to be held")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is 0 for a request with no mark, so it goes out at once")
+    function _()
+      m.assertEqual(sideEffectHold.delayOf({ method: "POST", url: "http://server/x" }), 0)
+    end function
+
+    @it("is the mark of a marked request")
+    function _()
+      m.assertEqual(sideEffectHold.delayOf({ url: "http://server/x", sendAfterMs: 10000 }), 10000)
+    end function
+
+    @it("is 0 for a mark that is not above 0, or not a number")
+    function _()
+      m.assertEqual(sideEffectHold.delayOf({ sendAfterMs: 0 }), 0)
+      m.assertEqual(sideEffectHold.delayOf({ sendAfterMs: -5 }), 0)
+      m.assertEqual(sideEffectHold.delayOf({ sendAfterMs: "10000" }), 0)
+      m.assertEqual(sideEffectHold.delayOf(invalid), 0)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("nextWaitMs() - how long the task may sleep")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is 0 with nothing held, which sleeps until a message")
+    function _()
+      m.assertEqual(sideEffectHold.nextWaitMs([], 500), 0)
+    end function
+
+    @it("is the time until the soonest held request")
+    function _()
+      held = []
+      sideEffectHold.add(held, { id: "late", sendAfterMs: 10000 }, 0)
+      sideEffectHold.add(held, { id: "soon", sendAfterMs: 2000 }, 1000)
+      m.assertEqual(sideEffectHold.nextWaitMs(held, 1500), 1500)
+    end function
+
+    @it("is 1 for a request already due, never the 0 that would sleep past it")
+    function _()
+      held = []
+      sideEffectHold.add(held, { id: "due", sendAfterMs: 100 }, 0)
+      m.assertEqual(sideEffectHold.nextWaitMs(held, 100), 1)
+      m.assertEqual(sideEffectHold.nextWaitMs(held, 900), 1)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("takeDue() - the held requests whose delay has passed")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("takes nothing before a request is due, and leaves it held")
+    function _()
+      held = []
+      sideEffectHold.add(held, { id: "a", sendAfterMs: 10000 }, 0)
+      m.assertEqual(sideEffectHold.takeDue(held, 9999).count(), 0)
+      m.assertEqual(held.count(), 1)
+    end function
+
+    @it("takes a request at its due time, and holds it no longer")
+    function _()
+      held = []
+      sideEffectHold.add(held, { id: "a", sendAfterMs: 10000 }, 0)
+      due = sideEffectHold.takeDue(held, 10000)
+      m.assertEqual(due.count(), 1)
+      m.assertEqual(due[0].id, "a")
+      m.assertEqual(held.count(), 0)
+    end function
+
+    @it("takes the due ones in the order they were submitted, and keeps the rest")
+    function _()
+      held = []
+      sideEffectHold.add(held, { id: "first", sendAfterMs: 3000 }, 0)
+      sideEffectHold.add(held, { id: "later", sendAfterMs: 10000 }, 100)
+      sideEffectHold.add(held, { id: "second", sendAfterMs: 1000 }, 200)
+      due = sideEffectHold.takeDue(held, 3000)
+      m.assertEqual(due.count(), 2)
+      m.assertEqual(due[0].id, "first")
+      m.assertEqual(due[1].id, "second")
+      m.assertEqual(held.count(), 1)
+      m.assertEqual(held[0].request.id, "later")
+    end function
+
+  end class
+
+end namespace

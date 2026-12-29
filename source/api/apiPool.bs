@@ -407,8 +407,9 @@ end sub
 ' task reads the appended children, not the value.
 '
 ' @param req - request AA: { method, url, headers?, body?, timeoutMs? }
-sub SubmitSideEffect(req as dynamic)
+sub SubmitSideEffect(req as dynamic, sendAfterMs = 0 as integer)
   if not isValid(req) then return
+  if sendAfterMs > 0 then req.sendAfterMs = sendAfterMs
   sideEffectTask = m.global.sideEffectTask
   if not isValid(sideEffectTask) then return
 

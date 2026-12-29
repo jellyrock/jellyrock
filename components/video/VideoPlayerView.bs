@@ -211,6 +211,10 @@ sub init()
   ' The source reports name, and the source most recently loaded (see reportPlayback).
   m.reportedMediaSourceId = ""
   m.loadedMediaSourceId = ""
+  ' The play session reports name and whether it is a server transcode, kept the same way, for
+  ' the second stop of its transcode (see reportPlaybackEnd).
+  m.reportedPlaySessionId = ""
+  m.reportedIsTranscoded = false
   m.playerParked = false ' see parkPlayerAfterSupersede
   m.top.transcodeReasons = []
   m.bufferCheckTimer.duration = STALL_WINDOW_SECONDS
@@ -2540,6 +2544,14 @@ sub reportPlaybackEnd(playerState as string)
     SubmitSideEffect(GetApi().BuildCloseLiveStreamRequest(liveStreamId))
   end if
 
+  ' The stop above ends the stream's transcode, but a segment request already on its way can
+  ' start it again on the server. Ask once more, after the last such restart.
+  if stopsTranscodeAgain(m.reportedIsTranscoded, m.reportedPlaySessionId)
+    SubmitSideEffect(GetApi().BuildStopEncodingRequest(m.reportedPlaySessionId), TRANSCODE_RESTOP_DELAY_MS)
+  end if
+  m.reportedPlaySessionId = ""
+  m.reportedIsTranscoded = false
+
   m.isPlayReported = false
   m.isEndReported = true
 end sub
@@ -2583,6 +2595,10 @@ sub submitPlaybackReport(state as string, failed as boolean, closesLiveStream = 
     m.reportedMediaSourceId = m.loadedMediaSourceId
   end if
   if m.reportedMediaSourceId <> "" then params.MediaSourceId = m.reportedMediaSourceId
+  if (state <> "stop" and state <> "finished") or m.reportedPlaySessionId = ""
+    m.reportedPlaySessionId = m.top.PlaySessionId
+    m.reportedIsTranscoded = m.top.isTranscoded
+  end if
   ' Live TV requires MediaSourceId/LiveStreamId for server-side stream tracking
   if isLiveTvPlayback() and isValid(m.top.transcodeParams)
     params.append(liveStreamReportFields(m.top.transcodeParams, closesLiveStream))
