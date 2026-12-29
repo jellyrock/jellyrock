@@ -11,18 +11,11 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { expectChannelLogos, LOGO_FIELDS } from '../lib/channel-logos.js';
-import {
-  authenticate,
-  channelLogos,
-  deleteRequest,
-  getJson,
-  postJson,
-  TICKS_PER_SECOND,
-  tokenHeader,
-} from '../lib/jellyfin.js';
+import { authenticate, channelLogos, TICKS_PER_SECOND } from '../lib/jellyfin.js';
 import { deepLink } from '../lib/launch.js';
+import { newRecording, programsToRecord } from '../lib/live-tv.js';
 import { home, itemDetails, videoPlayer } from '../lib/screens/index.js';
-import { fieldFrom, fieldIs, Key, press, read, see } from '../lib/verbs.js';
+import { fieldIs, read, see } from '../lib/verbs.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewer, retireViewer } from '../lib/viewer.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
@@ -30,63 +23,19 @@ const ROW = 'activeRecordings';
 // locale/custom/en_US.json LabelRecorded, then the date in words.
 const RECORDED = /^Recorded: \S.* \d{4}$/;
 const PLAY_LABEL = 'Play';
-// Recorded past the program's end, so a run that starts late in the hour is not cut short.
-const PAST_END_SECONDS = 900;
 // Enough to see it play on, well inside what the cases have recorded by then.
 const PLAYED_SECONDS = 3;
 
 let admin;
 let viewer;
 let skipReason = null;
-let timer; // the recording's timer on the server, until the case that ends it
+let made; // the recording this spec makes
 let recording; // { id, channel }
-
-const get = (pathAndQuery) =>
-  getJson(`${admin.serverUrl}${pathAndQuery}`, tokenHeader(admin.token));
-const asAdmin = (query = '') => `userId=${admin.userId}${query}`;
 
 /** A program on now on a channel nothing is recording, one with no picture where there is one. */
 async function programToRecord() {
-  const { Items: airing } = await get(`/LiveTv/Programs?${asAdmin('&isAiring=true')}`);
-  const { Items: timers } = await get('/LiveTv/Timers');
-  const free = airing.filter(
-    (program) => !timers.some(({ ChannelId }) => ChannelId === program.ChannelId),
-  );
+  const free = await programsToRecord(admin);
   return free.find(({ ImageTags }) => !ImageTags?.Primary) ?? free[0];
-}
-
-const timerOf = async (program) =>
-  (await get('/LiveTv/Timers')).Items.find(({ ProgramId }) => ProgramId === program.Id);
-
-async function startRecording(program) {
-  const defaults = await get(`/LiveTv/Timers/Defaults?programId=${program.Id}`);
-  const headers = { ...tokenHeader(admin.token), 'Content-Type': 'application/json' };
-  await postJson(`${admin.serverUrl}/LiveTv/Timers`, headers, {
-    ...defaults,
-    PostPaddingSeconds: PAST_END_SECONDS,
-    IsPostPaddingRequired: true,
-  });
-  timer = await timerOf(program);
-  const inProgress = async () => {
-    const { Items } = await get(`/LiveTv/Recordings?${asAdmin('&isInProgress=true')}`);
-    return Items.find(({ TimerId }) => TimerId === timer.Id);
-  };
-  const started = await see(
-    fieldFrom('LiveTv.Recordings', (item) => item !== undefined, inProgress),
-    { timeout: 20000, label: 'the server lists the recording in progress' },
-  );
-  recording = { id: started.Id, channel: started.ChannelName };
-}
-
-/** End the recording, and wait until the server has read the file it left. */
-async function endRecording() {
-  await deleteRequest(admin, `/LiveTv/Timers/${timer.Id}`);
-  timer = null;
-  const finished = () => get(`/Items/${recording.id}?${asAdmin()}`);
-  return see(
-    fieldFrom('Items.RunTimeTicks', (item) => item?.RunTimeTicks > 0, finished),
-    { timeout: 20000, label: 'the server has read the finished recording' },
-  );
 }
 
 beforeAll(async () => {
@@ -101,7 +50,8 @@ beforeAll(async () => {
     return;
   }
   viewer = await newViewer(admin, { EnableContentDeletion: true });
-  await startRecording(program);
+  made = newRecording(admin);
+  recording = await made.start(program);
 });
 
 beforeEach((testCtx) => {
@@ -109,9 +59,7 @@ beforeEach((testCtx) => {
 });
 
 afterAll(async () => {
-  if (timer && !recording) await deleteRequest(admin, `/LiveTv/Timers/${timer.Id}`);
-  if (timer && recording) await endRecording();
-  if (recording) await deleteRequest(viewer, `/Items/${recording.id}`);
+  await made?.remove(viewer);
   if (viewer) await retireViewer(admin);
 });
 
@@ -127,9 +75,7 @@ it('a program being recorded is in Active Recordings, and its page names its cha
   const index = rows.findIndex(({ sectionId }) => sectionId === ROW);
   expect(index, 'Home has an Active Recordings row').toBeGreaterThan(-1);
   expectChannelLogos(await home.rowTiles(index, LOGO_FIELDS), await channelLogos(admin));
-  await home.focusRow(index, ROW);
-  await press(Key.Ok, { causes: itemDetails.shown, timeout: 15000, label: "the recording's page" });
-  await itemDetails.settled();
+  await home.openTile(ROW, 'Recording', recording.id);
 
   const { id, type } = await itemDetails.identity();
   expect(id).toBe(recording.id);
@@ -141,7 +87,7 @@ it('a program being recorded is in Active Recordings, and its page names its cha
 
 it('a finished recording has the page of a film, and plays', async () => {
   await openHome();
-  const { Type, RunTimeTicks } = await endRecording();
+  const { Type, RunTimeTicks } = await made.end();
   expect(Type, 'what the server makes of a finished recording').toBe('Movie');
   expect(RunTimeTicks, 'long enough to see it play').toBeGreaterThan(
     PLAYED_SECONDS * TICKS_PER_SECOND,

@@ -27,6 +27,12 @@ const isFavoriteProbe = (query) =>
   !query.sortBy &&
   !query.searchTerm;
 const item = (Id, fields) => ({ Id, ...fields });
+const SERIES_PROGRAM = {
+  IsSeries: true,
+  EpisodeTitle: 'Low Water',
+  Overview: 'A keeper reads the tide.',
+  ImageTags: { Primary: 'tag' },
+};
 const list = (Items, TotalRecordCount = Items.length) => ({ Items, TotalRecordCount });
 const track = (Name, Container) =>
   item(`synthetic-${Container}`, {
@@ -179,7 +185,7 @@ async function fixture(run, override = () => false) {
       case '/LiveTv/Channels':
         return send(list(['a', 'b', 'c', 'd'].map((id) => item(id))));
       case '/LiveTv/Programs':
-        return send(list([item('program')]));
+        return send(list([item('program', SERIES_PROGRAM)]));
       case '/Search/Hints':
         return send({ SearchHints: [{ Name: HERO }] });
       case '/Items/hero/Images/Backdrop/0':
@@ -369,7 +375,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(76);
+      expect(Object.keys(outcomes(result))).toHaveLength(77);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -485,6 +491,7 @@ describe('RTA preflight on a loopback fixture', () => {
     'live-tv-view',
     'guide-channels',
     'guide-airing-program',
+    'guide-series',
     'movies',
     'partly-watched-movie',
     'movie-chapters',
@@ -603,6 +610,11 @@ describe('RTA preflight on a loopback fixture', () => {
     ],
     ['guide-channels', ({ path }) => path === '/LiveTv/Channels', list([item('a')])],
     ['guide-airing-program', ({ path }) => path === '/LiveTv/Programs', list([])],
+    [
+      'guide-series',
+      ({ path }) => path === '/LiveTv/Programs',
+      list([item('program', { ...SERIES_PROGRAM, ImageTags: {} })]),
+    ],
     ['hero-trickplay', heroRead, list([hero({})])],
     ['hero-video-sources', heroRead, list([{ ...hero({}), MediaSources: [item('only')] }])],
     [

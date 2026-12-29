@@ -177,6 +177,14 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     });
     return data.Items.length > 0;
   });
+  await check('guide-series', async () => {
+    const data = await list('/LiveTv/Programs', { userId, isAiring: true, fields: 'Overview' });
+    return data.Items.some(
+      (program) =>
+        program.IsSeries === true &&
+        [program.EpisodeTitle, program.Overview, program.ImageTags?.Primary].every(text),
+    );
+  });
   await check('movies', async () => {
     requireValid(views);
     movies = await inLibraries('movies', {

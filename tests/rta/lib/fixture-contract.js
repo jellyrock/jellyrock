@@ -49,9 +49,6 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'All filter: a channel favorited while covered moves to the top and the focus follows its channel',
     'Favorites filter: unfavoriting a channel from its page drops it and the focus clamps to the row it was on',
   ],
-  'tests/rta/specs/guide-record-series.spec.js': [
-    "Record Series keeps the program's details and the highlighted button while the guide reloads",
-  ],
   'tests/rta/specs/guide-voice-filter.spec.js': [
     'a channel name or a program on soon keeps only the channels that match',
     'a search that matches nothing says so, and "All" lists every channel again',
@@ -77,6 +74,11 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   ],
   'tests/rta/specs/quick-connect.spec.js': [
     'shows a server-issued code, notices approval, and signs in',
+  ],
+  'tests/rta/specs/record-programs.spec.js': [
+    "Record Series keeps the program's details and the highlighted button while the guide reloads",
+    'Record in the guide sets a recording of that program, and Cancel Recording takes it off',
+    "Record on a program's page sets a recording of it, and Cancel Recording takes it off",
   ],
   'tests/rta/specs/recordings.spec.js': [
     'a program being recorded is in Active Recordings, and its page names its channel and date',
@@ -111,6 +113,15 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'homeVideosLibrary',
     'liveTvChannels',
     'liveTvGuide',
+    'guideProgramDetails',
+    'guideFavorites',
+    'guideVoiceSearch',
+    'channelPage',
+    'programPage',
+    'homeOnNow',
+    'homeActiveRecordings',
+    'recordingPage',
+    'searchPrograms',
     'subtitleDeleteQuestion',
     'movieOverview',
     'movieVersionMenu',
@@ -263,7 +274,7 @@ export const FIXTURE_NEEDS = Object.freeze({
   },
   'guide-series': {
     what: 'Guide data with a series: its programs have an episode, a description and a picture',
-    provedBy: ['tests/rta/specs/guide-record-series.spec.js'],
+    provedBy: ['guide-series', 'tests/rta/specs/record-programs.spec.js'],
   },
   'channel-that-stops': {
     what: 'A Live TV channel that stops sending video',
