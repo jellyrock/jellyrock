@@ -1,4 +1,10 @@
-const syncPlay = ['syncplay-controls', 'syncplay-correction', 'syncplay-menu', 'syncplay-reload'];
+const syncPlay = [
+  'syncplay-controls',
+  'syncplay-correction',
+  'syncplay-menu',
+  'syncplay-reload',
+  'syncplay-wait',
+];
 
 export const RTA_SPEC_DIR = 'tests/rta/specs/';
 export const RTA_SPEC_GLOB = `${RTA_SPEC_DIR}**/*.spec.js`;
