@@ -861,6 +861,10 @@ sub reloadInPlace(startTicks as dynamic, audioIndex as integer, subtitleIndex as
   ' A stop can surface as `finished`: PlayerHostView must not advance or exit on it.
   m.top.isReloading = true
   m.top.control = "stop"
+  ' The stop raises `stopped` as it is written, and onState reports the end. A stream replaced
+  ' before it began to buffer raises nothing, so its end is reported here; one already reported
+  ' reports nothing more.
+  reportTeardownStop()
   startVideoLoad(audioIndex, subtitleIndex)
 end sub
 
@@ -1234,6 +1238,7 @@ end sub
 ' whose end was already reported, and a `stopped` or `finished` that arrives later, report nothing.
 ' Without it, a stream the host left was never stopped on the server, which kept its transcode;
 ' a stalled Live TV channel's restart also left one consumer holding the live stream (#1018).
+' A reload calls it for the stream it replaces (reloadInPlace).
 sub reportTeardownStop()
   if not m.isContentLoaded then return
   reportPlaybackEnd(teardownEndState(m.top.state))

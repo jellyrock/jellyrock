@@ -330,6 +330,8 @@ So 2 seconds after a pause report the player reads its own session back (`GET /S
 
 **The end of a transcoded stream stops its transcode twice.** The stop report ends the server's transcode. A segment request the Roku player sent before the stop can then start ffmpeg again on the server. A transcode restarted that way can run to the film's end with no viewer, and its segments stay on the server. So `reportPlaybackEnd()` also submits a stop-encoding request for the stream's play session (`BuildStopEncodingRequest()`), which the side-effect task holds for `TRANSCODE_RESTOP_DELAY_MS` ([api.md](api.md#pattern-3-submitsideeffect-fire-and-forget)). The server matches a transcode by its play session, and every load gets a new one, so the request cannot stop the next stream's transcode. The play session is the one this stream's reports named (`m.reportedPlaySessionId`), kept the way `m.reportedMediaSourceId` is. A voice or remote `play` restarts a stopped stream under the same play session, so that stream's new `start` takes the second stop back (`cancelHeldSideEffect()`), and its next end submits another.
 
+**A reload reports the end of the stream it replaces itself.** The node raises `stopped` while the reload writes the stop, and `onState` reports the end. A stream replaced before it began to buffer raises nothing, so `reloadInPlace()` calls `reportTeardownStop()` after the stop. Without it that stream sent neither stop.
+
 **The end of a stream is reported once, and only a stream that played saves its position.** `reportPlaybackEnd()` asks `classifyPlaybackEnd()` (`source/utils/playbackEnd.bs`):
 
 - **A stream that reported `start` and ended normally** sends a plain stop (or `finished`), and the server saves its position.
