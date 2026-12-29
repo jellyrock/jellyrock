@@ -38,6 +38,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'Back during a delete shows the page again, and the delete still finishes',
     'a delete that is refused or gets no answer keeps the page and says so',
   ],
+  'tests/rta/specs/go-to-live.spec.js': [
+    'the player says LIVE at the live edge, and LIVE takes a viewer who fell behind back to it',
+  ],
   'tests/rta/specs/grid-paging.spec.js': [
     'pages a small library to its end, the total counted on the first page only',
     'says "Loading more" while the next page is slow, and hides it when the page lands',

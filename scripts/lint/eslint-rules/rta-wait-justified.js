@@ -556,6 +556,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // `< target` after a remount (playback-advance.spec.js, Repeat One) holds from the
   // replay's start until it climbs past the target, minutes on any episode. Read 2026-11-02.
   'position',
+  // The OSD's live readout (go-to-live.spec.js). OSD.updateLiveTvDisplay writes it on each position
+  // and once a second: LIVE stays until the viewer falls behind, and the seconds behind only climb
+  // while paused, so each value the spec waits for holds until its next key: terminal. Read
+  // 2026-12-28.
+  '#osd.#videoRemainingTime.text',
   // The player's `videoId`, read off it by id (playback-advance.spec.js, Cinema Mode).
   // VideoPlayerView.onVideoContentLoaded sets it once per load, and a remount is a new node
   // read under the same id, so each value holds until the next load: terminal. Read

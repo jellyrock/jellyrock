@@ -87,7 +87,7 @@
   unit:
     owed: liveTv.spec.bs covers a channel that is already playing and not its start
   rta:
-    owed: No test plays a channel
+    owed: go-to-live.spec.js plays a channel from the guide, and no test uses the Watch button
 
 - id: live-player-details
   sees: The player shows the channel number and the program on now, and follows when the next one begins
@@ -97,7 +97,7 @@
     owed: No registry screen plays a channel
   unit: [tests/source/unit/components/video/OSD.spec.bs, tests/source/unit/utils/liveTv.spec.bs]
   rta:
-    owed: No test plays a channel
+    owed: No test checks the channel number or the program in the player
 
 - id: live-change-channel
   sees: Change the channel with the player's previous and next buttons
@@ -117,8 +117,7 @@
     owed: No registry screen plays a channel
   unit:
     [tests/source/unit/utils/liveTv.spec.bs, tests/source/unit/components/video/OSDGoToLive.spec.bs]
-  rta:
-    owed: No test pauses a channel and returns to live
+  rta: [tests/rta/specs/go-to-live.spec.js]
 
 - id: live-channel-trouble
   sees: A channel that stops sending is started again, and a message says so when that fails

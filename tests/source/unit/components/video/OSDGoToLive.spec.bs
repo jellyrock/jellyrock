@@ -79,6 +79,27 @@ namespace tests
       m.osd.progressPercentage = 0.5
     end sub
 
+    ' One position notification, in the order VideoPlayerView.onPositionChanged writes it: the
+    ' percentage redraws the readout from the position.
+    private sub tick(positionSeconds as float)
+      m.osd.positionTime = positionSeconds
+      m.osd.progressPercentage = m.osd.progressPercentage + 0.01
+    end sub
+
+    ' The player joining the live edge, as measured on a Stick 4K: it reports the seek as its
+    ' position, still does at the first `playing`, then reports where it landed.
+    private sub joinLive(landedAt as float)
+      m.osd.playbackState = "buffering"
+      m.tick(LIVE_EDGE_SEEK)
+      m.osd.playbackState = "playing"
+      m.tick(landedAt)
+    end sub
+
+    private sub assertAtLive()
+      m.assertEqual(m.osd.findNode("videoRemainingTime").text, UCase(translate(translationKeys.LabelLive)))
+      m.assertFalse(m.buttonMenuLeft.findNode("goToLive").isEnabled)
+    end sub
+
     private function buttonIds(group as object) as object
       ids = []
       for i = 0 to group.getChildCount() - 1
@@ -145,6 +166,33 @@ namespace tests
       m.osd.progressPercentage = 0.6
 
       m.assertFalse(m.buttonMenuLeft.findNode("goToLive").isEnabled)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("the player reports the live-edge seek as its position")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("reads LIVE once a channel starts")
+    function _()
+      m.osd.itemData = m.liveChannel()
+
+      m.joinLive(0.033)
+
+      m.assertAtLive()
+    end function
+
+    @it("measures from where the player landed, not from a position before the join")
+    function _()
+      m.osd.itemData = m.liveChannel()
+      m.osd.playbackState = "playing"
+      m.tick(56)
+
+      m.joinLive(66)
+      m.assertAtLive()
+
+      ' Back past the threshold, and still ahead of where the player was before the join.
+      m.tick(58)
+      m.assertTrue(m.buttonMenuLeft.findNode("goToLive").isEnabled, "8 seconds behind live")
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

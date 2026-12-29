@@ -23,7 +23,14 @@ export const RTA_AREAS = [
   {
     name: 'Live TV',
     roots: ['components/liveTv/', 'source/utils/guidePrograms.bs'],
-    specs: ['guide-favorites', 'guide-record-series', 'on-now', 'recordings', 'search-programs'],
+    specs: [
+      'go-to-live',
+      'guide-favorites',
+      'guide-record-series',
+      'on-now',
+      'recordings',
+      'search-programs',
+    ],
   },
   {
     name: 'Library',
@@ -77,6 +84,7 @@ export const RTA_AREAS = [
     specs: [
       'deeplink',
       'dialogs',
+      'go-to-live',
       'in-screen-action-waits',
       'playback-advance',
       'playback-check-in',

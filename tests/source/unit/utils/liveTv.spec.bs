@@ -616,6 +616,20 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("isLiveStreamPosition()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("tells a place in the stream from the live-edge seek")
+    @params(0, true)
+    @params(12.033, true)
+    @params(999998, true)
+    @params(999999, false)
+    @params(-1, false)
+    function _(positionSeconds, expected)
+      m.assertEqual(isLiveStreamPosition(positionSeconds), expected)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("newLiveProgress() / liveProgressOnPosition()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
