@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (live-tv) Show channel logos on tiles with no picture ([#1759](https://github.com/jellyrock/jellyrock/pull/1759)) by [@cewert](https://github.com/cewert)
 - (syncplay) Wait for the group start before playing on ahead ([#1756](https://github.com/jellyrock/jellyrock/pull/1756)) by [@cewert](https://github.com/cewert)
 - (syncplay) Stop a group waiting on a `Ready` a late command hid ([#1754](https://github.com/jellyrock/jellyrock/pull/1754)) by [@cewert](https://github.com/cewert)
 - (syncplay) Wait for a group start the server dates far ahead ([#1752](https://github.com/jellyrock/jellyrock/pull/1752)) by [@cewert](https://github.com/cewert)
