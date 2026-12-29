@@ -330,6 +330,18 @@ function canRestartLiveChannel(restartCount as integer) as boolean
   return restartCount <= LIVE_RESTART_MAX
 end function
 
+' Whether a program's record button cancels a recording that is set, rather than setting one: Record
+' goes by the airing's own timer, Record Series by the series' timer. Either can be set without the
+' other: one airing of a series that is not recorded, or a series with this airing cancelled. The
+' button's label and RecordProgramTask both ask here, so a press does what its label says.
+'
+' @param program - the program's JellyfinBaseItem
+' @param isSeries - true for the Record Series button
+function recordButtonCancels(program as object, isSeries as boolean) as boolean
+  if isSeries then return isValidAndNotEmpty(program.seriesTimerId)
+  return isValidAndNotEmpty(program.timerId)
+end function
+
 ' The toast for a RecordProgramTask result: scheduled or cancelled, and whether it worked. A
 ' failed result that is not a record reads as a failed cancel, as the task reports it.
 '

@@ -1,6 +1,7 @@
 import "pkg:/source/api/ApiClient.bs"
 import "pkg:/source/api/apiPool.bs"
 import "pkg:/source/logging/Logger.bs"
+import "pkg:/source/utils/liveTv.bs"
 import "pkg:/source/utils/misc.bs"
 
 sub init()
@@ -15,12 +16,7 @@ sub RecordOrCancelProgram()
     return
   end if
 
-  timerId = invalid
-  if isValidAndNotEmpty(m.top.programDetails.timerId)
-    timerId = m.top.programDetails.timerId
-  end if
-
-  if not isValid(timerId)
+  if not recordButtonCancels(m.top.programDetails, m.top.shouldRecordSeries)
     ' Creating a recording: GET defaults then POST timer
     res = fetchRes(GetApi().BuildGetLiveTvTimerDefaultsRequest(m.top.programDetails.id), "liveTvTimerDefaults")
     defaults = invalid
@@ -58,11 +54,13 @@ sub RecordOrCancelProgram()
     if m.top.shouldRecordSeries = true
       cancelRes = fetchRes(GetApi().BuildCancelSeriesTimerRequest(m.top.programDetails.seriesTimerId), "cancelSeriesTimer")
     else
-      cancelRes = fetchRes(GetApi().BuildCancelTimerRequest(timerId), "cancelTimer")
+      cancelRes = fetchRes(GetApi().BuildCancelTimerRequest(m.top.programDetails.timerId), "cancelTimer")
     end if
     if isValid(cancelRes) and cancelRes.ok
       m.top.programDetails.hdSmallIconUrl = invalid
       m.top.programDetails.timerId = ""
+      ' The server cancels the series' airings with it, this one included.
+      if m.top.shouldRecordSeries then m.top.programDetails.seriesTimerId = ""
       m.top.result = { ok: true, action: "cancel" }
     else
       m.log.error("Failed to cancel recording timer")
