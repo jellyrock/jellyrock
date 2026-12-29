@@ -1,0 +1,95 @@
+import "pkg:/source/api/apiPool.bs"
+import "pkg:/source/api/sideEffectHold.bs"
+import "pkg:/source/utils/misc.bs"
+
+namespace tests
+
+  ' What SubmitSideEffect() and cancelHeldSideEffect() hand to the side-effect task. A plain node
+  ' stands in for the task, so nothing is sent; how long a request is held is sideEffectHold.spec.bs's.
+  @suite("apiPool - side effects handed to the task")
+  class SubmitSideEffectTests extends tests.BaseTestSuite
+
+    private queue as object
+    private previousTask as object
+    private previousToken as string
+
+    protected override function beforeEach()
+      super.beforeEach()
+      if not m.global.doesExist("sideEffectTask") then m.global.addField("sideEffectTask", "node", false)
+      m.previousTask = m.global.sideEffectTask
+      m.previousToken = m.global.user.authToken
+      ' A plain Node: a ContentNode counts an ApiResultNode child but getChild() returns invalid.
+      m.queue = CreateObject("roSGNode", "Node")
+      m.queue.addField("enqueue", "string", true)
+      m.global.sideEffectTask = m.queue
+    end function
+
+    protected override function afterEach()
+      m.global.sideEffectTask = m.previousTask
+      m.previousTask = invalid
+      m.queue = invalid
+      m.global.user.authToken = m.previousToken
+      super.afterEach()
+    end function
+
+    private function queued(index as integer) as object
+      return m.queue.getChild(index).request
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("SubmitSideEffect()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("queues a request with no delay as it was given")
+    function _()
+      SubmitSideEffect({ method: "POST", url: "http://server/x" })
+      m.assertEqual(m.queue.getChildCount(), 1)
+      m.assertEqual(m.queued(0), { method: "POST", url: "http://server/x" })
+    end function
+
+    @it("marks a delayed request with its delay and its hold id")
+    function _()
+      SubmitSideEffect({ url: "http://server/x" }, 10000, "session-1")
+      m.assertEqual(m.queued(0).sendAfterMs, 10000)
+      m.assertEqual(m.queued(0).holdId, "session-1")
+    end function
+
+    @it("keeps the login a delayed request was submitted under, whoever signs in while it is held")
+    function _()
+      m.global.user.authToken = "token-of-the-first-server"
+      SubmitSideEffect({ url: "http://server/x" }, 10000)
+      m.global.user.authToken = "token-of-the-second-server"
+      header = m.queued(0).headers.Authorization
+      m.assertTrue(header.instr("token-of-the-first-server") > -1, header)
+    end function
+
+    @it("keeps a delayed request's own headers beside the login")
+    function _()
+      SubmitSideEffect({ url: "http://server/x", headers: { "Content-Type": "application/json" } }, 10000)
+      headers = m.queued(0).headers
+      m.assertEqual(headers["Content-Type"], "application/json")
+      m.assertTrue(isValidAndNotEmpty(headers.Authorization))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("cancelHeldSideEffect()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("queues the cancel after the request it takes back")
+    function _()
+      SubmitSideEffect({ url: "http://server/x" }, 10000, "session-1")
+      cancelHeldSideEffect("session-1")
+      m.assertEqual(m.queue.getChildCount(), 2)
+      m.assertEqual(sideEffectHold.cancelOf(m.queued(0)), "")
+      m.assertEqual(sideEffectHold.cancelOf(m.queued(1)), "session-1")
+    end function
+
+    @it("queues nothing for an empty id")
+    function _()
+      cancelHeldSideEffect("")
+      m.assertEqual(m.queue.getChildCount(), 0)
+    end function
+
+  end class
+
+end namespace

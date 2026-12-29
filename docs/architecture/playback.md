@@ -68,7 +68,7 @@ related-files:
   - source/syncplay/syncPlayQueue.bs
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayState.bs
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-29
 ---
 
 # Video and audio playback
@@ -328,7 +328,7 @@ So 2 seconds after a pause report the player reads its own session back (`GET /S
 
 **A paused transcode must be pinged.** The server kills an HLS transcode that gets no ping for 60 seconds and deletes its segments (`TranscodeManager.OnTranscodeKillTimerStopped`). Reports ping it, and so do the server's own copies of them, but the copies stop once a pause is held, and a paused Roku with a full buffer requests no segments. A slower paused interval let the transcode die about a minute into a pause, and resuming then had to start ffmpeg again. The 10-second interval keeps it alive.
 
-**The end of a transcoded stream stops its transcode twice.** The stop report ends the server's transcode. A segment request the Roku player sent before the stop can then start ffmpeg again on the server. A transcode restarted that way can run to the film's end with no viewer, and its segments stay on the server. So `reportPlaybackEnd()` also submits a stop-encoding request for the stream's play session (`BuildStopEncodingRequest()`), which the side-effect task holds for `TRANSCODE_RESTOP_DELAY_MS` ([api.md](api.md#pattern-3-submitsideeffect-fire-and-forget)). The server matches a transcode by its play session, and every load gets a new one, so the request cannot stop the next stream's transcode. The play session is the one this stream's reports named (`m.reportedPlaySessionId`), kept the way `m.reportedMediaSourceId` is.
+**The end of a transcoded stream stops its transcode twice.** The stop report ends the server's transcode. A segment request the Roku player sent before the stop can then start ffmpeg again on the server. A transcode restarted that way can run to the film's end with no viewer, and its segments stay on the server. So `reportPlaybackEnd()` also submits a stop-encoding request for the stream's play session (`BuildStopEncodingRequest()`), which the side-effect task holds for `TRANSCODE_RESTOP_DELAY_MS` ([api.md](api.md#pattern-3-submitsideeffect-fire-and-forget)). The server matches a transcode by its play session, and every load gets a new one, so the request cannot stop the next stream's transcode. The play session is the one this stream's reports named (`m.reportedPlaySessionId`), kept the way `m.reportedMediaSourceId` is. A voice or remote `play` restarts a stopped stream under the same play session, so that stream's new `start` takes the second stop back (`cancelHeldSideEffect()`), and its next end submits another.
 
 **The end of a stream is reported once, and only a stream that played saves its position.** `reportPlaybackEnd()` asks `classifyPlaybackEnd()` (`source/utils/playbackEnd.bs`):
 

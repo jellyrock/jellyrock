@@ -88,6 +88,36 @@ namespace tests
       m.assertEqual(held[0].request.id, "later")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("cancelOf() and cancel() - a held request taken back")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("reads the id a cancel names, and none from a request")
+    function _()
+      m.assertEqual(sideEffectHold.cancelOf({ cancelHoldId: "session-1" }), "session-1")
+      m.assertEqual(sideEffectHold.cancelOf({ url: "http://server/x", holdId: "session-1" }), "")
+      m.assertEqual(sideEffectHold.cancelOf(invalid), "")
+    end function
+
+    @it("drops every request held under the id, and keeps the others")
+    function _()
+      held = []
+      sideEffectHold.add(held, { holdId: "session-1", sendAfterMs: 1000 }, 0)
+      sideEffectHold.add(held, { holdId: "session-2", sendAfterMs: 1000 }, 0)
+      sideEffectHold.add(held, { holdId: "session-1", sendAfterMs: 1000 }, 0)
+      sideEffectHold.cancel(held, "session-1")
+      m.assertEqual(held.count(), 1)
+      m.assertEqual(held[0].request.holdId, "session-2")
+    end function
+
+    @it("drops nothing for an empty id, so a request held without one stays")
+    function _()
+      held = []
+      sideEffectHold.add(held, { holdId: "", sendAfterMs: 1000 }, 0)
+      sideEffectHold.cancel(held, "")
+      m.assertEqual(held.count(), 1)
+    end function
+
   end class
 
 end namespace

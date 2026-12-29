@@ -19,7 +19,7 @@ related-files:
   - components/api/SideEffectTask.bs
   - source/api/sideEffectHold.bs
   - components/home/LoadLatestRowsTask.bs
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-29
 ---
 
 # API layer and task pool
@@ -309,7 +309,7 @@ SubmitSideEffect(req)            ' returns immediately
 
 It goes through the one `m.global.sideEffectTask`, not the pool. Like the pool, it uses a fresh `ApiResultNode` child per request, drained in append order on its one thread, so back-to-back submits cannot coalesce (#744 lost a request when they shared one field). Calls are serialized, so a slow one delays the next. Don't use this for a request the UI may want to cancel.
 
-**A side effect can be sent later.** `SubmitSideEffect(req, sendAfterMs)` marks the request, and the task holds it for that long before sending it (`sideEffectHold` in `source/api/`). The task lives for the whole session, so the request still goes out after the view that submitted it is gone. Requests with no mark are not delayed by a held one. A held request is lost when the app closes first. The player uses it for the second stop of a transcode ([playback.md](playback.md#reporting-playback-to-jellyfin)).
+**A side effect can be sent later.** `SubmitSideEffect(req, sendAfterMs, holdId)` marks the request, and the task holds it for that long before sending it (`sideEffectHold` in `source/api/`). The task lives for the whole session, so the request still goes out after the view that submitted it is gone. It keeps the login it was submitted under: the task adds the auth header as it sends, and after a server switch that would give the old server the new server's token. `cancelHeldSideEffect(holdId)` takes it back until it is sent. A request with no mark does not wait for a held one, only for one that is being sent, as for any other. A held request is lost when the app closes first. The player uses it for the second stop of a transcode ([playback.md](playback.md#reporting-playback-to-jellyfin)).
 
 ### Pattern 4: a dedicated Task with raw `roUrlTransfer`
 

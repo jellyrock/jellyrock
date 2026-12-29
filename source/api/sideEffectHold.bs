@@ -2,8 +2,8 @@ import "pkg:/source/utils/misc.bs"
 
 ' The side-effect requests SideEffectTask holds back before sending. A request marked
 ' `sendAfterMs` (SubmitSideEffect's second argument) waits that long on the task's thread while
-' unmarked requests go out as before. Pure, so a unit spec reaches it: the task owns the clock
-' and the list.
+' unmarked requests go out as before, and cancelHeldSideEffect() can take it back until then.
+' Pure, so a unit spec reaches it: the task owns the clock and the list.
 namespace sideEffectHold
 
   ' How long a request asks to be held.
@@ -26,6 +26,26 @@ namespace sideEffectHold
   ' @param {integer} nowMs - the task clock's reading
   sub add(held as object, req as object, nowMs as integer)
     held.push({ dueMs: nowMs + delayOf(req), request: req })
+  end sub
+
+  ' Which held requests a queued AA cancels.
+  '
+  ' @param {dynamic} req - a queued AA: a request, or cancelHeldSideEffect()'s { cancelHoldId }
+  ' @returns {string} the holdId to cancel; "" for a request
+  function cancelOf(req as dynamic) as string
+    if not isValid(req) or not isValidAndNotEmpty(req.cancelHoldId) then return ""
+    return req.cancelHoldId
+  end function
+
+  ' Drops the held requests submitted under a holdId.
+  '
+  ' @param {object} held - the held list, changed in place
+  ' @param {string} holdId - the id to drop; empty drops nothing
+  sub cancel(held as object, holdId as string)
+    if holdId = "" then return
+    for index = held.count() - 1 to 0 step -1
+      if held[index].request.holdId = holdId then held.delete(index)
+    end for
   end sub
 
   ' How long the task may sleep before a held request is due, as a `wait()` timeout.

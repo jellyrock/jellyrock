@@ -13,6 +13,7 @@ end sub
 ' continuous-server). Mirrors ApiQueueTask, minus the slot pool and response routing:
 ' side effects have no response to deliver, so each request executes inline on this single
 ' thread in append order (serialised, must-complete: mark watched, playstate, favorite, …).
+' A request submitted with a delay is the exception: it is held, and sent once it is due.
 '
 ' Why children instead of the old shared 'request' field:
 '   SceneGraph coalesces port events when a field is written rapidly from the render thread.
@@ -68,8 +69,13 @@ sub sendDueHeld()
   end for
 end sub
 
-' Send one request, or hold it when it carries a delay.
+' Send one queued request, hold it when it carries a delay, or drop the held ones it cancels.
 sub sendOrHold(req as object)
+  cancelId = sideEffectHold.cancelOf(req)
+  if cancelId <> ""
+    sideEffectHold.cancel(m.held, cancelId)
+    return
+  end if
   if sideEffectHold.delayOf(req) = 0
     sendRequest(req)
     return
