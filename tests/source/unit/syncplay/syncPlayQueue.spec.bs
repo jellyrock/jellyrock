@@ -503,6 +503,11 @@ namespace tests
       return { command: "Unpause", emittedAtMs: emittedAtMs }
     end function
 
+    ' A Pause emitted at 5000 ms, after the restart at 4000 ms.
+    private function pauseAfterRestart() as object
+      return { command: "Pause", emittedAtMs: 5000& }
+    end function
+
     @it("a same-item step that finds the restart still loading is answered by the Ready at the load's end")
     function _()
       m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "loading", true, "", invalid, 4000&), "loading")
@@ -528,8 +533,22 @@ namespace tests
     @it("a same-item step after the group's Unpause is a new restart that reloads")
     function _()
       m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "playing", m.unpauseAt(5000&), 4000&), "")
-      m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "paused", m.unpauseAt(5000&), 4000&), "", "a group Pause after the restart holds the node paused")
+      m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "paused", m.unpauseAt(5000&), 4000&), "", "an Unpause not yet due: the node is still paused")
       m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "paused", m.unpauseAt(4000&), 4000&), "", "a command at the update's own moment came after it")
+    end function
+
+    @it("a same-item step after a command that stands at the start asks for the Ready again")
+    function _()
+      ' The server pauses a member that is ready before the others, at the group's point.
+      m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "paused", m.pauseAfterRestart(), 4000&, true), "ready")
+      m.assertEqual(syncPlayQueue.restartAbsorbed("PreviousItem", "p-1", "p-1", false, "ready", true, "paused", m.pauseAfterRestart(), 4000&, true), "ready")
+    end function
+
+    @it("a same-item step after a command that stands further in is a new restart that reloads")
+    function _()
+      m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "paused", m.pauseAfterRestart(), 4000&, false), "", "the group played, and a viewer paused it")
+      m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "paused", m.pauseAfterRestart(), 4000&), "", "not said: a command since the restart reloads")
+      m.assertEqual(syncPlayQueue.restartAbsorbed("NextItem", "p-1", "p-1", false, "ready", true, "playing", m.pauseAfterRestart(), 4000&, true), "", "a node that plays does not hold the start")
     end function
 
     @it("only a step to the same item is absorbed: another item, or any other reason, loads as before")

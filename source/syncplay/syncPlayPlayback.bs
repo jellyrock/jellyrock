@@ -126,6 +126,19 @@ namespace syncPlayPlayback
     return Abs(loadStartTicks) <= syncPlayTime.msToTicks(READY_TOLERANCE_MS)
   end function
 
+  ' Whether a command leaves the group standing at the item's start (syncPlayQueue.restartAbsorbed's
+  ' commandAtStart): a Pause or a Seek whose point is the start. The server sends a member that is
+  ' ready before the others a Pause at the group's point, which after a restart is the start, so
+  ' that Pause belongs to the restart's own wait. An Unpause is the group playing on, and a point
+  ' further in is not the restart's.
+  ' @param command - the last group command, or invalid
+  function commandHoldsItemStart(command as dynamic) as boolean
+    if not isValid(command) then return false
+    if command.command <> "Pause" and command.command <> "Seek" then return false
+    if not syncPlayTime.isWholeNumber(command.positionTicks) then return false
+    return loadStartsAtItemStart(syncPlayTime.asLong(command.positionTicks))
+  end function
+
   ' Whether the load a same-item restart would be absorbed into starts at the item's start
   ' (syncPlayQueue.restartAbsorbed's loadFromStart). Three loads can be in flight: the player's,
   ' once it mounted (a reload in place moves its start partway in); a launch's, between
