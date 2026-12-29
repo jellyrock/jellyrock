@@ -34,14 +34,13 @@ import {
   authenticate,
   firstMovie,
   getJson,
-  postJson,
   sessionDeviceId,
   tokenHeader,
 } from '../tests/rta/lib/jellyfin.js';
+import { openMember, TICKS_PER_MS } from '../tests/rta/lib/syncPlayMember.js';
 
 const OUT_DIR = path.join(import.meta.dirname, '../tests/source/mocks/syncplay/server-transcripts');
 
-const TICKS_PER_MS = 10000;
 /** Where every group starts. Every position a scenario uses stays between 30 s and 300 s. */
 const START_MS = 60000;
 const SEEK_MS = 120000;
@@ -56,80 +55,20 @@ const DEFAULT_PINGS = Object.freeze({ a: PING_MS, b: PING_MS });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** One scripted member: its session, its socket, and everything it sends and receives. */
-async function openMember(server, name, log) {
+/** One scripted member: its own session, and the socket and requests of `openMember`. */
+async function openRecorderMember(server, name, log) {
   const role = `syncplay-record-${name}`;
   const session = await authenticate(server, { role });
-  const headers = { ...tokenHeader(session.token), 'Content-Type': 'application/json' };
-  const ws = new WebSocket(
-    `${session.serverUrl.replace(/^http/, 'ws')}/socket?ApiKey=${session.token}&deviceId=${sessionDeviceId(role)}`,
-  );
-  const keepAlive = () => ws.send(JSON.stringify({ MessageType: 'KeepAlive' }));
-  const member = { name, session, playlistItemId: null };
-  ws.onmessage = (event) => {
-    const at = Date.now();
-    let message;
-    try {
-      message = JSON.parse(event.data);
-    } catch {
-      return;
-    }
-    const data = message.Data;
-    if (message.MessageType === 'ForceKeepAlive') keepAlive();
-    if (message.MessageType === 'SyncPlayCommand') {
-      log({
-        kind: 'command',
-        at,
-        who: name,
-        command: data.Command,
-        positionMs: data.PositionTicks / TICKS_PER_MS,
-        whenMs: Date.parse(data.When),
-        emittedMs: Date.parse(data.EmittedAt),
-      });
-    }
-    if (message.MessageType !== 'SyncPlayGroupUpdate') return;
-    if (data.Type === 'PlayQueue') {
-      member.playlistItemId = data.Data.Playlist[data.Data.PlayingItemIndex]?.PlaylistItemId;
-    }
-    if (data.Type === 'StateUpdate') {
-      log({ kind: 'state', at, who: name, state: data.Data.State, reason: data.Data.Reason });
-    }
-  };
-  await new Promise((resolve, reject) => {
-    ws.onopen = resolve;
-    ws.onerror = () => reject(new Error('the session socket did not open'));
-  });
-  const timer = setInterval(keepAlive, 20000);
-
-  member.post = (action, body = {}) =>
-    postJson(`${session.serverUrl}/SyncPlay/${action}`, headers, body);
-  member.close = () => {
-    clearInterval(timer);
-    ws.close();
-  };
+  const member = await openMember(session, { name, deviceId: sessionDeviceId(role), log });
+  const send = member.ask;
   /** A request a scenario makes: logged, sent, then given time to take effect. */
-  member.ask = async (request, { positionMs, isPlaying } = {}) => {
-    const row = { kind: 'sent', at: Date.now(), who: name, request };
-    const body = {};
-    if (positionMs !== undefined) {
-      row.positionMs = Math.round(positionMs);
-      body.PositionTicks = row.positionMs * TICKS_PER_MS;
-    }
-    if (isPlaying !== undefined) {
-      row.isPlaying = isPlaying;
-      row.whenMs = row.at;
-      body.When = new Date(row.at).toISOString();
-      body.IsPlaying = isPlaying;
-      body.PlaylistItemId = member.playlistItemId;
-    }
-    log(row);
-    await member.post(request, body);
+  member.ask = async (request, body) => {
+    await send(request, body);
     await sleep(AFTER_REQUEST_MS);
   };
   return member;
 }
 
-/** What a scenario reads of the group as it goes. */
 function groupView(rows) {
   const lastCommand = (who, command) =>
     rows.findLast((r) => r.kind === 'command' && r.who === who && r.command === command);
@@ -491,8 +430,8 @@ async function main(argv) {
 
   const rows = [];
   const log = (row) => rows.push(row);
-  const a = await openMember(server, 'a', log);
-  const b = await openMember(server, 'b', log);
+  const a = await openRecorderMember(server, 'a', log);
+  const b = await openRecorderMember(server, 'b', log);
   const failed = [];
   try {
     const info = await getJson(`${a.session.serverUrl}/System/Info/Public`, {});
