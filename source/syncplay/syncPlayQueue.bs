@@ -271,9 +271,9 @@ namespace syncPlayQueue
   '     not mounted yet. The Ready at its end names the same playlist id and answers both. A load
   '     running from partway in (a reload in place, a late join's mount) is not the restart's: the
   '     restart owes a load from the start, and that load replaces this one.
-  '   - "ready": the player holds the start, paused, and no command came since the item last changed
-  '     (the group's Unpause would have). The Ready it sent was for the wait the server reset, so
-  '     it goes out again.
+  '   - "ready": the player holds the start, paused: no command came since the item last changed,
+  '     or the last one stands at the start (commandAtStart). The Ready it sent was for the wait
+  '     the server reset, so it goes out again.
   '   - "": a different item, another reason, or a restart that has begun to play: a load.
   ' @param loadInFlight - a load is owed, or a reload was asked for and the player has not mounted
   ' @param trackerPhase - what the player is doing (SyncPlayManager.trackerPhase)
@@ -283,7 +283,9 @@ namespace syncPlayQueue
   ' @param playerState - the Video node's state
   ' @param lastCommand - the last group command applied or scheduled, or invalid
   ' @param queueChangedAtMs - the LastUpdate of the update that last changed the playing item
-  function restartAbsorbed(reason as string, previousPlaylistItemId as string, playlistItemId as string, loadInFlight as boolean, trackerPhase as string, loadFromStart as boolean, playerState as string, lastCommand as dynamic, queueChangedAtMs as longinteger) as string
+  ' @param commandAtStart - lastCommand leaves the group standing at the item's start
+  '   (syncPlayPlayback.commandHoldsItemStart)
+  function restartAbsorbed(reason as string, previousPlaylistItemId as string, playlistItemId as string, loadInFlight as boolean, trackerPhase as string, loadFromStart as boolean, playerState as string, lastCommand as dynamic, queueChangedAtMs as longinteger, commandAtStart = false as boolean) as string
     if reason <> "NextItem" and reason <> "PreviousItem" then return ""
     if playlistItemId = "" or playlistItemId <> previousPlaylistItemId then return ""
     if loadInFlight or trackerPhase = "loading"
@@ -291,7 +293,8 @@ namespace syncPlayQueue
       return "loading"
     end if
     if trackerPhase <> "ready" or playerState <> "paused" then return ""
-    if isValid(lastCommand) and syncPlayTime.isWholeNumber(lastCommand.emittedAtMs) and syncPlayTime.asLong(lastCommand.emittedAtMs) >= queueChangedAtMs then return ""
+    isSinceRestart = isValid(lastCommand) and syncPlayTime.isWholeNumber(lastCommand.emittedAtMs) and syncPlayTime.asLong(lastCommand.emittedAtMs) >= queueChangedAtMs
+    if isSinceRestart and not commandAtStart then return ""
     return "ready"
   end function
 

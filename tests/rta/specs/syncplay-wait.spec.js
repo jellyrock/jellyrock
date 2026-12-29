@@ -5,6 +5,7 @@
  * - this Roku is ready first after a group Seek, waits for the other member, and both play;
  * - the same in a paused group, which stays paused until a member plays it;
  * - the other member stalls as the group plays, the group waits for it, and both play on;
+ * - a restart sent twice under RepeatOne while this Roku stands ready is loaded once;
  * - the other member never reports ready, and the server's limit starts the group without it.
  * The suite skips on a server with no push channel to the Roku (https without the companion
  * plugin).
@@ -263,6 +264,45 @@ it('the other member stalls as the group plays: the group waits for it, and both
   await otherReady(await groupPausePointMs(before));
   await waitUnpauseAfter(before);
   await expectPlayingInStep();
+});
+
+// Under RepeatOne each member's step restarts the group, and the server pauses a member that is
+// ready before the others at the group's point, the item's start. A second restart then finds
+// this Roku ready with a Pause newer than the first (syncPlayQueue.restartAbsorbed).
+it('a restart sent again while this Roku stands ready is answered with a second Ready and no second load', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await expectPlayingInStep();
+  await member.post('SetRepeatMode', { Mode: 'RepeatOne' });
+  await see(
+    fieldIs('syncPlayManager.sync.repeatMode', (v) => v === 'RepeatOne', { from: 'global' }),
+    { timeout: 15000, label: "the group's RepeatOne reached this Roku" },
+  );
+  try {
+    const before = await commandTime();
+    const loads = await readCount('sync.loadCount');
+    const readies = await readCount('sync.readiesSent');
+    const playlistItemId = member.playlistItemId;
+    await member.post('NextItem', { PlaylistItemId: playlistItemId });
+    // This Roku has loaded the restart and said so. The group still waits on the other member.
+    await waitReadyAfter(readies);
+    const readiesAtStart = await readCount('sync.readiesSent');
+    expect(await groupState(), 'the group waits on the other member').toBe('Waiting');
+    await member.post('NextItem', { PlaylistItemId: playlistItemId });
+    await waitReadyAfter(readiesAtStart);
+    await otherReady(0);
+    await waitUnpauseAfter(before, 90000);
+    await see(
+      videoPlayer.positionIs(heroId, (v) => typeof v === 'number' && v < 30),
+      { timeout: 30000, label: 'the item playing from its start' },
+    );
+    await expectPlayingInStep();
+    expect(
+      (await readCount('sync.loadCount')) - loads,
+      'the item was loaded once for the two restarts',
+    ).toBe(1);
+  } finally {
+    await member.post('SetRepeatMode', { Mode: 'RepeatNone' }).catch(() => {});
+  }
 });
 
 it("the other member never reports ready: the server's limit starts the group without it", async (testCtx) => {

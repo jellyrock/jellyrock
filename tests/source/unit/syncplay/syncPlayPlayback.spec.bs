@@ -110,6 +110,20 @@ namespace tests
       m.assertFalse(syncPlayPlayback.loadStartsAtItemStart(585000000&), "a reload in place at 58.5 s")
     end function
 
+    @it("commandHoldsItemStart: a Pause or a Seek within the ready tolerance of 0, and no other command")
+    function _()
+      m.assertTrue(syncPlayPlayback.commandHoldsItemStart({ command: "Pause", positionTicks: 0& }), "the server's Pause to a member ready before the others, after a restart")
+      m.assertTrue(syncPlayPlayback.commandHoldsItemStart({ command: "Pause", positionTicks: 5000000& }), "500 ms: at the tolerance")
+      m.assertTrue(syncPlayPlayback.commandHoldsItemStart({ command: "Seek", positionTicks: 0& }))
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart({ command: "Pause", positionTicks: 5010000& }), "501 ms: past the tolerance")
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart({ command: "Pause", positionTicks: 615010000& }), "a viewer's pause 61.5 s in")
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart({ command: "Seek", positionTicks: 600000000& }))
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart({ command: "Unpause", positionTicks: 0& }), "the group plays on")
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart({ command: "Stop", positionTicks: 0& }))
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart({ command: "Pause" }), "no position says nothing about the start")
+      m.assertFalse(syncPlayPlayback.commandHoldsItemStart(invalid))
+    end function
+
     @it("restartLoadFromStart: the tracker's load once mounted, the launch's before that, and an owed load from the start")
     function _()
       ' A reload in place or a late join's mount: the tracker loads from partway in.

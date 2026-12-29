@@ -664,7 +664,7 @@ sub onGroupUpdate(update as object)
     if isFollowing() and not hasOpenClaim()
       loadInFlight = isValid(m.owedLoad) or m.loadAwaitsReady
       loadFromStart = syncPlayPlayback.restartLoadFromStart(trackerPhase(), trackerLoadStartTicks(), m.loadAwaitsReady, m.loadStartTicks)
-      absorbed = syncPlayQueue.restartAbsorbed(update.reason, previousPlayingItemId, m.state.playingItemId, loadInFlight, trackerPhase(), loadFromStart, m.playerState, m.lastCommand, previousQueueChangedAtMs)
+      absorbed = syncPlayQueue.restartAbsorbed(update.reason, previousPlayingItemId, m.state.playingItemId, loadInFlight, trackerPhase(), loadFromStart, m.playerState, m.lastCommand, previousQueueChangedAtMs, syncPlayPlayback.commandHoldsItemStart(m.lastCommand))
       if (update.reason = "NextItem" or update.reason = "PreviousItem") and previousPlayingItemId = m.state.playingItemId
         m.log.info("same-item step", "answer", absorbed, "loadFromStart", loadFromStart, "trackerPhase", trackerPhase(), "loadAwaitsReady", m.loadAwaitsReady)
       end if
