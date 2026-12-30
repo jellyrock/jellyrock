@@ -700,6 +700,33 @@ describe('findEpisodeWithSegment', () => {
 
     await expect(findEpisodeWithSegment(session(), 'Intro')).rejects.toThrow(JellyfinRequestError);
   });
+
+  it('reads past the first page to find a marked episode', async () => {
+    routes['/Items'] = (req) =>
+      req.url.includes('StartIndex=200')
+        ? [200, { Items: [{ Id: 'late', SeriesName: 'Marked Late' }] }]
+        : [
+            200,
+            {
+              Items: Array.from({ length: 200 }, (_, i) => ({
+                Id: `p${i}`,
+                SeriesName: 'No Marks',
+              })),
+            },
+          ];
+    routes['/MediaSegments/late'] = [
+      200,
+      { Items: [{ Type: 'Intro', StartTicks: 260_000_000, EndTicks: 360_000_000 }] },
+    ];
+    routes['/MediaSegments/'] = [200, { Items: [] }];
+
+    await expect(findEpisodeWithSegment(session(), 'Intro')).resolves.toEqual({
+      id: 'late',
+      seriesName: 'Marked Late',
+      startSeconds: 26,
+      endSeconds: 36,
+    });
+  });
 });
 
 describe('libraryHasNetworks', () => {

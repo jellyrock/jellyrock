@@ -1309,35 +1309,42 @@ export async function introFor(session, itemId) {
   return { id: intro.Id, runTimeSeconds: Math.floor(intro.RunTimeTicks / 10_000_000) };
 }
 
+// Episodes asked for per request while looking for a marked segment.
+const EPISODE_PAGE_SIZE = 200;
+
 /**
  * An episode with a marked segment of one type (`Intro`, `Recap`, and so on), as
  * `{ id, seriesName, startSeconds, endSeconds }`, or `null` when no episode the user can see
- * has one. Found by capability, never by name, as `findEpisodeWithNext` is. Episodes are
+ * has one. The library is read a page at a time, so a large one is searched to its end.
+ * Found by capability, never by name, as `findEpisodeWithNext` is. Episodes are
  * checked in SortName order and the first match wins, so the pick is stable on an unchanged
  * library. A segment that starts at 0 is passed over: a case has to be watching before it.
  */
 export async function findEpisodeWithSegment(session, type) {
-  const episodesUrl =
-    `${session.serverUrl}/Items?UserId=${session.userId}` +
-    `&IncludeItemTypes=Episode&Recursive=true&SortBy=SortName&SortOrder=Ascending&Limit=200`;
-  const episodes = (await getJson(episodesUrl, tokenHeader(session.token)))?.Items ?? [];
+  for (let startIndex = 0; ; startIndex += EPISODE_PAGE_SIZE) {
+    const episodesUrl =
+      `${session.serverUrl}/Items?UserId=${session.userId}` +
+      `&IncludeItemTypes=Episode&Recursive=true&SortBy=SortName&SortOrder=Ascending` +
+      `&StartIndex=${startIndex}&Limit=${EPISODE_PAGE_SIZE}`;
+    const episodes = (await getJson(episodesUrl, tokenHeader(session.token)))?.Items ?? [];
 
-  for (const episode of episodes) {
-    const segmentsUrl = `${session.serverUrl}/MediaSegments/${episode.Id}`;
-    const segments = (await getJson(segmentsUrl, tokenHeader(session.token)))?.Items ?? [];
-    const segment = segments.find(
-      (s) => s.Type === type && s.StartTicks > 0 && s.EndTicks > s.StartTicks,
-    );
-    if (segment) {
-      return {
-        id: episode.Id,
-        seriesName: episode.SeriesName,
-        startSeconds: segment.StartTicks / 10_000_000,
-        endSeconds: segment.EndTicks / 10_000_000,
-      };
+    for (const episode of episodes) {
+      const segmentsUrl = `${session.serverUrl}/MediaSegments/${episode.Id}`;
+      const segments = (await getJson(segmentsUrl, tokenHeader(session.token)))?.Items ?? [];
+      const segment = segments.find(
+        (s) => s.Type === type && s.StartTicks > 0 && s.EndTicks > s.StartTicks,
+      );
+      if (segment) {
+        return {
+          id: episode.Id,
+          seriesName: episode.SeriesName,
+          startSeconds: segment.StartTicks / 10_000_000,
+          endSeconds: segment.EndTicks / 10_000_000,
+        };
+      }
     }
+    if (episodes.length < EPISODE_PAGE_SIZE) return null;
   }
-  return null;
 }
 
 /**
