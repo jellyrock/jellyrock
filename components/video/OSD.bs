@@ -868,10 +868,6 @@ end sub
 ' and a row picked out of the "More" menu), so the overflow menu adds no second
 ' copy of this mapping. VideoPlayerView.onOSDAction routes `action` from here.
 sub dispatchOsdAction(buttonId as string)
-  if LCase(buttonId) = "chapterlist"
-    m.top.shouldShowChapterList = not m.top.shouldShowChapterList
-  end if
-
   if LCase(buttonId) = "gotolive"
     ' VideoPlayerView seeks to LIVE_EDGE_SEEK; clear all behind-live state so the next
     ' position tick re-anchors epochAtPosition0 to the new live-edge position.

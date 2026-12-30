@@ -68,7 +68,7 @@ related-files:
   - source/syncplay/syncPlayQueue.bs
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayState.bs
-last-reviewed: 2026-12-29
+last-reviewed: 2026-12-30
 ---
 
 # Video and audio playback
@@ -133,18 +133,18 @@ Turning shuffle on (`shuffleQueueItems()`) keeps the playing item first while `m
 
 1. **Mount the player.** `onScreenShown()` runs `mountPlayer()`, which builds the `VideoPlayerView`, observes its state and press fields, sets the backdrop and appends it. The queue is filled before navigation, so the host reads `getCurrentItem()`.
 2. **Move through the queue inside the route.** The next item, the player's next and previous, a channel switch and a Live TV restart destroy and remount the player child; nothing navigates. The next item goes through `playCurrentQueueItem()`, next, previous and a channel switch through `skipToCurrentQueueItem()` (which also restarts the still-watching count), and a Live TV restart through `restartLiveChannel()`, the only remount that keeps the restart count.
-3. **Show the playback-time dialogs.** The track buttons on the OSD and the "i" button set the player's `selectAudioPressed`, `selectSubtitlePressed`, `selectVideoSourcePressed` and `selectPlaybackInfoPressed`, and the host shows a dialog from the standard family ([`dialogs.md`](dialogs.md)). Track choices made before playback come from `ItemDetails`' `TrackDropdown` cluster ([`user-journey.md`](user-journey.md)). Both write the same player fields.
+3. **Show the playback-time dialogs.** The track and chapter buttons on the OSD and the "i" button set the player's `selectAudioPressed`, `selectSubtitlePressed`, `selectVideoSourcePressed`, `selectChapterPressed` and `selectPlaybackInfoPressed`, and the host shows a dialog from the standard family ([`dialogs.md`](dialogs.md)). Track choices made before playback come from `ItemDetails`' `TrackDropdown` cluster ([`user-journey.md`](user-journey.md)). Both write the same player fields.
 
-### Track pickers
+### Track and chapter pickers
 
 | Step | What happens |
 | --- | --- |
-| The viewer presses an OSD track button | The player sets, for example, `selectAudioPressed` |
+| The viewer presses an OSD track or chapter button | The player sets, for example, `selectAudioPressed` |
 | The host's handler runs (`onSelectAudioPressed`) | A pure builder in `source/utils/trackPickerOptions.bs` returns `{ labels, values, defaultIndex, selectedIndex }` |
 | `showTrackPicker()` | Opens `showListDialog` with those labels and indexes, and keeps the options in `m.trackPickerOptions` |
-| The viewer picks | The picker's own handler (`onAudioTrackSelected`) maps the index back through `resolvePickedValue()` and writes the player field |
+| The viewer picks | The picker's own handler (`onAudioTrackSelected`) maps the index back through `resolvePickedValue()` and writes the player field, or, for a chapter, calls the player's `seekPlayer()`, which asks a SyncPlay group first |
 
-A list dialog answers with an index into the labels it was given, so each picker keeps the `{ labels, values }` pair it built until its result lands. Each picker has its own result handler. The builders are pure, so the mapping from Jellyfin streams to what the viewer sees, and back, is unit-tested off the device.
+A list dialog answers with an index into the labels it was given, so each picker keeps the `{ labels, values }` pair it built until its result lands. Each picker has its own result handler. The builders are pure, so the mapping from Jellyfin streams and chapters to what the viewer sees, and back, is unit-tested off the device.
 
 The handlers write the player's `audioIndex`, `selectedSubtitle` and `mediaSourceId` only when the value changes: `mediaSourceId` reloads the stream, and `SelectedSubtitle` is `alwaysNotify`, so writing the same value still fires its observers.
 
@@ -162,7 +162,7 @@ Otherwise it clears every dialog, in this order:
 | Order | Dialog | Owner | How it is cleared |
 | --- | --- | --- | --- |
 | 1 | The playback error alert | `VideoPlayerView` | `m.view.callFunc("abandonErrorDialog")` |
-| 2 | Track pickers, the playback-info report, the still-watching prompt | `PlayerHostView` | `abandonPlaybackDialogs()` |
+| 2 | Track and chapter pickers, the playback-info report, the still-watching prompt | `PlayerHostView` | `abandonPlaybackDialogs()` |
 | 3 | Anything a main-thread flow put over the player (a cast notice, the deep-link server-switch prompt) | Someone else | `cancelOpenDialog()` |
 
 Ours are abandoned: no result is delivered, because the scope that would receive it is going away. A foreign dialog is canceled, because its owner is alive and holds state until it answers. Leaving it up is not an option: playback teardown navigates, the next screen takes focus, and the dialog stays on screen but deaf.
@@ -205,7 +205,7 @@ The report is built on each press, so it describes what is playing now: a Dolby 
 - **Each transcode reason shows the server's code and what it means.** The code is the label, untranslated, so it can be searched in Jellyfin's vocabulary; the value explains it in plain words (`transcodeReasonExplanation()`, one string for each code Jellyfin defines, written from where the server sets them). The report then adds what the server cannot know: that one of our settings caused the constraint, and only where the predicate that added that profile condition still holds for this stream. A code the app does not know shows with no explanation.
 - **Live rows refresh** every `PLAYBACK_INFO_REFRESH_SECONDS`: transcode speed, progress, how far the transcode is ahead of the playback position, and output bitrate. Speed is the actionable one: `TranscodingInfo.Framerate` is frames encoded per second, so dividing by the source frame rate gives a real-time multiplier, and below 1.0x the server cannot keep up. `OverviewDialog` updates rows in place by `id` while the report's shape is unchanged, so the scroll position holds, and rebuilds the layout when the shape changes (a transcode ending while the report is open).
 - **Every fetch is a new `GetPlaybackInfoTask` node** ([ADR 0037](../adr/0037-task-run-replacement.md), decision [`playback-report-fetch-per-run`](../decisions.md#decision-id-playback-report-fetch-per-run)). A press replaces a run in flight; a poll tick skips while one runs or waits to launch (`isTaskInFlight`, [ADR 0041](../adr/0041-task-launch-queue.md)), or a server slower than the poll would never answer. Closing the report releases the node, so a late answer cannot open the report again. At most one fetch is live per player.
-- **A dialog opened after the press wins** (decision [`playback-report-newest-dialog-wins`](../decisions.md#decision-id-playback-report-newest-dialog-wins)). Opening a track picker releases the fetch, and an answer that finds another overlay open is dropped rather than superseding it, since the error dialog would read a supersede as a takeover and park the player. The chapter list is a panel inside the player, not an overlay, so a late answer still opens over it; the report gives focus back to the list when it closes.
+- **A dialog opened after the press wins** (decision [`playback-report-newest-dialog-wins`](../decisions.md#decision-id-playback-report-newest-dialog-wins)). Opening a track or chapter picker releases the fetch, and an answer that finds another overlay open is dropped rather than superseding it, since the error dialog would read a supersede as a takeover and park the player.
 
 The poll pauses while the device would otherwise show its screensaver, using `LoadScreenSaverTimeoutTask`'s answer as its idle limit.
 
@@ -277,15 +277,15 @@ The video player. It extends Roku's `Video` node, so it inherits the playback st
 
 | Group | Fields and functions |
 | --- | --- |
-| Presses the host observes | `selectSubtitlePressed`, `selectAudioPressed`, `selectVideoSourcePressed`, `selectPlaybackInfoPressed` (all `alwaysNotify`) |
+| Presses the host observes | `selectSubtitlePressed`, `selectAudioPressed`, `selectVideoSourcePressed`, `selectChapterPressed`, `selectPlaybackInfoPressed` (all `alwaysNotify`) |
 | Selection | `audioIndex`, `SelectedSubtitle` (default `-2`, `SubtitleSelection.NOT_SET`; `-1` is none; `alwaysNotify`), `mediaSourceId`, `Subtitles`, `fullSubtitleData`, `fullAudioData`, `fullVideoSourceData`, `isPreviousSubtitleEncoded`, `shouldAllowCaptions` |
 | The stream | `videoId`, `PlaySessionId`, `container`, `isDirectPlaySupported`, `isTranscoded`, `isTranscodeAvailable`, `transcodeParams`, `cachedPlaybackInfo`, `isShortcut` (the item is a `.strm` file, so the report hides its size and bitrate), `showID` |
 | Retries | `isDoviDirectPlayFallbackAvailable`, `isReencodeFallbackAvailable`, `isTranscodeAvailable`, `isReloading`, `isDoviPreservationBypassed` (the stream was asked for without the Dolby Vision profile, so the report must not blame the setting), `isVideoCopyDisallowed` (the stream was asked for re-encoded, which the report says) |
 | Errors | `errorDialogOwnsExit` |
-| Other | `lastFocus`, `transcodeReasons` (set to `[]` in `init()` and never read) |
-| Functions | `onDestroy`, `handleTransport`, `pauseWithOsd`, `abandonErrorDialog`, `showLiveStreamStoppedError`, `showLiveStreamStalledError`, `liveProgressMs`, `reportTeardownStop` |
+| Other | `lastFocus`, `chapters` (the video's own, which the chapter list and chapter skips read), `transcodeReasons` (set to `[]` in `init()` and never read) |
+| Functions | `onDestroy`, `handleTransport`, `pauseWithOsd`, `abandonErrorDialog`, `showLiveStreamStoppedError`, `showLiveStreamStalledError`, `liveProgressMs`, `reportTeardownStop`, `seekPlayer` |
 
-Its children, declared in `VideoPlayerView.xml`: `captionGroup` (app-drawn subtitles), `trickplayCarousel`, `playbackTimer` (10 s, repeating), `bufferCheckTimer`, `osd` (with `inactiveTimeout="5"` set on this instance), the `chapterList` panel and its `chaptermenu`, and the two `VideoNotification` nodes, `segmentNotification` and `nextEpisodeNotification`.
+Its children, declared in `VideoPlayerView.xml`: `captionGroup` (app-drawn subtitles), `trickplayCarousel`, `playbackTimer` (10 s, repeating), `bufferCheckTimer`, `osd` (with `inactiveTimeout="5"` set on this instance), and the two `VideoNotification` nodes, `segmentNotification` and `nextEpisodeNotification`.
 
 ### Playback lifecycle
 

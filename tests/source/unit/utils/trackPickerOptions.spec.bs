@@ -111,6 +111,39 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("buildChapterOptions")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("lists each chapter with its start in seconds")
+    function _()
+      options = buildChapterOptions(m.chapters(), 0)
+
+      m.assertEqual(options.labels, ["Opening", "Chapter 2", "Finale"])
+      m.assertEqual(options.values, [0.0, 167.5, 1200.0])
+    end function
+
+    @it("focuses and marks the chapter playing now")
+    function _()
+      options = buildChapterOptions(m.chapters(), 400)
+      m.assertEqual(options.defaultIndex, 1)
+      m.assertEqual(options.selectedIndex, 1)
+    end function
+
+    @it("marks no chapter before the first one starts")
+    function _()
+      chapters = [{ Name: "Late", StartPositionTicks: 600000000& }]
+      options = buildChapterOptions(chapters, 5)
+      m.assertEqual(options.defaultIndex, 0)
+      m.assertEqual(options.selectedIndex, -1)
+    end function
+
+    @it("returns an empty option set for invalid input")
+    function _()
+      m.assertEqual(buildChapterOptions(invalid, 0).labels.count(), 0)
+      m.assertEqual(buildChapterOptions([], 0).labels.count(), 0)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("buildSubtitleTrackOptions")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
@@ -188,6 +221,14 @@ namespace tests
         { Type: "Audio", index: 1, Language: "eng", Codec: "aac", Channels: 2 },
         { Type: "Audio", index: 3, Language: "eng", Codec: "eac3", Channels: 6, Title: "Director commentary" },
         { Type: "Audio", index: 7, Language: "spa", Codec: "aac", Channels: 2 }
+      ]
+    end function
+
+    function chapters() as object
+      return [
+        { Name: "Opening", StartPositionTicks: 0& },
+        { Name: "", StartPositionTicks: 1675000000& },
+        { Name: "Finale", StartPositionTicks: 12000000000& }
       ]
     end function
 

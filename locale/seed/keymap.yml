@@ -1522,11 +1522,6 @@ LabelViewAll:
   from:
     jellyfin-roku: { key: "View All", en: "View All" }
 
-LabelNoChapterDataFound:
-  en: "No Chapter Data Found"
-  from:
-    jellyfin-roku: { key: "No Chapter Data Found", en: "No Chapter Data Found" }
-
 MessageNoBiography:
   en: "Biographical information for this person is not currently available."
   from:

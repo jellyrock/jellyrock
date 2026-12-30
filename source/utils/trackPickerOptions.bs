@@ -1,6 +1,6 @@
-' Playback-time track / source picker option sets.
+' Playback-time track / source / chapter picker option sets.
 '
-' The OSD's three pickers (audio, subtitle, video source) all present the same
+' The OSD's four pickers (audio, subtitle, video source, chapter) all present the same
 ' shape through showListDialog: a list of label strings, with the currently
 ' active track focused on open. JRListDialog answers with an INDEX into that
 ' list, so each builder returns the labels and a parallel `values` array the
@@ -23,10 +23,11 @@
 '
 ' `values` holds the CHEAPEST representation each caller actually needs, not the
 ' whole Jellyfin stream: an integer stream index for audio, a source id string
-' for video sources, and a small AA for subtitles (whose handler needs the
-' encoded flag and the Roku track name as well as the index).
+' for video sources, a start in seconds for chapters, and a small AA for subtitles
+' (whose handler needs the encoded flag and the Roku track name as well as the index).
 import "pkg:/source/enums/SubtitleSelection.bs"
 import "pkg:/source/translationKeys.bs"
+import "pkg:/source/utils/chapterItems.bs"
 import "pkg:/source/utils/mediaDisplayTitle.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/translate.bs"
@@ -73,6 +74,25 @@ function buildVideoSourceOptions(videoSources as object, currentMediaSourceId as
     end if
     options.labels.push(label.title)
     options.values.push(label.id)
+  end for
+
+  return options
+end function
+
+' Chapters. `values` are start positions in seconds, which is what
+' VideoPlayerView.seekPlayer takes.
+'
+' @param {object} chapters - VideoPlayerView.chapters (the item's Chapters array)
+' @param {float} positionSeconds - VideoPlayerView.position
+' @returns {object} - { labels, values, defaultIndex, selectedIndex }
+function buildChapterOptions(chapters as object, positionSeconds as float) as object
+  options = { labels: [], values: [], defaultIndex: 0, selectedIndex: chapterIndexAt(chapters, positionSeconds) }
+  if not isValidAndNotEmpty(chapters) then return options
+
+  if options.selectedIndex > 0 then options.defaultIndex = options.selectedIndex
+  for i = 0 to chapters.count() - 1
+    options.labels.push(chapterName(chapters[i], i))
+    options.values.push(chapters[i].StartPositionTicks / 10000000#)
   end for
 
   return options

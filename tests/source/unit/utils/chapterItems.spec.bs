@@ -203,6 +203,28 @@ namespace tests
       m.assertEqual(chapters[0].ImageTag, "")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("chapterIndexAt()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("returns the last chapter that has started, counting it from 15 seconds early")
+    @params(0, 0)
+    @params(584.5, 0)
+    @params(585, 1)
+    @params(600, 1)
+    @params(5000, 2)
+    function _(positionSeconds, expected)
+      chapters = [{ StartPositionTicks: 0& }, { StartPositionTicks: 6000000000& }, { StartPositionTicks: 12000000000& }]
+      m.assertEqual(chapterIndexAt(chapters, positionSeconds), expected)
+    end function
+
+    @it("returns -1 before the first chapter, and with no chapters")
+    function _()
+      m.assertEqual(chapterIndexAt([{ StartPositionTicks: 600000000& }], 5), -1)
+      m.assertEqual(chapterIndexAt([], 5), -1)
+      m.assertEqual(chapterIndexAt(invalid, 5), -1)
+    end function
+
   end class
 
 end namespace

@@ -4,6 +4,7 @@
     <field id="selectSubtitlePressed" type="boolean" alwaysNotify="true" />
     <field id="selectAudioPressed" type="boolean" alwaysNotify="true" />
     <field id="selectVideoSourcePressed" type="boolean" alwaysNotify="true" />
+    <field id="selectChapterPressed" type="boolean" alwaysNotify="true" />
     <field id="selectPlaybackInfoPressed" type="boolean" alwaysNotify="true" />
     <field id="PlaySessionId" type="string" />
     <field id="Subtitles" type="array" />
@@ -60,10 +61,12 @@
     <field id="fullAudioData" type="array" />
     <field id="fullVideoSourceData" type="array" />
     <field id="audioIndex" type="integer" />
+    <field id="chapters" type="array" />
     <field id="shouldAllowCaptions" type="boolean" value="false" />
     <field id="cachedPlaybackInfo" type="assocarray" />
     <function name="onDestroy" />
     <function name="handleTransport" />
+    <function name="seekPlayer" />
     <function name="pauseWithOsd" />
     <function name="abandonErrorDialog" />
     <function name="showLiveStreamStoppedError" />
@@ -83,12 +86,6 @@
     <timer id="bufferCheckTimer" repeat="true" />
     <timer id="playingProgressTimer" repeat="true" />
     <OSD id="osd" visible="false" inactiveTimeout="5" />
-
-    <Rectangle id="chapterList" visible="false" color="0x00000098" width="400" height="380" translation="[103,210]">
-      <LabelList id="chaptermenu" itemSpacing="[0,20]" numRows="5" font="font:SmallSystemFont" itemSize="[315,40]" translation="[40,20]">
-        <ContentNode id="chapterContent" role="content" />
-      </LabelList>
-    </Rectangle>
 
     <VideoNotification id="segmentNotification" visible="false" />
     <VideoNotification id="nextEpisodeNotification" visible="false" />

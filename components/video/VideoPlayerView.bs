@@ -18,6 +18,7 @@ import "pkg:/source/syncplay/syncPlayHooks.bs"
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/appWaits.bs"
 import "pkg:/source/utils/bufferStall.bs"
+import "pkg:/source/utils/chapterItems.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/dialogs.bs"
 import "pkg:/source/utils/favorites.bs"
@@ -90,10 +91,6 @@ sub init()
   m.top.id = m.currentItem.id
   m.top.seekMode = "accurate"
 
-  m.playbackEnum = {
-    null: -10
-  }
-
   ' The playback start this player was mounted for (QueueManager.beginPlaybackStart), invalid for
   ' a remount nobody pressed for (a queue advance, a Live TV restart). This player ends it: done
   ' when it holds a stream, failed when the load fails or the player goes away.
@@ -141,9 +138,6 @@ sub init()
   ' and one number for the pair cannot say which. startVideoLoad declares `metadata`.
   startVideoLoad(audioStreamIndex, subtitleIndex)
 
-  m.chapterList = m.top.findNode("chapterList")
-  m.chapterMenu = m.top.findNode("chapterMenu")
-  m.chapterContent = m.top.findNode("chapterContent")
   m.osd = m.top.findNode("osd")
   m.osd.observeField("action", "onOSDAction")
   m.osd.observeField("playbackCapsPick", "onPlaybackCapsPicked")
@@ -324,16 +318,18 @@ end function
 ' handleChapterSkipAction: Handles user command to skip chapters in playing video
 '
 sub handleChapterSkipAction(action as string)
-  if not isValidAndNotEmpty(m.chapters) then return
+  chapters = m.top.chapters
+  if not isValidAndNotEmpty(chapters) then return
 
-  currentChapter = getCurrentChapterIndex()
+  currentChapter = chapterIndexAt(chapters, m.top.position)
+  if currentChapter < 0 then currentChapter = 0
 
   if action = "chapternext"
     gotoChapter = currentChapter + 1
     ' If there is no next chapter, exit
-    if gotoChapter > m.chapters.count() - 1 then return
+    if gotoChapter > chapters.count() - 1 then return
 
-    seekPlayer(m.chapters[gotoChapter].StartPositionTicks / 10000000#)
+    seekPlayer(chapters[gotoChapter].StartPositionTicks / 10000000#)
     return
   end if
 
@@ -342,7 +338,7 @@ sub handleChapterSkipAction(action as string)
     ' If there is no previous chapter, restart current chapter
     if gotoChapter < 0 then gotoChapter = 0
 
-    seekPlayer(m.chapters[gotoChapter].StartPositionTicks / 10000000#)
+    seekPlayer(chapters[gotoChapter].StartPositionTicks / 10000000#)
     return
   end if
 end sub
@@ -477,9 +473,6 @@ sub handleHideAction(resume as boolean)
   osdHadFocus = m.osd.isInFocusChain()
 
   m.osd.visible = false
-  m.chapterList.visible = false
-  m.osd.shouldShowChapterList = false
-  m.chapterList.setFocus(false)
   m.osd.hasFocus = false
   m.osd.setFocus(false)
   if osdHadFocus then m.top.setFocus(true)
@@ -489,41 +482,11 @@ sub handleHideAction(resume as boolean)
   checkMediaSegments()
 end sub
 
-' handleChapterListAction: Handles action to show chapter list
+' handleChapterListAction: Handles action to show the chapter list
 '
 sub handleChapterListAction()
-  m.chapterList.visible = m.osd.shouldShowChapterList
-
-  if not m.chapterList.visible then return
-
-  m.chapterMenu.jumpToItem = getCurrentChapterIndex()
-
-  m.osd.hasFocus = false
-  m.osd.setFocus(false)
-  m.chapterMenu.setFocus(true)
+  m.top.selectChapterPressed = true
 end sub
-
-' getCurrentChapterIndex: Finds current chapter index
-'
-' @return {integer} indicating index of current chapter within chapter data or 0 if chapter lookup fails
-'
-function getCurrentChapterIndex() as integer
-  if not isValidAndNotEmpty(m.chapters) then return 0
-
-  ' Give a 15 second buffer to compensate for user expectation and roku video position inaccuracy
-  ' Web client uses 10 seconds, but this wasn't enough for Roku in testing
-  currentPosition = m.top.position + 15
-  currentChapter = 0
-
-  for i = m.chapters.count() - 1 to 0 step -1
-    if currentPosition >= (m.chapters[i].StartPositionTicks / 10000000#)
-      currentChapter = i
-      exit for
-    end if
-  end for
-
-  return currentChapter
-end function
 
 ' handleVideoPlayPauseAction: Handles action to either play or pause the video content
 '
@@ -1399,7 +1362,7 @@ sub onVideoContentLoaded(event as object)
   m.top.audioIndex = videoContent[0].audioIndex
   m.isApplyingOwnSelection = false
   m.top.transcodeParams = videoContent[0].transcodeparams
-  m.chapters = videoContent[0].chapters
+  m.top.chapters = videoContent[0].chapters
   m.top.showID = videoContent[0].showID
   m.top.cachedPlaybackInfo = videoContent[0].playbackInfo
   m.top.isShortcut = isValid(videoContent[0].meta) and isShortcutPath(videoContent[0].meta.path)
@@ -1477,8 +1440,6 @@ sub onVideoContentLoaded(event as object)
   if isValidAndNotEmpty(videoContent[0].logoImage)
     m.osd.videoLogo = videoContent[0].logoImage
   end if
-
-  populateChapterMenu()
 
   ' Clean up old carousel cache before loading new video's trickplay data
   ' This handles all video change paths: OSD nav, next episode, queue changes, etc.
@@ -1568,28 +1529,6 @@ sub onVideoContentLoaded(event as object)
   if not m.global.sceneManager.callFunc("isDialogOpen") then m.top.setFocus(true)
   m.top.control = "play"
   armReencodeCheck(videoContent[0].reencodeCapBps)
-end sub
-
-' populateChapterMenu: ' Parse chapter data from API and appeand to chapter list menu
-'
-sub populateChapterMenu()
-  ' Clear any existing chapter list data
-  m.chapterContent.clear()
-
-  if not isValidAndNotEmpty(m.chapters)
-    chapterItem = CreateObject("roSGNode", "ContentNode")
-    chapterItem.title = translate(translationKeys.LabelNoChapterDataFound)
-    chapterItem.playstart = m.playbackEnum.null
-    m.chapterContent.appendChild(chapterItem)
-    return
-  end if
-
-  for each chapter in m.chapters
-    chapterItem = CreateObject("roSGNode", "ContentNode")
-    chapterItem.title = chapter.Name
-    chapterItem.playstart = chapter.StartPositionTicks / 10000000#
-    m.chapterContent.appendChild(chapterItem)
-  end for
 end sub
 
 ' Fetches the current + next episode (Limit 2) to decide whether the Next
@@ -2861,38 +2800,6 @@ end function
 
 function onKeyEvent(key as string, press as boolean) as boolean
 
-  ' Keypress handler while user is inside the chapter menu
-  if m.chapterMenu.hasFocus()
-    if not press then return false
-
-    if key = "OK"
-      focusedChapter = m.chapterMenu.itemFocused
-      selectedChapter = m.chapterMenu.content.getChild(focusedChapter)
-      seekTime = selectedChapter.playstart
-
-      ' Don't seek if user clicked on No Chapter Data
-      if seekTime = m.playbackEnum.null then return true
-
-      seekPlayer(seekTime)
-      return true
-    end if
-
-    if key = "back" or key = "replay"
-      m.chapterList.visible = false
-      m.osd.shouldShowChapterList = false
-      m.chapterMenu.setFocus(false)
-      m.osd.hasFocus = true
-      m.osd.setFocus(true)
-      return true
-    end if
-
-    if key = "play"
-      handleVideoPlayPauseAction()
-    end if
-
-    return true
-  end if
-
   ' VideoNotification components handle OK key internally via their onKeyEvent.
   ' For non-OK keys, hide notifications (paused state) so they can re-show after OSD closes.
   ' Next Episode is dismissed but will re-appear on subsequent position updates if still in the time window.
@@ -3181,9 +3088,6 @@ sub onDestroy()
 
   ' Clear remaining node references
   m.osd = invalid
-  m.chapterList = invalid
-  m.chapterMenu = invalid
-  m.chapterContent = invalid
   m.captionGroup = invalid
 end sub
 
