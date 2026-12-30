@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-12-28
+last-reviewed: 2026-12-30
 ---
 
 # SyncPlay: staying in step with a group
@@ -384,7 +384,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 
 The commands, the soak's records and how to read them are in [syncplay-soak.md](../dev/syncplay-soak.md).
 
-The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `landingSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks`, `giveUps`, `outOfStepNotices` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek, and `rtaSyncPlayOutOfStepLimitMs` shortens the time before the viewer is told, so a spec need not leave a member out of step for the real limit.
+The specs read the manager through its published `sync` field. It carries counters made for them (`groupSeeks`, `landingSeeks`, `readiesSent`, `correctionsDone`, `stuckSeeks`, `slowSeeks`, `giveUps`, `outOfStepNotices` and more). An RTA build publishes after every event, which a release build does not pay for. `rtaSyncPlaySeekBudgetMs` shortens one seek's budget so a spec can force a slow seek, and `rtaSyncPlayOutOfStepLimitMs` shortens the time before the viewer is told, so a spec need not leave a member out of step for the real limit. `rtaSyncPlayDropCommand` loses the next group command of one kind, once. Alone, the command arrives and is not applied, as when the server's push never reached this member. With `rtaSyncPlayDropAsGap`, its entry leaves the inbox, which then skips a number. `rtaSyncPlayInboxGaps` counts the skipped numbers the manager saw. The `syncplay-correction` spec uses them for a lost `Pause`, a lost `Seek` and a command lost before the inbox.
 
 The device console tells the same story in order, so read it before you guess at a failure. `carryOut()` logs `comparison wrote` with the write, its owner and the drift it acted on. `sendRequest()` logs `sent`, and the result logs `request answered`, `ask refused by the server` or `request failed`. A group command this member accepts logs `command taken`.
 

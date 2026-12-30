@@ -22,6 +22,7 @@ export const signedInName = () => getGlobalVal('user.name');
 export const savedGroup = async (userId) =>
   (await odc.readRegistry())?.values?.[userId]?.syncPlayGroup;
 export const seekBudget = () => getGlobalVal('rtaSyncPlaySeekBudgetMs');
+export const inboxGapCount = () => getGlobalVal('rtaSyncPlayInboxGaps');
 export const playbackTimeOffset = () => getGlobalVal('user.settings.playbackSyncPlayTimeOffsetMs');
 
 const TEN_MINUTES_TICKS = 10 * 60 * 10_000_000;

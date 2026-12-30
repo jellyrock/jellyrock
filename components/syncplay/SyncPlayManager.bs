@@ -583,6 +583,9 @@ end sub
 ' the receiver stamped it, is logged: that line is how a late frame is located.
 sub drainInbox(batch as dynamic, via as string)
   ensureReady()
+  #if ENABLE_RTA
+    batch = withoutGapDroppedFrames(batch)
+  #end if
   taken = syncPlayInbox.take(m.inbox, batch)
   if taken.missed > 0
     m.log.warn("SyncPlay frames lost before the manager", "count", taken.missed, "via", via)
@@ -603,9 +606,50 @@ sub drainInbox(batch as dynamic, via as string)
       if via <> "notify" then rescuedBy = via
       m.log.warn("SyncPlay frame late", "seq", entry.seq, "ageMs", ageMs, "rescuedBy", rescuedBy, "subtype", frameSubtype(entry.frame))
     end if
+    #if ENABLE_RTA
+      if dropsFrameQuietly(entry.frame) then continue for
+    #end if
     applyFrame(entry.frame)
   end for
 end sub
+
+#if ENABLE_RTA
+  ' Whether a frame is the group command a spec asked to lose (m.global.rtaSyncPlayDropCommand).
+  function isFrameToDrop(frame as dynamic) as boolean
+    wanted = m.global.rtaSyncPlayDropCommand
+    if wanted = "" or not isValid(frame) then return false
+    return frame.kind = "syncplaycommand" and frame.command = wanted
+  end function
+
+  ' A spec asked for a command to arrive and not be applied, once: the server sent it and this
+  ' member never had it, so nothing looks missing until the state update behind it.
+  function dropsFrameQuietly(frame as dynamic) as boolean
+    if m.global.rtaSyncPlayDropAsGap or not isFrameToDrop(frame) then return false
+    m.global.rtaSyncPlayDropCommand = ""
+    m.log.info("test hook: group command not applied", "command", frame.command)
+    return true
+  end function
+
+  ' A spec asked for a command to be lost between the receiver and the manager, once
+  ' (m.global.rtaSyncPlayDropAsGap): its entry leaves this batch and each later one that repeats
+  ' it, so the inbox skips its number.
+  function withoutGapDroppedFrames(batch as dynamic) as dynamic
+    if not syncPlayInbox.isBatch(batch) then return batch
+    if not isValid(m.gapDroppedEntries) then m.gapDroppedEntries = {}
+    kept = []
+    for each entry in batch.entries
+      key = batch.epoch + "#" + entry.seq.toStr()
+      isNew = batch.epoch <> m.inbox.epoch or entry.seq > m.inbox.lastSeq
+      if isNew and m.global.rtaSyncPlayDropAsGap and isFrameToDrop(entry.frame)
+        m.gapDroppedEntries[key] = true
+        m.global.rtaSyncPlayDropCommand = ""
+        m.log.info("test hook: group command lost before the inbox", "command", entry.frame.command, "seq", entry.seq)
+      end if
+      if not m.gapDroppedEntries.doesExist(key) then kept.push(entry)
+    end for
+    return { epoch: batch.epoch, entries: kept }
+  end function
+#end if
 
 ' A frame's command or update type, for a log line.
 function frameSubtype(frame as dynamic) as string
@@ -1140,6 +1184,9 @@ end sub
 ' held, and the comparison of a member that follows asks the server where the group is.
 sub framesMayBeLost(via as string)
   if not m.state.inGroup then return
+  #if ENABLE_RTA
+    if via = "inbox" then m.global.rtaSyncPlayInboxGaps = m.global.rtaSyncPlayInboxGaps + 1
+  #end if
   standing = m.comparison.group.command
   standingCommand = ""
   if isValid(standing) then standingCommand = standing.command
