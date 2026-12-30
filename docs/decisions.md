@@ -3813,6 +3813,16 @@ A duplicate restart still finds this member ready when the last command since th
 
 Ruled out: ending the branch only when the last command is an `Unpause`, because a viewer's pause mid-film is also a `Pause` newer than the restart, and the member would answer ready away from the start. Remembering an `Unpause` since the restart, which adds state to the manager and leaves a `Seek` during the wait needing its own rule. Reading the group's `Waiting` state, because the state update and the queue update arrive in either order. Not run: servers other than 12.4, and a pause within the tolerance of the start after the group played, which is absorbed.
 
+## decision-id: audio-track-title-when-several
+
+**date**: 2026-12-29
+**status**: accepted
+**related-files**: `source/utils/mediaDisplayTitle.bs`, `source/utils/trackPickerOptions.bs`, `components/ItemDetails.bs`
+
+The player's Audio list and the details page's Audio menu take their rows from `audioTrackEntries()`, which names a track by the rule subtitle lists use (`subtitle-track-label-shared`, now `titledTrackLabel()`): its own Title first, then what the Title does not say. The audio lists had lost the Title, so a commentary and the main track both read "English AAC stereo". Unlike subtitles, audio uses the Title only when the video has more than one audio track. A lone track gives nothing to choose from, and its Title is often a line the encoder left, such as "ISO Media file produced by Google Inc.": of the 8 test-server videos with a named audio track on 2026-12-29, 7 had one track.
+
+Ruled out: the Title on every track, which puts those encoder lines on the details page of single-track videos. The Title only when two rows would read the same, which leaves a commentary in another format unnamed and makes one track's label depend on the others. A list of junk phrases to drop, which would never be complete; on a video with several tracks such a line can still show, beside the language and format.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
