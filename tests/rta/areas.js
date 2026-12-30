@@ -1,6 +1,7 @@
 const syncPlay = [
   'syncplay-controls',
   'syncplay-correction',
+  'syncplay-membership',
   'syncplay-menu',
   'syncplay-reload',
   'syncplay-stand-down',
