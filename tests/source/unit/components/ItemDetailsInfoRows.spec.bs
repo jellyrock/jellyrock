@@ -333,6 +333,37 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("the length on row 1")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("shows a TV program's own length, or its time slot when it has none")
+    @params(6540000000&, 3600, "11 mins")
+    @params(0&, 1790, "30 mins")
+    function _(ticks, slotSeconds, expected)
+      item = CreateObject("roSGNode", "JellyfinBaseItem")
+      item.setFields({ id: "program-001", type: "Program", name: "The News", runTimeTicks: ticks, PlayDuration: slotSeconds })
+      m.show(item)
+      m.assertEqual(m.itemDetails.findNode("runtime").text, expected)
+    end function
+
+    @it("shows a channel the time slot of the program on now")
+    function _()
+      program = CreateObject("roSGNode", "JellyfinBaseItem")
+      program.setFields({ id: "program-001", type: "Program", name: "The News", PlayDuration: 1790 })
+      item = CreateObject("roSGNode", "JellyfinBaseItem")
+      item.setFields({ id: "channel-001", type: "TvChannel", name: "Channel 5" })
+      item.currentProgram = program
+      m.show(item)
+      m.assertEqual(m.itemDetails.findNode("runtime").text, "30 mins")
+    end function
+
+    @it("shows no length for an item without one")
+    function _()
+      m.show(m.makeMovie())
+      m.assertInvalid(m.itemDetails.findNode("runtime"))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("holding the text for the logo")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

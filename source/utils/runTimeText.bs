@@ -1,0 +1,20 @@
+import "pkg:/source/translationKeys.bs"
+import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/translate.bs"
+
+' How long something runs, as every screen writes it, so two screens never disagree about the
+' same item.
+namespace runTimeText
+
+  ' @param ticks - a length in Jellyfin ticks, or invalid
+  ' @return {string} the length to the nearest minute ("1 min", "97 mins"), or "" for none and for
+  '   one that rounds to 0
+  function fromTicks(ticks as dynamic) as string
+    if not isValid(ticks) or ticks <= 0 then return ""
+    minutes = int(ticks / 600000000.0 + 0.5)
+    if minutes <= 0 then return ""
+    unitKey = minutes = 1 ? translationKeys.LabelMin : translationKeys.LabelMins
+    return stri(minutes).trim() + " " + translate(unitKey)
+  end function
+
+end namespace

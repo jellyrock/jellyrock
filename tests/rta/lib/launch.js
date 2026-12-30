@@ -82,6 +82,8 @@ export const LIVE_SETTINGS = {
   itemGridShowTitles: 'BaseGridView.configureGrid() reads it when a library opens',
   playbackCinemaMode:
     'QueueManager.clear() reads it each time a play request clears the queue (ItemDetails launchQueueItemToPlay())',
+  playbackInstantReplaySeconds:
+    'VideoPlayerView getInstantReplaySeconds() reads it on each replay command',
   playbackNextUpButtonSeconds:
     'VideoPlayerView init() reads it, and PlayerHostView.mountPlayer() creates a new player for each playback',
   playbackPlayNextEpisode:

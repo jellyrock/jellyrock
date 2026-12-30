@@ -94,7 +94,6 @@
     <!-- Active video source tag (for example, "[B&W]", "[Colorized]") appended to OSD title
          when multiple video sources exist. Set by VideoPlayerView. -->
     <field id="videoSourceTag" type="string" value="" />
-    <field id="runTimeMinutes" type="integer" />
     <!-- The playing video stream's bitrate in bit/s, 0 when unknown. Trims the Maximum
          Bitrate choices to the ones that can change anything. Set by VideoPlayerView. -->
     <field id="sourceVideoBitrate" type="integer" value="0" />

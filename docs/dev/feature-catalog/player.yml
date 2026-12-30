@@ -55,9 +55,9 @@
     [
       tests/source/unit/components/video/OSD.spec.bs,
       tests/source/unit/components/video/OSDVersionLabel.spec.bs,
+      tests/source/unit/utils/runTimeText.spec.bs,
     ]
-  rta:
-    owed: No test checks the text, only the screen capture shows it
+  rta: [tests/rta/specs/player-controls.spec.js]
 
 - id: player-time-and-ends-at
   sees: A progress bar with the time played, the time left and when the video ends
@@ -71,9 +71,11 @@
   page: player-controls
   screens: [osd]
   unit:
-    owed: No spec covers the pause button, only the play command shared with voice
-  rta:
-    owed: A test pauses a video and none plays it again outside a SyncPlay group
+    [
+      tests/source/unit/components/video/OSD.spec.bs,
+      tests/source/unit/utils/voiceTransport.spec.bs,
+    ]
+  rta: [tests/rta/specs/player-controls.spec.js]
 
 - id: seek-in-video
   sees: Fast-forward or rewind to another point in the video
@@ -81,8 +83,7 @@
   screens: [trickplay]
   unit:
     none: Roku's own video player does the seeking
-  rta:
-    owed: No test fast-forwards or rewinds to a new point outside a SyncPlay group
+  rta: [tests/rta/specs/player-controls.spec.js]
 
 - id: trickplay-previews
   sees: Preview pictures of the video while you fast-forward or rewind
@@ -104,8 +105,7 @@
       tests/source/unit/utils/queueRepeat.spec.bs,
       tests/source/integration/queueArrival.spec.bs,
     ]
-  rta:
-    owed: Tests send the commands from the Jellyfin app only, none presses the player's buttons
+  rta: [tests/rta/specs/player-controls.spec.js]
 
 - id: player-chapter-list
   sees: A list of chapters in the player, to jump to one
@@ -305,8 +305,7 @@
   screens:
     none: The video jumps back and no new screen appears
   unit: [tests/source/unit/utils/voiceTransport.spec.bs]
-  rta:
-    owed: Only the replay inside a SyncPlay group is tested
+  rta: [tests/rta/specs/player-controls.spec.js, tests/rta/specs/syncplay-controls.spec.js]
 
 - id: media-segments-skip
   sees: A button to skip an intro, credits, recap, preview or commercial, or the part skipped automatically
@@ -381,8 +380,7 @@
     none: Saving shows nothing in the player
   unit:
     [tests/source/unit/utils/playbackEnd.spec.bs, tests/source/unit/utils/playbackCheckIn.spec.bs]
-  rta:
-    owed: playback-check-in.spec.js covers a paused video, none stops one and reads the saved position
+  rta: [tests/rta/specs/player-controls.spec.js, tests/rta/specs/playback-check-in.spec.js]
 
 - id: play-strm-links
   sees: A video that is a link to a stream plays straight from its own address
@@ -396,8 +394,7 @@
       tests/source/unit/utils/upstreamManifest-*.spec.bs,
       tests/source/unit/utils/probedStreams.spec.bs,
     ]
-  rta:
-    owed: No test plays such an item
+  rta: [tests/rta/specs/player-controls.spec.js]
 
 - id: playback-error-details
   sees: A message says why a video could not play, with a Details button for the technical facts

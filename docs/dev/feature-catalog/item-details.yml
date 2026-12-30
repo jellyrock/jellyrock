@@ -22,6 +22,7 @@
       tests/source/unit/components/ItemDetailsSeason.spec.bs,
       tests/source/unit/components/ItemDetailsEpisode.spec.bs,
       tests/source/unit/utils/infoRowFit.spec.bs,
+      tests/source/unit/utils/runTimeText.spec.bs,
     ]
   rta:
     owed: No test checks the facts shown

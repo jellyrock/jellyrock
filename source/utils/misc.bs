@@ -38,13 +38,6 @@ function ticksToHuman(ticks as longinteger) as string
   return r
 end function
 
-' Converts ticks to number of minutes
-' eg. 3661 totalSeconds = 61
-function ticksToMinutes(ticks as longinteger) as longinteger
-  totalSeconds = int(ticks / 10000000)
-  return int(totalSeconds / 60)
-end function
-
 ' Converts seconds to a human readable timestamp. Used for progress bar during playback
 ' eg. 3661 seconds = "01:01:01"
 function secondsToTimestamp(totalSeconds as integer, addLeadingMinuteZero as boolean) as string
