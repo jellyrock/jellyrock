@@ -40,7 +40,10 @@
  *           Every `eligible` screen needs both.
  *      - backdrop: inject a film frame behind the OSD (store only): `true` for the hero at its
  *           seek position, `{ film, seconds }`, or `{ need, seconds }` for the film with the most
- *           of what `need` names (`lib/detail-content.js`).
+ *           of what `need` names (`lib/detail-content.js`), or `{ find }` for a function that takes
+ *           the session and answers `{ id, seconds }`.
+ *      - spinner: true for a screen whose picture is of the loading spinner. Any other is taken
+ *           again when one is up.
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
 import { odc } from 'roku-test-automation';
@@ -61,6 +64,7 @@ import { diagnosedError, FAILURE_KINDS } from './lib/diagnostics.js';
 import {
   channelIds,
   favoriteIds,
+  findEpisodeWithSegment,
   firstVideoFolder,
   getUserData,
   postJson,
@@ -85,6 +89,7 @@ import {
   trickplayAvailable,
 } from './lib/jellyfin.js';
 import {
+  episodeWithNext,
   filmInCollection,
   filmWith,
   hasTrailer,
@@ -181,8 +186,16 @@ import {
   navHomeFavorites,
   navLibraryFavorites,
   navOsdGearMenu,
+  navNextEpisodeButton,
+  navNothingToPlay,
+  navPlaybackError,
+  navPlaybackErrorDetails,
   navPlaybackInfo,
   navPlayerList,
+  navSkipIntro,
+  navSlowStart,
+  navStillWatching,
+  NEXT_EPISODE_SHOT_SECONDS,
   navCellSweepFavorites,
 } from './lib/nav.js';
 
@@ -629,6 +642,47 @@ async function assertPlaybackInfo(ctx) {
   const reasons = (sections.find((s) => s.id === 'reasons')?.rows ?? []).map((row) => row.id);
   if (!playing || !status || [...reasons].sort().join() !== [...expected].sort().join())
     await mismatch('the Playback Info report', { status, reasons, expected, playing: !!playing });
+}
+
+/** `nextEpisode`: the button counts the seconds the episode has left. */
+async function assertNextEpisode() {
+  const id = await playingId();
+  const [text, duration, position] = await getVals([
+    `#${id}.#nextEpisodeNotification.text`,
+    `#${id}.duration`,
+    `#${id}.position`,
+  ]);
+  const left = Math.floor(duration - position);
+  if (text !== `Next Episode ${left}`) await mismatch("the next episode's button", { text, left });
+}
+
+/** `skipIntro`: the button names the part it skips. */
+async function assertSkipIntro() {
+  const id = await playingId();
+  const text = await getVal(`#${id}.#segmentNotification.text`);
+  if (text !== 'Skip Intro') await mismatch('the skip button', { text });
+}
+
+/** `stillWatching`: the question, and how long it waits. */
+async function assertStillWatching() {
+  const [title, countdown] = await getVals(['#jrDialog.title', '#jrDialog.subheading']);
+  if (title !== 'Are you still watching?' || !/^Pausing in \d+ seconds$/.test(countdown))
+    await mismatch('the still watching question', { title, countdown });
+}
+
+/** `playbackError`: the message gives a cause and Roku's own code for it. */
+async function assertPlaybackError() {
+  const [title, message] = await getVals(['#jrDialog.title', '#jrDialog.message']);
+  if (title !== 'Error During Playback' || !/^\S.*\n\n.+ \(-\d+\)$/s.test(message))
+    await mismatch('the message that the video failed', { title, message });
+}
+
+/** `playbackErrorDetails`: the report has the failure's code, and what was playing. */
+async function assertPlaybackErrorDetails() {
+  const sections = (await getVal('#jrDialog.sections')) ?? [];
+  const rows = sections.flatMap((section) => section.rows.map((row) => row.id));
+  if (sections.length < 2 || !rows.includes('code'))
+    await mismatch('the details of the failure', { sections: sections.map((s) => s.id), rows });
 }
 
 /** `liveChannelStopped`: the message says the stream stopped (ErrorPlaybackCauseLiveStreamStopped). */
@@ -1346,6 +1400,41 @@ const AUDIO_SHOT = { need: 'namedAudioTracks', seconds: 120 };
 const SUBTITLES_SHOT = { need: 'subtitles', seconds: 120 };
 const REPORT_SHOT = { need: 'widerThanHd', seconds: 60 };
 
+/**
+ * A screen of the player's own message or button, reached by a cast from Home. It plays as an
+ * account made for it, so no watch history is left on a shared one.
+ */
+const playerMessage = (name, nav, caption, { backdrop, requires, assert }) =>
+  vw(name, nav, 'movies', 'movies', {
+    group: 'playback',
+    viewer: {},
+    caption,
+    backdrop,
+    requires,
+    assert,
+  });
+const EPISODE_WITH_NEXT = {
+  probe: async (ctx) => (await episodeWithNext(ctx.session)) !== null,
+  reason: 'no show on the server has two episodes in a row',
+};
+const EPISODE_WITH_INTRO = {
+  probe: async (ctx) => (await findEpisodeWithSegment(ctx.session, 'Intro')) !== null,
+  reason: 'no episode on the server has a marked intro',
+};
+const nextEpisodeFrame = async (session) => {
+  const { id, runTimeSeconds } = await episodeWithNext(session);
+  return { id, seconds: runTimeSeconds - NEXT_EPISODE_SHOT_SECONDS };
+};
+const introFrame = async (session) => {
+  const { id, startSeconds } = await findEpisodeWithSegment(session, 'Intro');
+  return { id, seconds: startSeconds + 1 };
+};
+/** The next episode, a little after its start: its first frames are often black. */
+const stillWatchingFrame = async (session) => ({
+  id: (await episodeWithNext(session)).nextId,
+  seconds: 20,
+});
+
 /** The gallery's sections, in order. A screen's `capture.group` is one of these ids. */
 export const GROUPS = [
   { id: 'getting-started', title: 'Getting started' },
@@ -1485,6 +1574,42 @@ export const SCREENS = [
     what: 'a picture wider than 1920 pixels',
     caption: 'Playback info',
     assert: assertPlaybackInfo,
+  }),
+  {
+    ...vw('slowStart', navSlowStart, 'movies', 'movies', {}),
+    capture: {
+      eligible: true,
+      spinner: true,
+      group: 'playback',
+      caption: 'A video that is slow to start',
+    },
+  },
+  vw('nothingToPlay', navNothingToPlay, 'movies', 'movies', {
+    group: 'playback',
+    caption: 'Nothing to play',
+  }),
+  playerMessage('skipIntro', navSkipIntro, 'Skipping an intro', {
+    backdrop: { find: introFrame },
+    requires: EPISODE_WITH_INTRO,
+    assert: assertSkipIntro,
+  }),
+  playerMessage('nextEpisode', navNextEpisodeButton, 'Playing the next episode', {
+    backdrop: { find: nextEpisodeFrame },
+    requires: EPISODE_WITH_NEXT,
+    assert: assertNextEpisode,
+  }),
+  playerMessage('stillWatching', navStillWatching, 'Are you still watching?', {
+    backdrop: { find: stillWatchingFrame },
+    requires: EPISODE_WITH_NEXT,
+    assert: assertStillWatching,
+  }),
+  playerMessage('playbackError', navPlaybackError, 'A video that could not play', {
+    requires: HERO_PRESENT,
+    assert: assertPlaybackError,
+  }),
+  playerMessage('playbackErrorDetails', navPlaybackErrorDetails, 'Why a video could not play', {
+    requires: HERO_PRESENT,
+    assert: assertPlaybackErrorDetails,
   }),
   // --- More website-gallery screens (not in the frozen Roku-store 6) -----------
   {

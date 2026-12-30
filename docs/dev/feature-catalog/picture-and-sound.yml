@@ -124,8 +124,7 @@
   screens:
     none: It changes the stream and no screen
   unit: [tests/source/unit/utils/TriesDirectPlayOverLevel.spec.bs]
-  rta:
-    owed: No test plays such a video
+  rta: [tests/rta/specs/player-messages.spec.js]
 
 - id: force-transcode-anamorphic
   sees: Have the server convert anamorphic videos, for a TV that shows them stretched

@@ -4,8 +4,7 @@
   sees: A spinner while a video starts, a message when it is slow, and Back to cancel
   page:
     owed: No page covers a slow start or cancelling it
-  screens:
-    owed: No registry screen shows the start spinner or its slow message
+  screens: [slowStart]
   unit:
     [
       tests/source/unit/utils/loadingStages.spec.bs,
@@ -18,8 +17,7 @@
   sees: A message says there is nothing to play, or that Play or Shuffle failed
   page:
     owed: No page covers it
-  screens:
-    owed: No registry screen shows the message
+  screens: [nothingToPlay]
   unit: [tests/source/unit/utils/quickplayOutcome.spec.bs]
   rta: [tests/rta/specs/playback-start.spec.js]
 
@@ -326,11 +324,9 @@
     playbackSegmentActionUnknown:
       owed: The player with the skip button
   api: [supportsMediaSegments]
-  screens:
-    owed: No registry screen shows the skip button
+  screens: [skipIntro]
   unit: [tests/source/unit/utils/mediaSegments-*.spec.bs]
-  rta:
-    owed: No test plays a video with segments
+  rta: [tests/rta/specs/player-messages.spec.js]
 
 - id: next-episode-button
   sees: A button near the end of an episode that counts down and plays the next one
@@ -339,12 +335,9 @@
   settings:
     playbackNextUpButtonSeconds:
       owed: The player with the next episode button
-  screens:
-    owed: No registry screen shows the button
-  unit:
-    owed: videoNotifications.spec.bs covers only a shared visibility check, not when the button shows
-  rta:
-    owed: A test checks that the button shows, and none presses it or reads its countdown
+  screens: [nextEpisode]
+  unit: [tests/source/unit/utils/videoNotifications.spec.bs]
+  rta: [tests/rta/specs/player-messages.spec.js, tests/rta/specs/playback-notifications.spec.js]
 
 - id: play-next-episode-automatically
   sees: The next episode starts by itself when one ends
@@ -367,8 +360,7 @@
     playbackStillWatching:
       none: It changes when the prompt appears, not how it looks
   dialogs: [still-watching]
-  screens:
-    owed: No registry screen shows the prompt
+  screens: [stillWatching]
   unit: [tests/source/unit/utils/stillWatching.spec.bs]
   rta: [tests/rta/specs/still-watching.spec.js]
 
@@ -401,19 +393,17 @@
   page:
     owed: No feature page covers it
   dialogs: [playback-error, playback-error-details]
-  screens:
-    owed: No registry screen shows the message
+  screens: [playbackError, playbackErrorDetails]
   unit: [tests/source/unit/utils/playbackErrorInfo.spec.bs]
-  rta:
-    owed: Nothing in the device tests can raise the error yet
+  rta: [tests/rta/specs/player-messages.spec.js]
 
 - id: playback-auto-retry
   sees: A video that fails to play is tried again another way before any message shows
   page:
     owed: No page covers it
+  fixture: [above-supported-level]
   screens:
     none: A retry shows the same player, so a picture shows nothing new
   unit:
     [tests/source/unit/utils/playbackRetry.spec.bs, tests/source/unit/utils/reencodeCheck.spec.bs]
-  rta:
-    owed: Nothing in the device tests can make a video fail yet
+  rta: [tests/rta/specs/player-messages.spec.js]

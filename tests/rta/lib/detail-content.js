@@ -4,7 +4,7 @@
  * never a title. The nav and the screen's `requires` gate choose the film through the same call,
  * so they cannot disagree about which one a screen shows.
  */
-import { getJson, listedIds, secondsToTicks, tokenHeader } from './jellyfin.js';
+import { getJson, listedIds, secondsToTicks, TICKS_PER_SECOND, tokenHeader } from './jellyfin.js';
 import { JUST_ENDED_MS } from './live-tv.js';
 
 const get = ({ serverUrl, token }, path) => getJson(`${serverUrl}${path}`, tokenHeader(token));
@@ -90,6 +90,37 @@ export async function filmWith(session, moviesLibraryId, need) {
 export async function showWithMostSeasons(session, showsLibraryId) {
   const shows = await titlesFor(session, showsLibraryId, 'Series', 'seasons');
   return shows[filmIndexWith(shows, 'seasons')]?.Id;
+}
+
+/**
+ * Of `episodes` in the order they play, the one with the widest picture that another of its show
+ * follows, as `{ id, nextId, runTimeSeconds }`, or `null`. The first wins a tie.
+ */
+export function widestWithNext(episodes) {
+  const followed = episodes.slice(0, -1).flatMap((episode, i) => {
+    const next = episodes[i + 1];
+    return next.SeriesId === episode.SeriesId && episode.RunTimeTicks > 0
+      ? [{ episode, next }]
+      : [];
+  });
+  const widest = Math.max(0, ...followed.map(({ episode }) => videoWidth(episode)));
+  const found = followed.find(({ episode }) => videoWidth(episode) === widest);
+  if (!found) return null;
+  return {
+    id: found.episode.Id,
+    nextId: found.next.Id,
+    runTimeSeconds: Math.floor(found.episode.RunTimeTicks / TICKS_PER_SECOND),
+  };
+}
+
+/** The episode a picture of the player near its end shows (`widestWithNext`). */
+export async function episodeWithNext(session) {
+  const { Items } = await get(
+    session,
+    `/Items?userId=${session.userId}&includeItemTypes=Episode&recursive=true` +
+      '&sortBy=SeriesSortName,ParentIndexNumber,IndexNumber&fields=MediaStreams',
+  );
+  return widestWithNext(Items);
 }
 
 /** Whether the server has a trailer of its own for the film `id`. Throws on a failed request. */

@@ -1638,21 +1638,14 @@ sub checkTimeToDisplayNextEpisode()
   ' Don't show while segment notification is active (including fade-out): it takes priority
   if isNotificationVisible(m.segmentNotification) then return
 
-  if isValid(m.top.duration) and isValid(m.top.position)
-    nextEpisodeCountdown = Int(m.top.duration - m.top.position)
-
-    if nextEpisodeCountdown < 0 and isNotificationVisible(m.nextEpisodeNotification)
-      hideNextEpisodeButton()
-      return
-    else if nextEpisodeCountdown > 1 and int(m.top.position) >= (m.top.duration - m.nextupbuttonseconds - 1)
-      if m.nextEpisodeNotification.state <> "showing"
-        showNextEpisodeButton()
-      else
-        ' Notification already showing: only update the countdown text
-        updateNextEpisodeCount()
-      end if
-      return
+  if isValid(m.top.duration) and isValid(m.top.position) and isInNextEpisodeWindow(m.top.duration, m.top.position, m.nextupbuttonseconds)
+    if m.nextEpisodeNotification.state <> "showing"
+      showNextEpisodeButton()
+    else
+      ' Notification already showing: only update the countdown text
+      updateNextEpisodeCount()
     end if
+    return
   end if
 
   ' If notification is visible but shouldn't be, hide it

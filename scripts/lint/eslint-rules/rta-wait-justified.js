@@ -274,6 +274,9 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // once the command is lost, and only a spec writes it again. Terminal. Read against the app
   // source 2026-12-30.
   'rtaSyncPlayDropCommand',
+  // `LoadVideoContentTask` (RTA builds) counts it down once for each load it spoils, and only a
+  // spec writes it again. Terminal at 0. Read against the app source 2026-12-30.
+  'rtaFailVideoLoads',
   // `SyncPlayManager.onCommand` sets the last group command and publishes it; it holds until
   // the group's next command, and in the `beforeAll` of `syncplay-controls.spec.js` nothing sends
   // one between the Unpause and the first case.
@@ -364,6 +367,9 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // `Toast.onShouldShow` writes 0 first, so a toast before this one cannot satisfy it. Read
   // against the app source 2026-12-23, every opacity write.
   '#toastContainer.opacity',
+  // `Toast.onFadeOutComplete` hides the toast, and it stays hidden until the next message. Read
+  // against the app source 2026-12-30, every write of `visible`.
+  '#toast.visible',
   // `SearchScreen.showSearchOutcome` sets it true when every read of a submitted search
   // failed, and `clearSearchOutcome` is the only write back to false, on the next query, a
   // retry or an emptied query. Both values hold until the viewer types or presses Try again:
@@ -464,6 +470,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // viewer dismisses it or the episode ends. Terminal, not a pulse. Read against the app
   // source 2026-10-02 (VideoNotification.show / hide / dismiss).
   '#nextEpisodeNotification.state',
+  // The button that skips a marked part. `VideoPlayerView.checkMediaSegments` shows it once per
+  // visit to a part, for 10 seconds or the whole part, and a wait on it asks four times a second.
+  // Read against the app source 2026-12-30 (VideoNotification.show / hide / dismiss).
+  '#segmentNotification.state',
   // The first row's title in the open list dialog. JRListDialog.onItemsChanged sets every row's
   // title when `items` is assigned, which each dialog does once before it is shown, and nothing
   // writes it again until the dialog closes; the next dialog's list replaces it. Terminal, not
