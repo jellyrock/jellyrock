@@ -79,6 +79,12 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   'tests/rta/specs/playback-advance.spec.js': [
     'an episode behind a Cinema Mode intro has no stale slot before it',
   ],
+  'tests/rta/specs/player-lists.spec.js': [
+    'the chapter list checks the chapter playing now, and a pick plays from its start',
+    'a film starts on its main audio track, never the commentary, and a pick plays the one picked',
+    "a subtitle file picked is drawn with the server's font, None turns it off, and a built-in one plays",
+    'a version picked plays from the same place, and the next episode plays in it too',
+  ],
   'tests/rta/specs/quick-connect.spec.js': [
     'shows a server-issued code, notices approval, and signs in',
   ],
@@ -111,6 +117,11 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'subtitlePanel',
     'subtitleLanguages',
     'movieDeleteQuestion',
+    'playerChapters',
+    'playerVersions',
+    'playerAudio',
+    'playerSubtitles',
+    'playbackInfo',
     'moviesLibraryCollections',
     'tvLibraryCollections',
     'collectionsLibrary',
@@ -220,6 +231,10 @@ export const FIXTURE_NEEDS = Object.freeze({
     provedBy: ['tests/rta/specs/playback-advance.spec.js'],
   },
   chapters: { what: 'A video with chapters', provedBy: ['movie-chapters'] },
+  'wider-than-hd': {
+    what: 'A movie wider than 1920 pixels, which the server converts for a 1080p TV',
+    provedBy: ['movie-wider-than-hd'],
+  },
   'marked-segments': { what: 'A video with marked segments', provedBy: ['marked-segments'] },
   trickplay: { what: 'Trickplay images for a movie', provedBy: ['hero-trickplay'] },
   'strm-link': { what: 'A .strm item that points to a stream', provedBy: ['stream-link'] },
@@ -312,6 +327,9 @@ export const FIXTURE_NEEDS = Object.freeze({
   'subtitle-file': {
     what: 'A movie with a subtitle file',
     provedBy: ['tests/rta/specs/subtitle-panel.spec.js'],
+  },
+  'subtitles-worth-showing': {
+    what: "A movie with a subtitle file of its own words, not a test's placeholder text",
   },
   'text-subtitle-file': {
     what: 'A video with an external text subtitle',

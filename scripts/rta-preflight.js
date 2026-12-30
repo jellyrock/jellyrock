@@ -197,6 +197,9 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     someMovie((movie) => positive(movie.UserData?.PlaybackPositionTicks)),
   );
   await check('movie-chapters', () => someMovie((movie) => movie.Chapters?.length > 1));
+  await check('movie-wider-than-hd', () =>
+    someMovie((movie) => tracks(movie, 'Video').some((stream) => stream.Width > 1920)),
+  );
   await check('movie-subtitle-file', () =>
     someMovie((movie) =>
       tracks(movie, 'Subtitle').some((stream) => stream.IsExternal && stream.IsTextSubtitleStream),

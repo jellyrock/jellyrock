@@ -7,17 +7,10 @@
  *   - OverviewDialog (the OSD's playback-info report)
  *
  * Cancel-only on purpose: the demo server is shared, so no test confirms a
- * mutating action or actually switches the stream.
- *
- * Why the video-source picker and not the audio one: the OSD removes a picker
- * button whose menu would have nothing to choose from (`numAudioStreams < 2`
- * drops #showAudioMenu), and no item on the demo server has a second audio track
- * or any subtitles (probed 2026-08-21 across every movie there). Dracula does
- * have two media sources, so #showVideoSourceMenu is the one picker reachable
- * here. All three go through the same showTrackPicker -> showListDialog path in
- * PlayerHostView, so this covers the machinery; what it cannot cover is the
- * per-picker option builders, which are unit-tested instead
- * (tests/source/unit/utils/trackPickerOptions.spec.bs).
+ * mutating action or actually switches the stream. What a pick in each of the
+ * player's lists does is player-lists.spec.js's. They all open through the same
+ * showTrackPicker -> showListDialog path in PlayerHostView, so the video-source
+ * picker, which the demo server's hero has, stands for the machinery here.
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';

@@ -69,6 +69,7 @@ import {
   getLibraries,
   libraryIdFor,
 } from '../tests/rta/lib/jellyfin.js';
+import { filmWith } from '../tests/rta/lib/detail-content.js';
 import {
   seedHome,
   seedUserSelect,
@@ -208,33 +209,35 @@ async function prepareBackdrop(session, target) {
  * own: under a shared one, the Roku drew an earlier screen's frame again.
  *
  * `#captionGroup` is translated to [960,1020] (subtitle anchor), so the Poster
- * is offset by the inverse to sit at screen origin and fill 1920x1080.
+ * is offset by the inverse to sit at screen origin and fill 1920x1080. The player hides the
+ * group when it turns subtitles off, so it is shown here. A frame that cannot be drawn throws,
+ * and `captureScreen()` tries again, so no picture is kept with black behind it.
  */
 async function injectBackdrop(buf, name) {
-  if (!buf) return;
+  // eslint-disable-next-line no-restricted-syntax -- names its cause; no device state would add to it
+  if (!buf) throw new Error(`no film frame to draw behind ${name}`);
   const devicePath = `tmp:/rtaBackdrop-${name}.jpg`;
-  await odc.writeFile({ path: devicePath, binaryPayload: buf }).catch(() => {});
-  await odc
-    .createChild({
-      base: 'scene',
-      keyPath: '#captionGroup',
-      subtype: 'Poster',
-      fields: {
-        id: 'rtaBackdrop',
-        uri: devicePath,
-        width: 1920,
-        height: 1080,
-        translation: [-960, -1020],
-        loadDisplayMode: 'scaleToZoom',
-      },
-    })
-    .catch(() => {});
+  await odc.writeFile({ path: devicePath, binaryPayload: buf });
+  await odc.createChild({
+    base: 'scene',
+    keyPath: '#captionGroup',
+    subtype: 'Poster',
+    fields: {
+      id: 'rtaBackdrop',
+      uri: devicePath,
+      width: 1920,
+      height: 1080,
+      translation: [-960, -1020],
+      loadDisplayMode: 'scaleToZoom',
+    },
+  });
+  await odc.setValue({ base: 'scene', keyPath: '#captionGroup.visible', value: true });
   // Wait for the image to decode so it's painted at capture time.
   await waitFor('#rtaBackdrop.loadStatus', (s) => s === 'ready', {
     timeout: 15000,
     interval: 500,
     label: 'backdrop image load',
-  }).catch(() => {});
+  });
 }
 
 /**
@@ -589,13 +592,15 @@ async function main() {
   for (const screen of wanted) {
     const backdrop = screen.capture?.backdrop;
     if (!backdrop) continue;
-    const target =
-      backdrop === true
-        ? targetFor(screen)
-        : mkTarget(
-            await findMovie(session, backdrop.film, { parentId: moviesLibraryId }),
-            backdrop.seconds,
-          );
+    let target = targetFor(screen);
+    if (backdrop !== true) {
+      const found = backdrop.need
+        ? await filmWith(session, moviesLibraryId, backdrop.need)
+        : await findMovie(session, backdrop.film, { parentId: moviesLibraryId });
+      // No film has it, so the screen's own `requires` skips it, with its reason.
+      if (!found) continue;
+      target = mkTarget(found, backdrop.seconds);
+    }
     const frame = await prepareBackdrop(session, target);
     backdrops[screen.name] = frame;
     console.log(`  backdrop[${screen.name}] = ${frame ? `${frame.length}b frame` : '(none)'}`);
