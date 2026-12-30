@@ -6,7 +6,9 @@
  * - the same in a paused group, which stays paused until a member plays it;
  * - the other member stalls as the group plays, the group waits for it, and both play on;
  * - a restart sent twice under RepeatOne while this Roku stands ready is loaded once;
- * - the other member never reports ready, and the server's limit starts the group without it.
+ * - the other member never reports ready, and the server's limit starts the group without it;
+ * - this Roku cannot load the group's new queue and stops following, and the group it kept waiting
+ *   plays on without it.
  * The suite skips on a server with no push channel to the Roku (https without the companion
  * plugin).
  */
@@ -18,6 +20,7 @@ import {
   commandChannelAvailable,
   sessionDeviceId,
 } from '../lib/jellyfin.js';
+import { failRequests } from '../lib/failRequests.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
 import {
   listGroups,
@@ -39,6 +42,8 @@ const OTHER_READY_AFTER_MS = 4000;
 // The server ends a wait after this long (`WaitingGroupState`, from 12.1), and never before 12.1.
 const SERVER_WAIT_LIMIT_MS = 30000;
 const SEEK_STEP_MS = 60000;
+// A group freed by this Roku's halt plays well inside the server's limit on a wait.
+const FREED_WITHIN_MS = 15000;
 
 let session;
 let member;
@@ -355,4 +360,38 @@ it("the other member never reports ready: the server's limit starts the group wi
     SERVER_WAIT_LIMIT_MS - 5000,
   );
   await expectPlayingInStep();
+});
+
+it("this Roku cannot load the group's new queue and stops following: the group it kept waiting plays on without it", async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await expectPlayingInStep();
+  const [, secondId = ''] = await longMovieIds(session);
+  expect(secondId, 'a second movie of ten minutes or more').toBeTruthy();
+  const oldPlaylistItem = member.playlistItemId;
+  const queuedAt = Date.now();
+  try {
+    // An answer with no items: the group's playing item is not in it, which no retry can fix.
+    await failRequests([{ prefix: 'syncplay-queue-', kind: 'empty', times: 1 }]);
+    await member.post('SetNewQueue', {
+      PlayingQueue: [secondId],
+      PlayingItemPosition: 0,
+      StartPositionTicks: 0,
+    });
+    await expect
+      .poll(() => member.playlistItemId, { timeout: 15000, interval: 100 })
+      .not.toBe(oldPlaylistItem);
+    // The other member is ready at once, so the only member the group can wait on is this Roku.
+    await otherReady(0);
+    await see(
+      fieldIs('syncPlayManager.following', (v) => v === false, { from: 'global' }),
+      { timeout: 20000, label: 'the Roku no longer following the queue it could not load' },
+    );
+  } finally {
+    await failRequests([]);
+  }
+  // The server held the group for this Roku alone; its halt is what lets the group play.
+  await expect
+    .poll(() => otherLast('Unpause')?.at ?? 0, { timeout: FREED_WITHIN_MS, interval: 250 })
+    .toBeGreaterThan(queuedAt);
+  expect(await syncPlayManager.read('inGroup'), 'still a member').toBe(true);
 });
