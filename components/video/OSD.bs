@@ -12,6 +12,7 @@ import "pkg:/source/utils/playbackCaps.bs"
 import "pkg:/source/utils/playbackSettingsMenu.bs"
 import "pkg:/source/utils/queueRepeat.bs"
 import "pkg:/source/utils/ratingsDisplay.bs"
+import "pkg:/source/utils/runTimeText.bs"
 import "pkg:/source/utils/translate.bs"
 
 sub init()
@@ -178,17 +179,6 @@ sub onItemDataChanged()
   metaVideoSources = item.hasMultipleVideoSources ? 2 : 1
   if metaVideoSources > m.top.numVideoSources
     m.top.numVideoSources = metaVideoSources
-  end if
-
-  ' Runtime: for TvChannel, use the currently-airing program's runtime if available
-  runTimeTicks = item.runTimeTicks
-  if itemType = "TvChannel" and isValid(item.currentProgram) and item.currentProgram.runTimeTicks > 0
-    runTimeTicks = item.currentProgram.runTimeTicks
-  end if
-  if runTimeTicks > 0
-    m.top.runTimeMinutes = ticksToMinutes(runTimeTicks)
-  else
-    m.top.runTimeMinutes = 0
   end if
 
   setButtonStates()
@@ -560,16 +550,11 @@ sub setVideoSubTitle()
   end if
 
   ' videoRunTime
-  if m.top.runTimeMinutes <> 0
+  runTime = runTimeText.fromTicks(metaItem.runTimeTicks)
+  if runTime = "" then runTime = runTimeText.fromTicks(item.runTimeTicks)
+  if runTime <> ""
     runTimeNode = createSubtitleLabelNode("videoRunTime")
-
-    if m.top.runTimeMinutes < 2
-      runTimeText = `${m.top.runTimeMinutes} ` + translate(translationKeys.LabelMin)
-    else
-      runTimeText = `${m.top.runTimeMinutes} ` + translate(translationKeys.LabelMins)
-    end if
-
-    runTimeNode.text = runTimeText
+    runTimeNode.text = runTime
     displaySubtitleNode(runTimeNode)
   end if
 

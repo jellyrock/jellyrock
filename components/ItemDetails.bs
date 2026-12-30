@@ -27,6 +27,7 @@ import "pkg:/source/utils/playKind.bs"
 import "pkg:/source/utils/probedStreams.bs"
 import "pkg:/source/utils/ratingsDisplay.bs"
 import "pkg:/source/utils/remoteSubtitles.bs"
+import "pkg:/source/utils/runTimeText.bs"
 import "pkg:/source/utils/screenReadiness.bs"
 import "pkg:/source/utils/screenWaits.bs"
 import "pkg:/source/utils/serverCapabilities.bs"
@@ -2654,11 +2655,7 @@ sub populateInfoGroupMovie(item as object, userSettings as object)
 
   displayRatingNodes(userSettings, item.communityRating, item.criticRating)
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -2714,11 +2711,7 @@ sub populateInfoGroupMusicVideo(item as object, userSettings as object)
 
   displayRatingNodes(userSettings, item.communityRating, item.criticRating)
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -2760,11 +2753,7 @@ sub populateInfoGroupEpisode(item as object, userSettings as object)
 
   displayRatingNodes(userSettings, item.communityRating, item.criticRating, true)
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -2815,11 +2804,7 @@ sub populateInfoGroupSeries(item as object, userSettings as object)
   displayRatingNodes(userSettings, item.communityRating, item.criticRating)
 
   ' Average episode runtime (Jellyfin stores avg episode length in runTimeTicks for Series)
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   ' "Ends At" is only meaningful when we have a valid avg episode runtime to calculate with
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
@@ -2914,11 +2899,7 @@ sub populateInfoGroupSeason(item as object, userSettings as object)
   end if
   displayRatingNodes(userSettings, communityRating, criticRating)
 
-  if isValid(seriesData) and seriesData.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(round(seriesData.runTimeTicks / 600000000.0)).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  if isValid(seriesData) then displayRunTime(seriesData.runTimeTicks)
 
   if isValid(seriesData) and seriesData.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     ' Compute end time directly from series runTimeTicks. Don't swap m.top.itemContent,
@@ -3047,11 +3028,7 @@ sub populateInfoGroupMusicAlbum(item as object, userSettings as object)
     displayInfoNode(yearNode)
   end if
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -3090,11 +3067,7 @@ sub populateInfoGroupPlaylist(item as object, userSettings as object)
     displayInfoNode(itemCountNode)
   end if
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -3126,11 +3099,7 @@ sub populateInfoGroupAudio(item as object, userSettings as object)
     displayInfoNode(discNode)
   end if
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -3241,14 +3210,7 @@ sub populateInfoGroupTvChannel(item as object, userSettings as object)
     end if
 
     ' Runtime from broadcast window
-    if prog.PlayDuration > 0
-      runtimeMins = int(prog.PlayDuration / 60)
-      if runtimeMins > 0
-        runtimeNode = createInfoLabel("runtime")
-        runtimeNode.text = stri(runtimeMins).trim() + " " + translate(translationKeys.LabelMins)
-        displayInfoNode(runtimeNode)
-      end if
-    end if
+    displayRunTime(prog.PlayDuration * 10000000&)
 
     ' Broadcast time range on Row 1
     if isValidAndNotEmpty(prog.startDate) and isValidAndNotEmpty(prog.endDate)
@@ -3337,16 +3299,10 @@ sub populateInfoGroupProgram(item as object, userSettings as object)
   end if
 
   ' Runtime: prefer runTimeTicks (media duration), fall back to PlayDuration (broadcast window)
-  programRuntimeMins = 0
   if item.runTimeTicks > 0
-    programRuntimeMins = int(item.runTimeTicks / 600000000&)
-  else if item.PlayDuration > 0
-    programRuntimeMins = int(item.PlayDuration / 60)
-  end if
-  if programRuntimeMins > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(programRuntimeMins).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
+    displayRunTime(item.runTimeTicks)
+  else
+    displayRunTime(item.PlayDuration * 10000000&)
   end if
 
   ' Broadcast time range on Row 1
@@ -3425,11 +3381,7 @@ sub populateInfoGroupRecording(item as object, userSettings as object)
     displayInfoNode(episodeNode)
   end if
 
-  if item.runTimeTicks > 0
-    runtimeNode = createInfoLabel("runtime")
-    runtimeNode.text = stri(getRuntime()).trim() + " " + translate(translationKeys.LabelMins)
-    displayInfoNode(runtimeNode)
-  end if
+  displayRunTime(item.runTimeTicks)
 
   if item.runTimeTicks > 0 and not userSettings.uiDesignHideClock
     m.endsAtDurationSeconds = int(m.top.itemContent.runTimeTicks / 10000000.0)
@@ -3947,11 +3899,14 @@ sub setFieldText(field, value)
   node.text = value
 end sub
 
-function getRuntime() as integer
-  ' A tick is .1ms, so 1/10,000,000 for ticks to seconds,
-  ' then 1/60 for seconds to minutes... 1/600,000,000
-  return round(m.top.itemContent.runTimeTicks / 600000000.0)
-end function
+' Adds the length to the info row, and nothing when there is none to show.
+sub displayRunTime(ticks as dynamic)
+  text = runTimeText.fromTicks(ticks)
+  if text = "" then return
+  runtimeNode = createInfoLabel("runtime")
+  runtimeNode.text = text
+  displayInfoNode(runtimeNode)
+end sub
 
 ' endsAtDate: Local time at which playback would finish if started right now.
 function endsAtDate() as object
@@ -5074,21 +5029,6 @@ sub updatePlaylistItemCountLabel()
     fitInfoRow(m.infoGroup)
   end if
 end sub
-
-
-function round(f as float) as integer
-  ' BrightScript only has a "floor" round.
-  ' Compare floor to floor+1 to find which is closer.
-  m = int(f)
-  n = m + 1
-  x = abs(f - m)
-  y = abs(f - n)
-  if y > x
-    return m
-  else
-    return n
-  end if
-end function
 
 ' ============================================
 ' TRACK DROPDOWN EVENT HANDLERS

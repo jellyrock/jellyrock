@@ -1,0 +1,41 @@
+import "pkg:/source/utils/runTimeText.bs"
+
+namespace tests
+
+  @suite("runTimeText.bs - a length as every screen writes it")
+  class RunTimeTextTests extends tests.BaseTestSuite
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("fromTicks")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("rounds to the nearest minute")
+    @params(6540000000&, "11 mins") ' 10:54
+    @params(6300000000&, "11 mins") ' 10:30
+    @params(6290000000&, "10 mins") ' 10:29
+    @params(54000000000&, "90 mins")
+    @params(864000000000&, "1440 mins") ' a day: more ticks than an integer holds
+    function _(ticks, expected)
+      m.assertEqual(runTimeText.fromTicks(ticks), expected)
+    end function
+
+    @it("writes one minute in the singular")
+    @params(300000000&, "1 min") ' 0:30
+    @params(890000000&, "1 min") ' 1:29
+    @params(900000000&, "2 mins") ' 1:30
+    function _(ticks, expected)
+      m.assertEqual(runTimeText.fromTicks(ticks), expected)
+    end function
+
+    @it("writes nothing for no length, or one that rounds to no minutes")
+    @params(invalid)
+    @params(0&)
+    @params(-600000000&)
+    @params(290000000&) ' 0:29
+    function _(ticks)
+      m.assertEqual(runTimeText.fromTicks(ticks), "")
+    end function
+
+  end class
+
+end namespace
