@@ -10,6 +10,12 @@ import { JUST_ENDED_MS } from './live-tv.js';
 const get = ({ serverUrl, token }, path) => getJson(`${serverUrl}${path}`, tokenHeader(token));
 
 const tracks = (film, type) => (film.MediaStreams ?? []).filter((s) => s.Type === type).length;
+/** The audio tracks that have a name of their own, as `{ id, name }`, `id` what a menu row carries. */
+const audioNames = ({ MediaStreams = [] }) =>
+  MediaStreams.filter((s) => s.Type === 'Audio' && s.Title?.trim()).map((s) => ({
+    id: String(s.Index),
+    name: s.Title.trim(),
+  }));
 const several = (count) => (count > 1 ? count : 0);
 
 /** One cast photo outweighs a cast list of any length, so names decide only between equals. */
@@ -21,7 +27,10 @@ const castAmount = (people = []) =>
 const NEEDS = Object.freeze({
   overview: { fields: 'Overview', amount: (film) => film.Overview?.length ?? 0 },
   versions: { fields: 'MediaSources', amount: (film) => several(film.MediaSources?.length) },
-  audioTracks: { fields: 'MediaStreams', amount: (film) => several(tracks(film, 'Audio')) },
+  namedAudioTracks: {
+    fields: 'MediaStreams',
+    amount: (film) => (audioNames(film).length ? several(tracks(film, 'Audio')) : 0),
+  },
   subtitles: { fields: 'MediaStreams', amount: (film) => several(tracks(film, 'Subtitle')) },
   chapters: { fields: 'Chapters', amount: (film) => several(film.Chapters?.length) },
   parts: { fields: 'PartCount', amount: (film) => several(film.PartCount) },
@@ -168,8 +177,14 @@ export const TRACK_LISTS = Object.freeze({
   ],
 });
 
+const sourceOf = async (session, id, sourceId) =>
+  (await itemOf(session, id)).MediaSources.find((s) => s.Id === sourceId);
+
 async function trackIndexes(session, id, sourceId, type) {
-  const { MediaSources } = await itemOf(session, id);
-  const source = MediaSources.find((s) => s.Id === sourceId);
-  return source.MediaStreams.filter((s) => s.Type === type).map((s) => String(s.Index));
+  const { MediaStreams } = await sourceOf(session, id, sourceId);
+  return MediaStreams.filter((s) => s.Type === type).map((s) => String(s.Index));
 }
+
+/** The audio tracks of the version `sourceId` that have a name of their own: `[{ id, name }]`. */
+export const namedAudioTracks = async (session, id, sourceId) =>
+  audioNames(await sourceOf(session, id, sourceId));

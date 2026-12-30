@@ -92,6 +92,7 @@ import {
   ROW_LISTS,
   SIMILAR_LIMIT,
   TRACK_LISTS,
+  namedAudioTracks,
 } from './lib/detail-content.js';
 import {
   allowRecording,
@@ -687,6 +688,29 @@ const assertTrackMenu = (dropdownId) => async (ctx) => {
   });
 };
 
+/** The first `count` rows of an open track menu, as `[{ id, text }]`. */
+async function trackMenuRows(dropdownId, count) {
+  const rows = Array.from({ length: count }, (_, i) => `#${dropdownId}.#menuItems.${i}`);
+  const ids = await getActiveVals(rows.map((row) => `${row}.itemId`));
+  const texts = await getActiveVals(rows.map((row) => `${row}.text`));
+  return ids.map((id, i) => ({ id, text: texts[i] }));
+}
+
+/** `movieAudioMenu`: every track is listed, and one with a name of its own shows it. */
+async function assertAudioMenu(ctx) {
+  const verified = await assertTrackMenu('audioDropdown')(ctx);
+  const rows = await trackMenuRows('audioDropdown', verified);
+  const [id, sourceId] = await getActiveVals(['#extrasGrid.parentId', 'selectedVideoStreamId']);
+  const named = await namedAudioTracks(ctx.session, id, sourceId);
+  const shown = ({ id: track, name }) => rows.find((r) => r.id === track)?.text?.includes(name);
+  if (named.length && named.every(shown)) return verified;
+  throw await diagnosedError('the audio menu does not show the names of its tracks', {
+    kind: FAILURE_KINDS.LISTING_MISMATCH,
+    label: 'audio track names',
+    observed: { named, rows },
+  });
+}
+
 /** The mark on a version in progress: locale/custom/en_US.json LabelInProgress. */
 const IN_PROGRESS = 'In progress';
 
@@ -707,16 +731,14 @@ async function stopSecondVersionPartway(ctx) {
 /** `movieVersionMenu`: every version is listed, and the one in progress is open and marked. */
 async function assertVersionMenu(ctx) {
   const verified = await assertTrackMenu('videoDropdown')(ctx);
-  const rows = Array.from({ length: verified }, (_, i) => `#videoDropdown.#menuItems.${i}`);
-  const itemIds = await getActiveVals(rows.map((row) => `${row}.itemId`));
-  const texts = await getActiveVals(rows.map((row) => `${row}.text`));
+  const rows = await trackMenuRows('videoDropdown', verified);
   const opened = await getActiveVal('selectedVideoStreamId');
-  const marked = itemIds.filter((_, i) => texts[i]?.includes(IN_PROGRESS));
+  const marked = rows.filter(({ text }) => text?.includes(IN_PROGRESS)).map(({ id }) => id);
   if (opened === ctx.versionInProgress && marked.join() === ctx.versionInProgress) return verified;
   throw await diagnosedError('the version menu does not show the version in progress', {
     kind: FAILURE_KINDS.LISTING_MISMATCH,
     label: 'version in progress',
-    observed: { inProgress: ctx.versionInProgress, opened, marked, texts },
+    observed: { inProgress: ctx.versionInProgress, opened, marked, rows },
   });
 }
 
@@ -1881,11 +1903,11 @@ export const SCREENS = [
     setup: stopSecondVersionPartway,
     assert: assertVersionMenu,
   }),
-  vw('movieAudioMenu', navTrackMenu('audioTracks', 'audioDropdown'), 'movies', 'movies', {
+  vw('movieAudioMenu', navTrackMenu('namedAudioTracks', 'audioDropdown'), 'movies', 'movies', {
     group: 'item-details',
     caption: 'Audio menu',
-    requires: filmHas('audioTracks', 'several audio tracks'),
-    assert: assertTrackMenu('audioDropdown'),
+    requires: filmHas('namedAudioTracks', 'several audio tracks, one with a name'),
+    assert: assertAudioMenu,
   }),
   vw('movieSubtitleMenu', navTrackMenu('subtitles', 'subtitleDropdown'), 'movies', 'movies', {
     group: 'item-details',

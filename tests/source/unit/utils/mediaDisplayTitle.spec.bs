@@ -291,6 +291,61 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("audioTrackEntries()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("tells a commentary from the main track by its Title")
+    function _()
+      ' Both are "English AAC stereo" by language, codec and channels.
+      entries = audioTrackEntries([
+        { Type: "Video", index: 0, Codec: "h264" },
+        { Type: "Audio", index: 1, Language: "fra", Codec: "aac", ChannelLayout: "stereo", IsDefault: true, Title: "French" },
+        { Type: "Audio", index: 2, Language: "eng", Codec: "aac", ChannelLayout: "stereo", Title: "Director commentary" },
+        { Type: "Audio", index: 3, Language: "eng", Codec: "aac", ChannelLayout: "stereo", Title: "English" }
+      ])
+      m.assertEqual(entries, [
+        { index: 1, title: "French AAC stereo (Default)" },
+        { index: 2, title: "Director commentary · English AAC stereo" },
+        { index: 3, title: "English AAC stereo" }
+      ])
+    end function
+
+    @it("leaves out the Title of the only audio track, often an encoder's leftover line")
+    function _()
+      entries = audioTrackEntries([
+        { Type: "Audio", index: 1, Language: "und", Codec: "aac", ChannelLayout: "stereo", IsDefault: true, Title: "ISO Media file produced by Google Inc." },
+        { Type: "Subtitle", index: 2, Language: "eng", Codec: "subrip" }
+      ])
+      m.assertEqual(entries, [{ index: 1, title: "AAC stereo (Default)" }])
+    end function
+
+    @it("drops the codec, channels and flag a Title already says")
+    function _()
+      entries = audioTrackEntries([
+        { Type: "Audio", index: 1, Language: "eng", Codec: "eac3", ChannelLayout: "5.1", IsDefault: true, Title: "English EAC3 5.1 default" },
+        { Type: "Audio", index: 2, Language: "eng", Codec: "eac3", ChannelLayout: "5.1", Title: "Surround 5.1" }
+      ])
+      m.assertEqual(entries[0].title, "English EAC3 5.1 default")
+      m.assertEqual(entries[1].title, "Surround 5.1 · English EAC3")
+    end function
+
+    @it("labels a track with no Title, or a blank one, by what it is")
+    function _()
+      entries = audioTrackEntries([
+        { Type: "Audio", index: 1, Language: "eng", Codec: "ac3", Channels: 6, Title: "   " },
+        { Type: "Audio", index: 2 }
+      ])
+      m.assertEqual(entries[0].title, "English AC3 5.1")
+      m.assertEqual(entries[1].title, "N/A")
+    end function
+
+    @it("is empty for no streams")
+    function _()
+      m.assertEqual(audioTrackEntries(invalid), [])
+      m.assertEqual(audioTrackEntries([]), [])
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("formatSubtitleDisplayTitle()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
