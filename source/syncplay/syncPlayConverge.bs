@@ -869,7 +869,6 @@ namespace syncPlayConverge
     return group.ask.state = "failed" or group.ask.tries <= policy.requestTries
   end function
 
-  ' Whether a request has failed as many times in a row as it is tried before the viewer hears.
   ' Whether a finished item has waited its whole limit for the group to move on, with the time to
   ' look again when it has not.
   function gaveUpOnNext(player as object, policy as object, nowMs as longinteger, result as object) as boolean
@@ -879,6 +878,7 @@ namespace syncPlayConverge
     return false
   end function
 
+  ' Whether a request has failed as many times in a row as it is tried before the viewer hears.
   function outOfTries(slot as object, policy as object) as boolean
     return slot.state = "failed" and slot.tries >= policy.requestTries
   end function
