@@ -270,6 +270,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // carrying the replay's position. Read against the app source 2026-11-14 (onCommand, its
   // halted branch, the join and leave resets).
   'syncPlayManager.sync.lastCommand',
+  // `SyncPlayManager.dropsFrameQuietly()` and `withoutGapDroppedFrames()` (RTA builds) set it to ''
+  // once the command is lost, and only a spec writes it again. Terminal. Read against the app
+  // source 2026-12-30.
+  'rtaSyncPlayDropCommand',
   // `SyncPlayManager.onCommand` sets the last group command and publishes it; it holds until
   // the group's next command, and in the `beforeAll` of `syncplay-controls.spec.js` nothing sends
   // one between the Unpause and the first case.

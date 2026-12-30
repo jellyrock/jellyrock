@@ -10,7 +10,9 @@
  * - a resume that seeks reports no stall to the group;
  * - a member out of step past the limit tells the viewer once, and one inside it says nothing;
  * - a correction whose seek would run off the item is skipped, so the player does not jump back;
- * - the drift reads unknown once a group command or a leave has made it meaningless.
+ * - the drift reads unknown once a group command or a leave has made it meaningless;
+ * - a group Pause, a group Seek and a group Unpause that never reach this member are found again:
+ *   the member asks where the group is and ends in step.
  * The **SyncPlay Time Offset** setting makes the drift on demand: the offset moves this member's
  * clock, so a node that started early under an offset reads ahead once the offset goes back to 0,
  * and an offset raised once the node plays reads behind. Nothing else on a local server drifts past
@@ -24,6 +26,7 @@ import { RTA_CONFIG } from '../config.js';
 import { authenticate, authenticateForPush, commandChannelAvailable } from '../lib/jellyfin.js';
 import { home, syncPlayMenu, videoPlayer } from '../lib/screens/index.js';
 import {
+  inboxGapCount,
   listGroups,
   longMovieIds,
   seekBudget,
@@ -139,6 +142,43 @@ const outOfStepNotices = async () => {
   expect(typeof count, 'the out of step notice count was read').toBe('number');
   return count;
 };
+// `m.global.rtaSyncPlayDropCommand` (RTA builds only): the manager loses the next group command of
+// this kind, once, and sets the field back to ''. Without `rtaSyncPlayDropAsGap` the command arrives
+// and is not applied, as when the server's push never reached this member: only the state update
+// behind it shows the loss. With it the command's entry leaves the inbox, which then skips a number,
+// as when a frame is lost between the receiver and the manager.
+async function loseNext(command, { asGap = false } = {}) {
+  await arrange('rtaSyncPlayDropAsGap', asGap, { from: 'global' });
+  await arrange('rtaSyncPlayDropCommand', command, { from: 'global' });
+}
+const waitLost = (command) =>
+  see(
+    fieldIs('rtaSyncPlayDropCommand', (v) => v === '', { from: 'global' }),
+    { timeout: 15000, label: `the group's ${command} lost at this member` },
+  );
+// `m.global.rtaSyncPlayInboxGaps` (RTA builds only): how often the manager found a skipped number.
+const inboxGaps = async () => {
+  const count = await inboxGapCount();
+  expect(typeof count, 'the count of inbox gaps was read').toBe('number');
+  return count;
+};
+// Under the server's own limit on a wait (30 s from 12.1, `DefaultGroupWaitTimeout`): a group that
+// plays again only at that limit was freed by the server, not by this member's ask.
+const ASK_ANSWERED_WITHIN_MS = 15000;
+const readiesSent = async () => {
+  const count = await syncPlayManager.read('sync.readiesSent');
+  expect(typeof count, 'the count of Ready reports was read').toBe('number');
+  return count;
+};
+const commandAfter = (name, before, timeout = 30000) =>
+  see(
+    fieldIs(
+      'syncPlayManager.sync.lastCommand',
+      (c) => c?.command === name && typeof c.emittedatms === 'number' && c.emittedatms > before,
+      { from: 'global' },
+    ),
+    { timeout, label: `the group's ${name}, sent again, at this member` },
+  );
 // The slow seeks a landed group Seek has answered (`landGroupSeek`). The count starts at zero with
 // the app, which `beforeAll` relaunches.
 let slowSeeksAnswered = 0;
@@ -588,6 +628,83 @@ it('a member out of step past the limit tells the viewer once, and a correction 
   await expectBackInStep();
   expect(await outOfStepNotices(), 'nothing told inside the limit').toBe(told);
   await setOffset(0);
+});
+
+// A command the server sent and this member never had. The state update behind it contradicts the
+// command the member holds, so the member asks where the group is with a Ready, and the server
+// answers with the command again (`syncPlayGroup.stateChanged()` and `stateUpdated()`).
+it('a group Pause that never arrives is asked for, and this member pauses with the group', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await setOffset(0);
+  await pauseRound();
+  const before = await syncPlayManager.read('sync.lastCommand.emittedatms');
+  const readies = await readiesSent();
+  try {
+    await loseNext('Pause');
+    await syncPlay(member, 'Pause');
+    await waitLost('Pause');
+    await waitGroup('Paused');
+    await commandAfter('Pause', before);
+    await waitPaused();
+    expect(await readiesSent(), 'this member asked where the group is').toBeGreaterThan(readies);
+    await expectStaysPaused();
+  } finally {
+    await arrange('rtaSyncPlayDropCommand', '', { from: 'global' }).catch(() => {});
+  }
+  await syncPlay(member, 'Unpause');
+  await waitLastCommand('Unpause');
+  await expectBackInStep();
+});
+
+it('a group Seek that never arrives is asked for, and this member lands where the group went', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await setOffset(0);
+  await pauseRound();
+  const before = await syncPlayManager.read('sync.lastCommand.emittedatms');
+  const at = await playerPosition();
+  expect(typeof at, 'the position before the group seek was read').toBe('number');
+  const target = at > 180 ? at - 120 : at + 120;
+  try {
+    await loseNext('Seek');
+    await syncPlay(member, 'Seek', { PositionTicks: Math.round(target * 10_000_000) });
+    await waitLost('Seek');
+    await commandAfter('Unpause', before, ASK_ANSWERED_WITHIN_MS);
+    await see(
+      videoPlayer.positionIs(heroId, (p) => typeof p === 'number' && Math.abs(p - target) < 30),
+      { timeout: 20000, label: 'the node where the group sought to' },
+    );
+  } finally {
+    await arrange('rtaSyncPlayDropCommand', '', { from: 'global' }).catch(() => {});
+  }
+  await expectBackInStep();
+});
+
+// A command lost between the receiver and the manager: the inbox skips a number, the manager
+// forgets where the group is and asks (`SyncPlayManager.drainInbox()`, `syncPlayGroup.framesLost()`).
+it('a group Unpause lost before the inbox is asked for, and this member plays with the group', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await setOffset(0);
+  await pauseRound();
+  await syncPlay(member, 'Pause');
+  await waitPaused();
+  const before = await syncPlayManager.read('sync.lastCommand.emittedatms');
+  const readies = await readiesSent();
+  const gaps = await inboxGaps();
+  try {
+    await loseNext('Unpause', { asGap: true });
+    await syncPlay(member, 'Unpause');
+    await waitLost('Unpause');
+    await commandAfter('Unpause', before);
+    await waitPlaying();
+    // The state update behind the Unpause also shows the loss, so the count is what says the
+    // skipped number itself was seen.
+    expect(await inboxGaps(), 'the manager saw the skipped number').toBe(gaps + 1);
+    expect(await readiesSent(), 'this member asked where the group is').toBeGreaterThan(readies);
+  } finally {
+    await arrange('rtaSyncPlayDropCommand', '', { from: 'global' }).catch(() => {});
+    await arrange('rtaSyncPlayDropAsGap', false, { from: 'global' }).catch(() => {});
+  }
+  await expectBackInStep();
 });
 
 it('a correction whose seek would run off the item is skipped, with no jump back', async (testCtx) => {
