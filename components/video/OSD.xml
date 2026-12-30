@@ -109,7 +109,6 @@
 
     <!-- Actions/UI state -->
     <field id="action" type="string" alwaysNotify="true" />
-    <field id="shouldShowChapterList" type="boolean" alwaysNotify="true" />
     <field id="hasFocus" type="boolean" alwaysNotify="true" />
     <!-- A pick in the gear menu: { field, value }, field a playbackCaps field
          ("maxBitrateMbps", "maxResolution"). Written only when it differs from the value

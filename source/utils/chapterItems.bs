@@ -34,12 +34,7 @@ function buildChapterItems(data as object) as object
     item.id = data.id
     item.indexNumber = i
 
-    ' Use chapter name from API, fall back to "Chapter N" if null/empty
-    if isValidAndNotEmpty(chapter.Name)
-      item.name = chapter.Name
-    else
-      item.name = translate(translationKeys.LabelChapter, [stri(i + 1).trim()])
-    end if
+    item.name = chapterName(chapter, i)
     item.subtitle = ticksToHuman(chapter.StartPositionTicks)
     item.playbackPositionTicks = chapter.StartPositionTicks
 
@@ -52,6 +47,29 @@ function buildChapterItems(data as object) as object
   end for
 
   return items
+end function
+
+' A chapter's own name, or "Chapter N" for one the server sent no name for.
+' @param chapter - one entry of the item's Chapters array
+' @param index - its zero-based place in that array
+function chapterName(chapter as object, index as integer) as string
+  if isValidAndNotEmpty(chapter.Name) then return chapter.Name
+  return translate(translationKeys.LabelChapter, [stri(index + 1).trim()])
+end function
+
+' The chapter playing at a position. A chapter counts from 15 seconds before its start, because a
+' seek to a chapter can land short of it, and the next press would then act on the one before.
+' @param chapters - the item's Chapters array
+' @param positionSeconds - the player's position
+' @returns the chapter's zero-based index, or -1 when none has started
+function chapterIndexAt(chapters as object, positionSeconds as float) as integer
+  if not isValidAndNotEmpty(chapters) then return -1
+
+  for i = chapters.count() - 1 to 0 step -1
+    if positionSeconds + 15 >= chapters[i].StartPositionTicks / 10000000# then return i
+  end for
+
+  return -1
 end function
 
 ' Generate evenly-spaced synthetic chapters for videos without chapter metadata.

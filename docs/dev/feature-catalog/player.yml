@@ -111,12 +111,15 @@
   sees: A list of chapters in the player, to jump to one
   page: player-controls
   fixture: [chapters]
+  dialogs: [player-chapter-picker]
   screens:
     owed: No registry screen shows the chapter list
   unit:
-    owed: OSD.spec.bs only checks that chapters are counted, not the list or the jump
-  rta:
-    owed: No test opens the chapter list
+    [
+      tests/source/unit/utils/trackPickerOptions.spec.bs,
+      tests/source/unit/utils/chapterItems.spec.bs,
+    ]
+  rta: [tests/rta/specs/player-lists.spec.js]
 
 - id: switch-version-in-player
   sees: Switch to another version of the video while it plays

@@ -117,6 +117,7 @@ sub mountPlayer(isLiveRestart = false as boolean)
   m.view.observeField("selectSubtitlePressed", "onSelectSubtitlePressed")
   m.view.observeField("selectAudioPressed", "onSelectAudioPressed")
   m.view.observeField("selectVideoSourcePressed", "onSelectVideoSourcePressed")
+  m.view.observeField("selectChapterPressed", "onSelectChapterPressed")
 
   ' Update backdrop for current queue item (handles first item, shuffle, library play, etc.)
   updateQueueBackdrop()
@@ -145,6 +146,7 @@ sub destroyPlayer()
     m.view.unobserveField("selectSubtitlePressed")
     m.view.unobserveField("selectAudioPressed")
     m.view.unobserveField("selectVideoSourcePressed")
+    m.view.unobserveField("selectChapterPressed")
     ' Before the stop: a SyncPlay member that leaves its player uninvited halts here.
     syncPlayHooks.notify({ kind: "unmounted" })
     ' The player reports its own end first: the stop below does not reach its `state` observer
@@ -483,12 +485,12 @@ function stillWatchingCountdownText(seconds as integer) as string
 end function
 
 ' ===========================================================================
-' Playback-time track / source / info selection dialogs.
+' Playback-time track / source / chapter / info selection dialogs.
 '
-' All four go through the standard dialog helpers (source/utils/dialogs.bs): the
-' three pickers are JRListDialogs, the info report an OverviewDialog. Each result
+' All five go through the standard dialog helpers (source/utils/dialogs.bs): the
+' four pickers are JRListDialogs, the info report an OverviewDialog. Each result
 ' arrives on its own dialog node's `result` field, so every picker has its OWN
-' handler. The old path shared SceneManager.returnData between all three and
+' handler. The old path shared SceneManager.returnData between them and
 ' told them apart with a `type` string stamped into every option.
 '
 ' Only ONE of these can be open at a time (the OSD is unreachable behind a modal),
@@ -560,6 +562,22 @@ sub onVideoSourceSelected()
 
   m.log.info("onVideoSourceSelected", "pickedSourceId", sourceId, "currentSourceId", m.view.mediaSourceId)
   if sourceId <> m.view.mediaSourceId then m.view.mediaSourceId = sourceId
+end sub
+
+' onSelectChapterPressed: Display the chapter list
+sub onSelectChapterPressed()
+  options = buildChapterOptions(m.view.chapters, m.view.position)
+  m.log.debug("onSelectChapterPressed", "position", m.view.position, "rows", options.labels.count(), "focus", options.defaultIndex)
+  showTrackPicker(DialogId.PLAYER_CHAPTER_PICKER, translate(translationKeys.LabelChapters), options, "onChapterSelected")
+end sub
+
+' Chapter selection handler. The player's own seek, so a pick in a SyncPlay group moves the group.
+sub onChapterSelected()
+  startSeconds = resolvePickedValue()
+  if not isValid(startSeconds) then return
+
+  m.log.info("onChapterSelected", "startSeconds", startSeconds)
+  m.view.callFunc("seekPlayer", startSeconds)
 end sub
 
 ' User requested subtitle selection popup

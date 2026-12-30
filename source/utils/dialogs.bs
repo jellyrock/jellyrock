@@ -85,6 +85,7 @@ enum DialogId
   PLAYER_AUDIO_PICKER = "player-audio-picker"
   PLAYER_SUBTITLE_PICKER = "player-subtitle-picker"
   PLAYER_VERSION_PICKER = "player-version-picker"
+  PLAYER_CHAPTER_PICKER = "player-chapter-picker"
   STILL_WATCHING = "still-watching"
   PLAYBACK_INFO = "playback-info"
   PLAYBACK_ERROR = "playback-error"
