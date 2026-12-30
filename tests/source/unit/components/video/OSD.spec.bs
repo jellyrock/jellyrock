@@ -317,6 +317,22 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("the play and pause button")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("shows what a press does: pause while the video plays, play while it is paused")
+    @params("playing", "pkg:/images/icons/pause_$$RES$$.png")
+    @params("paused", "pkg:/images/icons/play_$$RES$$.png")
+    function _(state as string, icon as string)
+      ' From the other state, so the icon has to change
+      m.osd.playbackState = state = "playing" ? "paused" : "playing"
+
+      m.osd.playbackState = state
+
+      m.assertEqual(m.osd.findNode("videoPlayPause").icon, icon)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("Video source count handling")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

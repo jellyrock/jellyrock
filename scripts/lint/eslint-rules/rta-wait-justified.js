@@ -587,6 +587,12 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // Roku's own field: the track its player shows, which holds until another is chosen. Terminal.
   // Seen on a Stick 4K and a Stick 3600X 2026-12-30.
   'currentSubtitleTrack',
+  // The picture of the logo over the video. VideoPlayerView gives the OSD its address once per load,
+  // so a Poster that reads `ready` stays so until the next video: terminal. Read 2026-12-30.
+  '#osd.#videoLogo.loadStatus',
+  // The place the server keeps for a video, read over REST (player-controls.spec.js) after the
+  // player closed: only playback or a post moves it, so it holds: terminal. Read 2026-12-30.
+  'saved.seconds',
   // The first line CaptionRenderer.updateCaption() draws. It holds for as long as the subtitle
   // file shows the line, seconds, and the next line fills it again: recurrent. Read 2026-12-30.
   '#captionGroup.1.0.text',

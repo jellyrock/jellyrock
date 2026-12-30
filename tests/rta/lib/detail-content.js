@@ -49,6 +49,9 @@ const NEEDS = Object.freeze({
     fields: 'SpecialFeatureCount',
     amount: (film) => film.SpecialFeatureCount ?? 0,
   },
+  // Both are in every answer, so neither needs a field of its own
+  rating: { fields: '', amount: (film) => (film.OfficialRating ? 1 : 0) },
+  logo: { fields: '', amount: (film) => (film.ImageTags?.Logo ? 1 : 0) },
   seasons: { fields: 'ChildCount', amount: (show) => show.ChildCount ?? 0 },
 });
 

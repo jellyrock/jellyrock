@@ -281,6 +281,19 @@ export function markUnplayed(session, itemId) {
   return deleteRequest(session, `/UserPlayedItems/${itemId}?userId=${session.userId}`);
 }
 
+/**
+ * Put back the watch state `getUserData` found on an item. The server ignores a null date on a
+ * post, so only a mark-unplayed clears one that playback set. Throws on a failed request.
+ */
+export async function restoreUserData(session, itemId, found) {
+  if (found.LastPlayedDate === null) await markUnplayed(session, itemId);
+  await setPlaybackPosition(session, itemId, found.PlaybackPositionTicks, {
+    played: found.Played,
+    playCount: found.PlayCount,
+    lastPlayedDate: found.LastPlayedDate,
+  });
+}
+
 /** Send a DELETE as the session's user. Throws on a failed request (`JellyfinRequestError`). */
 export function deleteRequest(session, pathAndQuery) {
   return timed('server', () => {
