@@ -335,7 +335,15 @@ Two more recoveries share the `recoverSeeks` count. A node that reads playing bu
 - Back during group playback halts the member (`haltFollowing()`). It stays in the group, posts `SetIgnoreWait` so the server stops waiting on it, and records commands without applying them.
 - A halted member follows again from the menu, on its own play, or on another member's new playlist. `syncPlayGroup.followedAgain()` drops what the server held from it before the halt.
 
-A halt is also the engine's way out when it cannot follow: the group plays something the video player cannot, the queue cannot be loaded, or the node will not stay paused.
+A halt is also the engine's way out when it cannot follow: the group plays something the video player cannot, the queue cannot be loaded, the node will not stay paused, or the group never moves on from an item that ended.
+
+### An item that ended and a group that does not move on
+
+- When the item ends, the member asks the group for the next one (`askAction()`), once per load. The server answers every member with a new queue, never in the reply.
+- A server that took the ask and sent no new queue leaves nothing to react to. The ask goes once more after `nextAgainMs`, in case the ask or its answer was lost. The server ignores a repeat that names an item the group has left, so a second ask cannot skip a video.
+- Past `nextGiveUpMs` from the item's end the member halts and its player closes (`gaveUpOnNext()`, a `halt` with `closesPlayer`). That holds whether the ask was taken or kept failing. A finished player draws nothing, so without this the viewer sat at a blank screen until Back.
+- `applied()` records that the player is gone for that halt itself. A member that no longer follows is not told of its player (`syncPlayHooks.notify()`), and a model left at `finished` would give up again in the next group the member joins.
+- On the playlist's last item the member leaves the player as soon as its ask is taken, and stays following.
 
 ### A lost membership
 
@@ -358,6 +366,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 | How long a member is out of step before the viewer is told | `outOfStepLimitMs` | `defaultPolicy()`, from `OUT_OF_STEP_LIMIT_MS` in `syncPlayPlayback.bs` |
 | Pause writes before a recovery | `pauseWriteLimit` | `defaultPolicy()`, from `PAUSE_ATTEMPTS` |
 | Requests: time limit, tries, retry pace, the "where" ask | `requestLimitMs`, `requestTries`, `retryEveryMs`, `whereEveryMs` | `defaultPolicy()` |
+| After an item ends: the second ask for the next one, and when the member gives up | `nextAgainMs`, `nextGiveUpMs` | `defaultPolicy()` |
 | A seek's landing budget, a stall, a pause's confirmation | `SEEK_SETTLE_MS`, `STALL_MS`, `PAUSE_CONFIRM_MS`, `PAUSE_LANDED_MS` | `syncPlayPlayback.bs` |
 | How long a clock may run forward unread | `PAUSE_ESTIMATE_MAX_AGE_MS`, `LANDING_READING_MAX_MS` | `syncPlayPlayback.bs` |
 | A landing's first reading | `ARRIVAL_READING_MS` | `syncPlayPlayer.bs` |

@@ -94,6 +94,13 @@ namespace syncPlayConverge
       requestLimitMs: 3000,
       requestTries: syncPlayGroup.USUAL_TRIES,
       whereEveryMs: 3000,
+      ' After an item ends: how long an ask for the next one may go with no new item, once the
+      ' server took it, before it is asked once more, and how long past the item's end the member
+      ' waits in all. Past that the member stops following and its player closes, so the viewer
+      ' is told and is back on a screen, in place of a finished player that shows nothing. The
+      ' second is the server's own limit on a group wait.
+      nextAgainMs: 5000,
+      nextGiveUpMs: 30000,
       ' How often a request that has used up its tries goes again. It never stops: a Ready the
       ' server waits for holds the whole group until it arrives.
       retryEveryMs: 5000,
@@ -246,6 +253,11 @@ namespace syncPlayConverge
     kind = action.kind
     if kind = "stop" or kind = "leave"
       syncPlayPlayer.told(player, "stop", "group", invalid, nowMs)
+    else if kind = "halt"
+      ' A halt that closes the player takes the unmount here: a member that no longer follows is
+      ' not told of its player (syncPlayHooks.notify), and a model left at "finished" would give
+      ' up again in the next group this member joins.
+      if action.closesPlayer = true then syncPlayPlayer.unmounted(player, nowMs)
     else if kind = "load"
       syncPlayPlayer.told(player, "load", "group", action.startTicks, nowMs)
       group.pointSoughtTicks = invalid
@@ -286,7 +298,11 @@ namespace syncPlayConverge
       if action.where = true then group.whereAskedAtMs = nowMs
     else if kind = "ask"
       syncPlayGroup.requestSent(group, "ask", action.what, nowMs)
-      if action.what = "next" then group.nextAskedForLoad = player.loadCount
+      if action.what = "next"
+        group.nextAskedForLoad = player.loadCount
+        group.nextAskedAtMs = nowMs
+        if action.again = true then group.nextAgainForLoad = player.loadCount
+      end if
       if action.waitOnMe = true
         group.askedWait = true
         group.waitAskAtMs = nowMs
@@ -787,6 +803,11 @@ namespace syncPlayConverge
 
   function askAction(player as object, group as object, ctx as object, policy as object, nowMs as longinteger, result as object) as dynamic
     slot = group.ask
+    ' A finished item the group never moves on from ends the follow, whether the ask for the next
+    ' one never arrived or arrived and was answered by nothing.
+    if player.activity = "finished" and gaveUpOnNext(player, policy, nowMs, result)
+      return { kind: "halt", reason: "the group did not move on from a finished item", closesPlayer: true }
+    end if
     if slot.state = "flight" then return invalid
     if outOfTries(slot, policy)
       ' A press made after the viewer was told is told of too: they pressed again to see it work.
@@ -800,6 +821,13 @@ namespace syncPlayConverge
       if not asked or (slot.state = "failed" and slot.what = "next") then return { kind: "ask", what: "next" }
       ' On the playlist's last item the server answers nothing, so this member leaves the player.
       if ctx.isLastItem = true then return { kind: "leave" }
+      ' The server took the ask and no new item came: the ask, or its answer, may be lost. It goes
+      ' once more. The server ignores a repeat that names an item the group has left.
+      if group.nextAgainForLoad <> player.loadCount
+        againAt& = syncPlayTime.asLong(group.nextAskedAtMs) + policy.nextAgainMs
+        if nowMs >= againAt& then return { kind: "ask", what: "next", again: true }
+        wake(result, againAt&)
+      end if
       return invalid
     end if
     ' The viewer's own ask that failed goes again while it is still what they asked.
@@ -842,6 +870,15 @@ namespace syncPlayConverge
   end function
 
   ' Whether a request has failed as many times in a row as it is tried before the viewer hears.
+  ' Whether a finished item has waited its whole limit for the group to move on, with the time to
+  ' look again when it has not.
+  function gaveUpOnNext(player as object, policy as object, nowMs as longinteger, result as object) as boolean
+    giveUpAt& = syncPlayTime.asLong(player.sinceMs) + policy.nextGiveUpMs
+    if nowMs >= giveUpAt& then return true
+    wake(result, giveUpAt&)
+    return false
+  end function
+
   function outOfTries(slot as object, policy as object) as boolean
     return slot.state = "failed" and slot.tries >= policy.requestTries
   end function
