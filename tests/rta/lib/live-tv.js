@@ -4,6 +4,7 @@
  * for itself. A nav and the screen's `requires` gate choose through the same call, so they cannot
  * disagree about what a screen shows.
  */
+import { channelStops } from './fixture-contract.js';
 import { deleteRequest, getJson, postJson, tokenHeader } from './jellyfin.js';
 import { waitFor } from './steps.js';
 
@@ -54,6 +55,42 @@ export function firstSeriesOn(guide, programs, now = Date.now()) {
 /** The series on now on the first channel that has one, or `null`. */
 export const seriesOnNow = async (session) =>
   firstSeriesOn(await channels(session), await programsOn(session));
+
+/** The channel that stops sending after a few seconds, or `null`. */
+export async function stoppingChannel(session) {
+  for (const channel of await channels(session)) {
+    const info = await get(session, `Items/${channel.Id}/PlaybackInfo?userId=${session.userId}`);
+    if (channelStops(info)) return channel;
+  }
+  return null;
+}
+
+/** The series on now on the first channel that keeps playing, or `null`. */
+export async function seriesToWatch(session) {
+  const stops = await stoppingChannel(session);
+  const guide = (await channels(session)).filter(({ Id }) => Id !== stops?.Id);
+  return firstSeriesOn(guide, await programsOn(session));
+}
+
+/**
+ * The two presses that leave the channel `from` and come back to it, each with the player button
+ * it uses and the `channelId` it plays. `guide` is in the order the buttons step through, which
+ * wraps at both ends. They go by way of a neighbor that keeps playing, so not `stopsId`.
+ */
+export function thereAndBack(guide, from, stopsId) {
+  const at = guide.findIndex(({ Id }) => Id === from);
+  const previous = guide.at(at - 1).Id;
+  const next = guide[(at + 1) % guide.length].Id;
+  return previous === stopsId
+    ? [
+        { button: 'itemNext', channelId: next },
+        { button: 'itemBack', channelId: from },
+      ]
+    : [
+        { button: 'itemBack', channelId: previous },
+        { button: 'itemNext', channelId: from },
+      ];
+}
 
 const holds = (text, words) => (text ?? '').toLowerCase().includes(words.toLowerCase());
 

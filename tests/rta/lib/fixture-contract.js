@@ -17,6 +17,13 @@ export const MIN_BITRATE_CAP_SOURCE_BPS = 2000000;
 export const MIN_CHANNELS = 4;
 export const PAGE_SIZE = 4;
 
+/**
+ * Whether a channel's `PlaybackInfo` is the one that sends a few seconds of video and then
+ * nothing. The test server names it in the channel's address.
+ */
+export const channelStops = ({ MediaSources = [] }) =>
+  MediaSources.some(({ Path }) => /\/channel-that-stops(\?|$)/.test(Path ?? ''));
+
 // Exact Vitest names from the verified full fixture run. The screen names are
 // registry identifiers from screens.js and do not depend on server content.
 export const REQUIRED_FIXTURE_CASES = Object.freeze({
@@ -117,6 +124,10 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'guideFavorites',
     'guideVoiceSearch',
     'channelPage',
+    'livePlayer',
+    'liveChangeChannel',
+    'liveBehind',
+    'liveChannelStopped',
     'programPage',
     'homeOnNow',
     'homeActiveRecordings',

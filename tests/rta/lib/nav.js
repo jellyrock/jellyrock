@@ -25,7 +25,14 @@ import {
 } from './jellyfin.js';
 import { filmInCollection, filmWith, showWithMostSeasons } from './detail-content.js';
 import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
-import { seriesOnNow, voiceMatches } from './live-tv.js';
+import {
+  channels,
+  seriesOnNow,
+  seriesToWatch,
+  stoppingChannel,
+  thereAndBack,
+  voiceMatches,
+} from './live-tv.js';
 import { arrange } from './arrange.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
@@ -1477,6 +1484,91 @@ export async function navChannelPage(ctx) {
   const { ChannelId } = await seriesOnNow(ctx.session);
   await navLibrary('livetv')(ctx);
   await openFirstGridTileDetail('channel', { itemId: ChannelId });
+}
+
+/** Live TV library -> the page of the channel `channelId` -> **Watch**. */
+async function pressWatch(ctx, channelId) {
+  await navLibrary('livetv')(ctx);
+  await openFirstGridTileDetail('channel', { itemId: channelId });
+  await focusDetailButton('watchChannelButton');
+  await press(ecp.Key.Ok);
+}
+
+// Longer than a screen is checked or drawn for.
+const HOLD_CONTROLS_SECONDS = 600;
+
+/**
+ * Open the controls over the channel `channelId`, once it plays at the live edge. They hide after
+ * 5 s of playing with no key, so they are told to stay: pausing would hold them too, but a paused
+ * viewer is no longer live.
+ */
+async function openLiveControls(channelId) {
+  await waitFor('state', (state) => state === 'playing', {
+    label: `the channel ${channelId} playing`,
+    timeout: 90000,
+    read: readPlayer(channelId),
+  });
+  await arrange(`#${channelId}.#osd.inactiveTimeout`, HOLD_CONTROLS_SECONDS, { from: 'scene' });
+  await waitOsdUp(`the controls of ${channelId}`, { itemId: channelId });
+  await waitFor('#osd.#videoRemainingTime.text', (text) => text === 'LIVE', {
+    label: `the channel ${channelId} live`,
+    timeout: 20000,
+  });
+}
+
+/** A channel's page -> **Watch** -> the channel playing live, with the player's controls up. */
+export async function navLivePlayer(ctx) {
+  const { ChannelId } = await seriesToWatch(ctx.session);
+  await pressWatch(ctx, ChannelId);
+  await openLiveControls(ChannelId);
+}
+
+/**
+ * A channel playing -> a channel beside it and back, with the controls' previous and next buttons.
+ * Ends with focus on the button that came back.
+ */
+export async function navLiveChangeChannel(ctx) {
+  const guide = await channels(ctx.session);
+  const { ChannelId } = await seriesToWatch(ctx.session);
+  const stops = await stoppingChannel(ctx.session);
+  const steps = thereAndBack(guide, ChannelId, stops?.Id);
+  await pressWatch(ctx, ChannelId);
+  await openLiveControls(ChannelId);
+  // The buttons do nothing until the player has listed the channels.
+  await waitFor('getCount()', (count) => count === guide.length, {
+    label: 'the player listing the channels',
+    timeout: 20000,
+    read: async () =>
+      (await odc.callFunc({ base: 'global', keyPath: 'queueManager', funcName: 'getCount' })).value,
+  });
+  for (const { button, channelId } of steps) {
+    await walkToOsdButton(button, `the ${button} button`);
+    await press(ecp.Key.Ok);
+    await openLiveControls(channelId);
+  }
+  await walkToOsdButton(steps.at(-1).button, 'the button that changed the channel');
+}
+
+/** A channel playing -> paused, so behind the broadcast, with focus on **LIVE**. */
+export async function navLiveBehind(ctx) {
+  await navLivePlayer(ctx);
+  await press(ecp.Key.Play);
+  await waitFor('#osd.#videoRemainingTime.text', (text) => /^-(\d+:)+\d+$/.test(text ?? ''), {
+    label: 'the time behind live',
+    timeout: 20000,
+  });
+  await walkToOsdButton('goToLive', 'LIVE focused');
+}
+
+/** The page of a channel that stops -> **Watch** -> the message that says its stream stopped. */
+export async function navLiveChannelStopped(ctx) {
+  const { Id } = await stoppingChannel(ctx.session);
+  await pressWatch(ctx, Id);
+  await waitFor('#jrDialog.dialogId', (id) => id === 'playback-error', {
+    label: 'the message that the channel stopped',
+    // It buffers what it was sent, then the app gives the channel up to a minute to send more.
+    timeout: 180000,
+  });
 }
 
 /** The tile fields of Home's row `sectionId`, once it holds an item of `type`: its index and ids. */

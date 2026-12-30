@@ -147,7 +147,7 @@ function parseArgs() {
 
 /**
  * Build the image to stand in for the (un-capturable) video frame on the osd
- * screen: the ACTUAL full-resolution frame at CONFIG.seekSeconds, extracted from
+ * screen: the ACTUAL full-resolution frame at the target's position, extracted from
  * the direct video stream with ffmpeg. `-ss` before `-i` does an HTTP fast-seek,
  * so ffmpeg only fetches a small chunk near the timestamp (not the whole file).
  * This gives a crisp 1080p frame: trickplay tiles (320x180) are too low-res to
@@ -204,14 +204,15 @@ async function prepareBackdrop(session, target) {
  * prepareBackdrop) to the device's tmp: sandbox and inject a graphics-plane
  * Poster of it into `#captionGroup` (the player's FIRST child, so it renders
  * BEHIND the OSD overlay) to fill that black area. tmp: is cleared on each
- * relaunch, so we (re)write it here, right before use.
+ * relaunch, so we (re)write it here, right before use. Each screen's frame has a name of its
+ * own: under a shared one, the Roku drew an earlier screen's frame again.
  *
  * `#captionGroup` is translated to [960,1020] (subtitle anchor), so the Poster
  * is offset by the inverse to sit at screen origin and fill 1920x1080.
  */
-async function injectBackdrop(buf) {
+async function injectBackdrop(buf, name) {
   if (!buf) return;
-  const devicePath = 'tmp:/rtaBackdrop.jpg';
+  const devicePath = `tmp:/rtaBackdrop-${name}.jpg`;
   await odc.writeFile({ path: devicePath, binaryPayload: buf }).catch(() => {});
   await odc
     .createChild({
@@ -583,19 +584,21 @@ async function main() {
       `trickplay=${CONFIG.trickplayMovie} tile#${trickTarget.heroIndex}`,
   );
 
-  // Build each distinct in-film backdrop frame ONCE (osd + trickplay may differ),
-  // cached by movie+position so a per-language screen doesn't re-extract per locale.
+  // Each screen's film frame, built once so a per-language screen doesn't re-extract per locale.
   const backdrops = {};
-  const backdropKey = (t) => `${t.heroId}@${t.seekSeconds}`;
   for (const screen of wanted) {
-    if (!screen.capture?.backdrop) continue;
-    const key = backdropKey(targetFor(screen));
-    if (!(key in backdrops)) {
-      backdrops[key] = await prepareBackdrop(session, targetFor(screen));
-      console.log(
-        `  backdrop[${key}] = ${backdrops[key] ? `${backdrops[key].length}b frame` : '(none)'}`,
-      );
-    }
+    const backdrop = screen.capture?.backdrop;
+    if (!backdrop) continue;
+    const target =
+      backdrop === true
+        ? targetFor(screen)
+        : mkTarget(
+            await findMovie(session, backdrop.film, { parentId: moviesLibraryId }),
+            backdrop.seconds,
+          );
+    const frame = await prepareBackdrop(session, target);
+    backdrops[screen.name] = frame;
+    console.log(`  backdrop[${screen.name}] = ${frame ? `${frame.length}b frame` : '(none)'}`);
   }
 
   const localizedScreens = wanted.filter((s) => s.capture?.scope !== 'shared');
@@ -635,7 +638,7 @@ async function main() {
     // in-film frame (osd's paused frame). trickplay has no backdrop on purpose: it
     // would cover Roku's built-in trickPlayBar, so its video plane stays black.
     if (screen.capture?.backdrop) {
-      await injectBackdrop(backdrops[backdropKey(ctx)]);
+      await injectBackdrop(backdrops[screen.name], screen.name);
       await sleep(1000);
     }
     await showSyncPlayBadge();
