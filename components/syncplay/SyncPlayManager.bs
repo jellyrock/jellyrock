@@ -1691,7 +1691,11 @@ sub carryOut(action as object)
     end if
     if isValid(node) then node.callFunc("reloadAtCurrentPosition")
   else if kind = "halt"
+    syncPlayConverge.applied(player, group, action, nowMs&)
     haltFollowing(action.reason)
+    ' A finished item the group never moved on from has nothing left to show: its player closes.
+    ' The follow has ended, so the unmount is not taken for a second halt.
+    if action.closesPlayer = true and isValid(host) then host.callFunc("exitPlayback")
   else
     ' "settled" changes only the models. A notice also tells the viewer, once per outage or per
     ' time out of step: the requests keep going, and playback is left as it is.

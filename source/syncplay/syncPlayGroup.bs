@@ -117,6 +117,10 @@ namespace syncPlayGroup
       ' from: an item that restarts is a new load, so its next end is asked again. Kept by load and
       ' not by item id, which a restart keeps: anything remembered by item id outlives the restart.
       nextAskedForLoad: 0,
+      ' The load whose end this member asked about a second time, and when it last asked: an ask
+      ' the server took that no new item followed goes once more (syncPlayConverge.askAction).
+      nextAgainForLoad: 0,
+      nextAskedAtMs: invalid,
       ' Whether the viewer was told the group cannot be reached, so it is said once.
       toldUnreachable: false,
       ' The viewer picked a time offset: the next settled reading is judged by the tighter bar.
