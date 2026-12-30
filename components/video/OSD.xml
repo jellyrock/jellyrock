@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component name="OSD" extends="JRScreen">
   <children>
-    <!-- Background overlay so we can see UI -->
+    <!-- Background overlay so we can see UI. The bottom shade starts well above the title, whose
+         gray would vanish over a bright picture (OSD.spec.bs checks how dark it is there). -->
     <Gradient width="1920" height="300" translation="[0, 0]" />
-    <Gradient width="1920" height="350" rotateDegrees="180" translation="[0, 640]" />
-    <Rectangle color="0x000000FF" width="1920" height="90" translation="[0,990]" />
+    <Gradient id="bottomShade" width="1920" height="300" rotateDegrees="180" translation="[0, 540]" />
+    <Rectangle color="0x000000FF" width="1920" height="240" translation="[0,840]" />
 
     <!-- HEADER LEFT -->
     <LayoutGroup id="videoLogoGroup" itemSpacings="[15]" layoutDirection="vert" translation="[96,54]">

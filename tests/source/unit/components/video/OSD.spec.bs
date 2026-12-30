@@ -38,6 +38,23 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("the shade behind the text")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is dark enough to read the gray title and end time over a white picture")
+    function _()
+      ' Black this opaque over white leaves the default gray (A8A8A8) a contrast of 3 to 1, the
+      ' least that large text needs.
+      minDarkness = 0.655
+      shade = m.osd.findNode("bottomShade")
+
+      for each id in ["videoInfoGroup", "endsAtGroup"]
+        darkness = (m.osd.findNode(id).translation[1] - shade.translation[1]) / shade.height
+        m.assertTrue(darkness >= minDarkness, `${id}: the shade is ${darkness} dark`)
+      end for
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("isMovie / isSeries flag detection")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
