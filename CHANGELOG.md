@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Show an audio track's own name in the Audio lists ([#1776](https://github.com/jellyrock/jellyrock/pull/1776)) by [@cewert](https://github.com/cewert)
 - (player) Keep the title readable over a bright picture ([#1775](https://github.com/jellyrock/jellyrock/pull/1775)) by [@cewert](https://github.com/cewert)
 - (syncplay) Load a video once when a group restarts it twice ([#1773](https://github.com/jellyrock/jellyrock/pull/1773)) by [@cewert](https://github.com/cewert)
 - (ui) Cut a long user name short when the menu appears ([#1772](https://github.com/jellyrock/jellyrock/pull/1772)) by [@cewert](https://github.com/cewert)
