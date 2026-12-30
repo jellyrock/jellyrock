@@ -40,17 +40,14 @@ import "pkg:/source/utils/versionLabels.bs"
 ' @returns {object} - { labels, values, defaultIndex, selectedIndex }
 function buildAudioTrackOptions(audioStreams as object, currentAudioIndex as integer) as object
   options = { labels: [], values: [], defaultIndex: 0, selectedIndex: -1 }
-  if not isValid(audioStreams) then return options
 
-  for each stream in audioStreams
-    if isValid(stream) and isValid(stream.index)
-      if stream.index = currentAudioIndex
-        options.defaultIndex = options.values.count()
-        options.selectedIndex = options.defaultIndex
-      end if
-      options.labels.push(formatAudioDisplayTitle(stream))
-      options.values.push(stream.index)
+  for each entry in audioTrackEntries(audioStreams)
+    if entry.index = currentAudioIndex
+      options.defaultIndex = options.values.count()
+      options.selectedIndex = options.defaultIndex
     end if
+    options.labels.push(entry.title)
+    options.values.push(entry.index)
   end for
 
   return options

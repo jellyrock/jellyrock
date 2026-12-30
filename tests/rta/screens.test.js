@@ -386,11 +386,12 @@ describe('the gates of the item details screens', () => {
     );
   const film = (has) => ({ 'lib Movie': [{ Id: 'f1', ...has }] });
   const tracks = (Type) => [{ Type }, { Type }];
+  const namedAudio = [{ Type: 'Audio' }, { Type: 'Audio', Title: 'Commentary' }];
 
   it.each([
     ['movieOverview', film({ Overview: 'x' }), /an overview/],
     ['movieVersionMenu', film({ MediaSources: [{}, {}] }), /two versions/],
-    ['movieAudioMenu', film({ MediaStreams: tracks('Audio') }), /several audio tracks/],
+    ['movieAudioMenu', film({ MediaStreams: namedAudio }), /several audio tracks/],
     ['movieSubtitleMenu', film({ MediaStreams: tracks('Subtitle') }), /several subtitle tracks/],
     ['movieTrailerButton', film({ LocalTrailerCount: 1 }), /a trailer/],
     ['movieChapters', film({ Chapters: [{}, {}] }), /chapters/],

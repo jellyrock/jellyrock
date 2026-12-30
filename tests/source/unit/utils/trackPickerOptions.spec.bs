@@ -18,7 +18,7 @@ namespace tests
       m.assertEqual(options.values.count(), 3)
       ' values are Jellyfin stream indexes, not positions in the list
       m.assertEqual(options.values, [1, 3, 7])
-      m.assertEqual(options.labels[0], "English AAC 2.0")
+      m.assertEqual(options.labels, ["English AAC 2.0", "Director commentary · English EAC3 5.1", "Spanish AAC 2.0"])
     end function
 
     @it("focuses the track playing now")
@@ -70,7 +70,7 @@ namespace tests
 
     @it("skips streams with no index rather than emitting an unselectable row")
     function _()
-      options = buildAudioTrackOptions([{ index: 1, Language: "eng", Codec: "aac", Channels: 2 }, { Language: "spa" }], 1)
+      options = buildAudioTrackOptions([{ Type: "Audio", index: 1, Language: "eng", Codec: "aac", Channels: 2 }, { Type: "Audio", Language: "spa" }], 1)
       m.assertEqual(options.values.count(), 1)
       m.assertEqual(options.labels.count(), 1)
     end function
@@ -185,9 +185,9 @@ namespace tests
 
     function audioStreams() as object
       return [
-        { index: 1, Language: "eng", Codec: "aac", Channels: 2 },
-        { index: 3, Language: "eng", Codec: "eac3", Channels: 6 },
-        { index: 7, Language: "spa", Codec: "aac", Channels: 2 }
+        { Type: "Audio", index: 1, Language: "eng", Codec: "aac", Channels: 2 },
+        { Type: "Audio", index: 3, Language: "eng", Codec: "eac3", Channels: 6, Title: "Director commentary" },
+        { Type: "Audio", index: 7, Language: "spa", Codec: "aac", Channels: 2 }
       ]
     end function
 
