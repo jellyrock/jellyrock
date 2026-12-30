@@ -75,6 +75,25 @@ namespace tests
       m.assertEqual(cause, translate(translationKeys.ErrorPlaybackCauseServerStoppedNoStatus))
     end function
 
+    @it("names the server's answer, not the network, when the server answered with an HTTP error")
+    ' What Roku OS 16.0.4 reported for a file the server answered 404 for (-1), and for a transcode
+    ' it answered 500 for (-3).
+    @params(-1, "404", "reader pick stream error:HTTP error:Transfer error: HTTP response code said error response code:(404):404:extra:content_id:1:err_clip_idx:0:etype:buffer:program_id:")
+    @params(-3, "500", "exception:Transfer error: HTTP response code said error response code:(500):extra:content_id:9:err_clip_idx:0:etype:buffer:program_id:")
+    function _(errorCode, status, dbgmsg)
+      cause = playbackErrorCause(errorCode, "", "", { source: "buffer:reader", dbgmsg: dbgmsg })
+      m.assertEqual(cause, translate(translationKeys.ErrorPlaybackCauseServerError, [status]))
+      m.assertTrue(Instr(1, cause, status) > 0, "the cause names the HTTP status: " + cause)
+    end function
+
+    @it("keeps the network sentence when no HTTP status came back")
+    @params("")
+    @params("reader pick stream error:connection refused")
+    @params("response code:(961)")
+    function _(dbgmsg)
+      m.assertEqual(playbackErrorCause(-1, "", "", { source: "buffer:reader", dbgmsg: dbgmsg }), playbackErrorCause(-1))
+    end function
+
     @it("still lets a server message win over a segment failure")
     function _()
       m.assertEqual(playbackErrorCause(-5, "No compatible streams.", "", m.segmentFailureInfo("404")), "No compatible streams.")
