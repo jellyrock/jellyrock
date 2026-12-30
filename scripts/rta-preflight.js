@@ -760,7 +760,6 @@ async function inspectFixture(timeoutMs) {
       const playlist = await requestFrom(origin, timeoutMs)(pathname, { format: 'bytes' });
       return new TextDecoder().decode(playlist).startsWith('#EXTM3U');
     });
-    // The test server's name for a channel that sends a few seconds of video and then nothing.
     await check('channel-that-stops', async () => {
       const channels = await list('/LiveTv/Channels', {
         userId: session.userId,
@@ -771,9 +770,7 @@ async function inspectFixture(timeoutMs) {
           userId: session.userId,
         });
         requireValid(Array.isArray(info?.MediaSources));
-        if (info.MediaSources.some(({ Path }) => /\/channel-that-stops(\?|$)/.test(Path ?? ''))) {
-          return true;
-        }
+        if (contract.channelStops(info)) return true;
       }
       return false;
     });

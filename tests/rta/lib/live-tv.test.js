@@ -2,7 +2,7 @@
  * What the Live TV screens open and compare against. A wrong answer here would point a screen at
  * the wrong channel, pass a wrong progress bar, or leave a recording on the server.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteRequest, getJson, postJson } from './jellyfin.js';
 import {
   allowRecording,
@@ -12,6 +12,9 @@ import {
   firstSeriesOn,
   newRecording,
   programsToRecord,
+  seriesToWatch,
+  stoppingChannel,
+  thereAndBack,
 } from './live-tv.js';
 
 vi.mock('./jellyfin.js', () => ({
@@ -238,6 +241,76 @@ describe('deleteTimersSince', () => {
     expect(deleted().map(([, path]) => path)).toEqual([
       '/LiveTv/SeriesTimers/series',
       '/LiveTv/Timers/single',
+    ]);
+  });
+});
+
+describe('the channel that stops', () => {
+  const playbackInfo = (stops) =>
+    Object.fromEntries(
+      guide.map(({ Id }) => [
+        `/Items/${Id}/PlaybackInfo`,
+        {
+          MediaSources: [
+            { Path: `http://tuner/${Id === stops ? 'channel-that-stops' : 'channel'}?id=1` },
+          ],
+        },
+      ]),
+    );
+  const airing = [program('a', 'c1', -HOUR / 2, { IsSeries: true, Overview: 'x' })];
+  const serve = (stops) =>
+    answer({
+      '/LiveTv/Channels': { Items: guide },
+      '/LiveTv/Programs': {
+        Items: [...airing, program('b', 'c3', -HOUR / 2, { IsSeries: true, Overview: 'x' })],
+      },
+      ...playbackInfo(stops),
+    });
+
+  beforeEach(() => vi.useFakeTimers({ now: NOW, toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('is found by the address it plays from, and is null on a server without one', async () => {
+    serve('c3');
+    expect((await stoppingChannel(admin)).Id).toBe('c3');
+    serve(null);
+    expect(await stoppingChannel(admin)).toBeNull();
+  });
+
+  it('is passed over for a series to watch', async () => {
+    serve(null);
+    expect((await seriesToWatch(admin)).ChannelId).toBe('c1');
+    serve('c1');
+    expect((await seriesToWatch(admin)).ChannelId).toBe('c3');
+  });
+});
+
+describe('thereAndBack', () => {
+  const presses = (from, stops) =>
+    thereAndBack(guide, from, stops).map(({ button, channelId }) => [button, channelId]);
+
+  it('goes to the previous channel and back', () => {
+    expect(presses('c2')).toEqual([
+      ['itemBack', 'c1'],
+      ['itemNext', 'c2'],
+    ]);
+  });
+
+  it('wraps from the first channel to the last', () => {
+    expect(presses('c1')).toEqual([
+      ['itemBack', 'c3'],
+      ['itemNext', 'c1'],
+    ]);
+  });
+
+  it('goes the other way when the previous channel stops, wrapping past the last', () => {
+    expect(presses('c1', 'c3')).toEqual([
+      ['itemNext', 'c2'],
+      ['itemBack', 'c1'],
+    ]);
+    expect(presses('c3', 'c2')).toEqual([
+      ['itemNext', 'c1'],
+      ['itemBack', 'c3'],
     ]);
   });
 });
