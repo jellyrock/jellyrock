@@ -1308,6 +1308,73 @@ it("a group's queue that cannot be loaded stops this Roku following, so the grou
   expect(await home.open.met(), 'Home still open').toBe(true);
 });
 
+// `syncPlayConverge.defaultPolicy().nextGiveUpMs`: how long a finished item waits for the group.
+const NEXT_GIVE_UP_MS = 30000;
+/**
+ * The group's first of two items ends on this Roku and the group never moves on, because this
+ * Roku's NextItem meets `fault`. The Roku waits out its limit, stops following, says so, and its
+ * player closes on Home, still a member.
+ */
+async function finishedItemTheGroupNeverLeaves(name, fault) {
+  await freshGroup(name);
+  const first = await getJson(
+    `${session.serverUrl}/Items/${heroId}?UserId=${session.userId}`,
+    tokenHeader(session.token),
+  );
+  expect(typeof first.RunTimeTicks, "the first item's length was read").toBe('number');
+  try {
+    await failRequests([{ prefix: 'syncPlayNextItem', ...fault }]);
+    await syncPlay(member, 'SetNewQueue', {
+      PlayingQueue: [heroId, nextId],
+      PlayingItemPosition: 0,
+      StartPositionTicks: first.RunTimeTicks - 15 * 10_000_000,
+    });
+    await videoPlayer.mediaPlaying("the group's first item, near its end", 90000);
+    await see(videoPlayer.finished(heroId), {
+      timeout: 60000,
+      label: 'the first item played to its end',
+    });
+    const endedAt = Date.now();
+    await see(
+      fieldIs('syncPlayManager.following', (v) => v === false, { from: 'global' }),
+      {
+        timeout: NEXT_GIVE_UP_MS + 15000,
+        label: 'the Roku no longer following a group that never moved on',
+      },
+    );
+    expect(Date.now() - endedAt, 'it waited for the group first').toBeGreaterThan(
+      NEXT_GIVE_UP_MS - 5000,
+    );
+    await see(
+      toastSays(
+        `No longer following ${name}. Pick Resume with Group in the SyncPlay menu to catch up.`,
+      ),
+      { timeout: 15000, interval: 250, label: 'the viewer told the follow ended' },
+    );
+    await waitHomeBehindPlayer('Home, after the finished player closed');
+    expect(await syncPlayManager.read('inGroup'), 'still a member').toBe(true);
+  } finally {
+    await failRequests([]);
+  }
+}
+
+it('a finished item whose next ask the server takes and never answers ends the follow and closes the player', async (testCtx) => {
+  if (!pushAvailable)
+    testCtx.skip(
+      'the server has no command channel to this Roku (https without the companion plugin)',
+    );
+  // Answered here and never sent: the app sees its ask taken, and the group never moves on.
+  await finishedItemTheGroupNeverLeaves('RTA silent next party', { kind: 'empty' });
+});
+
+it('a finished item whose next ask keeps failing ends the follow and closes the player', async (testCtx) => {
+  if (!pushAvailable)
+    testCtx.skip(
+      'the server has no command channel to this Roku (https without the companion plugin)',
+    );
+  await finishedItemTheGroupNeverLeaves('RTA failing next party', { kind: 'http', status: 503 });
+});
+
 it('reset() leaves the group on the server, which ends a group this Roku was the last member of', async (testCtx) => {
   if (!pushAvailable)
     testCtx.skip(

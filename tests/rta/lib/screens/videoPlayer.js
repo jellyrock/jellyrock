@@ -177,6 +177,8 @@ export const videoPlayer = Object.freeze({
   playing: (itemId) => fieldFrom('state', (value) => value === 'playing', readPlayer(itemId)),
   paused: (itemId) => fieldFrom('state', (value) => value === 'paused', readPlayer(itemId)),
   buffering: (itemId) => fieldFrom('state', (value) => value === 'buffering', readPlayer(itemId)),
+  /** The item played to its end and nothing has replaced it yet. */
+  finished: (itemId) => fieldFrom('state', (value) => value === 'finished', readPlayer(itemId)),
   positionIs: (itemId, predicate) => fieldFrom('position', predicate, readPlayer(itemId)),
   osdIs: (itemId, visible) =>
     fieldFrom('#osd.visible', (value) => value === visible, readPlayer(itemId)),

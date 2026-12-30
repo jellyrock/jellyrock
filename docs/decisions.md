@@ -3823,6 +3823,16 @@ The player's Audio list and the details page's Audio menu take their rows from `
 
 Ruled out: the Title on every track, which puts those encoder lines on the details page of single-track videos. The Title only when two rows would read the same, which leaves a commentary in another format unnamed and makes one track's label depend on the others. A list of junk phrases to drop, which would never be complete; on a video with several tracks such a line can still show, beside the language and format.
 
+## decision-id: syncplay-finished-item-gives-up
+
+**date**: 2026-12-30
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayConverge.bs`, `source/syncplay/syncPlayGroup.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A member whose item ended asks the group for the next one, and the server answers with a new queue, never in the reply. When no queue comes, the member asks once more after `nextAgainMs`, and past `nextGiveUpMs` from the item's end it halts and its player closes, with the notice a halt already shows (`syncPlayConverge.askAction()`, `gaveUpOnNext()`). That holds whether the ask was taken or kept failing. Before, a finished player stayed up and drew nothing until Back: measured 2026-12-30 on a Streaming Stick 4K against Jellyfin 12.4.0, for 100 s after the item's end with an ask that was answered and no queue after it, and no notice at all. The same server answered a real ask with its queue in about 40 ms, and ignored a repeat naming the item the group had left, so a second ask cannot skip a video there. The give-up time is the server's own limit on a group wait.
+
+Ruled out: leaving it as a known limit, because the viewer is told nothing in the answered case. Halting with no second ask, because one lost request would end the follow. Asking again with no end, because a server that never answers leaves the blank screen for good. A shorter give-up time, because the push channel of an HTTPS server with the companion plugin is not measured. A new notice that says why, because it would be English only in every other language until translated. Not run: a repeat ask on servers before 12.4.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
