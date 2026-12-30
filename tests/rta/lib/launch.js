@@ -86,6 +86,8 @@ export const LIVE_SETTINGS = {
     'VideoPlayerView init() reads it, and PlayerHostView.mountPlayer() creates a new player for each playback',
   playbackPlayNextEpisode:
     'LoadVideoContentTask LoadItems_AddVideoContent() reads it each time it loads a video',
+  playbackSegmentActionIntro:
+    'VideoPlayerView checkMediaSegments() reads it on each position tick inside a segment',
 };
 
 /** Whether a registry key is the saved copy of a live setting, which the next start rewrites. */
