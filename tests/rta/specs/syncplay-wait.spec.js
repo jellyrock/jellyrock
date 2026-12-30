@@ -111,7 +111,39 @@ async function waitPlaylistItem() {
   }
   expect(member.playlistItemId, "the group's playlist item reached the other member").toBeTruthy();
 }
-const otherReady = (positionMs) => member.ask('Ready', { positionMs, isPlaying: false });
+/**
+ * The other member is ready, as a loaded player is: at that point now, and at the point of each
+ * Seek the group sends it from here on.
+ */
+const otherReady = (positionMs) => {
+  member.answerSeeks(true);
+  return member.ask('Ready', { positionMs, isPlaying: false });
+};
+/** The other member seeks the group and is loading: it answers nothing until it is ready. */
+const otherSeeks = (positionMs) => {
+  member.answerSeeks(false);
+  return member.ask('Seek', { positionMs });
+};
+/** The other member stalls: it answers nothing until it is ready. */
+const otherStalls = () => {
+  member.answerSeeks(false);
+  return member.ask('Buffering', { positionMs: groupLineMs() - 1000, isPlaying: false });
+};
+/**
+ * Where the group's last Seek put it. This Roku may have moved the group again since the other
+ * member's Seek: a seek that lands short asks the group to come to where it landed.
+ */
+function groupSeekPointMs() {
+  const asked = rows.findLast((r) => r.kind === 'sent' && r.request === 'Seek');
+  expect(asked, 'the other member asked for a Seek').toBeTruthy();
+  const seek = otherLast('Seek');
+  return seek && seek.at >= asked.at ? seek.positionMs : asked.positionMs;
+}
+/** The other member is ready at the group's seek point. Listening first, so no Seek is missed. */
+const otherReadyAtSeekPoint = () => {
+  member.answerSeeks(true);
+  return otherReady(groupSeekPointMs());
+};
 /** This Roku stays paused in a waiting group for as long as the other member is not ready. */
 async function expectHeldWhileOtherLoads() {
   const t0 = Date.now();
@@ -217,13 +249,13 @@ it('this Roku is ready first after a group Seek: it waits for the other member, 
   const before = await commandTime();
   const readies = await readCount('sync.readiesSent');
   const targetMs = await seekTargetMs();
-  await member.ask('Seek', { positionMs: targetMs });
+  await otherSeeks(targetMs);
   await waitReadyAfter(readies);
   await waitPaused();
   await expectHeldWhileOtherLoads();
-  await otherReady(targetMs);
+  await otherReadyAtSeekPoint();
   await waitUnpauseAfter(before);
-  await see(videoPlayer.positionIs(heroId, nearMs(targetMs)), {
+  await see(videoPlayer.positionIs(heroId, nearMs(groupSeekPointMs())), {
     timeout: 15000,
     label: "this member at the group's seek point",
   });
@@ -239,15 +271,18 @@ it('ready first in a paused group: the group stays paused until a member plays i
   const before = await commandTime();
   const readies = await readCount('sync.readiesSent');
   const targetMs = await seekTargetMs();
-  await member.ask('Seek', { positionMs: targetMs });
+  await otherSeeks(targetMs);
   await waitReadyAfter(readies);
-  await otherReady(targetMs);
+  await otherReadyAtSeekPoint();
   await waitGroup('Paused');
   const t0 = Date.now();
   while (Date.now() - t0 < 3000) {
     expect(await playerState(), 'still paused in the paused group').toBe('paused');
   }
-  expect(nearMs(targetMs)(await playerPosition()), "paused at the group's seek point").toBe(true);
+  expect(
+    nearMs(groupSeekPointMs())(await playerPosition()),
+    "paused at the group's seek point",
+  ).toBe(true);
   await member.ask('Unpause');
   await waitUnpauseAfter(before);
   await expectPlayingInStep();
@@ -257,7 +292,7 @@ it('the other member stalls as the group plays: the group waits for it, and both
   skipWithoutPush(testCtx);
   await expectPlayingInStep();
   const before = await commandTime();
-  await member.ask('Buffering', { positionMs: groupLineMs() - 1000, isPlaying: false });
+  await otherStalls();
   await waitGroup('Waiting');
   await waitPaused();
   await expectHeldWhileOtherLoads();
@@ -312,7 +347,7 @@ it("the other member never reports ready: the server's limit starts the group wi
   await expectPlayingInStep();
   const before = await commandTime();
   const stalledAt = Date.now();
-  await member.ask('Buffering', { positionMs: groupLineMs() - 1000, isPlaying: false });
+  await otherStalls();
   await waitGroup('Waiting');
   await waitPaused();
   await waitUnpauseAfter(before, SERVER_WAIT_LIMIT_MS + 15000);
