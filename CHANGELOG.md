@@ -51,13 +51,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update js-yaml from v5.5.1 to v5.6.2 ([#1533](https://github.com/jellyrock/jellyrock/pull/1533), [#1629](https://github.com/jellyrock/jellyrock/pull/1629), [#1763](https://github.com/jellyrock/jellyrock/pull/1763)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update adm-zip from v0.6.1 to v0.6.3 ([#1757](https://github.com/jellyrock/jellyrock/pull/1757)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update java-jdk to v25.0.5 ([#1415](https://github.com/jellyrock/jellyrock/pull/1415)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update awalsh128/cache-apt-pkgs-action action to v2.1.0 ([#1678](https://github.com/jellyrock/jellyrock/pull/1678)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update markdownlint-cli2 from v0.24.2 to v0.25.0 ([#1626](https://github.com/jellyrock/jellyrock/pull/1626)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update rimraf from v6.1.4 to v6.1.6 ([#1563](https://github.com/jellyrock/jellyrock/pull/1563), [#1675](https://github.com/jellyrock/jellyrock/pull/1675)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update lint-staged from v17.7.0 to v17.7.1 ([#1674](https://github.com/jellyrock/jellyrock/pull/1674)) by [@renovate[bot]](https://github.com/apps/renovate)
-- Update js-yaml from v5.5.1 to v5.6.1 ([#1533](https://github.com/jellyrock/jellyrock/pull/1533), [#1629](https://github.com/jellyrock/jellyrock/pull/1629)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update ropm from v0.11.12 to v0.11.13 ([#1610](https://github.com/jellyrock/jellyrock/pull/1610)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update brighterscript-formatter from v1.8.5 to v1.8.6 ([#1609](https://github.com/jellyrock/jellyrock/pull/1609)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update spellchecker-cli from v7.0.6 to v7.0.7 ([#1584](https://github.com/jellyrock/jellyrock/pull/1584)) by [@renovate[bot]](https://github.com/apps/renovate)
