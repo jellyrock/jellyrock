@@ -4,7 +4,7 @@
  * never a title. The nav and the screen's `requires` gate choose the film through the same call,
  * so they cannot disagree about which one a screen shows.
  */
-import { getJson, listedIds, tokenHeader } from './jellyfin.js';
+import { getJson, listedIds, secondsToTicks, tokenHeader } from './jellyfin.js';
 import { JUST_ENDED_MS } from './live-tv.js';
 
 const get = ({ serverUrl, token }, path) => getJson(`${serverUrl}${path}`, tokenHeader(token));
@@ -23,6 +23,11 @@ const PHOTO_WEIGHT = 10000;
 const castAmount = (people = []) =>
   people.filter((person) => person.PrimaryImageTag).length * PHOTO_WEIGHT + people.length;
 
+/** The widest picture the app asks for on a 1080p TV, so a wider one is converted there. */
+const HD_WIDTH = 1920;
+const videoWidth = ({ MediaStreams = [] }) =>
+  Math.max(0, ...MediaStreams.filter((s) => s.Type === 'Video').map((s) => s.Width ?? 0));
+
 /** What each need asks the server for, and how much of it a title has: 0 is none. */
 const NEEDS = Object.freeze({
   overview: { fields: 'Overview', amount: (film) => film.Overview?.length ?? 0 },
@@ -33,6 +38,10 @@ const NEEDS = Object.freeze({
   },
   subtitles: { fields: 'MediaStreams', amount: (film) => several(tracks(film, 'Subtitle')) },
   chapters: { fields: 'Chapters', amount: (film) => several(film.Chapters?.length) },
+  widerThanHd: {
+    fields: 'MediaStreams',
+    amount: (film) => (videoWidth(film) > HD_WIDTH ? videoWidth(film) : 0),
+  },
   parts: { fields: 'PartCount', amount: (film) => several(film.PartCount) },
   cast: { fields: 'People', amount: (film) => castAmount(film.People) },
   trailer: { fields: 'LocalTrailerCount', amount: (film) => film.LocalTrailerCount ?? 0 },
@@ -188,3 +197,71 @@ async function trackIndexes(session, id, sourceId, type) {
 /** The audio tracks of the version `sourceId` that have a name of their own: `[{ id, name }]`. */
 export const namedAudioTracks = async (session, id, sourceId) =>
   audioNames(await sourceOf(session, id, sourceId));
+
+const streamsOf = (film, { mediaSourceId }, type) =>
+  film.MediaSources.find((s) => s.Id === mediaSourceId).MediaStreams.filter((s) => s.Type === type);
+
+/** The subtitle list's first row, which turns them off: locale/custom/en_US.json LabelNone. */
+const NO_SUBTITLES = 'None';
+
+/**
+ * What each list of the player must show for `film`, as the server has it, while the player reads
+ * `playing` (its `position`, `mediaSourceId`, `audioIndex` and `selectedSubtitle`): a text each
+ * row must hold, and the text of the row in use. The app words a track's row itself, so a track
+ * is known by its own name, or for subtitles by its format.
+ */
+const PLAYER_LISTS = Object.freeze({
+  chapters: (film, { position }) => ({
+    texts: film.Chapters.map((c) => c.Name),
+    inUse: film.Chapters.findLast((c) => c.StartPositionTicks <= secondsToTicks(position))?.Name,
+  }),
+  versions: (film, { mediaSourceId }) => ({
+    texts: film.MediaSources.map((s) => s.Name),
+    inUse: film.MediaSources.find((s) => s.Id === mediaSourceId)?.Name,
+  }),
+  audio: (film, playing) => {
+    const audio = streamsOf(film, playing, 'Audio');
+    const name = (s) => s.Title?.trim() ?? '';
+    return {
+      texts: audio.map(name),
+      inUse: name(audio.find((s) => s.Index === playing.audioIndex)),
+    };
+  },
+  subtitles: (film, playing) => {
+    const subtitles = streamsOf(film, playing, 'Subtitle');
+    const format = (s) => s?.Codec.toUpperCase() ?? NO_SUBTITLES;
+    const selected = subtitles.find((s) => s.Index === playing.selectedSubtitle);
+    return { texts: [NO_SUBTITLES, ...subtitles.map(format)], inUse: format(selected) };
+  },
+});
+
+/** The `texts` no row holds, with each row used for one text at most. */
+export function missingTexts(rows, texts) {
+  const left = [...rows];
+  // The longest first, so a track with no name never takes the row of one that has.
+  return [...texts]
+    .sort((a, b) => b.length - a.length)
+    .filter((text) => {
+      const at = left.findIndex((row) => row?.includes(text));
+      if (at >= 0) left.splice(at, 1);
+      return at < 0;
+    });
+}
+
+/**
+ * What is wrong with the player's list `kind` over the item `id`, or `null`: `rows` is its rows as
+ * `{ title, isSelected }`, `focused` the row with the focus, and `playing` what the player reads.
+ */
+export async function playerListProblem(session, kind, { id, rows, focused, playing }) {
+  const { texts, inUse } = PLAYER_LISTS[kind](await itemOf(session, id), playing);
+  const titles = rows.map((row) => row.title);
+  const checked = rows.flatMap((row, i) => (row.isSelected ? [i] : []));
+  const ok =
+    rows.length > 0 &&
+    rows.length === texts.length &&
+    missingTexts(titles, texts).length === 0 &&
+    checked.length === 1 &&
+    checked[0] === focused &&
+    titles[focused].includes(inUse);
+  return ok ? null : { titles, texts, checked, focused, inUse };
+}

@@ -68,6 +68,7 @@ const contentMovie = item('content-movie', {
   UserData: { PlaybackPositionTicks: 1 },
   Chapters: [{}, {}],
   MediaStreams: [
+    { Type: 'Video', Width: 2048 },
     subtitle('eng', true),
     subtitle('fra', false),
     pictureSubtitle,
@@ -375,7 +376,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(77);
+      expect(Object.keys(outcomes(result))).toHaveLength(78);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -495,6 +496,7 @@ describe('RTA preflight on a loopback fixture', () => {
     'movies',
     'partly-watched-movie',
     'movie-chapters',
+    'movie-wider-than-hd',
     'movie-subtitle-file',
     'movie-subtitle-languages',
     'movie-picture-subtitles',
@@ -676,6 +678,11 @@ describe('RTA preflight on a loopback fixture', () => {
   it.each([
     ['partly-watched-movie', isContentMovies, only({ UserData: {} })],
     ['movie-chapters', isContentMovies, only({ Chapters: [{}] })],
+    [
+      'movie-wider-than-hd',
+      isContentMovies,
+      only({ MediaStreams: [{ Type: 'Video', Width: 1920 }] }),
+    ],
     ['movie-subtitle-file', isContentMovies, only({ MediaStreams: [subtitle('eng', false)] })],
     [
       'movie-subtitle-file',

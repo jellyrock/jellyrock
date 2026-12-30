@@ -9,6 +9,8 @@ import {
   filmInCollection,
   filmWith,
   hasTrailer,
+  missingTexts,
+  playerListProblem,
   showWithMostSeasons,
   TRACK_LISTS,
   namedAudioTracks,
@@ -17,6 +19,7 @@ import {
 vi.mock('./jellyfin.js', () => ({
   getJson: vi.fn(),
   listedIds: vi.fn(),
+  secondsToTicks: (seconds) => seconds * 10000000,
   tokenHeader: () => ({}),
 }));
 
@@ -143,5 +146,104 @@ describe('TRACK_LISTS', () => {
     };
     getJson.mockResolvedValue({ MediaSources: [versions[0], v2] });
     expect(await namedAudioTracks(session, 'f', 'v2')).toEqual([{ id: '2', name: 'Commentary' }]);
+  });
+});
+
+describe('filmIndexWith widerThanHd', () => {
+  it('counts only a picture wider than 1920 pixels', () => {
+    const wide = (Width) => ({ MediaStreams: [{ Type: 'Audio' }, { Type: 'Video', Width }] });
+    expect(filmIndexWith([wide(1920), wide(undefined), {}], 'widerThanHd')).toBe(-1);
+    expect(filmIndexWith([wide(1920), wide(2048)], 'widerThanHd')).toBe(1);
+  });
+});
+
+describe('missingTexts', () => {
+  it('uses each row once', () => {
+    expect(missingTexts(['English SUBRIP', 'None'], ['None', 'SUBRIP', 'SUBRIP'])).toEqual([
+      'SUBRIP',
+    ]);
+  });
+
+  it('gives a named track its row before a nameless one takes any', () => {
+    expect(missingTexts(['Commentary AAC', 'AAC'], ['', 'Commentary'])).toEqual([]);
+  });
+});
+
+describe('playerListProblem', () => {
+  const film = {
+    Chapters: [
+      { Name: 'One', StartPositionTicks: 0 },
+      { Name: 'Two', StartPositionTicks: 600000000 },
+    ],
+    MediaSources: [
+      {
+        Id: 's1',
+        Name: '480p',
+        MediaStreams: [
+          { Type: 'Audio', Index: 1, Title: 'French' },
+          { Type: 'Audio', Index: 2, Title: 'Commentary' },
+          { Type: 'Subtitle', Index: 3, Codec: 'subrip' },
+          { Type: 'Subtitle', Index: 4, Codec: 'mov_text' },
+        ],
+      },
+      { Id: 's2', Name: '240p', MediaStreams: [] },
+    ],
+  };
+  const LISTS = {
+    chapters: ['One', 'Two'],
+    versions: ['480p', '240p'],
+    audio: ['French AAC', 'Commentary AAC'],
+    subtitles: ['None', 'French MOV_TEXT', 'English SUBRIP'],
+  };
+  const problem = (
+    kind,
+    inUse,
+    { titles = LISTS[kind], focused = inUse, checked = [inUse], playing } = {},
+  ) => {
+    getJson.mockResolvedValue(film);
+    return playerListProblem(session, kind, {
+      id: 'f1',
+      rows: titles.map((title, i) => ({ title, isSelected: checked.includes(i) })),
+      focused,
+      playing: {
+        position: 60,
+        mediaSourceId: 's1',
+        audioIndex: 2,
+        selectedSubtitle: 3,
+        ...playing,
+      },
+    });
+  };
+
+  it.each([
+    ['chapters', 1],
+    ['versions', 0],
+    ['audio', 1],
+    ['subtitles', 2],
+  ])('is null when the %s list is the server list, in any order', async (kind, inUse) => {
+    expect(await problem(kind, inUse)).toBeNull();
+  });
+
+  it('expects None in use with no subtitle selected', async () => {
+    expect(await problem('subtitles', 0, { playing: { selectedSubtitle: -1 } })).toBeNull();
+  });
+
+  it.each([
+    ['a row is missing', 'audio', 1, { titles: ['French AAC'], focused: 0 }],
+    ['a row is not the server’s', 'audio', 1, { titles: ['German AAC', 'Commentary AAC'] }],
+    ['another row is checked', 'chapters', 0, {}],
+    ['there is a row too many', 'audio', 1, { titles: ['French AAC', 'Commentary AAC', 'AAC'] }],
+    ['no row is checked', 'versions', 0, { checked: [] }],
+    ['two rows are checked', 'versions', 0, { checked: [0, 1] }],
+    ['the check is not on the focused row', 'audio', 1, { checked: [0] }],
+    [
+      'a subtitle is checked with none selected',
+      'subtitles',
+      2,
+      { playing: { selectedSubtitle: -1 } },
+    ],
+    ['the list is empty', 'chapters', 0, { titles: [] }],
+  ])('names what it read when %s', async (_what, kind, inUse, options) => {
+    expect(await problem(kind, inUse, options)).toMatchObject({ focused: expect.any(Number) });
   });
 });

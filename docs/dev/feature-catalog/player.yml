@@ -112,8 +112,7 @@
   page: player-controls
   fixture: [chapters]
   dialogs: [player-chapter-picker]
-  screens:
-    owed: No registry screen shows the chapter list
+  screens: [playerChapters]
   unit:
     [
       tests/source/unit/utils/trackPickerOptions.spec.bs,
@@ -126,15 +125,13 @@
   page: player-controls
   fixture: [two-versions]
   dialogs: [player-version-picker]
-  screens:
-    owed: No registry screen shows the version list
+  screens: [playerVersions]
   unit:
     [
       tests/source/unit/utils/trackPickerOptions.spec.bs,
       tests/source/unit/utils/versionSwitchTicks.spec.bs,
     ]
-  rta:
-    owed: dialogs.spec.js opens the list and cancels, none picks a version
+  rta: [tests/rta/specs/player-lists.spec.js, tests/rta/specs/dialogs.spec.js]
 
 - id: keep-picked-version
   sees: The next videos in the queue play in the version you picked
@@ -144,54 +141,48 @@
   screens:
     none: It changes which file plays and no screen of its own
   unit: [tests/source/unit/utils/versionPick.spec.bs, tests/source/integration/queueArrival.spec.bs]
-  rta:
-    owed: No test picks a version and moves on to the next video
+  rta: [tests/rta/specs/player-lists.spec.js]
 
 - id: switch-audio-track
   sees: Switch to another audio track while the video plays
   page: player-controls
   fixture: [several-audio-tracks]
   dialogs: [player-audio-picker]
-  screens:
-    owed: No registry screen shows the audio list
+  screens: [playerAudio]
   unit:
     [
       tests/source/unit/utils/trackPickerOptions.spec.bs,
       tests/source/unit/utils/streamSelection.spec.bs,
       tests/source/unit/utils/rokuAudioTrackPosition.spec.bs,
     ]
-  rta:
-    owed: No test picks an audio track during playback
+  rta: [tests/rta/specs/player-lists.spec.js]
 
 - id: switch-subtitles
   sees: Turn subtitles on or off, or pick another one, while the video plays
   page: player-controls
   fixture: [several-subtitle-tracks]
   dialogs: [player-subtitle-picker]
-  screens:
-    owed: No registry screen shows the subtitle list
+  screens: [playerSubtitles]
   unit: [tests/source/unit/utils/trackPickerOptions.spec.bs]
-  rta:
-    owed: No test picks a subtitle during playback
+  rta: [tests/rta/specs/player-lists.spec.js]
 
 - id: custom-subtitles
   sees: Subtitles drawn by the app with the server's font, for languages Roku's font lacks
   page:
     owed: No page describes the setting
-  fixture: [text-subtitle-file, fallback-font]
+  fixture: [text-subtitle-file, fallback-font, subtitles-worth-showing]
   settings:
     playbackSubsCustom:
       owed: The player with a subtitle on screen
   screens:
-    owed: No registry screen shows a subtitle over the video
+    owed: The test server's subtitles are placeholder text, not worth a picture
   unit:
     [
       tests/source/unit/components/video/CaptionRenderer.spec.bs,
       tests/source/unit/utils/webvtt.spec.bs,
       tests/source/unit/utils/fallbackFont.spec.bs,
     ]
-  rta:
-    owed: No test plays a video with this setting on
+  rta: [tests/rta/specs/player-lists.spec.js]
 
 - id: audio-language-preference
   sees: Videos start in the audio language you prefer
@@ -254,8 +245,7 @@
   screens:
     none: It changes which track plays and no screen of its own
   unit: [tests/source/unit/utils/streamSelection.spec.bs]
-  rta:
-    owed: No test plays a video with a commentary track
+  rta: [tests/rta/specs/player-lists.spec.js]
 
 - id: subtitle-language-preference
   sees: Videos start with subtitles in the language you prefer
@@ -280,9 +270,9 @@
 - id: playback-info
   sees: A report of how the video is playing, and why the server is converting it
   page: original-quality
+  fixture: [wider-than-hd]
   dialogs: [playback-info]
-  screens:
-    owed: No registry screen shows the report
+  screens: [playbackInfo]
   unit:
     [
       tests/source/unit/utils/PlaybackReport.spec.bs,

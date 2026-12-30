@@ -39,7 +39,8 @@
  *      - caption: the gallery's label and the images' alt text; it reads on its own.
  *           Every `eligible` screen needs both.
  *      - backdrop: inject a film frame behind the OSD (store only): `true` for the hero at its
- *           seek position, or `{ film, seconds }`.
+ *           seek position, `{ film, seconds }`, or `{ need, seconds }` for the film with the most
+ *           of what `need` names (`lib/detail-content.js`).
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
 import { odc } from 'roku-test-automation';
@@ -49,6 +50,7 @@ import {
   hasChildren,
   getActiveVal,
   getActiveVals,
+  getGlobalVal,
   getVal,
   getVals,
   homeListId,
@@ -86,6 +88,7 @@ import {
   filmInCollection,
   filmWith,
   hasTrailer,
+  playerListProblem,
   overviewOf,
   CHANNEL_PROGRAMS_LIMIT,
   programsFound,
@@ -178,6 +181,8 @@ import {
   navHomeFavorites,
   navLibraryFavorites,
   navOsdGearMenu,
+  navPlaybackInfo,
+  navPlayerList,
   navCellSweepFavorites,
 } from './lib/nav.js';
 
@@ -584,6 +589,48 @@ async function assertLivePlayer(ctx) {
     await mismatch("the player's controls", { title, onNow, number, expected });
 }
 
+/** The id of the item the player has. */
+const playingId = async () =>
+  (await odc.callFunc({ base: 'global', keyPath: 'queueManager', funcName: 'getCurrentItem' }))
+    .value.id;
+
+/** The `assert` of the player's list `kind`: its rows are the server's, the one in use checked. */
+const assertPlayerList = (kind) => async (ctx) => {
+  const id = await playingId();
+  const fields = ['position', 'mediaSourceId', 'audioIndex', 'selectedSubtitle'];
+  const [count, focused, ...read] = await getVals([
+    '#optionList.content.getChildCount()',
+    '#optionList.itemFocused',
+    ...fields.map((field) => `#${id}.${field}`),
+  ]);
+  const paths = Array.from({ length: count ?? 0 }, (_, i) => `#optionList.content.${i}`);
+  const titles = await getVals(paths.map((path) => `${path}.title`));
+  const selected = await getVals(paths.map((path) => `${path}.isSelected`));
+  const problem = await playerListProblem(ctx.session, kind, {
+    id,
+    rows: titles.map((title, i) => ({ title, isSelected: selected[i] })),
+    focused,
+    playing: Object.fromEntries(fields.map((field, i) => [field, read[i]])),
+  });
+  if (problem) await mismatch(`the player's ${kind} list`, problem);
+};
+
+/** `playbackInfo`: the reasons it gives for a conversion are the ones the server has. */
+async function assertPlaybackInfo(ctx) {
+  const id = await playingId();
+  const [status, sections] = await getVals(['#jrDialog.tagline', '#jrDialog.sections']);
+  const deviceId = await getGlobalVal('device.serverDeviceName');
+  const sessions = await getJson(
+    `${ctx.session.serverUrl}/Sessions?deviceId=${encodeURIComponent(deviceId)}`,
+    tokenHeader(ctx.session.token),
+  );
+  const playing = sessions.find((s) => s.NowPlayingItem?.Id === id);
+  const expected = (playing?.TranscodingInfo?.TranscodeReasons ?? []).map((r) => `reason.${r}`);
+  const reasons = (sections.find((s) => s.id === 'reasons')?.rows ?? []).map((row) => row.id);
+  if (!playing || !status || [...reasons].sort().join() !== [...expected].sort().join())
+    await mismatch('the Playback Info report', { status, reasons, expected, playing: !!playing });
+}
+
 /** `liveChannelStopped`: the message says the stream stopped (ErrorPlaybackCauseLiveStreamStopped). */
 async function assertChannelStopped() {
   const [title, message] = await getVals(['#jrDialog.title', '#jrDialog.message']);
@@ -780,6 +827,7 @@ const vw = (
     asAdmin,
     setup,
     teardown,
+    backdrop,
   } = {},
 ) => ({
   name,
@@ -791,7 +839,7 @@ const vw = (
     ...(columns !== undefined ? { columns } : {}),
     ...(titles !== undefined ? { titles } : {}),
   },
-  capture: { eligible: true, group, caption },
+  capture: { eligible: true, group, caption, ...(backdrop ? { backdrop } : {}) },
   ...(assert ? { assert } : {}),
   ...(requires ? { requires } : {}),
   ...(viewer ? { viewer } : {}),
@@ -1287,6 +1335,24 @@ export async function firstUnmetRequirement(screen, ctx) {
 /** What the test server's channels play, for the picture behind the live player's controls. */
 const channelFrame = (seconds) => ({ film: 'Big Buck Bunny', seconds });
 
+/**
+ * A screen over a paused film: `shot` is the film, by what it has, and the second it is paused at.
+ * It plays as an account made for it, so no watch history is left on a shared one.
+ */
+const overFilm = (name, nav, shot, { what, ...options }) =>
+  vw(name, nav, 'movies', 'movies', {
+    group: 'playback',
+    viewer: {},
+    requires: filmHas(shot.need, what),
+    backdrop: shot,
+    ...options,
+  });
+const CHAPTERS_SHOT = { need: 'chapters', seconds: 1300 };
+const VERSIONS_SHOT = { need: 'versions', seconds: 1838 };
+const AUDIO_SHOT = { need: 'namedAudioTracks', seconds: 120 };
+const SUBTITLES_SHOT = { need: 'subtitles', seconds: 120 };
+const REPORT_SHOT = { need: 'widerThanHd', seconds: 60 };
+
 /** The gallery's sections, in order. A screen's `capture.group` is one of these ids. */
 export const GROUPS = [
   { id: 'getting-started', title: 'Getting started' },
@@ -1402,6 +1468,31 @@ export const SCREENS = [
     requires: HERO_PRESENT,
     capture: { eligible: true, group: 'playback', caption: 'Playback settings menu' },
   },
+  overFilm('playerChapters', navPlayerList(CHAPTERS_SHOT, 'chapterList'), CHAPTERS_SHOT, {
+    what: 'chapters',
+    caption: 'Chapter list',
+    assert: assertPlayerList('chapters'),
+  }),
+  overFilm('playerVersions', navPlayerList(VERSIONS_SHOT, 'showVideoSourceMenu'), VERSIONS_SHOT, {
+    what: 'two versions',
+    caption: 'Switching the version while watching',
+    assert: assertPlayerList('versions'),
+  }),
+  overFilm('playerAudio', navPlayerList(AUDIO_SHOT, 'showAudioMenu'), AUDIO_SHOT, {
+    what: 'several audio tracks, one with a name',
+    caption: 'Switching the audio track while watching',
+    assert: assertPlayerList('audio'),
+  }),
+  overFilm('playerSubtitles', navPlayerList(SUBTITLES_SHOT, 'showSubtitleMenu'), SUBTITLES_SHOT, {
+    what: 'several subtitle tracks',
+    caption: 'Switching subtitles while watching',
+    assert: assertPlayerList('subtitles'),
+  }),
+  overFilm('playbackInfo', navPlaybackInfo(REPORT_SHOT), REPORT_SHOT, {
+    what: 'a picture wider than 1920 pixels',
+    caption: 'Playback info',
+    assert: assertPlaybackInfo,
+  }),
   // --- More website-gallery screens (not in the frozen Roku-store 6) -----------
   {
     name: 'settings',

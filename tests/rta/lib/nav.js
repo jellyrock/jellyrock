@@ -2468,6 +2468,7 @@ async function navFilm(ctx, find) {
     label: `detail is film ${id}`,
     timeout: 10000,
   });
+  return id;
 }
 
 /** The details of the film with the most of what `need` names (`lib/detail-content.js`). */
@@ -2805,6 +2806,11 @@ export async function navSearchReturn() {
 /** details -> OK on default Play/Resume button -> playback begins. */
 export async function startPlayback(ctx) {
   await navMovieDetails(ctx);
+  await pressPlayButton();
+}
+
+/** The details of a film, open -> OK on its default Play/Resume button. */
+async function pressPlayButton() {
   // The title label renders before the button row is interactive; wait until
   // focus actually lands inside the details button group (Play or Resume,
   // depending on watch state) before pressing OK, else the press lands too
@@ -2835,8 +2841,14 @@ export function seekLanded(position, target) {
   );
 }
 
+/** The hero's playback -> paused at `ctx.seekSeconds` with the controls up (`pauseAt`). */
+export async function navOsd(ctx) {
+  await startPlayback(ctx);
+  await pauseAt(ctx?.heroId, ctx?.seekSeconds);
+}
+
 /**
- * Playback -> paused OSD overlay at the target position. OSD only appears
+ * Playback of `itemId` -> paused OSD overlay at `seconds`. OSD only appears
  * once the player reaches a playable state (`stateAllowsOSD`), so we wait for it,
  * hide it, then press Play to pause and re-show it. A seek written while paused
  * rebuffers and resumes playback (`autoplayAfterSeek` defaults to true and the app
@@ -2845,10 +2857,9 @@ export function seekLanded(position, target) {
  * `OSD.inactiveCheck()` stops auto-hiding. The store orchestrator injects the
  * in-film backdrop after this returns.
  */
-export async function navOsd(ctx) {
-  await startPlayback(ctx);
+async function pauseAt(itemId, seconds) {
   // Confirm the player reached a playable state (OSD only shows when it has).
-  await waitOsdUp('osd visible', { itemId: ctx?.heroId });
+  await waitOsdUp('osd visible', { itemId });
   // Hide the OSD (focus -> player), then Play to PAUSE + re-show the OSD.
   await press(ecp.Key.Back);
   await waitFor('#osd.visible', (v) => v === false, { timeout: 8000, label: 'osd hidden' });
@@ -2857,24 +2868,24 @@ export async function navOsd(ctx) {
     timeout: 15000,
     interval: 500,
     label: 'player paused (first Play)',
-    read: readPlayer(ctx?.heroId),
+    read: readPlayer(itemId),
   });
-  if (ctx?.heroId) {
+  if (itemId) {
     // Seek the player (found by its id == the item id) to the exact target.
-    await odc.setValue({ base: 'scene', keyPath: `#${ctx.heroId}.seek`, value: ctx.seekSeconds });
+    await odc.setValue({ base: 'scene', keyPath: `#${itemId}.seek`, value: seconds });
     // The seek rebuffers and resumes; the player was paused, so `playing` can only come from it.
     await waitFor('state', (v) => v === 'playing', {
       timeout: 30000,
       interval: 500,
       label: 'player resumed after seek',
-      read: readPlayer(ctx.heroId),
+      read: readPlayer(itemId),
     });
-    const position = await readPlayer(ctx.heroId)('position');
-    if (!seekLanded(position, ctx.seekSeconds)) {
+    const position = await readPlayer(itemId)('position');
+    if (!seekLanded(position, seconds)) {
       // eslint-disable-next-line no-restricted-syntax -- a fail-fast naming its cause, not a timeout
       throw new Error(
-        `navOsd: player position ${position} after the seek is not within ` +
-          `${SEEK_EARLY_LIMIT_S} s before or 5 s after the target ${ctx.seekSeconds}`,
+        `pauseAt: player position ${position} after the seek is not within ` +
+          `${SEEK_EARLY_LIMIT_S} s before or 5 s after the target ${seconds}`,
       );
     }
     await press(ecp.Key.Play); // pause again, OSD up
@@ -2882,7 +2893,7 @@ export async function navOsd(ctx) {
       timeout: 15000,
       interval: 500,
       label: 'player paused (after seek)',
-      read: readPlayer(ctx.heroId),
+      read: readPlayer(itemId),
     });
   }
   await waitFor('#osd.visible', (v) => v === true, {
@@ -2891,6 +2902,39 @@ export async function navOsd(ctx) {
     label: 'osd visible (paused)',
   });
 }
+
+/**
+ * The film with the most of what `need` names, played and paused `seconds` in, with the controls
+ * up and focus on their button `buttonId`.
+ */
+async function navPausedFilm(ctx, { need, seconds }, buttonId) {
+  const id = await navFilmWith(ctx, need);
+  await pressPlayButton();
+  await pauseAt(id, seconds);
+  await walkToOsdButton(buttonId, `the ${buttonId} button`);
+}
+
+/** The nav to the list the player's button `buttonId` opens, over the film `shot` pauses. */
+export const navPlayerList = (shot, buttonId) => async (ctx) => {
+  await navPausedFilm(ctx, shot, buttonId);
+  await press(ecp.Key.Ok);
+  await waitFocusInside('#optionList', {
+    label: `the list of ${buttonId}: focused`,
+    timeout: 10000,
+  });
+  await waitImagesPainted(`the list of ${buttonId}`);
+};
+
+/** The nav to the Playback Info report, over the film `shot` pauses. */
+export const navPlaybackInfo = (shot) => async (ctx) => {
+  await navPausedFilm(ctx, shot, 'showVideoInfoPopup');
+  await press(ecp.Key.Ok);
+  await waitFor('#jrDialog.sections', (sections) => sections?.length > 0, {
+    label: 'the Playback Info report',
+    timeout: 20000,
+  });
+  await waitImagesPainted('the Playback Info report');
+};
 
 /**
  * Playback -> trickplay seek strip on the target. The scrubber + position/remaining

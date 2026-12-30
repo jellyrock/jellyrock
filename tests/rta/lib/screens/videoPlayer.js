@@ -176,6 +176,26 @@ export const videoPlayer = Object.freeze({
   scrubIs: (itemId, visible) =>
     fieldFrom('trickPlayBar.visible', (value) => value === visible, readPlayer(itemId)),
   videoIdIs: (itemId, predicate) => fieldFrom('videoId', predicate, readPlayer(itemId)),
+  /** The version playing, by its media source id. */
+  sourceIs: (itemId, predicate) => fieldFrom('mediaSourceId', predicate, readPlayer(itemId)),
+  /** The address of the stream playing. */
+  contentUrlIs: (itemId, predicate) =>
+    fieldFrom('content.url', (url) => predicate(url ?? ''), readPlayer(itemId)),
+  /** The reload a pick starts has its stream: the player no longer waits for the server's answer. */
+  reloaded: (itemId) =>
+    fieldFrom('isReloading', (reloading) => reloading === false, readPlayer(itemId)),
+  /** The address of the subtitle the app chose, '' with none. */
+  subtitleUrlIs: (itemId, predicate) =>
+    fieldFrom('subtitleTrack', (url) => predicate(url ?? ''), readPlayer(itemId)),
+  /** The address of the subtitle track the Roku itself is playing. */
+  rokuSubtitleIs: (itemId, predicate) =>
+    fieldFrom('currentSubtitleTrack', (url) => predicate(url ?? ''), readPlayer(itemId)),
+  /** The first line of a subtitle the app draws itself (`CaptionRenderer`). */
+  drawnSubtitle: (predicate) => fieldIs('#captionGroup.1.0.text', predicate, { from: 'scene' }),
+  drawnSubtitleFont: () => getVal('#captionGroup.1.0.font.uri'),
+  /** Whether the app may draw subtitles over the video now. */
+  subtitlesDrawn: (drawn) =>
+    fieldIs('#captionGroup.visible', (visible) => visible === drawn, { from: 'scene' }),
   playSessionIs: (itemId, predicate) => fieldFrom('PlaySessionId', predicate, readPlayer(itemId)),
   nextEpisodeShowing: (itemId) =>
     fieldFrom('#nextEpisodeNotification.state', (value) => value === 'showing', readPlayer(itemId)),

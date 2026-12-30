@@ -574,6 +574,25 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // VideoPlayerView.onVideoContentLoaded sets it once per load from the server's answer, so a
   // value holds until the next load: terminal. Read 2026-11-02.
   'PlaySessionId',
+  // The player's version, stream address and chosen subtitle, read off it by id
+  // (player-lists.spec.js). A pick in PlayerHostView or VideoPlayerView.onVideoContentLoaded writes
+  // each, and nothing else does until the next pick or load: terminal. Read 2026-12-30.
+  'mediaSourceId',
+  'content.url',
+  'subtitleTrack',
+  // Set true by VideoPlayerView.reloadInPlace in the same observer chain as the pick, and false
+  // once the load's answer is in, where it stays until the next reload: terminal for a wait that
+  // comes after the picked version is read. Read 2026-12-30.
+  'isReloading',
+  // Roku's own field: the track its player shows, which holds until another is chosen. Terminal.
+  // Seen on a Stick 4K and a Stick 3600X 2026-12-30.
+  'currentSubtitleTrack',
+  // The first line CaptionRenderer.updateCaption() draws. It holds for as long as the subtitle
+  // file shows the line, seconds, and the next line fills it again: recurrent. Read 2026-12-30.
+  '#captionGroup.1.0.text',
+  // VideoPlayerView.toggleCaption() writes it from the caption mode, so it holds until the next
+  // subtitle pick: terminal. Read 2026-12-30.
+  '#captionGroup.visible',
   // The app's session on the server, read over REST (playback-check-in.spec.js). Jellyfin 12.4
   // writes `PlayState.IsPaused` only from a report (SessionManager.UpdateNowPlayingItem), so
   // while the player stays paused and keeps reporting it stays true: terminal. And
