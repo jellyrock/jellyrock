@@ -42,7 +42,7 @@ Press **Back** to return from the details to the guide.
 
 While a channel plays:
 
-- Press **Up** or **Down** to show the player controls. The program airing now and the channel number appear at the top.
+- Press **Up** or **Down** to show the player controls. The program airing now and the channel number appear above the buttons.
 - The controls' previous and next buttons change the channel, in channel-number order. Past the last channel you come back around to the first.
 - If you pause or go back, **LIVE** in the controls takes you back to the live broadcast. It is grayed out while you're watching live.
 

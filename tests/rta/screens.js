@@ -38,9 +38,11 @@
  *           place inside its group is its place in `SCREENS`.
  *      - caption: the gallery's label and the images' alt text; it reads on its own.
  *           Every `eligible` screen needs both.
- *      - backdrop: inject the in-film frame behind the OSD (store only)
+ *      - backdrop: inject a film frame behind the OSD (store only): `true` for the hero at its
+ *           seek position, or `{ film, seconds }`.
  *      - scope: 'shared' => language-agnostic; captured once, copied to all locales
  */
+import { odc } from 'roku-test-automation';
 import {
   waitFor,
   waitHome,
@@ -48,6 +50,7 @@ import {
   getActiveVal,
   getActiveVals,
   getVal,
+  getVals,
   homeListId,
   homeRow,
   readHomeRows,
@@ -100,6 +103,8 @@ import {
   recordingsInProgress,
   seriesOnNow,
   seriesToRecord,
+  seriesToWatch,
+  stoppingChannel,
   voiceMatches,
 } from './lib/live-tv.js';
 import {
@@ -124,6 +129,10 @@ import {
   navGuideFavorites,
   navGuideVoiceSearch,
   navChannelPage,
+  navLivePlayer,
+  navLiveChangeChannel,
+  navLiveBehind,
+  navLiveChannelStopped,
   navProgramPage,
   navRecordingPage,
   navHomeRow,
@@ -557,6 +566,28 @@ async function assertChannelPage(ctx) {
   if (number !== `CH ${channel.ChannelNumber}` || !onNow.includes(program) || watch !== 'Watch')
     await mismatch("the channel's page", { number, program, watch, onNow });
   return assertChannelPrograms(ctx, id);
+}
+
+/** The controls show the number and name of the channel playing, and the program on now. */
+async function assertLivePlayer(ctx) {
+  const { value: playing } = await odc.callFunc({
+    base: 'global',
+    keyPath: 'queueManager',
+    funcName: 'getCurrentItem',
+  });
+  const [title, number] = await getVals(['#osd.#videoTitle.text', '#osd.#channelNumber.text']);
+  const channel = (await channels(ctx.session)).find(({ Id }) => Id === playing.id);
+  const expected = `CH ${channel.ChannelNumber} - ${channel.Name}`;
+  const onNow = (await programsOn(ctx.session, { channelId: channel.Id })).map(({ Name }) => Name);
+  if (number !== expected || !onNow.includes(title))
+    await mismatch("the player's controls", { title, onNow, number, expected });
+}
+
+/** `liveChannelStopped`: the message says the stream stopped (ErrorPlaybackCauseLiveStreamStopped). */
+async function assertChannelStopped() {
+  const [title, message] = await getVals(['#jrDialog.title', '#jrDialog.message']);
+  if (title !== 'Error During Playback' || !message?.startsWith("This channel's stream stopped."))
+    await mismatch('the message about the channel', { title, message });
 }
 
 /** `programPage`: its channel, its times, Go to Channel, and what else the channel shows. */
@@ -1073,6 +1104,27 @@ const SERIES_ON_NOW = {
   reason: 'no channel has a series on now',
 };
 
+/** A series must be on now, on a channel that keeps playing. */
+const SERIES_TO_WATCH = {
+  probe: async (ctx) => (await seriesToWatch(ctx.session)) !== null,
+  reason: 'no channel that keeps playing has a series on now',
+};
+
+/** Changing the channel needs a second one that keeps playing. */
+const CHANNELS_TO_CHANGE = {
+  probe: async ({ session }) => {
+    const stops = await stoppingChannel(session);
+    return (await channels(session)).filter(({ Id }) => Id !== stops?.Id).length > 1;
+  },
+  reason: 'the server has no two channels that keep playing',
+};
+
+/** A channel must stop sending video. */
+const CHANNEL_THAT_STOPS = {
+  probe: async (ctx) => (await stoppingChannel(ctx.session)) !== null,
+  reason: 'no channel on the server stops sending video',
+};
+
 /** A series must be on that no other run on this server is recording. */
 const SERIES_TO_RECORD = {
   probe: async (ctx) => (await seriesToRecord(ctx.admin)) !== null,
@@ -1209,6 +1261,9 @@ export async function firstUnmetRequirement(screen, ctx) {
   }
   return null;
 }
+
+/** What the test server's channels play, for the picture behind the live player's controls. */
+const channelFrame = (seconds) => ({ film: 'Big Buck Bunny', seconds });
 
 /** The gallery's sections, in order. A screen's `capture.group` is one of these ids. */
 export const GROUPS = [
@@ -1661,6 +1716,53 @@ export const SCREENS = [
     requires: SERIES_ON_NOW,
     assert: assertChannelPage,
   }),
+  {
+    ...vw('livePlayer', navLivePlayer, 'livetv', 'channels', {
+      requires: SERIES_TO_WATCH,
+      assert: assertLivePlayer,
+    }),
+    capture: {
+      eligible: true,
+      backdrop: channelFrame(150),
+      group: 'live-tv',
+      caption: 'Watching a live channel',
+    },
+  },
+  {
+    ...vw('liveChangeChannel', navLiveChangeChannel, 'livetv', 'channels', {
+      requires: [SERIES_TO_WATCH, CHANNELS_TO_CHANGE],
+      assert: assertLivePlayer,
+    }),
+    capture: {
+      eligible: true,
+      backdrop: channelFrame(340),
+      group: 'live-tv',
+      caption: 'Changing the channel',
+    },
+  },
+  {
+    ...vw('liveBehind', navLiveBehind, 'livetv', 'channels', {
+      requires: SERIES_TO_WATCH,
+      assert: assertLivePlayer,
+    }),
+    capture: {
+      eligible: true,
+      backdrop: channelFrame(290),
+      group: 'live-tv',
+      caption: 'Going back to live',
+    },
+  },
+  {
+    ...vw('liveChannelStopped', navLiveChannelStopped, 'livetv', 'channels', {
+      requires: CHANNEL_THAT_STOPS,
+      assert: assertChannelStopped,
+    }),
+    capture: {
+      eligible: true,
+      group: 'live-tv',
+      caption: 'A channel that stopped',
+    },
+  },
   {
     name: 'programPage',
     state: 'home',
