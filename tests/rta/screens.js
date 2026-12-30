@@ -63,8 +63,8 @@ import {
   favoriteIds,
   firstVideoFolder,
   getUserData,
-  markUnplayed,
   postJson,
+  restoreUserData,
   favoritesFixtureIds,
   deleteRequest,
   genreItemNames,
@@ -888,14 +888,7 @@ async function saveHeroState(ctx) {
 /** Put back the state `saveHeroState` found; a restore that fails keeps it for the next try. */
 async function restoreHeroState(ctx) {
   if (!resumeFound) return;
-  const { heroId, PlaybackPositionTicks, Played, PlayCount, LastPlayedDate } = resumeFound;
-  // The server ignores a null date on a post, so only a mark-unplayed clears one playback set.
-  if (LastPlayedDate === null) await markUnplayed(ctx.session, heroId);
-  await setPlaybackPosition(ctx.session, heroId, PlaybackPositionTicks, {
-    played: Played,
-    playCount: PlayCount,
-    lastPlayedDate: LastPlayedDate,
-  });
+  await restoreUserData(ctx.session, resumeFound.heroId, resumeFound);
   resumeFound = null;
 }
 

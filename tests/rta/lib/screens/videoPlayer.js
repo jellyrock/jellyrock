@@ -156,6 +156,17 @@ const behindLive = (itemId, predicate) =>
       ),
   );
 
+/**
+ * The time the scrub bar points at, in seconds. Roku's bar keeps it in its own label, the one
+ * the app reads (`TRICKPLAYBAR_POSITION_LABEL_INDEX` in `VideoPlayerView.bs`).
+ */
+async function scrubSeconds(itemId) {
+  const { time } = await read({ time: `#${itemId}.trickPlayBar.8.text` }, { from: 'scene' });
+  // eslint-disable-next-line no-restricted-syntax -- a fail-fast that names its cause
+  if (!/^(\d+:)+\d+$/.test(time ?? '')) throw new Error(`the scrub bar shows no time: ${time}`);
+  return time.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+}
+
 /** Whether the OSD has the button `buttonId`: it drops a button it has nothing to show. */
 const hasOsdButton = async (buttonId) => (await getVal(`#${buttonId}.id`)) === buttonId;
 
@@ -234,7 +245,11 @@ export const videoPlayer = Object.freeze({
     );
     return { rows, titles };
   },
-  openScrub: (itemId) => openTrickPlayBar(itemId),
+  /** Step the scrub bar three times, ahead or, with `Key.Left`, back. */
+  openScrub: (itemId, key) => openTrickPlayBar(itemId, key),
+  scrubSeconds,
+  osdLogoIs: (itemId, status) =>
+    fieldFrom('#osd.#videoLogo.loadStatus', (v) => v === status, readPlayer(itemId)),
   itemField: (itemId, keyPath) => readPlayer(itemId)(keyPath),
   mediaPlaying: waitMediaPlaying,
   submitScrub,

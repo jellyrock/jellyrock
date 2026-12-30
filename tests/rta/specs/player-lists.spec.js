@@ -13,7 +13,7 @@ import {
   getUserData,
   libraryIdFor,
   markUnplayed,
-  setPlaybackPosition,
+  restoreUserData,
   tokenHeader,
 } from '../lib/jellyfin.js';
 import { home, listDialog, overlayDialog, videoPlayer } from '../lib/screens/index.js';
@@ -38,15 +38,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const [id, { PlaybackPositionTicks, Played, PlayCount, LastPlayedDate }] of found) {
-    // The server ignores a null date on a post, so only a mark-unplayed clears one playback set
-    if (LastPlayedDate === null) await markUnplayed(session, id);
-    await setPlaybackPosition(session, id, PlaybackPositionTicks, {
-      played: Played,
-      playCount: PlayCount,
-      lastPlayedDate: LastPlayedDate,
-    });
-  }
+  for (const [id, state] of found) await restoreUserData(session, id, state);
 });
 
 /** Clear the watch state of `id`, so it plays from the start, and keep what it had for the end. */
