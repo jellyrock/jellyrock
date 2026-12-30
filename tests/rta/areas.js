@@ -3,6 +3,7 @@ const syncPlay = [
   'syncplay-correction',
   'syncplay-menu',
   'syncplay-reload',
+  'syncplay-stand-down',
   'syncplay-wait',
 ];
 
