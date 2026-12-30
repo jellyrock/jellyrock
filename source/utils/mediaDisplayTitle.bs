@@ -207,71 +207,100 @@ function formatVideoRangeLabel(stream as object) as string
   return stream.VideoRangeType
 end function
 
+' audioLabelParts: What an audio stream says about itself, as the pieces its labels are
+' built from: the full language name ("" for none, "und" or "zxx"), then the codec
+' uppercased and the channel layout as `formats`, and the flags. The channel layout is the
+' server's, or is worked out from the channel count when the server sends none.
+'
+' @param {object} stream - Audio MediaStream object from Jellyfin API
+' @returns {object} - { language as string, formats as roArray of string, flags as roArray of string }
+function audioLabelParts(stream as object) as object
+  parts = { language: "", formats: [], flags: [] }
+  if not isValid(stream) then return parts
+
+  if isValid(stream.Language) and stream.Language <> ""
+    parts.language = resolveLanguageName(stream.Language)
+  end if
+  if isValid(stream.Codec) and stream.Codec <> ""
+    parts.formats.push(UCase(stream.Codec))
+  end if
+
+  if isValid(stream.ChannelLayout) and stream.ChannelLayout <> ""
+    parts.formats.push(stream.ChannelLayout)
+  else if isValid(stream.Channels)
+    parts.formats.push(formatAudioChannels(stream.Channels))
+  end if
+
+  ' Translated: this string is shown to the user, and a hard-coded English word is a bug
+  ' in every locale but one.
+  if isValid(stream.IsDefault) and stream.IsDefault = true
+    parts.flags.push(translate(translationKeys.LabelDefault))
+  end if
+
+  return parts
+end function
+
 ' formatAudioDisplayTitle: Build a display title for an audio stream
 ' Format: "Language CODEC CHANNELS" or "Language CODEC CHANNELS (Default)"
 '
 ' @param {object} stream - Audio MediaStream object from Jellyfin API
 ' @returns {string} - Formatted display title (for example "English AAC 2.0 (Default)") or "N/A" if insufficient data
 function formatAudioDisplayTitle(stream as object) as string
-  if not isValid(stream) then return "N/A"
-
-  parts = []
-
-  ' 1. Language (full name from ISO 639-2 code; omitted for "und"/Undefined)
-  if isValid(stream.Language) and stream.Language <> ""
-    langName = resolveLanguageName(stream.Language)
-    if langName <> "" then parts.push(langName)
-  end if
-
-  ' 2. Codec (uppercase)
-  if isValid(stream.Codec) and stream.Codec <> ""
-    parts.push(UCase(stream.Codec))
-  end if
-
-  ' 3. Channel layout (prefer ChannelLayout from server, fall back to computing from Channels)
-  channelLabel = ""
-  if isValid(stream.ChannelLayout) and stream.ChannelLayout <> ""
-    channelLabel = stream.ChannelLayout
-  else if isValid(stream.Channels)
-    channelLabel = formatAudioChannels(stream.Channels)
-  end if
-  if channelLabel <> ""
-    parts.push(channelLabel)
-  end if
-
-  ' If no parts could be assembled, return "N/A"
-  if parts.count() = 0 then return "N/A"
-
-  result = parts.join(" ")
-
-  ' 4. Default suffix. Translated: this string is shown to the user, and a
-  ' hard-coded English word is a bug in every locale but one: it left a French
-  ' or German user reading their own language everywhere except this one word.
-  if isValid(stream.IsDefault) and stream.IsDefault = true
-    result = result + " (" + translate(translationKeys.LabelDefault) + ")"
-  end if
-
+  result = joinTrackLabelParts(audioLabelParts(stream))
+  if result = "" then return "N/A"
   return result
+end function
+
+' audioTrackEntries: The rows of an audio list. The details-screen dropdown and the playback
+' picker both use it, so the same track reads the same on both.
+'
+' With several tracks, a track's own Title leads as it does for subtitles (see
+' titledTrackLabel()), because it is often the only thing that tells a commentary from the
+' main track: both can be "English AAC stereo". With one track there is nothing to tell
+' apart, and the Title is often only a line the encoder left ("ISO Media file produced by
+' Google Inc."), so it is left out.
+'
+' @param {object} streams - MediaStreams array (mixed types; audio is picked out)
+' @returns {object} array of { index, title } in server order, without a stream that has no index
+function audioTrackEntries(streams as object) as object
+  entries = []
+  if not isValid(streams) then return entries
+
+  audio = []
+  for each stream in streams
+    if isValid(stream) and isValid(stream.Type) and LCase(stream.Type) = "audio" and isValid(stream.index)
+      audio.push(stream)
+    end if
+  end for
+
+  for each stream in audio
+    title = ""
+    if audio.count() > 1 then title = titledTrackLabel(stream.Title, audioLabelParts(stream))
+    if title = "" then title = formatAudioDisplayTitle(stream)
+    entries.push({ index: stream.index, title: title })
+  end for
+
+  return entries
 end function
 
 ' subtitleLabelParts: What a subtitle stream says about itself, as the pieces its
 ' labels are built from: the full language name ("" for none, "und" or "zxx"), the codec
-' uppercased ("" for none), and the flags in display order. Hearing-impaired leads
-' because it changes what the track IS rather than when it plays; Forced takes
+' uppercased as `formats` (empty for none), and the flags in display order. Hearing-impaired
+' leads because it changes what the track IS rather than when it plays; Forced takes
 ' precedence over Default if both are set.
 '
 ' @param {object} stream - Subtitle MediaStream object from Jellyfin API
 ' @param {object} [cache=invalid] - translateCached() batch cache, for a caller labeling many tracks
-' @returns {object} - { language as string, codec as string, flags as roArray of string }
+' @returns {object} - { language as string, formats as roArray of string, flags as roArray of string }
 function subtitleLabelParts(stream as object, cache = invalid as dynamic) as object
-  parts = { language: "", codec: "", flags: [] }
+  parts = { language: "", formats: [], flags: [] }
   if not isValid(stream) then return parts
 
   if isValid(stream.Language) and stream.Language <> ""
     parts.language = resolveLanguageName(stream.Language, cache)
   end if
   if isValid(stream.Codec) and stream.Codec <> ""
-    parts.codec = UCase(stream.Codec)
+    parts.formats.push(UCase(stream.Codec))
   end if
 
   if isValid(stream.IsHearingImpaired) and stream.IsHearingImpaired = true
@@ -286,18 +315,54 @@ function subtitleLabelParts(stream as object, cache = invalid as dynamic) as obj
   return parts
 end function
 
-' joinSubtitleLabelParts: "Language CODEC (flag, flag)", leaving out whatever is
-' empty. "" when there is no language and no codec, whatever the flags: a flag
-' alone does not say which track it is.
-function joinSubtitleLabelParts(language as string, codec as string, flags as object) as string
+' joinTrackLabelParts: "Language CODEC (flag, flag)", leaving out whatever is empty. ""
+' when there is no language and no format, whatever the flags: a flag alone does not say
+' which track it is.
+'
+' @param {object} parts - audioLabelParts() or subtitleLabelParts()
+function joinTrackLabelParts(parts as object) as string
   words = []
-  if language <> "" then words.push(language)
-  if codec <> "" then words.push(codec)
+  if parts.language <> "" then words.push(parts.language)
+  for each format in parts.formats
+    if format <> "" then words.push(format)
+  end for
   if words.count() = 0 then return ""
 
   result = words.join(" ")
-  if flags.count() > 0 then result = result + " (" + flags.join(", ") + ")"
+  if parts.flags.count() > 0 then result = result + " (" + parts.flags.join(", ") + ")"
   return result
+end function
+
+' titledTrackLabel: The label of a track that has a Title of its own: the Title, then each
+' part it does not already say. This is the server's own DisplayTitle rule, minus its
+' "Undefined" placeholder. A Title that names the language stands in for it, so the format
+' follows with a space ("English (SDH) SUBRIP"); otherwise " · " separates the two
+' ("Director commentary · English AAC stereo").
+'
+' @param {dynamic} streamTitle - the stream's Title, or invalid
+' @param {object} parts - audioLabelParts() or subtitleLabelParts()
+' @returns {string} - the label, or "" when the Title is missing or blank
+function titledTrackLabel(streamTitle as dynamic, parts as object) as string
+  if not isValidAndNotEmpty(streamTitle) then return ""
+  title = toString(streamTitle).Trim()
+  if title = "" then return ""
+
+  lowerTitle = LCase(title)
+  titleNamesLanguage = parts.language <> "" and inStr(1, lowerTitle, LCase(parts.language)) > 0
+  unsaid = { language: parts.language, formats: [], flags: [] }
+  if titleNamesLanguage then unsaid.language = ""
+  for each format in parts.formats
+    if inStr(1, lowerTitle, LCase(format)) = 0 then unsaid.formats.push(format)
+  end for
+  for each flag in parts.flags
+    if inStr(1, lowerTitle, LCase(flag)) = 0 then unsaid.flags.push(flag)
+  end for
+
+  rest = joinTrackLabelParts(unsaid)
+  if rest <> "" and titleNamesLanguage then return title + " " + rest
+  if rest <> "" then return title + " · " + rest
+  if unsaid.flags.count() > 0 then return title + " (" + unsaid.flags.join(", ") + ")"
+  return title
 end function
 
 ' formatSubtitleDisplayTitle: Build a display title for a subtitle stream
@@ -311,8 +376,7 @@ end function
 ' @param {object} [cache=invalid] - translateCached() batch cache, for a caller labeling many tracks
 ' @returns {string} - Formatted display title (for example "English SUBRIP (Forced)") or "N/A" if insufficient data
 function formatSubtitleDisplayTitle(stream as object, cache = invalid as dynamic) as string
-  parts = subtitleLabelParts(stream, cache)
-  result = joinSubtitleLabelParts(parts.language, parts.codec, parts.flags)
+  result = joinTrackLabelParts(subtitleLabelParts(stream, cache))
   if result = "" then return "N/A"
   return result
 end function
@@ -325,10 +389,7 @@ end function
 ' A track's own Title leads when it has one, because it is often the only thing
 ' telling two tracks apart: "Spanish (Latin America)" and "Spanish (Spain)" are both
 ' "Spanish SUBRIP" by language and codec, as are a "Signs" track and a full one.
-' This is the server's own DisplayTitle rule, minus its "Undefined" placeholder:
-' the Title, then each part it does not already say. A Title that names the language
-' stands in for it, so the codec follows with a space ("English (SDH) SUBRIP");
-' otherwise " · " separates the two ("SDH · English SUBRIP (Hearing impaired)").
+' titledTrackLabel() has the rule, which audio lists share.
 '
 ' A file kept outside the video gets a marker. "External" is the word Jellyfin and
 ' the playback report use for it, and it covers a download and a file placed by hand
@@ -343,35 +404,8 @@ function formatSubtitleTrackLabel(stream as object, markExternal = true as boole
   if not isValid(stream) then return "N/A"
 
   parts = subtitleLabelParts(stream, cache)
-  title = ""
-  if isValidAndNotEmpty(stream.Title) then title = toString(stream.Title).Trim()
-
-  if title = ""
-    label = joinSubtitleLabelParts(parts.language, parts.codec, parts.flags)
-  else
-    lowerTitle = LCase(title)
-    titleNamesLanguage = parts.language <> "" and inStr(1, lowerTitle, LCase(parts.language)) > 0
-    language = parts.language
-    if titleNamesLanguage then language = ""
-    codec = parts.codec
-    if codec <> "" and inStr(1, lowerTitle, LCase(codec)) > 0 then codec = ""
-    flags = []
-    for each flag in parts.flags
-      if inStr(1, lowerTitle, LCase(flag)) = 0 then flags.push(flag)
-    end for
-
-    rest = joinSubtitleLabelParts(language, codec, flags)
-    if rest <> "" and titleNamesLanguage
-      label = title + " " + rest
-    else if rest <> ""
-      label = title + " · " + rest
-    else if flags.count() > 0
-      label = title + " (" + flags.join(", ") + ")"
-    else
-      label = title
-    end if
-  end if
-
+  label = titledTrackLabel(stream.Title, parts)
+  if label = "" then label = joinTrackLabelParts(parts)
   if label = "" and isValidAndNotEmpty(stream.DisplayTitle) then label = toString(stream.DisplayTitle)
   if label = "" then return "N/A"
   if markExternal and stream.IsExternal = true then label = label + "  ·  " + translateCached(translationKeys.LabelExternalSubtitle, cache)

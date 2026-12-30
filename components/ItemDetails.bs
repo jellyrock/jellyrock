@@ -3844,12 +3844,8 @@ end function
 ' that selectedAudioStreamIndex is an integer spanning all stream types.
 function buildAudioDropdownItems(streams as object) as object
   items = []
-  if not isValid(streams) then return items
-
-  for each stream in streams
-    if isValid(stream) and isValid(stream.Type) and LCase(stream.Type) = "audio" and isValid(stream.index)
-      items.push({ id: str(stream.index).trim(), title: formatAudioDisplayTitle(stream) })
-    end if
+  for each entry in audioTrackEntries(streams)
+    items.push({ id: str(entry.index).trim(), title: entry.title })
   end for
   return items
 end function

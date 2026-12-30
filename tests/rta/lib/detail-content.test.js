@@ -11,6 +11,7 @@ import {
   hasTrailer,
   showWithMostSeasons,
   TRACK_LISTS,
+  namedAudioTracks,
 } from './detail-content.js';
 
 vi.mock('./jellyfin.js', () => ({
@@ -42,13 +43,21 @@ describe('filmIndexWith', () => {
   it('counts one version, track, chapter or part as none', () => {
     const one = {
       MediaSources: [{}],
-      MediaStreams: [{ Type: 'Audio' }, { Type: 'Subtitle' }],
+      MediaStreams: [{ Type: 'Audio', Title: 'English' }, { Type: 'Subtitle' }],
       Chapters: [{}],
       PartCount: 1,
     };
-    for (const need of ['versions', 'audioTracks', 'subtitles', 'chapters', 'parts']) {
+    for (const need of ['versions', 'namedAudioTracks', 'subtitles', 'chapters', 'parts']) {
       expect(filmIndexWith([one], need), need).toBe(-1);
     }
+  });
+
+  it('counts audio tracks only on a film where one has a name', () => {
+    const audio = (...titles) => ({
+      MediaStreams: titles.map((Title) => ({ Type: 'Audio', Title })),
+    });
+    const films = [audio(null, '  ', undefined), audio('Commentary', null)];
+    expect(filmIndexWith(films, 'namedAudioTracks')).toBe(1);
   });
 });
 
@@ -120,5 +129,19 @@ describe('TRACK_LISTS', () => {
     expect(await TRACK_LISTS.videoDropdown(session, 'f')).toEqual(['v1', 'v2']);
     expect(await TRACK_LISTS.audioDropdown(session, 'f', 'v2')).toEqual(['3']);
     expect(await TRACK_LISTS.subtitleDropdown(session, 'f', 'v2')).toEqual(['-1', '4']);
+  });
+
+  it('names the audio tracks of that version that have a name of their own', async () => {
+    const audio = (Index, Title) => ({ ...stream('Audio', Index), Title });
+    const v2 = {
+      Id: 'v2',
+      MediaStreams: [
+        audio(1),
+        audio(2, ' Commentary '),
+        { ...stream('Subtitle', 3), Title: 'SDH' },
+      ],
+    };
+    getJson.mockResolvedValue({ MediaSources: [versions[0], v2] });
+    expect(await namedAudioTracks(session, 'f', 'v2')).toEqual([{ id: '2', name: 'Commentary' }]);
   });
 });
