@@ -55,6 +55,7 @@
     [
       tests/source/unit/components/video/OSD.spec.bs,
       tests/source/unit/components/video/OSDVersionLabel.spec.bs,
+      tests/source/unit/utils/runTimeText.spec.bs,
     ]
   rta:
     owed: No test checks the text, only the screen capture shows it

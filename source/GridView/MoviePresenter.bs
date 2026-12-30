@@ -15,6 +15,7 @@ import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/utils/languageFilters.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/ratingsDisplay.bs"
+import "pkg:/source/utils/runTimeText.bs"
 import "pkg:/source/utils/tasks.bs"
 
 ' The presentation layout's grid starts here, and never moves: the panel above it fills
@@ -300,10 +301,10 @@ class MoviePresenter extends GridPresenterBase
         end if
       end if
 
-      if item.runTimeTicks > 0
-        runtime = int(item.runTimeTicks / 600000000.0 + 0.5) ' Round to nearest minute
+      runtime = runTimeText.fromTicks(item.runTimeTicks)
+      if runtime <> ""
         runtimeNode = m.createInfoLabelNode("runtime")
-        runtimeNode.text = str(runtime).trim() + " " + translate(translationKeys.LabelMins)
+        runtimeNode.text = runtime
         m.displayInfoNode(movieInfoGroup, runtimeNode)
       end if
     end if

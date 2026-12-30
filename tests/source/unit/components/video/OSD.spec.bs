@@ -170,21 +170,21 @@ namespace tests
     @describe("Runtime computation")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
-    @it("computes runTimeMinutes from runTimeTicks")
+    @it("shows the length to the nearest minute, as the details screen does")
     function _()
-      ' 90 minutes = 90 * 60 * 10000000 = 54000000000
-      item = m.createItem({ id: "test-13", type: "Movie", runTimeTicks: 54000000000& })
+      ' 10:54, which cut to whole minutes would read 10
+      item = m.createItem({ id: "test-13", type: "Movie", runTimeTicks: 6540000000& })
       m.osd.itemData = item
 
-      m.assertEqual(m.osd.runTimeMinutes, 90)
+      m.assertEqual(m.osd.findNode("videoRunTime").text, "11 mins")
     end function
 
-    @it("sets runTimeMinutes=0 when runTimeTicks is 0")
+    @it("shows no length when runTimeTicks is 0")
     function _()
       item = m.createItem({ id: "test-14", type: "Movie" })
       m.osd.itemData = item
 
-      m.assertEqual(m.osd.runTimeMinutes, 0)
+      m.assertInvalid(m.osd.findNode("videoRunTime"))
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -256,15 +256,15 @@ namespace tests
       item.currentProgram = program
       m.osd.itemData = item
 
-      m.assertEqual(m.osd.runTimeMinutes, 162)
+      m.assertEqual(m.osd.findNode("videoRunTime").text, "162 mins")
     end function
 
-    @it("reports 0 runTimeMinutes when TvChannel has no currentProgram")
+    @it("shows no length when TvChannel has no currentProgram")
     function _()
       item = m.createItem({ id: "ch-5", type: "TvChannel" })
       m.osd.itemData = item
 
-      m.assertEqual(m.osd.runTimeMinutes, 0)
+      m.assertInvalid(m.osd.findNode("videoRunTime"))
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -279,13 +279,13 @@ namespace tests
       m.assertTrue(m.osd.hasChapters)
     end function
 
-    @it("computes runTimeMinutes from Recording runTimeTicks")
+    @it("shows the length of a Recording")
     function _()
       ' 45 minutes = 45 * 60 * 10000000 = 27000000000
       item = m.createItem({ id: "rec-2", type: "Recording", runTimeTicks: 27000000000& })
       m.osd.itemData = item
 
-      m.assertEqual(m.osd.runTimeMinutes, 45)
+      m.assertEqual(m.osd.findNode("videoRunTime").text, "45 mins")
     end function
 
     @it("sets numAudioStreams for Recording")
@@ -313,7 +313,7 @@ namespace tests
       item = m.createItem({ id: "rec-5", type: "Recording", runTimeTicks: 72000000000& })
       m.osd.itemData = item
 
-      m.assertEqual(m.osd.runTimeMinutes, 120)
+      m.assertEqual(m.osd.findNode("videoRunTime").text, "120 mins")
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

@@ -1,5 +1,6 @@
 import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/runTimeText.bs"
 import "pkg:/source/utils/skeleton.bs"
 import "pkg:/source/utils/translate.bs"
 
@@ -35,7 +36,7 @@ namespace itemSummary
       ' A movie, an episode, a video, a collection, a photo, a folder: what it has
       itemSummary.push(parts, itemSummary.year(item))
       itemSummary.push(parts, item.officialRating)
-      itemSummary.push(parts, itemSummary.runtime(item))
+      itemSummary.push(parts, runTimeText.fromTicks(item.runTimeTicks))
     end if
 
     summary.metadata = parts
@@ -62,14 +63,6 @@ namespace itemSummary
     if isValidAndNotEmpty(item.endDate) then return first + " - " + item.endDate.left(4)
     if textOrEmpty(item.status) = "Ended" then return first
     return first + " - " + translate(translationKeys.LabelPresent)
-  end function
-
-  ' The runtime in whole minutes, as the presentation layout writes it; "" for none.
-  function runtime(item as object) as string
-    if not isValid(item.runTimeTicks) or item.runTimeTicks <= 0 then return ""
-    minutes = int(item.runTimeTicks / 600000000.0 + 0.5)
-    if minutes <= 0 then return ""
-    return stri(minutes).trim() + " " + translate(translationKeys.LabelMins)
   end function
 
 end namespace
