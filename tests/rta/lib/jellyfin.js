@@ -1292,6 +1292,55 @@ export async function findEpisodeWithNext(session) {
 }
 
 /**
+ * The first intro the server serves in front of an item, as `{ id, runTimeSeconds }`, or
+ * `undefined` when it serves none (a server without an intros plugin). A caller skips on
+ * `undefined`. An intro with no known runtime throws, since a case cannot seek to its end.
+ */
+export async function introFor(session, itemId) {
+  const introsUrl = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}/Intros`;
+  const intros = (await getJson(introsUrl, tokenHeader(session.token)))?.Items ?? [];
+  const intro = intros[0];
+  if (!intro) return undefined;
+  if (!(intro.RunTimeTicks > 0)) {
+    throw new Error(
+      `intro ${intro.Id} from ${session.serverUrl} has no positive RunTimeTicks, so the case cannot seek it`,
+    );
+  }
+  return { id: intro.Id, runTimeSeconds: Math.floor(intro.RunTimeTicks / 10_000_000) };
+}
+
+/**
+ * An episode with a marked segment of one type (`Intro`, `Recap`, and so on), as
+ * `{ id, seriesName, startSeconds, endSeconds }`, or `null` when no episode the user can see
+ * has one. Found by capability, never by name, as `findEpisodeWithNext` is. Episodes are
+ * checked in SortName order and the first match wins, so the pick is stable on an unchanged
+ * library. A segment that starts at 0 is passed over: a case has to be watching before it.
+ */
+export async function findEpisodeWithSegment(session, type) {
+  const episodesUrl =
+    `${session.serverUrl}/Items?UserId=${session.userId}` +
+    `&IncludeItemTypes=Episode&Recursive=true&SortBy=SortName&SortOrder=Ascending&Limit=200`;
+  const episodes = (await getJson(episodesUrl, tokenHeader(session.token)))?.Items ?? [];
+
+  for (const episode of episodes) {
+    const segmentsUrl = `${session.serverUrl}/MediaSegments/${episode.Id}`;
+    const segments = (await getJson(segmentsUrl, tokenHeader(session.token)))?.Items ?? [];
+    const segment = segments.find(
+      (s) => s.Type === type && s.StartTicks > 0 && s.EndTicks > s.StartTicks,
+    );
+    if (segment) {
+      return {
+        id: episode.Id,
+        seriesName: episode.SeriesName,
+        startSeconds: segment.StartTicks / 10_000_000,
+        endSeconds: segment.EndTicks / 10_000_000,
+      };
+    }
+  }
+  return null;
+}
+
+/**
  * Is Quick Connect switched on for this server?
  *
  * `GET /QuickConnect/Enabled` returns a bare JSON boolean, and 404s on servers

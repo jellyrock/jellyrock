@@ -18,9 +18,8 @@ import { RTA_CONFIG } from '../config.js';
 import {
   authenticate,
   findEpisodeWithNext,
-  getJson,
+  introFor,
   setPlaybackPosition,
-  tokenHeader,
 } from '../lib/jellyfin.js';
 import { arrange, arrangeVideoSeek } from '../lib/arrange.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
@@ -101,21 +100,6 @@ async function seekIntroNearEnd(intro) {
     label: `intro playing before its seek (${episode.seriesName})`,
   });
   await arrangeVideoSeek(episode.id, intro.runTimeSeconds - SECONDS_BEFORE_END);
-}
-
-// The id and runtime in seconds of the first intro the server serves for an item, or undefined
-// when it serves none (the public demo has no Intros plugin).
-async function introFor(itemId) {
-  const introsUrl = `${session.serverUrl}/Users/${session.userId}/Items/${itemId}/Intros`;
-  const intros = (await getJson(introsUrl, tokenHeader(session.token)))?.Items ?? [];
-  const intro = intros[0];
-  if (!intro) return undefined;
-  if (!(intro.RunTimeTicks > 0)) {
-    throw new Error(
-      `intro ${intro.Id} from ${session.serverUrl} has no positive RunTimeTicks, so the case cannot seek it`,
-    );
-  }
-  return { id: intro.Id, runTimeSeconds: Math.floor(intro.RunTimeTicks / 10000000) };
 }
 
 // Starts Home with Cinema Mode on and the next episode queued, written live (ADR 0071), and
@@ -270,7 +254,7 @@ it('a remote Previous on Repeat All wraps from the first episode to the last', a
 // drops the slot). Needs a server whose Intros plugin answers for the episode; the public
 // demo does not, so the case skips there with the server named.
 it('an episode behind a Cinema Mode intro has no stale slot before it', async (testCtx) => {
-  const intro = await introFor(episode.id);
+  const intro = await introFor(session, episode.id);
   if (!intro) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
   // The advance case above leaves the episode with a resume position, so reset it first.
   await setPlaybackPosition(session, episode.id, 0);
@@ -335,7 +319,7 @@ it('an episode behind a Cinema Mode intro has no stale slot before it', async (t
 // while the tagged copy stayed behind it (QueueManager.advanceTo drops the slot on arrival).
 // Needs a server whose Intros plugin answers for the episode, so the case skips elsewhere.
 it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no slot before it', async (testCtx) => {
-  const intro = await introFor(episode.id);
+  const intro = await introFor(session, episode.id);
   if (!intro) testCtx.skip(`${session.serverUrl} serves no intro for the episode`);
   await setPlaybackPosition(session, episode.id, 0);
 

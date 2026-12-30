@@ -30,6 +30,7 @@ import {
   authenticateForPush,
   commandChannelAvailable,
   findEpisodeWithNext,
+  findEpisodeWithSegment,
   findMovie,
   filmWithTrailer,
   findVideo,
@@ -45,6 +46,7 @@ import {
   firstVideoFolder,
   scopesCollections,
   getUserData,
+  introFor,
   playOnSession,
   recentSearchTerms,
   requireHeroId,
@@ -605,6 +607,98 @@ describe('findEpisodeWithNext', () => {
     routes['/Shows/s1/'] = [500, {}];
 
     await expect(findEpisodeWithNext(session())).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('introFor', () => {
+  it("returns the first intro's id and whole-second runtime", async () => {
+    routes['/Users/u1/Items/e1/Intros'] = [
+      200,
+      {
+        Items: [
+          { Id: 'i1', RunTimeTicks: 735_000_000 },
+          { Id: 'i2', RunTimeTicks: 10 },
+        ],
+      },
+    ];
+
+    await expect(introFor(session(), 'e1')).resolves.toEqual({ id: 'i1', runTimeSeconds: 73 });
+  });
+
+  it('is undefined only when the server answered with no intro', async () => {
+    routes['/Users/u1/Items/e1/Intros'] = [200, { Items: [] }];
+
+    await expect(introFor(session(), 'e1')).resolves.toBeUndefined();
+  });
+
+  it('throws on an intro with no runtime, which a case could not seek', async () => {
+    routes['/Users/u1/Items/e1/Intros'] = [200, { Items: [{ Id: 'i1' }] }];
+
+    await expect(introFor(session(), 'e1')).rejects.toThrow('no positive RunTimeTicks');
+  });
+
+  it('throws when the request fails instead of reporting no intro', async () => {
+    routes['/Users/u1/Items/e1/Intros'] = [500, {}];
+
+    await expect(introFor(session(), 'e1')).rejects.toThrow(JellyfinRequestError);
+  });
+});
+
+describe('findEpisodeWithSegment', () => {
+  const episodes = {
+    Items: [
+      { Id: 'e1', SeriesName: 'No Marks' },
+      { Id: 'e2', SeriesName: 'Marked' },
+    ],
+  };
+
+  it('returns the first episode with a segment of that type, in seconds', async () => {
+    routes['/Items'] = [200, episodes];
+    routes['/MediaSegments/e1'] = [200, { Items: [] }];
+    routes['/MediaSegments/e2'] = [
+      200,
+      {
+        Items: [
+          { Type: 'Recap', StartTicks: 80_000_000, EndTicks: 180_000_000 },
+          { Type: 'Intro', StartTicks: 260_000_000, EndTicks: 365_000_000 },
+        ],
+      },
+    ];
+
+    await expect(findEpisodeWithSegment(session(), 'Intro')).resolves.toEqual({
+      id: 'e2',
+      seriesName: 'Marked',
+      startSeconds: 26,
+      endSeconds: 36.5,
+    });
+  });
+
+  it('passes over a segment that starts at 0 or has no length', async () => {
+    routes['/Items'] = [200, episodes];
+    routes['/MediaSegments/e1'] = [
+      200,
+      { Items: [{ Type: 'Intro', StartTicks: 0, EndTicks: 100_000_000 }] },
+    ];
+    routes['/MediaSegments/e2'] = [
+      200,
+      { Items: [{ Type: 'Intro', StartTicks: 50_000_000, EndTicks: 50_000_000 }] },
+    ];
+
+    await expect(findEpisodeWithSegment(session(), 'Intro')).resolves.toBeNull();
+  });
+
+  it('returns null only when the server answered and no episode has that type', async () => {
+    routes['/Items'] = [200, episodes];
+    routes['/MediaSegments/'] = [200, { Items: [{ Type: 'Outro', StartTicks: 10, EndTicks: 20 }] }];
+
+    await expect(findEpisodeWithSegment(session(), 'Intro')).resolves.toBeNull();
+  });
+
+  it('throws when a segment query fails instead of skipping that episode', async () => {
+    routes['/Items'] = [200, episodes];
+    routes['/MediaSegments/'] = [500, {}];
+
+    await expect(findEpisodeWithSegment(session(), 'Intro')).rejects.toThrow(JellyfinRequestError);
   });
 });
 
