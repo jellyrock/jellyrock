@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Load a video once when a group restarts it twice ([#1773](https://github.com/jellyrock/jellyrock/pull/1773)) by [@cewert](https://github.com/cewert)
 - (ui) Cut a long user name short when the menu appears ([#1772](https://github.com/jellyrock/jellyrock/pull/1772)) by [@cewert](https://github.com/cewert)
 - (live-tv) Filter the guide by voice, with readable messages ([#1769](https://github.com/jellyrock/jellyrock/pull/1769)) by [@cewert](https://github.com/cewert)
 - (playback) Stop transcodes left running after their stream ends ([#1766](https://github.com/jellyrock/jellyrock/pull/1766)) by [@cewert](https://github.com/cewert)
