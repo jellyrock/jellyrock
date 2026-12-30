@@ -3,6 +3,11 @@
  * group's playlist item, and a `Ready` or `Buffering` without that id is ignored by the server. So
  * this is the member that can hold a group's wait open and end it, where a member that only posts
  * requests has to ignore the wait.
+ *
+ * A player that is ready answers every Seek the group sends it with a new `Ready`. This member
+ * does the same while `answerSeeks(true)` holds: another member can move the group a second time
+ * inside one wait (a Roku whose seek landed short asks the group to come to it), and a member
+ * that stayed silent would hold that wait open.
  */
 import { postJson, tokenHeader } from './jellyfin.js';
 
@@ -25,6 +30,7 @@ export async function openMember(session, { name, deviceId, log = () => {} }) {
   );
   const keepAlive = () => ws.send(JSON.stringify({ MessageType: 'KeepAlive' }));
   const member = { name, session, playlistItemId: null };
+  let answersSeeks = false;
   ws.onmessage = (event) => {
     const at = Date.now();
     let message;
@@ -45,6 +51,19 @@ export async function openMember(session, { name, deviceId, log = () => {} }) {
         whenMs: Date.parse(data.When),
         emittedMs: Date.parse(data.EmittedAt),
       });
+      if (data.Command === 'Seek' && answersSeeks) {
+        member
+          .ask('Ready', { positionMs: data.PositionTicks / TICKS_PER_MS, isPlaying: false })
+          .catch((error) =>
+            log({
+              kind: 'error',
+              at: Date.now(),
+              who: name,
+              request: 'Ready',
+              error: String(error),
+            }),
+          );
+      }
     }
     if (message.MessageType !== 'SyncPlayGroupUpdate') return;
     if (data.Type === 'PlayQueue') {
@@ -65,6 +84,10 @@ export async function openMember(session, { name, deviceId, log = () => {} }) {
   member.close = () => {
     clearInterval(timer);
     ws.close();
+  };
+  /** Whether each Seek the group sends from now on is answered with a `Ready` at its point. */
+  member.answerSeeks = (on) => {
+    answersSeeks = on;
   };
   /** A request the member makes: logged, then sent. */
   member.ask = async (request, { positionMs, isPlaying } = {}) => {

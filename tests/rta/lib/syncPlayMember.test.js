@@ -138,4 +138,50 @@ describe('openMember', () => {
     member.close();
     expect(socket.closed).toBe(true);
   });
+
+  const seekCommand = (positionMs) => ({
+    MessageType: 'SyncPlayCommand',
+    Data: {
+      Command: 'Seek',
+      PositionTicks: positionMs * TICKS_PER_MS,
+      When: '2026-01-01T00:00:02.000Z',
+      EmittedAt: '2026-01-01T00:00:01.000Z',
+    },
+  });
+
+  it('answers a group Seek with a Ready at its point only while it is told to', async () => {
+    const { member, socket } = await open();
+    socket.receive(queueFrame([{ PlaylistItemId: 'p1' }], 0));
+    socket.receive(seekCommand(60000));
+    expect(postJson).not.toHaveBeenCalled();
+
+    member.answerSeeks(true);
+    socket.receive(seekCommand(57600));
+    await vi.waitFor(() => expect(postJson).toHaveBeenCalledTimes(1));
+    const [url, , body] = postJson.mock.calls[0];
+    expect(url).toBe('http://server:8096/SyncPlay/Ready');
+    expect(body).toMatchObject({
+      PositionTicks: 57600 * TICKS_PER_MS,
+      IsPlaying: false,
+      PlaylistItemId: 'p1',
+    });
+
+    member.answerSeeks(false);
+    socket.receive(seekCommand(30000));
+    expect(postJson).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a Ready it could not send for a Seek, and does not throw', async () => {
+    const rows = [];
+    const { member, socket } = await open((row) => rows.push(row));
+    postJson.mockRejectedValue(new Error('the server refused'));
+    member.answerSeeks(true);
+    socket.receive(seekCommand(1000));
+    await vi.waitFor(() =>
+      expect(rows.find((r) => r.kind === 'error')).toMatchObject({
+        who: 'other',
+        request: 'Ready',
+      }),
+    );
+  });
 });
