@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update adm-zip from v0.6.1 to v0.6.3 ([#1757](https://github.com/jellyrock/jellyrock/pull/1757)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update java-jdk to v25.0.5 ([#1415](https://github.com/jellyrock/jellyrock/pull/1415)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update awalsh128/cache-apt-pkgs-action action to v2.1.0 ([#1678](https://github.com/jellyrock/jellyrock/pull/1678)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update markdownlint-cli2 from v0.24.2 to v0.25.0 ([#1626](https://github.com/jellyrock/jellyrock/pull/1626)) by [@renovate[bot]](https://github.com/apps/renovate)
