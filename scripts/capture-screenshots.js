@@ -90,7 +90,7 @@ import {
 } from './lib/screenshot-gallery.js';
 import { currentBranch, preparePictureFolder, recordCaptured } from './lib/picture-folder.js';
 import { canShowOnScreen } from './lib/pr-pictures.js';
-import { waitForLock } from './lib/wait-for-lock.js';
+import { waitForLock, waitMinutes } from './lib/wait-for-lock.js';
 import { summarizeSkips } from './lib/capture-skips.js';
 import { installRestoreOnStop } from './lib/restore-on-stop.js';
 
@@ -99,8 +99,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
 
 // Store-specific config = the shared RTA config + the output location. The descriptors are
-// copied rather than spread: a spread reads `server`, which throws with no server set, and
-// `--help` needs none.
+// copied rather than spread: a spread reads `server`, which throws with no server set, before
+// main() can say so plainly.
 const CONFIG = Object.defineProperties(
   { outDir: null }, // the branch's picture folder, set in main()
   Object.getOwnPropertyDescriptors(RTA_CONFIG),
@@ -138,8 +138,7 @@ function parseArgs() {
   return {
     languages: args.languages ? String(args.languages).split(',') : CONFIG.languages,
     screens,
-    // Minutes to wait for a Roku another run is using. A bare `--wait` is two hours.
-    waitMinutes: args.wait === true ? 120 : Number(args.wait ?? 0),
+    minutes: waitMinutes(args.wait), // to wait for a Roku another run is using
   };
 }
 
@@ -378,7 +377,7 @@ async function buildRelease() {
 let activeLock = null;
 
 async function main() {
-  const { languages, screens, waitMinutes } = parseArgs();
+  const { languages, screens, minutes } = parseArgs();
 
   // Pictures say which commit they show, so an app change that is not committed is refused.
   const dirty = runGit(['-C', repoRoot, 'status', '--porcelain', '--no-renames'])
@@ -441,7 +440,7 @@ async function main() {
   }
 
   const lock = await waitForLock(() => acquireDeviceLock({ what: 'screenshots:capture' }), {
-    minutes: waitMinutes,
+    minutes,
     sleep,
   });
   activeLock = lock;

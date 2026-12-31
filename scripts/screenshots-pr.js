@@ -113,6 +113,20 @@ async function show() {
   }
 }
 
+/** The oldest app commit the pictures were taken from: a later app change may miss from one. */
+function oldestSource(sources) {
+  const known = [...new Set(sources.filter(Boolean))];
+  if (!known.length) return null;
+  try {
+    const args = ['log', '--no-walk=sorted', '--format=%H', ...known];
+    return runGit(['-C', repoRoot, ...args])
+      .split('\n')
+      .at(-1);
+  } catch {
+    return known[0]; // one is gone from this checkout, after a rebase for example
+  }
+}
+
 function publish() {
   const branch = currentBranch(repoRoot);
   const dir = pictureFolder(branch);
@@ -152,7 +166,7 @@ function publish() {
     );
   }
   const images = changed.filter((file) => file.endsWith('.webp'));
-  const source = captured.files[images.at(-1)] ?? null;
+  const source = oldestSource(images.map((file) => captured.files[file]));
   const ids = Object.fromEntries(
     changed.filter(isListed).map((file) => [file, git('rev-parse', `HEAD:${file}`)]),
   );

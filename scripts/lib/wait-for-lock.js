@@ -3,6 +3,14 @@
  * (no network, no sign-in) throws at once, since waiting would not change it.
  */
 
+/** The minutes `--wait` asks for: none without it, two hours when it is bare. */
+export function waitMinutes(value) {
+  if (value === undefined) return 0;
+  if (value === true) return 120;
+  if (!/^\d+$/.test(value)) throw new Error(`--wait takes whole minutes, not "${value}"`);
+  return Number(value);
+}
+
 /** The device lock refuses a busy device with "The Roku at <host> is in use by ...". */
 const isBusy = (error) => String(error?.message).includes('is in use by');
 

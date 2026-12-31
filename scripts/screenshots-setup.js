@@ -1,8 +1,8 @@
 /**
  * scripts/screenshots-setup.js: set up the clone of jellyrock/screenshots that each branch's
- * picture folder comes from, once per machine: `npm run screenshots:setup`. The clone's folder is kept in
- * the per-user git setting `jellyrock.screenshotsDir`, so every checkout and worktree finds
- * the same one. The clone is not a submodule.
+ * picture folder comes from, once per machine: `npm run screenshots:setup`. The clone's folder
+ * is kept in the per-user git setting `jellyrock.screenshotsDir`, so every checkout and worktree
+ * finds the same one. The clone is not a submodule.
  */
 import fs from 'node:fs';
 import path from 'node:path';

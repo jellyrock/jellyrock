@@ -130,7 +130,7 @@ function take(pictures) {
   const code = `
     import { preparePictureFolder, recordCaptured, currentBranch } from './scripts/lib/picture-folder.js';
     const dir = preparePictureFolder(currentBranch('.'));
-    recordCaptured(dir, { files: ${JSON.stringify(Object.keys(pictures))}, source: 'abc' });
+    recordCaptured(dir, { files: ${JSON.stringify(Object.keys(pictures))}, source: '${git(s.app, 'rev-parse', 'HEAD')}' });
     console.log(dir);`;
   const r = spawnSync('node', ['--input-type=module', '-e', code], {
     cwd: s.app,
@@ -189,6 +189,19 @@ describe('a pull request with pictures', () => {
     expect(calls().match(/-X PATCH \S+issues\/comments\/1/g)).toHaveLength(1);
     syncs();
     expect(live('en_US/home.webp')).toBe('home 3');
+  });
+
+  it('says the oldest commit its pictures show, so a later app change is never hidden', () => {
+    write(root, 'open', '');
+    const first = git(s.app, 'rev-parse', 'HEAD');
+    take({ 'en_US/osd.webp': 'osd 2' });
+    write(s.app, 'components/home/Home.bs', "' changed again");
+    env.GIT_COMMITTER_DATE = '2035-01-01T00:00:00Z';
+    git(s.app, 'commit', '-qam', 'fix: Change Home again');
+    take({ 'en_US/home.webp': 'home 2' });
+    publish();
+    const { body } = JSON.parse(fs.readFileSync(`${s.log}.comment`, 'utf8'));
+    expect(body).toContain(`"source":"${first}"`);
   });
 
   it('puts the old picture back when the list is reverted', () => {
