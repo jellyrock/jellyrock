@@ -6,6 +6,7 @@ const syncPlay = [
   'syncplay-reload',
   'syncplay-stand-down',
   'syncplay-wait',
+  'syncplay-web-member',
 ];
 
 export const RTA_SPEC_DIR = 'tests/rta/specs/';

@@ -423,6 +423,16 @@ To see what the app does when the server itself fails, act on the test server's 
 docker exec <container> sh -c 'kill -9 $(pidof ffmpeg); rm -f /cache/transcodes/*'
 ```
 
+## A SyncPlay member that is jellyfin-web
+
+`syncplay-web-member` puts a real second player in the group: jellyfin-web, as the server under test serves it, in a headless Chrome on the machine that runs the suite. [`webMember.js`](../../tests/rta/lib/webMember.js) starts Chrome on a profile of its own, signs in through the page's form, and presses the page's own controls. It removes the profile when the spec ends, since the profile holds that session's token.
+
+- **It needs Chrome or Chromium on the machine that runs the suite.** `findChrome()` takes the first of `google-chrome`, `google-chrome-stable`, `chromium` and `chromium-browser` on `PATH`. Set `RTA_CHROME` to the file to use another one. A set `RTA_CHROME` that names no executable file fails the spec.
+- **With no Chrome, its cases skip** with the reason "this machine has no Chrome to run a jellyfin-web member in", which a filtered run prints. CI's device runner is such a machine until it gets a Chrome, so there only a local run covers a real jellyfin-web member.
+- **It signs in as the suite's own user** under its own device id, so it shares no session with the Roku or with another spec's member.
+- **It reads the web player's item from a direct-play stream's address.** A film the browser has to transcode has no item id there, so use films a browser plays directly.
+- **It depends on the page jellyfin-web serves.** The names it presses are the sign-in fields, the SyncPlay button in the header and its **New group** row, a film page's Play button, and the player's pause button, position slider and next button. When a Jellyfin release renames one, the wait for it times out and names what it waited for.
+
 ## Write a spec with screens and verbs
 
 A spec imports screens (`tests/rta/lib/screens/`), the verbs in `tests/rta/lib/verbs.js`, `expect` and the setup modules. It never imports the transport, `steps.js` or `nav.js`.
