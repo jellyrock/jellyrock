@@ -173,7 +173,13 @@ const PAGE = Object.freeze({
       paused: v.paused,
       readyState: v.readyState,
     };`,
-  pressPause: `document.querySelector('.videoOsdBottom .btnPause').click(); return true;`,
+  // A full press: the 10.7 client's button answers a pointer press and ignores a bare click.
+  pressPause: `
+    const button = document.querySelector('.videoOsdBottom .btnPause');
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      button.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+    }
+    return true;`,
   pressNext: `document.querySelector('.videoOsdBottom .btnNextTrack').click(); return true;`,
   seek: `
     const v = document.querySelector('video');
