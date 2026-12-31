@@ -296,9 +296,9 @@ A queue can move from a song to a video, or back, and each has its own routed pl
 
 1. Every launch from a screen that is not a player sets a router checkpoint on that screen. `popToCheckpoint()` goes back to it and closes the player. Unlike `goBack()`, it returns a promise, so the next step waits for the real end of the navigation.
 2. The router has to show that screen on the way. `onActiveRoutedViewChanged()` opens a playback start in the same render pass, which hides the screen and the overhang before they are drawn. The next player takes the start and ends it.
-3. Once the pop settles, `AppWaitHost.holdScreenFocus()` takes the keys back from the screen the router focused, and `playQueue()` runs again, now with no player open. It asks the queue afresh, because a second **Next** during the swap can have moved it on.
+3. Once the pop settles, `AppWaitHost.holdScreenFocus()` takes the keys back from the screen the router focused, and `playQueue()` runs again, now with no player open. It asks the queue afresh, because a second **Next** during the swap can have moved it on. **Back** before that cancels the start, and the viewer stays on the screen.
 
-A **Next** pressed while a player is still opening finds the router busy. `replacePlayer()` holds that refusal and tries once more when the router is idle, as `navigateThenFocus()` does. **Back** before that cancels the start, and the viewer stays on the screen.
+A **Next** pressed while a player is still opening finds the router busy. `replacePlayer()` holds that refusal and tries once more when the router is idle, as `navigateThenFocus()` does.
 
 ## Focus management
 
