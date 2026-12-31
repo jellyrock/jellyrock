@@ -720,15 +720,21 @@ async function assertNowPlaying(ctx) {
   if (!ok) await mismatch('the music player', { song, artist, place, art });
 }
 
-/** `musicSeek`: the time over the bar is ahead of the song, which plays on. */
+/**
+ * `musicSeek`: the time over the bar is ahead of the song, which plays on, and its box covers
+ * neither the line above it nor the bar's handle.
+ */
 async function assertMusicSeek() {
-  const [ahead, at, shown] = await getActiveVals([
+  const [ahead, at, shown, line, box, handle] = await getActiveVals([
     '#seekTimestamp.text',
     '#positionTimestamp.text',
     '#seekPosition.visible',
+    ...['numberofsongs', 'seekPosition', 'thumb'].map((id) => `#${id}.sceneBoundingRect()`),
   ]);
   if (!shown || !(toSeconds(ahead) > toSeconds(at)))
     await mismatch('the progress bar', { ahead, at, shown });
+  const clear = line?.y + line?.height <= box?.y && box?.y + box?.height <= handle?.y;
+  if (!clear) await mismatch('the room around the time over the bar', { line, box, handle });
 }
 
 /** `musicRepeat`: the button shows that one song repeats. */
