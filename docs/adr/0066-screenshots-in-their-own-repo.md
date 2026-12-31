@@ -3,7 +3,7 @@
 **Status:** Accepted.
 **Date:** 2026-12-02
 
-**related-files**: `scripts/capture-screenshots.js`, `scripts/screenshots-setup.js`, `scripts/screenshots-publish.js`, `scripts/lib/screenshot-gallery.js`, `scripts/lint/image-locations.cjs`, `docs/dev/rta-tests.md`
+**related-files**: `scripts/capture-screenshots.js`, `scripts/screenshots-setup.js`, `scripts/screenshots-pr.js`, `scripts/screenshots-sync.js`, `scripts/lib/screenshot-gallery.js`, `scripts/lint/image-locations.cjs`, `docs/dev/rta-tests.md`
 
 Captured screenshots live in [jellyrock/screenshots](https://github.com/jellyrock/screenshots), never in this repo. The capture stays here, because it needs the app build, `tests/rta/` and the screen registry; it writes into a clone of that repository, found through the per-user git setting `jellyrock.screenshotsDir` that `npm run screenshots:setup` records. `npm run screenshots:publish` opens a pull request there, and its body shows each changed image before and after, since GitHub's diff does not show WebP. The website reads that repository; the docs sites show no screenshots and read nothing from it.
 

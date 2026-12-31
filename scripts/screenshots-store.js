@@ -105,8 +105,8 @@ console.log(`\nBundled ${jobs.length} screenshots -> ${path.relative(repoRoot, o
 if (missing.length) {
   console.error(`\nMissing store frames:\n  ${missing.join('\n  ')}`);
   console.error(
-    '\nThe store set is incomplete. Run `npm run screenshots:capture`, then ' +
-      '`npm run screenshots:publish`, merge its PR, and run this again.',
+    '\nThe store set is incomplete. Run `npm run screenshots:capture` ' +
+      'on a branch, then `npm run screenshots:pr -- publish`, merge its PR, and run this again.',
   );
   process.exit(1);
 }

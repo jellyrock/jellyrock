@@ -16,11 +16,7 @@ import {
   isScreenshotsRemote,
   resolveScreenshotsDir,
   captureServerPlan,
-  parsePorcelain,
   publishBody,
-  galleryLocaleFrom,
-  publishRecovery,
-  openRefreshPr,
 } from '../../../../scripts/lib/screenshot-gallery.js';
 
 const groups = [
@@ -165,7 +161,7 @@ describe('frameExt', () => {
 });
 
 describe('storeFrameDir', () => {
-  it('is the store folder of the screenshots clone, so publish commits the frames', () => {
+  it('is the store folder of the screenshots clone, so the frames are published with the gallery', () => {
     expect(storeFrameDir('/clone')).toBe(path.join('/clone', 'store'));
   });
 });
@@ -193,10 +189,10 @@ describe('storeSourceAction', () => {
     expect(r.action).toBe('refuse');
     expect(r.reason).toMatch(/refresh\/x/);
   });
-  it('refuses store frames that are not published, naming the publish step', () => {
+  it('refuses store frames that are not committed', () => {
     const r = storeSourceAction({ ...clean, frameChanges: 3, dirty: true });
     expect(r.action).toBe('refuse');
-    expect(r.reason).toMatch(/screenshots:publish/);
+    expect(r.reason).toMatch(/uncommitted store frames/);
   });
   it('refuses commits that are not on origin', () => {
     const r = storeSourceAction({ ...clean, ahead: 1 });
@@ -334,25 +330,6 @@ describe('screenshots clone', () => {
   });
 });
 
-describe('parsePorcelain', () => {
-  it('sorts each kind of change, and a rename is a delete plus an add', () => {
-    const z = [
-      '?? en_US/new.webp',
-      ' M en_US/old.webp',
-      ' D fr/gone.webp',
-      'A  de/staged.webp',
-      'R  de/to.webp',
-      'de/from.webp',
-      '',
-    ].join('\0');
-    expect(parsePorcelain(z)).toEqual({
-      added: ['en_US/new.webp', 'de/staged.webp', 'de/to.webp'],
-      modified: ['en_US/old.webp'],
-      deleted: ['fr/gone.webp', 'de/from.webp'],
-    });
-  });
-});
-
 describe('publishBody', () => {
   const base = {
     repo: 'jellyrock/screenshots',
@@ -367,15 +344,19 @@ describe('publishBody', () => {
     deleted: ['fr/d.webp'],
   };
 
-  it('pins Before to the base SHA and After to the head SHA, gallery locale first', () => {
+  it('pins Before to the base SHA and After to the head SHA, gallery locale first, the rest folded', () => {
     const body = publishBody({ ...base, changes });
     expect(body).toContain('1 added'.replace('1', '2') + ', 1 changed, 1 removed');
     expect(body).toContain('jellyrock/jellyrock@abc123');
     expect(body).toContain('### en_US');
-    expect(body).toContain('### de');
-    expect(body).toContain('### fr');
-    expect(body.indexOf('### en_US')).toBeLessThan(body.indexOf('### de'));
-    expect(body.indexOf('### de')).toBeLessThan(body.indexOf('### fr'));
+    expect(body).toContain('<summary>de</summary>');
+    expect(body).toContain('<summary>fr</summary>');
+    expect(body.indexOf('### en_US')).toBeLessThan(body.indexOf('<summary>de</summary>'));
+    expect(body.indexOf('<summary>de</summary>')).toBeLessThan(
+      body.indexOf('<summary>fr</summary>'),
+    );
+    expect(body.match(/<details>/g)).toHaveLength(2);
+    expect(body.match(/<\/details>/g)).toHaveLength(2);
     expect(body).toContain('raw.githubusercontent.com/jellyrock/screenshots/BASE/en_US/m.webp');
     expect(body).toContain('raw.githubusercontent.com/jellyrock/screenshots/HEAD/en_US/m.webp');
     expect(body).toContain('/HEAD/de/a.webp');
@@ -404,61 +385,6 @@ describe('publishBody', () => {
     expect(body).toContain('/HEAD/en_US/x.webp');
     expect(body).not.toContain('/HEAD/de/s1.webp');
     expect(body).toContain('- `de/s1.webp`');
-  });
-});
-
-describe('galleryLocaleFrom', () => {
-  it('reads the locale, and gives null for bad or missing input', () => {
-    expect(galleryLocaleFrom('{"galleryLocale":"en_US"}')).toBe('en_US');
-    expect(galleryLocaleFrom('{}')).toBeNull();
-    expect(galleryLocaleFrom('{"galleryLocale":""}')).toBeNull();
-    expect(galleryLocaleFrom('not json')).toBeNull();
-  });
-});
-
-describe('publishRecovery', () => {
-  const args = { dir: '/c', branch: 'refresh/x', bodyFile: '/t/body.md', title: 'T' };
-
-  it('includes the push when it has not happened', () => {
-    const out = publishRecovery({ ...args, pushed: false });
-    expect(out).toContain('not pushed yet');
-    expect(out).toContain('git -C /c push -u origin refresh/x');
-    expect(out).toContain('--head refresh/x --title "T" --body-file /t/body.md');
-    expect(out).toContain('git -C /c switch main');
-  });
-
-  it('finishes an update with gh pr edit, not pr create', () => {
-    const out = publishRecovery({ ...args, pushed: true, prNumber: 4 });
-    expect(out).toContain('gh pr edit 4 -R jellyrock/screenshots --body-file /t/body.md');
-    expect(out).not.toContain('pr create');
-  });
-
-  it('leaves the push out once it happened', () => {
-    const out = publishRecovery({ ...args, pushed: true });
-    expect(out).toContain('and pushed');
-    expect(out).not.toContain('push -u');
-  });
-});
-
-describe('openRefreshPr', () => {
-  const pr = (number, headRefName) => ({ number, headRefName, url: `https://x/pull/${number}` });
-
-  it('returns null when nothing is open', () => {
-    expect(openRefreshPr([])).toBeNull();
-  });
-
-  it('returns the one open refresh PR', () => {
-    expect(openRefreshPr([pr(3, 'refresh/2026-12-07-0258')]).number).toBe(3);
-  });
-
-  it('picks the newest of several', () => {
-    const prs = [pr(3, 'refresh/a'), pr(4, 'refresh/b'), pr(2, 'refresh/c')];
-    expect(openRefreshPr(prs).number).toBe(4);
-  });
-
-  it('ignores a PR that is not a refresh', () => {
-    expect(openRefreshPr([pr(9, 'feat/x'), pr(3, 'refresh/a')]).number).toBe(3);
-    expect(openRefreshPr([pr(9, 'feat/x')])).toBeNull();
   });
 });
 

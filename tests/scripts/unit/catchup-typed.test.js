@@ -179,6 +179,16 @@ describe('typedLines', () => {
     ]);
   });
 
+  it('an open pull request with no picture answer is an INFO line, and any other is silent', () => {
+    const yours_open = [
+      { number: 8, title: 'Fix Home', pictures_open: true },
+      { number: 9, title: 'Docs', pictures_open: false },
+    ];
+    expect(typedLines({ prs: { review_requested: [], yours_open } })).toEqual([
+      `INFO${T}pictures-open${T}PR #8 still owes its pictures or an answer (npm run screenshots:pr on its branch): Fix Home`,
+    ]);
+  });
+
   it('stale architecture docs are one INFO line', () => {
     const docs_stale = {
       architecture: [

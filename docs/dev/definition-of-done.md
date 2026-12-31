@@ -154,7 +154,7 @@ The check cannot see a panel built on plain `Group` rather than `JRGroup`.
 | Rooibos unit spec (`tests/source/unit/`) | Logic: what a function returns or a component sets | Every pull request that changes app or spec files |
 | Rooibos integration spec (`tests/source/integration/`) | The registry, migrations and parts working together | With the unit specs |
 | RTA test (`tests/rta/`) | The real app on a device: screens, focus and navigation | Nightly, and on `release-*` branches |
-| Screenshot | What a user sees. A person judges it | Never: it is captured by hand |
+| Screenshot | What a user sees. A person judges it | Never: a maintainer's command takes it, and the pull request shows it |
 
 [Testing](../architecture/testing.md) says how the suites are built and run.
 
@@ -167,4 +167,4 @@ No check can hold these, so each is on you and your reviewer:
 - **Run RTA before you open a pull request that changes navigation or a screen.** CI has one Roku for it and a full run takes about an hour, so it can't run on each pull request. Run `npm run test:rta`, or `npm run test:rta:affected` for the areas you changed ([how](rta-tests.md#run-tests-for-the-areas-you-changed)). Use your own Jellyfin server or the public demo ([how](rta-tests.md#choose-the-server)). With no Roku, say so in **Testing**.
 - **Every need of the test server is in `fixture`.** Only a person knows what a feature needs. An RTA test that skips in CI is the sign of a missing one.
 - **A new setting's screenshots.** They may be `owed`, because no RTA screen can change a setting yet. [#1680](https://github.com/jellyrock/jellyrock/issues/1680) tracks it.
-- **Publishing a screenshot.** The images live in another repository and are captured by hand ([how](rta-tests.md#screenshots)).
+- **A changed screen's picture.** The `Pictures` status shows whether a pull request answered for its pictures, and never blocks it: which screens changed is a judgment ([how](rta-tests.md#pictures-in-a-pull-request)).

@@ -45,6 +45,11 @@
  * It asserts only that each section the template ships was actually answered, which
  * is the part a machine can check and the part that actually goes blank.
  *
+ * ## The pictures
+ *
+ * With `--body-file`, on a machine that takes pictures, a branch that changes app files must
+ * have an answer from `npm run screenshots:pr`: taken, on the way, or not needed.
+ *
  * ## Issue references to other repositories
  *
  * GitHub links a bare `#N` to THIS repo's issue N, and links another repo's only as
@@ -444,6 +449,35 @@ async function checkCatalogChange(prTitle, body, baseRef) {
   return false;
 }
 
+/**
+ * Whether a branch that can change a screen has said something about its pictures. Only for a
+ * rendered body on a machine that takes pictures: CI and contributors get the status on the pull
+ * request instead (.github/workflows/pr-pictures.yml), which never blocks.
+ */
+async function checkPictures(base) {
+  const { answerNeeded, canTakePictures, readAnswer } = await import('../lib/picture-answer.js');
+  if (!canTakePictures()) return true;
+  let asked = false;
+  try {
+    ({ asked } = answerNeeded(process.cwd(), `origin/${base}`));
+  } catch {
+    // The base is not fetched, so there is nothing to compare with.
+  }
+  if (!asked) return true;
+  const answer = readAnswer(process.cwd());
+  if (answer) {
+    console.log(`pr-body-check: pictures are answered for (${answer.state}) — OK`);
+    return true;
+  }
+  console.error(
+    'pr-body-check: this branch changes files that can show on screen, and nothing says\n' +
+      'whether its pictures change.\n\n' +
+      '  ✗ Run: npm run screenshots:pr\n\n' +
+      'It names the screens to look at and the ways to answer.\n',
+  );
+  return false;
+}
+
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i === -1 ? '' : (process.argv[i + 1] ?? '');
@@ -500,6 +534,8 @@ async function main() {
   const bodyFile = arg('body-file');
   const body = bodyFile ? readFileSync(bodyFile, 'utf8') : process.env.PR_BODY;
   if (!(await checkCatalogChange(prTitle, body, arg('base') || 'main'))) process.exitCode = 1;
+
+  if (bodyFile && !(await checkPictures(arg('base') || 'main'))) process.exitCode = 1;
 
   const skip = shouldSkip({ prTitle, prLabels, prAuthor });
   if (skip) {

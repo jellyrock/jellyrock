@@ -82,8 +82,9 @@ jobs:
           # Any test file, in any folder, is here because test-file-placement.test.js
           # checks where each one sits.
           # The feature-catalog schemas are here because feature-catalog.test.js reads them,
-          # and the PR template because pr-body-check.test.js does.
-          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$|^docs/dev/feature-catalog/(exempt-)?schema\.json$|^\.github/pull_request_template\.md$'
+          # the PR template because pr-body-check.test.js does, and the picture list because
+          # pr-pictures.test.js does.
+          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$|^docs/dev/feature-catalog/(exempt-)?schema\.json$|^\.github/pull_request_template\.md$|^docs/screenshots\.json$'
           force: ${{ inputs.force }}
       - id: app
         if: steps.detect.outputs.relevant != 'true'

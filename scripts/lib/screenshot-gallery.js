@@ -69,7 +69,7 @@ export const STORE_FRAME_EXTS = ['jpg', 'png'];
 
 /**
  * The folder of the screenshots clone the capture keeps each store screen's device frame in,
- * as store/<locale>/<screen>.<ext>. Publish commits it with the gallery, so every checkout and
+ * as store/<locale>/<screen>.<ext>. It is published with the gallery, so every checkout and
  * machine bundles the same reviewed frames for the store.
  */
 export function storeFrameDir(screenshotsDir) {
@@ -88,7 +88,7 @@ export function storeSourceAction({ dir, branch, frameChanges, dirty, behind, ah
     return refuse(`${dir} is on branch ${branch}, not main. Switch it back to main.`);
   if (frameChanges > 0) {
     return refuse(
-      `${dir} has store frames that are not published. Run: npm run screenshots:publish, merge its PR, then run this again.`,
+      `${dir} has uncommitted store frames. Only merged pictures ship: discard them, then run this again.`,
     );
   }
   if (ahead > 0) {
@@ -275,38 +275,14 @@ export function setupAction({ keySet, folder }) {
   return 'blocked';
 }
 
-/**
- * The changes in `git status --porcelain=v1 -z --untracked-files=all` output, as path lists.
- * A rename counts as a delete of the old path plus an add of the new one.
- */
-export function parsePorcelain(z) {
-  const added = [];
-  const modified = [];
-  const deleted = [];
-  const entries = z.split('\0');
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i];
-    if (entry.length < 4) continue;
-    const xy = entry.slice(0, 2);
-    const file = entry.slice(3);
-    if (xy.includes('R') || xy.includes('C')) {
-      const from = entries[++i];
-      if (xy.includes('R')) deleted.push(from);
-      added.push(file);
-    } else if (xy === '??' || xy.includes('A')) added.push(file);
-    else if (xy.includes('D')) deleted.push(file);
-    else modified.push(file);
-  }
-  return { added, modified, deleted };
-}
-
 const BODY_LIMIT = 60000;
 const isImage = (file) => file.endsWith('.webp');
 
 /**
- * The pull request body for a screenshots refresh: a summary line, then for each locale a
- * Before and After table of images pinned to commit SHAs (GitHub's diff does not show WebP),
- * then the non-image files. Past BODY_LIMIT characters only the gallery locale keeps images.
+ * The before and after of a pull request's pictures: a summary line, then for each locale a
+ * table of images pinned to commit SHAs (GitHub's diff does not show WebP), then the non-image
+ * files. Every locale but the gallery's is folded. Past BODY_LIMIT characters only the gallery
+ * locale keeps images.
  */
 export function publishBody({ repo, baseSha, headSha, sourceRef, changes, galleryLocale }) {
   const { added, modified, deleted } = changes;
@@ -330,9 +306,10 @@ export function publishBody({ repo, baseSha, headSha, sourceRef, changes, galler
     let out = `${summary}\n\n`;
     for (const locale of locales) {
       const mine = imageRows.filter((r) => r.f.split('/')[0] === locale);
-      out += `### ${locale}\n\n`;
+      const fold = locale !== galleryLocale;
+      out += fold ? `<details>\n<summary>${locale}</summary>\n\n` : `### ${locale}\n\n`;
       if (!withImages(locale)) {
-        out += mine.map((r) => `- \`${r.f}\``).join('\n') + '\n\n';
+        out += `${mine.map((r) => `- \`${r.f}\``).join('\n')}\n\n${fold ? '</details>\n\n' : ''}`;
         continue;
       }
       out += '<table>\n  <tr><th>Before</th><th>After</th></tr>\n';
@@ -341,7 +318,7 @@ export function publishBody({ repo, baseSha, headSha, sourceRef, changes, galler
         const after = r.after ? img(headSha, r.after) : '';
         out += `  <tr><td>${before}</td><td>${after}</td></tr>\n`;
       }
-      out += '</table>\n\n';
+      out += `</table>\n\n${fold ? '</details>\n\n' : ''}`;
     }
     if (otherRows.length) {
       out += '### Other files\n\n' + otherRows.map((r) => `- \`${r.f}\``).join('\n') + '\n';
@@ -350,40 +327,4 @@ export function publishBody({ repo, baseSha, headSha, sourceRef, changes, galler
   };
   const full = build(() => true);
   return full.length <= BODY_LIMIT ? full : build((locale) => locale === galleryLocale);
-}
-
-/** The gallery locale named by a screenshots.json text, or null when it is unreadable or has none. */
-export function galleryLocaleFrom(manifestText) {
-  try {
-    const locale = JSON.parse(manifestText).galleryLocale;
-    return typeof locale === 'string' && locale ? locale : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The open refresh PR a publish should update, from the parsed `gh pr list --json
- * number,headRefName,url` output: the newest one whose head branch starts with `refresh/`
- * (older ones are already stale), or null when none is open.
- */
-export function openRefreshPr(prs) {
-  const refresh = (prs || []).filter((p) => String(p.headRefName).startsWith('refresh/'));
-  return refresh.reduce((best, p) => (!best || p.number > best.number ? p : best), null);
-}
-
-/** What a failed publish left behind, and the commands that finish it by hand. */
-export function publishRecovery({ dir, branch, pushed, bodyFile, title, prNumber = null }) {
-  const lines = [
-    `The changes are committed on branch ${branch} in ${dir}, ${pushed ? 'and pushed' : 'not pushed yet'}.`,
-    'To finish by hand:',
-  ];
-  if (!pushed) lines.push(`  git -C ${dir} push -u origin ${branch}`);
-  lines.push(
-    prNumber
-      ? `  gh pr edit ${prNumber} -R ${SCREENSHOTS_REPO} --body-file ${bodyFile}`
-      : `  gh pr create -R ${SCREENSHOTS_REPO} --base main --head ${branch} --title "${title}" --body-file ${bodyFile}`,
-    `  git -C ${dir} switch main`,
-  );
-  return lines.join('\n');
 }
