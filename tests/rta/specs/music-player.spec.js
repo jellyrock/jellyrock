@@ -50,9 +50,8 @@ async function playLastSong() {
 }
 
 /**
- * Move to the last seconds of the album's last song, and let it end. It has to be a FLAC, whose
- * seek lands where it was asked to: Roku guesses the length of an MP3 with a variable bit rate, so
- * a seek there lands early and the song plays on.
+ * Move to the last seconds of the album's last song, and let it end. It has to be a FLAC: its seek
+ * plays a stream that starts partway in, so playing it again has to load the song from its start.
  */
 async function endLastSong() {
   const last = songs.at(-1);

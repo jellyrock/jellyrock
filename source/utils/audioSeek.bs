@@ -9,6 +9,10 @@ import "pkg:/source/utils/misc.bs"
 ' end. It stalls in "playing" a moment before that frame, or ends at once with "malformed data".
 ' Most FLACs end that way. Starting a fresh server stream at the target avoids it, because
 ' Roku then plays from zero. The evidence is in issue #662 and docs/architecture/playback.md.
+'
+' Why a guessed seek is special: an MP3, AAC or Ogg file has no index of its times that Roku reads,
+' so it works out where a second is from the bit rate so far. When the bit rate changes, it lands
+' in the wrong place and its position is wrong from then on. The same server stream avoids it.
 namespace audioSeek
 
   ' Seek inside the stream that is playing.
@@ -27,6 +31,31 @@ namespace audioSeek
   ' Several position updates' worth, so a slow update never ends a track that is still moving.
   const STALL_SECONDS = 2.0
 
+  ' The bit rates an MP3 with a fixed one can have. The server reports the average of a changing
+  ' one, which is none of these.
+  const MP3_FIXED_BIT_RATES = [8000, 16000, 24000, 32000, 40000, 48000, 56000, 64000, 80000, 96000, 112000, 128000, 144000, 160000, 192000, 224000, 256000, 320000]
+
+  ' Whether Roku guesses where a second is in this file, so its own seek can land elsewhere. An
+  ' MP3 with a fixed bit rate is the one of these files where the guess is right.
+  '
+  ' @param {dynamic} mediaSource - the item's media source, or invalid
+  function isSeekGuessed(mediaSource as dynamic) as boolean
+    if not isValid(mediaSource) or not isValidAndNotEmpty(mediaSource.Container) then return false
+    container = LCase(mediaSource.Container)
+    if container = "aac" or container = "ogg" then return true
+    if container <> "mp3" then return false
+
+    for each stream in mediaSource.MediaStreams ?? []
+      if stream.Type = "Audio"
+        for each bitRate in audioSeek.MP3_FIXED_BIT_RATES
+          if isValid(stream.BitRate) and stream.BitRate = bitRate then return false
+        end for
+        return true
+      end if
+    end for
+    return true
+  end function
+
   ' How to start the current track at targetSeconds.
   '
   ' @param {dynamic} stream - the loaded stream's content node, or invalid
@@ -34,7 +63,13 @@ namespace audioSeek
   ' @param {boolean} canRemux - whether the server may make the stream (the user's audio transcoding policy)
   ' @return {object} { action, startSeconds }
   function startAction(stream as dynamic, targetSeconds as float, canRemux as boolean) as object
-    if not isValid(stream) or not isBooleanTrue(stream.isFlac)
+    if not isValid(stream) then return { action: ACTION_NATIVE, startSeconds: targetSeconds }
+
+    if not isBooleanTrue(stream.isFlac)
+      ' Without the server, Roku's guess is better than no seek: the song still plays to its end.
+      if isBooleanTrue(stream.isSeekGuessed) and canRemux and targetSeconds > 0
+        return { action: ACTION_REMUX, startSeconds: targetSeconds }
+      end if
       return { action: ACTION_NATIVE, startSeconds: targetSeconds }
     end if
 

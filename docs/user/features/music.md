@@ -38,5 +38,6 @@ A song's page shows its lyrics when your server has them.
 ## Troubleshooting
 
 - **No lyrics on a song.** Your server has no lyrics for it, or runs a Jellyfin release older than 10.9.
-- **Seeking in a FLAC song takes a moment.** For some FLAC files, JellyRock asks your server for a new stream at the new position, so the song pauses briefly while it loads.
+- **Moving to another point in a song takes a moment.** In FLAC files, and in many MP3, AAC, and Ogg files, your Roku can't find the right place itself. JellyRock asks your server for a new stream that starts there, so the song pauses briefly while it loads.
+- **A song plays from the wrong place after you move in it.** Your account doesn't allow audio transcoding, so JellyRock can't ask your server for that stream, and your Roku guesses the place in some MP3, AAC, and Ogg files. Ask your server's administrator to allow audio transcoding for your account.
 - **Seeking doesn't work in a FLAC song.** Your account doesn't allow audio transcoding, which a FLAC seek needs, so JellyRock shows a notice and the song keeps playing from where it was. You can still scrub back to the start. To seek anywhere, ask your server's administrator to allow audio transcoding for your account.
