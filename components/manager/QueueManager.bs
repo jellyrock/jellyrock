@@ -53,6 +53,7 @@ end sub
 ' @param {string} label - the text above the spinner, such as a channel's name; "" for none
 ' @return {object} the start's Promise (invalid without a scene)
 function beginPlaybackStart(label as string) as dynamic
+  stopDetailsThemeMusic()
   previous = m.playbackStart
   start = appWaits.begin(LoadingKind.PLAYBACK_START, label)
   m.playbackStart = start
@@ -224,6 +225,14 @@ function getQueueUniqueTypes()
   return itemTypes
 end function
 
+sub stopDetailsThemeMusic()
+  if isValid(m.global.themeMusicManager) then m.global.themeMusicManager.callFunc("stopTheme")
+  view = m.global.activeRoutedView
+  if isValid(view) and view.subtype() = "ItemDetails"
+    view.callFunc("stopThemeMusic")
+  end if
+end sub
+
 ' Play items in queue.
 '
 ' QueueManager has no router chain, so it can't navigateTo. It sets
@@ -238,6 +247,7 @@ end function
 ' the group's playlist id, so while the group plays it, groupClaimsPlay() takes the launch for the
 ' group's own load: it plays on this Roku and the group never hears of it.
 sub playQueue()
+  stopDetailsThemeMusic()
   m.isPlaying = true
   nextItem = getCurrentItem()
   if not isValid(nextItem)

@@ -271,6 +271,18 @@
       ]
     },
     {
+      "path": "/Items/{0}/ThemeSongs",
+      "normalized": "/items/{}/themesongs",
+      "methods": [
+        "GET"
+      ],
+      "minApiVersion": 1,
+      "maxApiVersion": null,
+      "sourceFiles": [
+        "source/api/ApiClient.bs"
+      ]
+    },
+    {
       "path": "/items/filters",
       "normalized": "/items/filters",
       "methods": [
@@ -3668,7 +3680,7 @@
       }
     },
     "counts": {
-      "endpoints": 101,
+      "endpoints": 102,
       "requestFields": 64,
       "responseFields": 223,
       "unresolvedEndpointSinks": 3

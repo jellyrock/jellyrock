@@ -1,0 +1,72 @@
+import "pkg:/source/utils/themeMusic.bs"
+
+namespace tests
+  @suite("themeMusic.bs")
+  class ThemeMusicTests extends tests.BaseTestSuite
+    @describe("Theme music behavior")
+    @it("allows video details but not music or people")
+    function _()
+      for each itemType in ["Movie", "Series", "Season", "Episode", "BoxSet", "MusicVideo", "Video"]
+        m.assertTrue(themeMusic.eligibleType(itemType))
+      end for
+      for each itemType in ["Audio", "MusicAlbum", "MusicArtist", "Person", "CollectionFolder", ""]
+        m.assertFalse(themeMusic.eligibleType(itemType))
+      end for
+    end function
+
+    @it("uses the server's inherited owner and first valid song")
+    function _()
+      result = { OwnerId: "series", Items: [invalid, {}, { Id: "song1", Container: "mp3" }, { Id: "song2" }] }
+      m.assertEqual(themeMusic.selectTheme(result, "season"), { ownerId: "series", songId: "song1", container: "mp3" })
+    end function
+
+    @it("uses the season's own song instead of a parent")
+    function _()
+      result = { OwnerId: "season", Items: [{ Id: "season-song", Container: "m4a" }] }
+      m.assertEqual(themeMusic.selectTheme(result, "episode"), { ownerId: "season", songId: "season-song", container: "m4a" })
+    end function
+
+    @it("handles no owner or container")
+    function _()
+      m.assertEqual(themeMusic.selectTheme({ Items: [{ Id: "song" }] }, "movie"), { ownerId: "movie", songId: "song", container: "" })
+    end function
+
+    @it("handles absent or empty theme responses")
+    function _()
+      m.assertInvalid(themeMusic.selectTheme(invalid, "movie"))
+      m.assertInvalid(themeMusic.selectTheme({}, "movie"))
+      m.assertInvalid(themeMusic.selectTheme({ Items: [] }, "movie"))
+      m.assertInvalid(themeMusic.selectTheme({ Items: [{ Id: "" }] }, "movie"))
+    end function
+
+    @it("continues only when both owner and song are unchanged")
+    function _()
+      m.assertTrue(themeMusic.sameTheme("series", "song", "series", "song"))
+      m.assertFalse(themeMusic.sameTheme("season", "song", "series", "song"))
+      m.assertFalse(themeMusic.sameTheme("series", "new-song", "series", "song"))
+      m.assertFalse(themeMusic.sameTheme("", "", "", ""))
+    end function
+
+    @it("direct plays MP3 with the explicit media source")
+    function _()
+      m.assertEqual(themeMusic.streamParams("song", "MP3", "session"), { Static: true, MediaSourceId: "song" })
+    end function
+
+    @it("converts other formats to MP3 in distinct playback sessions")
+    function _()
+      params = themeMusic.streamParams("season-song", "m4a", "session1")
+      m.assertEqual(params, { Static: false, AudioCodec: "mp3", AudioBitRate: 192000, MaxAudioChannels: 2, AllowAudioStreamCopy: false, Context: "Streaming", MediaSourceId: "season-song", PlaySessionId: "session1" })
+      nextParams = themeMusic.streamParams("series-song", "", "session2")
+      m.assertEqual(nextParams.MediaSourceId, "series-song")
+      m.assertEqual(nextParams.PlaySessionId, "session2")
+    end function
+
+    @it("pauses before the screensaver deadline only if enabled")
+    function _()
+      m.assertFalse(themeMusic.idleDue(0, 10000))
+      m.assertFalse(themeMusic.idleDue(60, 57))
+      m.assertTrue(themeMusic.idleDue(60, 58))
+      m.assertTrue(themeMusic.idleDue(60, 60))
+    end function
+  end class
+end namespace

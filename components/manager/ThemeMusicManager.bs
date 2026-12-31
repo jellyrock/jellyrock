@@ -1,0 +1,136 @@
+import "pkg:/source/api/baseRequest.bs"
+import "pkg:/source/logging/Logger.bs"
+import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/themeMusic.bs"
+
+sub init()
+  m.log = new log.Logger("ThemeMusicManager")
+  m.audio = m.top.findNode("themeAudio")
+  m.idleTimer = m.top.findNode("idleTimer")
+  m.audio.observeField("state", "onAudioState")
+  m.idleTimer.observeField("fire", "onIdleTick")
+  m.deviceInfo = CreateObject("roDeviceInfo")
+  m.ownerId = ""
+  m.songId = ""
+  m.pendingContent = invalid
+  m.screensaverTimeout = 0
+  m.isIdle = false
+end sub
+
+sub showTheme(ownerId as string, songId as string, container as string)
+  if not m.global.user.settings.playbackThemeMusic
+    stopTheme()
+    return
+  end if
+  if themeMusic.sameTheme(ownerId, songId, m.ownerId, m.songId) and (isValid(m.audio.content) or isValid(m.pendingContent))
+    if m.audio.state <> "error"
+      m.log.info("Continuing inherited theme")
+      return
+    end if
+  end if
+
+  sessionId = m.deviceInfo.GetRandomUUID()
+  url = buildURL(Substitute("/Audio/{0}/stream.mp3", songId), themeMusic.streamParams(songId, container, sessionId))
+  if not isValid(url)
+    stopTheme()
+    return
+  end if
+
+  content = CreateObject("roSGNode", "ContentNode")
+  content.url = url
+  content.streamFormat = "mp3"
+  content.HttpHeaders = ["Authorization:" + buildAuthHeader()]
+  content.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
+  m.ownerId = ownerId
+  m.songId = songId
+  m.pendingContent = content
+
+  state = m.audio.state
+  if state = "playing" or state = "buffering" or state = "paused"
+    m.audio.control = "stop"
+  else
+    startPendingTheme()
+  end if
+end sub
+
+sub startPendingTheme()
+  if not isValid(m.pendingContent) then return
+  m.audio.content = m.pendingContent
+  m.pendingContent = invalid
+  m.isIdle = idleDue()
+  if m.screensaverTimeout > 0 then m.idleTimer.control = "start"
+  if not m.isIdle
+    m.audio.loop = true
+    m.audio.control = "play"
+    m.log.debug("Theme music playback requested")
+  end if
+end sub
+
+sub stopTheme()
+  m.ownerId = ""
+  m.songId = ""
+  m.pendingContent = invalid
+  m.isIdle = false
+  m.idleTimer.control = "stop"
+  if isValid(m.audio.content)
+    m.audio.control = "stop"
+    m.audio.content = invalid
+  end if
+end sub
+
+sub onAudioState()
+  state = m.audio.state
+  m.log.debug("Theme audio state", state)
+  if state = "error"
+    m.log.warn("Theme audio error code", m.audio.errorCode)
+    m.audio.loop = false
+  end if
+  if state = "stopped" or state = "finished" or state = "error"
+    startPendingTheme()
+  end if
+end sub
+
+sub setScreensaverTimeout(seconds as integer)
+  m.screensaverTimeout = seconds
+end sub
+
+function idleDue() as boolean
+  return themeMusic.idleDue(m.screensaverTimeout, m.deviceInfo.TimeSinceLastKeypress())
+end function
+
+sub onIdleTick()
+  if m.ownerId = "" or not isValid(m.audio.content) then return
+  if not m.global.user.settings.playbackThemeMusic
+    stopTheme()
+    return
+  end if
+  if idleDue()
+    if m.isIdle then return
+    m.isIdle = true
+    if m.audio.state = "playing"
+      m.audio.control = "pause"
+    else if m.audio.state = "buffering"
+      m.audio.control = "stop"
+    end if
+    m.log.info("Theme paused for screensaver")
+  else if m.isIdle
+    resumeAfterScreensaver()
+  end if
+end sub
+
+sub resumeAfterScreensaver()
+  if not m.isIdle or not isValid(m.audio.content) or m.ownerId = "" then return
+  view = m.global.activeRoutedView
+  if not isValid(view) or view.subtype() <> "ItemDetails" or not m.global.user.settings.playbackThemeMusic
+    stopTheme()
+    return
+  end if
+  m.isIdle = false
+  if m.audio.state = "paused"
+    m.audio.control = "resume"
+  else
+    m.audio.loop = true
+    m.audio.control = "play"
+  end if
+  m.log.info("Theme resumed after screensaver")
+end sub

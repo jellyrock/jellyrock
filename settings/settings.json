@@ -601,6 +601,15 @@
         "descriptionKey": "SettingDescTextSubtitlesOnly"
       },
       {
+        "title": "Theme Music",
+        "description": "Play theme songs when viewing movie and show details.",
+        "settingName": "playbackThemeMusic",
+        "type": "bool",
+        "default": "false",
+        "titleKey": "LabelThemeMusic",
+        "descriptionKey": "SettingDescThemeMusic"
+      },
+      {
         "title": "Video Codec Support",
         "description": "Enable or disable Direct Play support for certain codecs.",
         "children": [

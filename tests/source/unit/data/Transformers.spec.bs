@@ -1130,18 +1130,6 @@ namespace tests
       m.assertEqual(item.hasOutro, false)
     end function
 
-    @it("populateThemeSongs sets array from Items")
-    function _()
-      transformer = new JellyfinDataTransformer()
-
-      item = CreateObject("roSGNode", "JellyfinBaseItem")
-      item.id = "m1"
-
-      transformer.populateThemeSongs(item, { Items: [{ Id: "song1" }, { Id: "song2" }] })
-
-      m.assertEqual(item.themeSongs.Count(), 2)
-    end function
-
     @it("populateThemeVideos sets array from Items")
     function _()
       transformer = new JellyfinDataTransformer()
@@ -1176,7 +1164,6 @@ namespace tests
 
       ' Should not throw
       transformer.populateMediaSegments(item, invalid)
-      transformer.populateThemeSongs(item, invalid)
       transformer.populateThemeVideos(item, invalid)
       transformer.populateLyrics(item, invalid)
       transformer.populateMediaSegments(invalid, { Items: [] })

@@ -285,10 +285,9 @@
     <field id="mediaAttachments" type="array" />        <!-- MediaAttachment[] - {Index, Codec, FileName, MimeType, DeliveryUrl} -->
 
     <!-- ==================== -->
-    <!-- THEME SONGS/VIDEOS   -->
-    <!-- From GET /Items/{id}/ThemeSongs|ThemeVideos -->
+    <!-- THEME VIDEOS         -->
+    <!-- From GET /Items/{id}/ThemeVideos -->
     <!-- ==================== -->
-    <field id="themeSongs" type="array" />
     <field id="themeVideos" type="array" />
 
     <!-- ==================== -->

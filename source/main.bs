@@ -45,6 +45,8 @@ sub Main (args as dynamic) as void
 
   ' setup global nodes now that the screen has been shown
   setGlobalNodes()
+  appInfo = CreateObject("roAppManager")
+  m.global.themeMusicManager.callFunc("setScreensaverTimeout", appInfo.GetScreensaverTimeout() * 60)
 
   ' Session-reset bridge. Routed Home sets m.scene.userMenuAction (change user / change server /
   ' sign out); we observe it here on the main thread and re-enter the login flow in place via
@@ -155,6 +157,7 @@ sub Main (args as dynamic) as void
       event = msg.GetInfo()
 
       if event.exitedScreensaver = true
+        m.global.themeMusicManager.callFunc("resumeAfterScreensaver")
         m.global.sceneManager.callFunc("resetTime")
         group = getActiveView()
         if isValid(group)

@@ -351,6 +351,14 @@ class ApiClient
     return m.listReq("GET", buildURL(Substitute("/users/{0}/items/{1}/localtrailers", userId, itemId), {}))
   end function
 
+  ' ThemeMediaResult: Items, TotalRecordCount and OwnerId, not a bare list.
+  ' The same endpoint on every supported server (10.7.0 onward).
+  function BuildGetThemeSongsRequest(itemId as string) as dynamic
+    userId = m.getUserId()
+    if userId = "" or itemId = "" then return invalid
+    return m.validatedReq("GET", buildURL(Substitute("/Items/{0}/ThemeSongs", itemId), { userId: userId, inheritFromParent: true }))
+  end function
+
   ' Build a request AA for GetItemImageInfos: every image the item has, with each one's
   ' original Width and Height. The same path on every supported server (10.7.0 onward).
   ' @param itemId - The item ID

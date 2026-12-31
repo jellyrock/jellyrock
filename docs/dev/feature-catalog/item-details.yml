@@ -1,5 +1,19 @@
 # yaml-language-server: $schema=schema.json
 
+- id: details-theme-music
+  sees: Hear a title's theme song while its details page is open
+  page: item-details
+  fixture: [theme-song]
+  components: [ItemDetails]
+  screens:
+    none: Theme music changes sound rather than the details page's appearance
+  settings:
+    playbackThemeMusic:
+      none: The setting changes sound rather than the details page's appearance
+  unit: [tests/source/unit/utils/themeMusic.spec.bs]
+  rta:
+    owed: A server fixture with distinct series and season themes is needed to test playback and inheritance
+
 - id: details-artwork
   sees: A title's logo or poster at the top of its page
   page:
