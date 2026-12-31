@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update ajv from v8.20.0 to v8.21.0 ([#1748](https://github.com/jellyrock/jellyrock/pull/1748)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update js-yaml from v5.5.1 to v5.6.2 ([#1533](https://github.com/jellyrock/jellyrock/pull/1533), [#1629](https://github.com/jellyrock/jellyrock/pull/1629), [#1763](https://github.com/jellyrock/jellyrock/pull/1763)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update adm-zip from v0.6.1 to v0.6.3 ([#1757](https://github.com/jellyrock/jellyrock/pull/1757)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update java-jdk to v25.0.5 ([#1415](https://github.com/jellyrock/jellyrock/pull/1415)) by [@renovate[bot]](https://github.com/apps/renovate)
