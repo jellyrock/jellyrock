@@ -199,6 +199,12 @@ async function fixture(run, override = () => false) {
       case '/Videos/hero/Trickplay/320/2.jpg':
       case '/Videos/hero/Trickplay/640/1.jpg':
         return send(JPEG);
+      case `/Users/${ID}/Items/first`:
+      case `/Users/${SHOT_ID}/Items/first`:
+        return send(item('first', { ParentBackdropItemId: 'artist' }));
+      case `/Users/${ID}/Items/second`:
+      case `/Users/${SHOT_ID}/Items/second`:
+        return send(item('second'));
       case '/Persons':
         return send(list([item('person', PERSON)]));
       case '/Items': {
@@ -383,7 +389,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(79);
+      expect(Object.keys(outcomes(result))).toHaveLength(80);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -523,6 +529,7 @@ describe('RTA preflight on a loopback fixture', () => {
     'show-collection',
     'album-without-picture',
     'album-with-several-songs',
+    'artist-backdrop',
     'artist-with-two-albums',
     'artist-on-another-album',
     'song-lyrics',
@@ -891,6 +898,7 @@ describe('RTA preflight on a loopback fixture', () => {
 
   const playbackInfo = ({ path }) => path.endsWith('/PlaybackInfo');
   const recordingsRead = ({ path }) => path === '/LiveTv/Recordings';
+  const oneAlbumRead = ({ path }) => /\/Items\/(first|second)$/.test(path);
   it.each([
     ['stream-link', ({ path }) => path === LINK_PATH, Buffer.from('<html></html>')],
     [
@@ -898,6 +906,8 @@ describe('RTA preflight on a loopback fixture', () => {
       playbackInfo,
       { MediaSources: [{ Path: 'http://tuner.invalid/channel' }] },
     ],
+    ['artist-backdrop', oneAlbumRead, item('album')],
+    ['artist-backdrop', oneAlbumRead, item('album', { ParentBackdropItemId: 'artist' })],
     ['finished-recording', recordingsRead, list([])],
     ['finished-recording', recordingsRead, list([item('recording', {})])],
   ])('reports %s missing when the reply does not hold it', async (name, matches, reply) => {

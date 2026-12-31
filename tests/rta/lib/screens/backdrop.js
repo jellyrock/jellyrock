@@ -9,6 +9,11 @@ export const backdrop = Object.freeze({
   shown: fieldIs('#imageFader.uri', nonEmpty, { from: 'scene' }),
   /** The backdrop is cleared. */
   cleared: fieldIs('#imageFader.uri', (u) => u === '', { from: 'scene' }),
+  /** The backdrop shows the backdrop image of the item `itemId`. */
+  of: (itemId) =>
+    fieldIs('#imageFader.uri', (u) => u?.includes(`/Items/${itemId}/Images/Backdrop`), {
+      from: 'scene',
+    }),
   /** The backdrop's image address, read once. */
   async uri() {
     return (await read({ uri: '#imageFader.uri' }, { from: 'scene' })).uri;

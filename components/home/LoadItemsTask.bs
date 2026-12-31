@@ -217,8 +217,6 @@ sub loadItems()
         end if
       end if
     end if
-  else if m.top.itemsToLoad = "metaData"
-    results.push(ItemMetaData(m.top.itemId))
   else if m.top.itemsToLoad = "metaDataDetails"
     results.push(ItemDetailsMetaData(m.top.itemId, m.top.shouldForceRefresh))
   else if m.top.itemsToLoad = "audioStream"

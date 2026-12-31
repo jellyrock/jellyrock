@@ -82,6 +82,29 @@ export async function withPlaylist(session, songs, body) {
   }
 }
 
+/**
+ * The id of the item whose backdrop the server gives `album` and its songs, or `null` with none. It
+ * is asked for one album at a time, because Jellyfin 12 leaves an artist's backdrop out of a list.
+ */
+export async function backdropOwner(session, album) {
+  const { BackdropImageTags, ParentBackdropImageTags, ParentBackdropItemId } = await get(
+    session,
+    `/Users/${session.userId}/Items/${album.Id}`,
+  );
+  if (BackdropImageTags?.length) return album.Id;
+  return ParentBackdropImageTags?.length ? ParentBackdropItemId : null;
+}
+
+/** The first song of the first album with no backdrop, its artist's included, or `null`. */
+export async function songWithoutBackdrop(session) {
+  for (const album of await albumsOf(session)) {
+    if ((await backdropOwner(session, album)) !== null) continue;
+    const [song] = await songsOf(session, album.Id);
+    if (song) return song;
+  }
+  return null;
+}
+
 /** Every song of the artist `artistId`, as the app asks for them. */
 export const songsBy = async (session, artistId) =>
   (

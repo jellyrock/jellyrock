@@ -23,7 +23,7 @@ Open your music library from Home. Its tabs at the top of the screen choose how 
 - On an album, artist, or song page, press **Play** to start it. On an album or artist page, **Shuffle** plays it in random order.
 - Press **Instant Mix** on an artist, album, or song page for a mix of similar music from your library.
 
-The now-playing screen shows the album art, the song, the artist, and the progress, with buttons for previous, play and pause, next, **shuffle**, and **repeat**. Press **Back** to leave it; the music stops.
+The now-playing screen shows the album art, the song, the artist, and the progress, with buttons for previous, play and pause, next, **shuffle**, and **repeat**. When your server has a backdrop for the artist, it fills the screen behind them. Press **Back** to leave it; the music stops.
 
 A playlist can hold songs and videos. **Play** on its page plays each one in turn: a song on the now-playing screen, a video in the video player. **Back** from either returns to the playlist.
 

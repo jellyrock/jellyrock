@@ -121,7 +121,7 @@ import {
   readSearchReadLimit,
   resolveProgramsQuery,
 } from './lib/fixture-contract.js';
-import { albumToPlay } from './lib/music.js';
+import { albumToPlay, backdropOwner } from './lib/music.js';
 import { homeProgressBars } from './lib/progress-bars.js';
 import { toSeconds } from './lib/screens/playback.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
@@ -703,7 +703,10 @@ async function assertPlaybackErrorDetails() {
     await mismatch('the details of the failure', { sections: sections.map((s) => s.id), rows });
 }
 
-/** `nowPlaying`: the album's first song, its artist, its place in the list and the album's picture. */
+/**
+ * `nowPlaying`: the album's first song, its artist, its place in the list and the album's picture,
+ * over the artist's backdrop, or over none when the server has none.
+ */
 async function assertNowPlaying(ctx) {
   const { album, songs } = await albumToPlay(ctx.session);
   const [song, artist, place, art] = await getActiveVals([
@@ -712,12 +715,16 @@ async function assertNowPlaying(ctx) {
     '#numberofsongs.text',
     '#albumCover.uri',
   ]);
+  const owner = await backdropOwner(ctx.session, album);
+  const [behind] = await getVals(['#imageFader.uri']);
+  const backed = owner ? behind?.includes(`/Items/${owner}/Images/Backdrop`) : !behind;
   const ok =
+    backed &&
     song === songs[0].Name &&
     artist === songs[0].Artists[0] &&
     place === `Track 1 of ${songs.length}` &&
     art?.includes(`/Items/${album.Id}/Images/Primary`);
-  if (!ok) await mismatch('the music player', { song, artist, place, art });
+  if (!ok) await mismatch('the music player', { song, artist, place, art, behind });
 }
 
 /**

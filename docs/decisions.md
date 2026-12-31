@@ -1815,7 +1815,8 @@ Why: #444's reason — only visible rows hold textures — covered texture memor
 ## decision-id: audio-metadata-release-on-track-change
 
 **date**: 2026-09-25
-**status**: accepted
+**status**: superseded
+**superseded-by**: song-shown-from-its-stream-answer
 **related-files**: `components/music/AudioPlayerView.bs`, `scripts/bsc-plugins/no-same-node-relaunch.cjs`
 
 `AudioPlayerView`'s song-metadata fetch gets a NEW `LoadItemsTask` per run ([ADR 0037](adr/0037-task-run-replacement.md)), created at the launch in `onAudioStreamLoaded`, and every track change releases the run in flight in `pageContentChanged`, whether or not the next song launches one. The field starts `invalid` (`init()` no longer creates a node), and `releaseTask` releases any run on every track change and in `onDestroy()`. Measured 2026-09-25 on a Stick 4K against the public demo (12.1.0), with the metadata load forced and its fetch held 4 s after the id read: skipping mid-fetch showed the previous song's title 6/6 on `main` and 0/6 with this change, both when the next song needs metadata and when it does not.
@@ -3842,6 +3843,17 @@ Ruled out: leaving it as a known limit, because the viewer is told nothing in th
 One SyncPlay device spec has a real second player: jellyfin-web, as the server under test serves it, in a headless Chrome on the machine that runs the suite. Every other spec scripts that member, so nothing had tested two players against each other, and the alternative was a person driving a browser once before each release. The spec is kept so that each server version, which ships its own web client, is checked the same way.
 
 Chrome is driven over its remote debugging protocol with the socket client Node ships. A browser-automation package was ruled out: the member needs a dozen page actions, and a package would add a dependency and a browser download to every checkout. A machine with no Chrome skips the cases with a printed reason, where failing would block every such machine and leaving the spec out of the suite would hide the gap. CI's device runner is such a machine today. A film's start is not held to the drift bars, which apply from the first pause, resume or seek: a new video starts off the group's line by an amount of the device's own, and a strict check there failed about one start in ten on a 512 MB Roku Stick (measured 2026-12-30). Hold the start to the bars once a new stream keeps what the last one learned.
+
+## decision-id: song-shown-from-its-stream-answer
+
+**date**: 2026-12-31
+**status**: accepted
+**supersedes**: audio-metadata-release-on-track-change
+**related-files**: `components/music/AudioPlayerView.bs`, `source/api/items.bs`
+
+The music player shows each song from the item `AudioStream()` reads when it loads that song, never only from the queue, and has no metadata request of its own. A queue is often filled from a list, and Jellyfin 12 leaves an artist's backdrop out of a list: its batched artist lookup (`FindArtists`) does not load the artists' images. Measured 2026-12-31 on a Stick 4K against 12.4: an album or an artist played with no backdrop, and one song played by itself had it. No request is added, because a song never plays without that read, and no late answer can put the last song's title over the next one, which the replaced note guarded against.
+
+Ruled out: asking for the song again when the queue's copy has no backdrop (one more request for every song whose artist has none), and building the address from the artist's id (a 404 when there is no picture, and a changed picture stays cached with no tag). Library, search and Home still read lists, so they wait for a fix in Jellyfin.
 
 ## Migrated to ADRs
 
