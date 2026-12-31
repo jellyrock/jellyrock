@@ -284,6 +284,9 @@ export function markUnplayed(session, itemId) {
 /**
  * Put back the watch state `getUserData` found on an item. The server ignores a null date on a
  * post, so only a mark-unplayed clears one that playback set. Throws on a failed request.
+ *
+ * Every Roku signs in as one test account, so a run that plays the same title at the same time
+ * has its place overwritten by this.
  */
 export async function restoreUserData(session, itemId, found) {
   if (found.LastPlayedDate === null) await markUnplayed(session, itemId);

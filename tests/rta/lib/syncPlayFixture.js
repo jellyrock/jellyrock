@@ -79,6 +79,11 @@ export const syncPlayManager = Object.freeze({
       .catch(() => null);
     return result?.found === false || (result?.found === true && result.value == null);
   },
+  /**
+   * Joining saves the group in the registry, so the next `startFrom()` or `home.arrive()` sees a
+   * changed registry and restarts the app, which ends the membership. After a join, move with the
+   * screen objects instead.
+   */
   join: (groupId) => managerCall('join', [groupId]),
   leave: () => managerCall('leave', []),
   reset: () => managerCall('reset', []),
