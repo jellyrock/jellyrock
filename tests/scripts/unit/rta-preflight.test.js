@@ -138,9 +138,15 @@ const isPeopleRead = (query) => query.fields === 'Overview';
 const cast = (...types) => types.map((Type) => ({ Id: `synthetic-${Type}`, Type }));
 const shows = (...types) => list([item('series', { Type: 'Series', People: cast(...types) })]);
 const isShowRead = (query) => query.includeItemTypes === 'Series' && query.fields === 'People';
+/** An album by `artists`. Only the one called `first` has a picture. */
 const album = (Id, ...artists) =>
-  item(Id, { AlbumArtists: artists.map((artist) => ({ Id: artist })) });
+  item(Id, {
+    AlbumArtists: artists.map((artist) => ({ Id: artist })),
+    ...(Id === 'first' ? { ImageTags: { Primary: 'synthetic-tag' } } : {}),
+  });
 const isAlbumRead = (query) => query.includeItemTypes === 'MusicAlbum' && !query.limit;
+const isSongsRead = (query) =>
+  ['first', 'covered'].includes(query.parentId) && query.includeItemTypes === 'Audio';
 const isLyricsRead = (query) => query.parentId === 'music' && query.includeItemTypes === 'Audio';
 
 async function fixture(run, override = () => false) {
@@ -224,6 +230,7 @@ async function fixture(run, override = () => false) {
         if (query.includeItemTypes === 'Photo' && query.parentId === 'homevideos') {
           return send(list([item('photo-1', { CameraMake: 'Make', CameraModel: 'Model' })]));
         }
+        if (isSongsRead(query)) return send(list(['1', '2', '3'].map((id) => item(id))));
         if (isLyricsRead(query)) return send(list([item('song', { HasLyrics: true })]));
         if (query.includeItemTypes === 'PhotoAlbum') return send(list([item('album')]));
         if (query.parentId === 'album') return send(list([item('photo-1'), item('photo-2')]));
@@ -376,7 +383,7 @@ describe('RTA preflight on a loopback fixture', () => {
     await fixture(async ({ calls, env }) => {
       const result = await cli(env);
       expect(result.code).toBe(0);
-      expect(Object.keys(outcomes(result))).toHaveLength(78);
+      expect(Object.keys(outcomes(result))).toHaveLength(79);
       expect(new Set(Object.values(outcomes(result)))).toEqual(new Set(['pass']));
       expect(calls.filter((call) => call.method !== 'GET').map((call) => call.path)).toEqual([
         '/Users/AuthenticateByName',
@@ -515,6 +522,7 @@ describe('RTA preflight on a loopback fixture', () => {
     'movie-collection',
     'show-collection',
     'album-without-picture',
+    'album-with-several-songs',
     'artist-with-two-albums',
     'artist-on-another-album',
     'song-lyrics',
@@ -738,6 +746,7 @@ describe('RTA preflight on a loopback fixture', () => {
       isAlbumRead,
       list([album('first', 'artist'), album('second', 'other')]),
     ],
+    ['album-with-several-songs', isSongsRead, list([item('1'), item('2')])],
     ['artist-on-another-album', (query) => query.contributingArtistIds, list([])],
     [
       'episode-rating',

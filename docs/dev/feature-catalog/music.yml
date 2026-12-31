@@ -61,9 +61,9 @@
 - id: now-playing
   sees: Play a song, album or artist on a screen with the album art, song, artist and progress
   page: music
+  fixture: [album-with-several-songs]
   components: [AudioPlayerView]
-  screens:
-    owed: No registry screen opens the music player
+  screens: [nowPlaying]
   unit:
     owed: No spec covers the music player's screen
   rta: [tests/rta/specs/playback-start.spec.js]
@@ -73,8 +73,7 @@
   page: music
   screens: [musicArtistDetails, musicAlbumDetails]
   unit: [tests/source/integration/queueArrival.spec.bs]
-  rta:
-    owed: No test shuffles music
+  rta: [tests/rta/specs/music-player.spec.js]
 
 - id: instant-mix
   sees: Play a mix of music similar to an artist, album or song
@@ -88,12 +87,10 @@
 - id: music-repeat
   sees: Repeat one song or the whole list in the music player
   page: music
-  screens:
-    owed: No registry screen opens the music player
+  screens: [musicRepeat]
   unit:
     owed: The repeat specs cover the video player only
-  rta:
-    owed: No test repeats music
+  rta: [tests/rta/specs/music-player.spec.js]
 
 - id: voice-music-order
   sees: Shuffle or repeat your music by voice
@@ -102,27 +99,23 @@
     none: The player looks the same as with the Roku remote
   unit:
     owed: No spec covers these voice commands
-  rta:
-    owed: No test sends them
+  rta: [tests/rta/specs/music-player.spec.js]
 
 - id: music-seek
   sees: Move to another point in a song on the progress bar
   page:
     owed: music covers only the problems with seeking and not how to do it
-  screens:
-    owed: No registry screen opens the music player
+  screens: [musicSeek]
   unit: [tests/source/unit/utils/audioSeek.spec.bs]
   rta: [tests/rta/specs/audio-seek.spec.js, tests/rta/specs/in-screen-action-waits.spec.js]
 
 - id: music-screensaver
   sees: A screensaver with the album art while music plays
   page: music
-  screens:
-    owed: No registry screen shows it
+  screens: [musicScreensaver]
   unit:
     owed: No spec covers it
-  rta:
-    owed: No test waits for it
+  rta: [tests/rta/specs/music-player.spec.js]
 
 - id: mixed-playlist
   sees: A playlist with songs and videos plays each in its own player, one after another

@@ -121,7 +121,9 @@ import {
   readSearchReadLimit,
   resolveProgramsQuery,
 } from './lib/fixture-contract.js';
+import { albumToPlay } from './lib/music.js';
 import { homeProgressBars } from './lib/progress-bars.js';
+import { toSeconds } from './lib/screens/playback.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
@@ -196,6 +198,10 @@ import {
   navSkipIntro,
   navSlowStart,
   navStillWatching,
+  navMusicRepeat,
+  navMusicScreensaver,
+  navMusicSeek,
+  navNowPlaying,
   NEXT_EPISODE_SHOT_SECONDS,
   navCellSweepFavorites,
 } from './lib/nav.js';
@@ -695,6 +701,58 @@ async function assertPlaybackErrorDetails() {
   const rows = sections.flatMap((section) => section.rows.map((row) => row.id));
   if (sections.length < 2 || !rows.includes('code'))
     await mismatch('the details of the failure', { sections: sections.map((s) => s.id), rows });
+}
+
+/** `nowPlaying`: the album's first song, its artist, its place in the list and the album's picture. */
+async function assertNowPlaying(ctx) {
+  const { album, songs } = await albumToPlay(ctx.session);
+  const [song, artist, place, art] = await getActiveVals([
+    '#song.text',
+    '#artist.text',
+    '#numberofsongs.text',
+    '#albumCover.uri',
+  ]);
+  const ok =
+    song === songs[0].Name &&
+    artist === songs[0].Artists[0] &&
+    place === `Track 1 of ${songs.length}` &&
+    art?.includes(`/Items/${album.Id}/Images/Primary`);
+  if (!ok) await mismatch('the music player', { song, artist, place, art });
+}
+
+/**
+ * `musicSeek`: the time over the bar is ahead of the song, which plays on, and its box covers
+ * neither the line above it nor the bar's handle.
+ */
+async function assertMusicSeek() {
+  const [ahead, at, shown, line, box, handle] = await getActiveVals([
+    '#seekTimestamp.text',
+    '#positionTimestamp.text',
+    '#seekPosition.visible',
+    ...['numberofsongs', 'seekPosition', 'thumb'].map((id) => `#${id}.sceneBoundingRect()`),
+  ]);
+  if (!shown || !(toSeconds(ahead) > toSeconds(at)))
+    await mismatch('the progress bar', { ahead, at, shown });
+  const clear = line?.y + line?.height <= box?.y && box?.y + box?.height <= handle?.y;
+  if (!clear) await mismatch('the room around the time over the bar', { line, box, handle });
+}
+
+/** `musicRepeat`: the button shows that one song repeats. */
+async function assertMusicRepeat() {
+  const [lit, icon] = await getActiveVals(['#repeat.isButtonSelected', '#repeat.icon']);
+  if (!lit || !icon?.includes('/repeat-1_')) await mismatch('the repeat button', { lit, icon });
+}
+
+/** `musicScreensaver`: the picture of the album, with nothing else drawn over the black. */
+async function assertMusicScreensaver(ctx) {
+  const { album } = await albumToPlay(ctx.session);
+  const [black, art, overhang] = await getActiveVals([
+    '#screenSaverBackground.visible',
+    '#screenSaverAlbumCover.uri',
+    'isOverhangVisible',
+  ]);
+  if (!black || overhang !== false || !art?.includes(`/Items/${album.Id}/Images/Primary`))
+    await mismatch("the music player's screensaver", { black, art, overhang });
 }
 
 /** `liveChannelStopped`: the message says the stream stopped (ErrorPlaybackCauseLiveStreamStopped). */
@@ -1458,6 +1516,22 @@ const EPISODE_WITH_INTRO = {
   probe: async (ctx) => (await findEpisodeWithSegment(ctx.session, 'Intro')) !== null,
   reason: 'no episode on the server has a marked intro',
 };
+/**
+ * A screen of the music player. It plays as an account made for it, so no listening history is left
+ * on a shared one.
+ */
+const musicPlayer = (name, nav, caption, assert) =>
+  vw(name, nav, 'music', 'albums', {
+    group: 'music',
+    viewer: {},
+    caption,
+    assert,
+    requires: ALBUM_TO_PLAY,
+  });
+const ALBUM_TO_PLAY = {
+  probe: async (ctx) => (await albumToPlay(ctx.session)) !== null,
+  reason: 'no album on the server has a picture and three songs',
+};
 const nextEpisodeFrame = async (session) => {
   const { id, runTimeSeconds } = await episodeWithNext(session);
   return { id, seconds: runTimeSeconds - NEXT_EPISODE_SHOT_SECONDS };
@@ -1653,6 +1727,15 @@ export const SCREENS = [
     requires: HERO_PRESENT,
     assert: assertPlaybackErrorDetails,
   }),
+  musicPlayer('nowPlaying', navNowPlaying, 'Now playing', assertNowPlaying),
+  musicPlayer('musicSeek', navMusicSeek, 'Moving to another point in a song', assertMusicSeek),
+  musicPlayer('musicRepeat', navMusicRepeat, 'Repeating one song', assertMusicRepeat),
+  musicPlayer(
+    'musicScreensaver',
+    navMusicScreensaver,
+    'The screensaver while music plays',
+    assertMusicScreensaver,
+  ),
   // --- More website-gallery screens (not in the frozen Roku-store 6) -----------
   {
     name: 'settings',
