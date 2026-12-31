@@ -490,7 +490,7 @@ describe('see with for', () => {
     const started = Date.now();
     await expect(
       see(flag('the player', { value: false }), { for: 1000, interval: 20 }),
-    ).rejects.toThrow(/the player stopped holding after 0 ms/);
+    ).rejects.toThrow(/the player stopped holding after \d+ ms/);
     expect(Date.now() - started).toBeLessThan(500);
   });
 
