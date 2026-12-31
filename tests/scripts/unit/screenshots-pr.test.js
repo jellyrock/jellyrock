@@ -173,7 +173,8 @@ describe('a pull request with pictures', () => {
     syncs();
     expect(live('en_US/home.webp')).toBe('home 2');
     expect(live('en_US/osd.webp')).toBe('osd 1');
-    expect(calls()).toContain('--title Pictures from fix: Change Home (jellyrock/jellyrock#7)');
+    expect(calls()).toContain('--title Update home (jellyrock/jellyrock#7)');
+    expect(calls()).toContain('--body From "fix: Change Home", jellyrock/jellyrock@');
     // Its branch is gone, and the live history still holds the commit the comment shows.
     expect(git(s.bare, 'for-each-ref', 'refs/heads/pictures')).toBe('');
     expect(git(s.bare, 'branch', '--contains', after[1])).toContain('main');

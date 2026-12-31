@@ -11,6 +11,7 @@ import {
   parseList,
   parseNameStatus,
   pictureSlug,
+  publishTitle,
   renderComment,
   statusFor,
   suggestScreens,
@@ -90,6 +91,40 @@ it('parseNameStatus sorts each kind of change', () => {
 it('pictureSlug makes one safe name part', () => {
   expect(pictureSlug('fix/library-backdrop')).toBe('fix-library-backdrop');
   expect(pictureSlug('../a b')).toBe('a-b');
+});
+
+describe('publishTitle', () => {
+  const title = (changes) => publishTitle({ added: [], modified: [], deleted: [], ...changes });
+
+  it('names a screen once, whatever its languages and store frames', () => {
+    const modified = ['de/home.webp', 'en_US/home.webp', 'store/de/home.jpg'];
+    expect(title({ modified })).toBe('Update home');
+  });
+
+  it('names up to three screens, then two and a count', () => {
+    const shots = (...names) => names.map((name) => `en_US/${name}.webp`);
+    expect(title({ modified: shots('a', 'b') })).toBe('Update a and b');
+    expect(title({ modified: shots('a', 'b', 'c') })).toBe('Update a, b and c');
+    expect(title({ modified: shots('a', 'b', 'c', 'd') })).toBe('Update a, b and 2 more');
+  });
+
+  it('says what is new, what changed and what is gone', () => {
+    const changes = {
+      added: ['en_US/nextEpisode.webp'],
+      modified: ['en_US/osd.webp', 'README.md'],
+      deleted: ['en_US/old.webp'],
+    };
+    expect(title(changes)).toBe('Add nextEpisode, update osd, remove old');
+  });
+
+  it('calls a new language of an old screen an update', () => {
+    expect(title({ added: ['de/home.webp', 'store/de/home.jpg'] })).toBe('Update home');
+  });
+
+  it('says so when only the generated files or the credits change', () => {
+    expect(title({ modified: ['README.md', 'screenshots.json'] })).toBe('Update the gallery index');
+    expect(title({ modified: ['CREDITS.md'] })).toBe('Update the gallery index');
+  });
 });
 
 describe('suggestScreens', () => {
