@@ -380,7 +380,7 @@ it('a Repeat One pick during a Cinema Mode intro plays the episode once, with no
 // episode the queue reaches plays an intro mid-binge. Needs a server whose Intros plugin
 // answers for the next episode, so the case skips elsewhere with the server named.
 it('a resumed launch spends Cinema Mode, so the next episode plays no intro', async (testCtx) => {
-  if (!(await introFor(episode.nextId)))
+  if (!(await introFor(session, episode.nextId)))
     testCtx.skip(`${session.serverUrl} serves no intro for the next episode`);
   // Resume the launched episode near its end, and play the next one from the start, so the
   // only reason the next episode could get an intro is a Cinema Mode flag left armed.
