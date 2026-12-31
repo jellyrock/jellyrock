@@ -84,9 +84,25 @@ function segmentFailureCode(errorInfo as dynamic) as string
   return match[1]
 end function
 
+' httpErrorStatus: The status the server answered a video request with when that ended the playback,
+' or "" when Roku names none.
+'
+' Roku reports it as -1, the code of a server it could not reach, or as -3, and only errorInfo.dbgmsg
+' tells them apart: "HTTP response code said error response code:(404)". Read from Roku OS 16.0.4 with
+' a 404 on a file and a 500 on a transcode; Roku does not document it.
+'
+' @param {dynamic} errorInfo - Video node errorInfo AA (may be invalid)
+' @return {string} for example "404"
+function httpErrorStatus(errorInfo as dynamic) as string
+  if type(errorInfo) <> "roAssociativeArray" then return ""
+  match = CreateObject("roRegex", "response code:\((\d+)\)", "").match(textOrEmpty(errorInfo.dbgmsg))
+  if match.count() < 2 or not isHttpStatus(match[1]) then return ""
+  return match[1]
+end function
+
 ' isHttpStatus: True for a code in the HTTP status range, 100 to 599.
 '
-' @param {string} code - a segmentFailureCode
+' @param {string} code - a code Roku reported
 ' @return {boolean}
 function isHttpStatus(code as string) as boolean
   if code = "" then return false
@@ -104,7 +120,8 @@ end function
 '
 ' A server segment failure (isServerSegmentFailure) comes before the code mapping: Roku
 ' reports it as -5, whose mapping says the device can't play the format, when the
-' format played and the server stopped sending it.
+' format played and the server stopped sending it. So does an HTTP error (httpErrorStatus): the
+' server answered, so the network sentence would send the viewer to check the wrong thing.
 function playbackErrorCause(errorCode as integer, serverMessage = "" as string, title = "" as string, errorInfo = invalid as dynamic) as string
   ' A message identical to the dialog's own title is not a message: it is a call
   ' site that had nothing to say and reached for the nearest string. Rendering it
@@ -119,6 +136,9 @@ function playbackErrorCause(errorCode as integer, serverMessage = "" as string, 
   failureCode = segmentFailureCode(errorInfo)
   if isHttpStatus(failureCode) then return translate(translationKeys.ErrorPlaybackCauseServerStopped, [failureCode])
   if failureCode <> "" then return translate(translationKeys.ErrorPlaybackCauseServerStoppedNoStatus)
+
+  status = httpErrorStatus(errorInfo)
+  if status <> "" then return translate(translationKeys.ErrorPlaybackCauseServerError, [status])
 
   if errorCode = PLAYBACK_ERR_NETWORK then return translate(translationKeys.ErrorPlaybackCauseNetwork)
   if errorCode = PLAYBACK_ERR_TIMEOUT then return translate(translationKeys.ErrorPlaybackCauseTimeout)
