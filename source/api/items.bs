@@ -556,13 +556,14 @@ end function
 
 ' The stream content for an audio item.
 '
-' With useServerSeek, startSeconds above 0 and a FLAC source, the server makes a FLAC stream
-' that starts at startSeconds, so the player starts it from zero (audioSeek explains why a FLAC
-' must not start mid-file on the player).
+' With useServerSeek, startSeconds above 0 and a source the player can't seek in (a FLAC, or
+' audioSeek.isSeekGuessed), the server makes a FLAC stream that starts at startSeconds, so the
+' player starts it from zero (audioSeek explains why).
 ' Otherwise the item plays from its start as the server decides, direct or transcoded.
 '
 ' Besides url, streamformat and id (the PlaySessionId), the content carries the fields the
 ' player reads: length (the track's seconds), isFlac (a FLAC stream the player decodes),
+' isSeekGuessed (a direct stream whose native seek lands in the wrong place),
 ' isServerSeek (a stream the server started at startOffset) and startOffset (where the stream
 ' begins in the track, so position plus startOffset is the position in the track).
 '
@@ -582,11 +583,11 @@ function AudioStream(id as string, startSeconds = 0.0 as float, useServerSeek = 
 
   isFlac = false
   isServerSeek = false
+  isSeekGuessed = false
   startOffset = 0.0
 
-  ' Only a FLAC source: the server stream is FLAC, so any other source would be transcoded to it.
   isFlacSource = isValid(mediaSource.container) and LCase(mediaSource.container) = "flac"
-  if useServerSeek and startSeconds > 0 and isFlacSource
+  if useServerSeek and startSeconds > 0 and (isFlacSource or audioSeek.isSeekGuessed(mediaSource))
     ' Whole milliseconds first: int() is 32-bit, and ticks past about 3.5 minutes overflow it.
     startTicks& = int(startSeconds * 1000) * 10000&
     playbackInfo = AudioServerSeekPlaybackInfo(songData.id, mediaSource.id, startTicks&)
@@ -621,10 +622,11 @@ function AudioStream(id as string, startSeconds = 0.0 as float, useServerSeek = 
       if not isValid(audioUrl) then return invalid
       content.url = audioUrl
       isFlac = isFlacSource
+      isSeekGuessed = audioSeek.isSeekGuessed(mediaSource)
     end if
   end if
 
-  content.addFields({ isFlac: isFlac, isServerSeek: isServerSeek, startOffset: startOffset })
+  content.addFields({ isFlac: isFlac, isSeekGuessed: isSeekGuessed, isServerSeek: isServerSeek, startOffset: startOffset })
   return content
 end function
 

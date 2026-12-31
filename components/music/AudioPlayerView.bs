@@ -419,8 +419,9 @@ function currentAudioPosition() as dynamic
 end function
 
 ' Starts the current track at seconds, the one way every seek goes (scrub, voice, remote).
-' A FLAC can't be started mid-file on the player (audioSeek), so it gets a stream the server
-' starts there; anything else seeks inside the stream that is playing.
+' A FLAC can't be started mid-file on the player, and in some other files its seek lands in the
+' wrong place (audioSeek), so those get a stream the server starts there; anything else seeks
+' inside the stream that is playing.
 '
 ' @return {boolean} false when the stream is still loading or the account forbids the seek
 function startAudioAt(seconds as float) as boolean

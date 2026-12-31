@@ -68,7 +68,8 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 ## Music
 
 - [No lyrics on a song](features/music.md#troubleshooting)
-- [Seeking in a FLAC song takes a moment](features/music.md#troubleshooting)
+- [Moving to another point in a song takes a moment](features/music.md#troubleshooting)
+- [A song plays from the wrong place after you move in it](features/music.md#troubleshooting)
 - [Seeking doesn't work in a FLAC song](features/music.md#troubleshooting)
 
 ## Photos

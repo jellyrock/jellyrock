@@ -528,21 +528,34 @@ A stream a seek loaded is not a new listen. `AudioPlayerView` marks it `continue
 
 Video reports differently: an end once, through `reportPlaybackEnd()`, and updates on a timer.
 
-### Seeking, and why a FLAC seek reloads the stream
+### Seeking, and why some seeks reload the stream
 
 Roku plays a FLAC that it starts at a non-zero position (a `seek` or a `PlayStart`) and, when the file's last frame is shorter than its frame size, never finishes it. Most FLACs end that way. Mid-track, it stalls in `playing` forever, a moment before the last frame; near the end it ends at once with "malformed data", skipping the rest. A stream played from 0 always finishes (#662).
 
-Measured 2026-10-21 on a Stick 4K (Roku OS 15.3.4) with the demo FLAC "Jellyfin", about 70 runs: a 50% seek froze 13 of 13 times. It made no difference whether the seek went through `seek` or `PlayStart`, which `seekMode` was set, whether the player paused first, `autoplayAfterSeek`, or whether the node was `Video` or `Audio`. A seek table, the embedded picture, the sample rate and the encoder did not matter either. Removing the short last frame cured it. Frame sizes 1,152, 2,304, 4,608 and 8,192 with a short tail all failed; 4,096 played through twice, unexplained. MP3, AAC, ALAC, WAV and Vorbis seek and end cleanly.
+Measured 2026-10-21 on a Stick 4K (Roku OS 15.3.4) with the demo FLAC "Jellyfin", about 70 runs: a 50% seek froze 13 of 13 times. It made no difference whether the seek went through `seek` or `PlayStart`, which `seekMode` was set, whether the player paused first, `autoplayAfterSeek`, or whether the node was `Video` or `Audio`. A seek table, the embedded picture, the sample rate and the encoder did not matter either. Removing the short last frame cured it. Frame sizes 1,152, 2,304, 4,608 and 8,192 with a short tail all failed; 4,096 played through twice, unexplained.
+
+**In a file with no index of its times, Roku guesses.** For a raw MP3, AAC or Ogg file it works out where a second is from the bit rate so far. When the bit rate changes, the seek lands elsewhere, and `position` reads as if it had not, so the clock is wrong for the rest of the song. A correct seek table in an MP3 changes nothing. Measured 2026-12-31 on a Stick 4K and a low-end Stick (Roku OS 16.0.4), by timing how long the rest of a song played:
+
+| File | Where a seek landed |
+|---|---|
+| A 277 s MP3 with a changing bit rate, asked for 202 s | 66 and 71 s early |
+| 60 s clips, asked for 45 s: MP3 and AAC with a changing bit rate | 8 to 12 s early |
+| 60 s clips, asked for 45 s: Vorbis in Ogg | 1 to 4 s late |
+| 60 s clips, asked for 45 s: MP3 with a fixed bit rate; AAC and `ALAC` in `M4A`; FLAC, WAV and `AIFF`; MP3, FLAC and Opus in `MKA` | within half a second |
+
+`audioSeek.isSeekGuessed()` names these files. The server reports a fixed MP3 bit rate as a round number and a changing one as its average, which tells the two apart. It has nothing like that for AAC and Ogg, so every one of those counts.
 
 So `AudioPlayerView.startAudioAt()` takes every seek (scrub, voice, Jellyfin remote, repeat), and `audioSeek.startAction()` in `source/utils/audioSeek.bs` picks how:
 
 | Stream | Target | Action |
 |---|---|---|
-| not FLAC | any | `seek` in the playing stream |
+| not FLAC, and Roku finds the place | any | `seek` in the playing stream |
+| Roku guesses the place (`isSeekGuessed`) | above 0, server may transcode audio | load a FLAC stream the server starts at the target |
+| Roku guesses the place | 0, or the account forbids audio transcoding | `seek` in the playing stream: a guess is better than no seek, since the song still plays to its end |
 | FLAC | 0 | load the direct stream again, from 0 |
 | FLAC | above 0, server may transcode audio | load a FLAC stream the server starts at the target |
 | FLAC | above 0, the account forbids audio transcoding | refuse the seek, leave the current stream playing, and show a toast explaining the policy |
-| FLAC | above 0, the server stream failed | no seek: the track plays on where it was, and a toast asks to try again (a native seek there often ends the track at once) |
+| either | above 0, the server stream failed | no seek: the track plays on where it was, and a toast asks to try again (a native seek there often ends the track at once) |
 
 The server stream comes from `AudioStream(id, startSeconds, true)`: `PlaybackInfo` with `StartTimeTicks`, `EnableDirectPlay: false`, `EnableDirectStream: false` and one FLAC transcoding profile (`audioSeek.applyFlacRemuxProfile`). Without the direct-stream switch, Jellyfin 10.7 answers with no stream URL. It has no `MaxAudioChannels`, which would mix a multichannel source down, and its decoded samples matched the source's (checked 2026-10-21 against both demo FLACs, and on Jellyfin 10.7.7, 10.8.13, 10.11.11 and 12.0.0). An in-stream seek inside such a stream is ignored, so every later seek loads again. The reload took about 1.3 to 2.0 s on the Stick 4K; the old stream pauses and the progress bar holds the target meanwhile (`m.pendingSeek`). The reload is the player's own buffering wait (`beginSeekWait`): the player stays on show under the spinner and ignores every key but Back until the new stream plays or fails.
 
@@ -550,7 +563,7 @@ A server stream counts position from its own start, and its node `duration` mean
 
 ## `AudioPlayerView`
 
-The "now playing" screen for music, a `JRScreen` routed at `/audio`. It shows the artwork, title, artist, progress and controls, and drives the engine by writing its fields (`content`, `control`, `seek`, `loopMode`) and observing `state`, `position` and `bufferingStatus`. Every seek goes through `startAudioAt()`, and a replay from the start through `replayFromStart()` ([above](#seeking-and-why-a-flac-seek-reloads-the-stream)). The engine outlives the screen, but leaving the screen stops the audio: **Back** sets `control = "stop"` and clears `loopMode`, and `exitAudioPlayback` and `teardownForDeepLink` stop it too.
+The "now playing" screen for music, a `JRScreen` routed at `/audio`. It shows the artwork, title, artist, progress and controls, and drives the engine by writing its fields (`content`, `control`, `seek`, `loopMode`) and observing `state`, `position` and `bufferingStatus`. Every seek goes through `startAudioAt()`, and a replay from the start through `replayFromStart()` ([above](#seeking-and-why-some-seeks-reload-the-stream)). The engine outlives the screen, but leaving the screen stops the audio: **Back** sets `control = "stop"` and clears `loopMode`, and `exitAudioPlayback` and `teardownForDeepLink` stop it too.
 
 A queue can hold songs and videos, and each player plays only its own kind. Before either plays the item a queue moves to, it asks `playKind` whether that item is its own (`AudioPlayerView.playInOtherPlayer()`, `PlayerHostView.playCurrentQueueItem()`). For the other kind it calls `playQueue()`, and [the scene swaps the players](navigation.md#replacing-one-player-with-the-other).
 

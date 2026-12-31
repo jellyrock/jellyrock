@@ -32,6 +32,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'a FLAC seeked into its last seconds plays them, then the queue moves on',
     'without audio transcoding, a FLAC seek is refused and the song plays on',
     'when the server stream for a seek fails, the seek is refused and the song plays on',
+    'an MP3 with a changing bit rate plays on from the place it was moved to',
     'an MP3 seek stays in the stream that is playing',
   ],
   'tests/rta/specs/deeplink.spec.js': [

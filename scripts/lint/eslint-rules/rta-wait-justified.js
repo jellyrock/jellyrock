@@ -548,6 +548,11 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // must not seek while it waits. Read 2026-12-03 against AudioPlayer.bs and
   // AudioPlayerView.bs (audio-seek.spec.js, after a refused seek).
   'audioPlayer.position',
+  // The song's time on the music player. `audioPositionChanged()` writes it on each position tick
+  // and a seek writes its target, so it only climbs between a seek and the next song. A wait on it
+  // asks for a range many seconds wide, longer than any tick. Read against AudioPlayerView.bs
+  // 2026-12-31.
+  '#positionTimestamp.text',
   // The scrub bar's time. `processScrubAction()` writes the scrub target in scrub mode, and the
   // position observer writes it only outside scrub mode (`if not m.isInScrubMode`), so a scrub
   // target holds until the next key: terminal, not a pulse. Read 2026-12-10 against
