@@ -33,6 +33,7 @@ export const RTA_HOOK_FIELDS = [
   'rtaForceStillWatching',
   'rtaGridPageSize',
   'rtaPublicUsersEmpty',
+  'rtaScreensaverSeconds',
   'rtaSignInHoldAt',
   'rtaSignInHoldMs',
   'rtaSignInUnreachable',
@@ -58,6 +59,8 @@ export const LIVE_HOOKS = {
     'LoadVideoContentTask LoadItems_AddVideoContent() reads m.global.rtaFailVideoLoads each time it loads a video',
   rtaGridPageSize:
     'LoadItemsTask2.init() reads m.global.rtaGridPageSize, and BaseGridView makes a new LoadItemsTask2 for each page load',
+  rtaScreensaverSeconds:
+    'LoadScreenSaverTimeoutTask reads m.global.rtaScreensaverSeconds each time it runs, and AudioPlayerView runs a new one for each playback',
   rtaSkeletonHoldMs:
     'LoadItemsTask2 reads m.global.rtaSkeletonHoldMs each time a genre load reaches its skeleton stage',
 };

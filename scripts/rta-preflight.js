@@ -253,6 +253,13 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
   await check('album-without-picture', async () => {
     return (await musicAlbums()).some((album) => !album.ImageTags?.Primary);
   });
+  await check('album-with-several-songs', async () => {
+    for (const album of (await musicAlbums()).filter((found) => found.ImageTags?.Primary)) {
+      const songs = await items({ parentId: album.Id, includeItemTypes: 'Audio' });
+      if (songs.Items.length >= contract.MIN_ALBUM_SONGS) return true;
+    }
+    return false;
+  });
   await check('artist-with-two-albums', async () => {
     const ids = await albumArtistIds();
     return new Set(ids).size < ids.length;

@@ -542,6 +542,7 @@ describe('live hooks', () => {
     expect(LIVE_HOOKS.rtaFailRequests).toContain('SideEffectTask');
     expect(LIVE_HOOKS.rtaFailVideoLoads).toContain('LoadVideoContentTask');
     expect(LIVE_HOOKS.rtaGridPageSize).toContain('LoadItemsTask2');
+    expect(LIVE_HOOKS.rtaScreensaverSeconds).toContain('LoadScreenSaverTimeoutTask');
     expect(LIVE_HOOKS.rtaSkeletonHoldMs).toContain('LoadItemsTask2');
   });
   it('lists only test hooks', () => {
