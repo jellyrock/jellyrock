@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (home) Show a favorite's picture behind a library first ([#1790](https://github.com/jellyrock/jellyrock/pull/1790)) by [@cewert](https://github.com/cewert)
 - (playback) Show the server's error when it can't send a video ([#1787](https://github.com/jellyrock/jellyrock/pull/1787)) by [@cewert](https://github.com/cewert)
 - (syncplay) Stop following a group stuck on a finished video ([#1785](https://github.com/jellyrock/jellyrock/pull/1785)) by [@cewert](https://github.com/cewert)
 - Show a video's length the same way on every screen ([#1782](https://github.com/jellyrock/jellyrock/pull/1782)) by [@cewert](https://github.com/cewert)
