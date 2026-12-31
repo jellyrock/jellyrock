@@ -88,6 +88,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'repeat one plays the song again when it ends',
     'repeat all, set by voice, starts the list again after its last song',
     'the screensaver shows the album art, and the first key only closes it',
+    'the screensaver changes between the album art and the logo with the song',
     'the screensaver of a song with no picture shows the logo',
   ],
   'tests/rta/specs/player-lists.spec.js': [

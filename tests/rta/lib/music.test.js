@@ -1,8 +1,14 @@
 /** Which album the music player's pictures and tests play: a wrong pick would change every picture. */
 import { describe, expect, it, vi } from 'vitest';
-import { pickAlbum } from './music.js';
+import { deleteRequest, postJson } from './jellyfin.js';
+import { pickAlbum, withPlaylist } from './music.js';
 
-vi.mock('./jellyfin.js', () => ({ getJson: vi.fn(), tokenHeader: () => ({}) }));
+vi.mock('./jellyfin.js', () => ({
+  deleteRequest: vi.fn(),
+  getJson: vi.fn(),
+  postJson: vi.fn(async () => ({ Id: 'made' })),
+  tokenHeader: () => ({}),
+}));
 
 const entry = (Name, count, ImageTags = { Primary: 'tag' }) => ({
   album: { Name, ImageTags },
@@ -24,5 +30,20 @@ describe('pickAlbum', () => {
   it('is null when no album has a picture and enough songs', () => {
     expect(pickAlbum([entry('Two', 2), entry('Plain', 8, {})])).toBeNull();
     expect(pickAlbum([])).toBeNull();
+  });
+});
+
+describe('withPlaylist', () => {
+  const session = { serverUrl: 'http://server', userId: 'u1', token: 't' };
+
+  it('deletes the playlist it made when the body fails, and passes the failure on', async () => {
+    postJson.mockResolvedValue({ Id: 'made' });
+    const body = vi.fn().mockRejectedValue(new Error('the case failed'));
+    await expect(withPlaylist(session, [{ Id: 'a' }, { Id: 'b' }], body)).rejects.toThrow(
+      'the case failed',
+    );
+    expect(postJson.mock.calls[0][2]).toMatchObject({ Ids: ['a', 'b'], IsPublic: false });
+    expect(body).toHaveBeenCalledWith('made');
+    expect(deleteRequest).toHaveBeenCalledWith(session, '/Items/made');
   });
 });

@@ -10,9 +10,9 @@ import { RTA_CONFIG } from '../config.js';
 import { arrange } from '../lib/arrange.js';
 import { authenticate } from '../lib/jellyfin.js';
 import { deepLink } from '../lib/launch.js';
-import { albumToPlay, albumWithoutPicture, songsBy } from '../lib/music.js';
+import { albumToPlay, albumWithoutPicture, songsBy, withPlaylist } from '../lib/music.js';
 import { audioPlayer, home, itemDetails } from '../lib/screens/index.js';
-import { focusId, Key, press, see } from '../lib/verbs.js';
+import { focusId, Key, press, read, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // A shuffle of the three other songs an album has at least keeps their order one time in six.
@@ -171,9 +171,43 @@ it('the screensaver shows the album art, and the first key only closes it', asyn
   await audioPlayer.stop();
 }, 120000);
 
-it('the screensaver of a song with no picture shows the logo', async () => {
+/** The first album with no picture, which the server must have. */
+async function plainAlbum() {
   const plain = await albumWithoutPicture(session);
   if (!plain) throw new Error(`no album without a picture on ${RTA_CONFIG.server.url}`);
+  return plain;
+}
+
+it('the screensaver changes between the album art and the logo with the song', async () => {
+  const [plain] = (await plainAlbum()).songs;
+  await withPlaylist(session, [songs[0], plain], async (playlistId) => {
+    await leaveAlone({ Id: playlistId }, screensaver.on, 'the screensaver');
+    // A cast of a playlist shuffles it, so either song can be first.
+    const { song: first } = await read({ song: '#song.text' });
+    const pictures = [
+      [songs[0], screensaver.art, screensaver.logo],
+      [plain, screensaver.logo, screensaver.art],
+    ];
+    if (first === plain.Name) pictures.reverse();
+    const [start, other] = pictures;
+    for (const [command, [song, shown, hidden]] of [
+      [null, start],
+      ['next', other],
+      ['previous', start],
+    ]) {
+      // By voice, since a key would close the screensaver.
+      if (command) await audioPlayer.say(command);
+      await see(audioPlayer.songIs(song), { label: song.Name });
+      await see(shown, { label: `its picture: ${shown.label}` });
+      expect(await hidden.met(), 'only one picture').toBe(false);
+      expect(await screensaver.on.met(), 'the screensaver still up').toBe(true);
+    }
+  });
+  await audioPlayer.stop();
+}, 120000);
+
+it('the screensaver of a song with no picture shows the logo', async () => {
+  const plain = await plainAlbum();
   await leaveAlone(plain.album, screensaver.logo, 'the logo');
   await audioPlayer.stop();
 }, 120000);

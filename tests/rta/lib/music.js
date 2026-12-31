@@ -1,8 +1,8 @@
 /**
  * What the music player's screens and tests ask the server: which album to play, its songs in the
- * order the app plays them, and an album with no picture of its own.
+ * order the app plays them, an album with no picture of its own, and a playlist made for one case.
  */
-import { getJson, tokenHeader } from './jellyfin.js';
+import { deleteRequest, getJson, postJson, tokenHeader } from './jellyfin.js';
 import { MIN_ALBUM_SONGS } from './fixture-contract.js';
 
 /** The album in the pictures, named so that new content on the server never changes them. */
@@ -60,6 +60,26 @@ export async function albumWithoutPicture(session) {
     if (songs.length > 0 && !songs[0].ImageTags?.Primary) return { album, songs };
   }
   return null;
+}
+
+/** Run `body(playlistId)` with a private playlist of `songs`, deleted afterwards even when it fails. */
+export async function withPlaylist(session, songs, body) {
+  const { Id } = await postJson(
+    `${session.serverUrl}/Playlists`,
+    { ...tokenHeader(session.token), 'Content-Type': 'application/json' },
+    {
+      Name: 'Music player test',
+      Ids: songs.map((song) => song.Id),
+      UserId: session.userId,
+      MediaType: 'Audio',
+      IsPublic: false,
+    },
+  );
+  try {
+    return await body(Id);
+  } finally {
+    await deleteRequest(session, `/Items/${Id}`);
+  }
 }
 
 /** Every song of the artist `artistId`, as the app asks for them. */
