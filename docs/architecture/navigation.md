@@ -21,7 +21,7 @@ related-files:
   - source/utils/appWaits.bs
   - components/AppWaitHost.bs
   - components/AppWaitHost.xml
-last-reviewed: 2026-12-22
+last-reviewed: 2026-12-31
 ---
 
 # Navigation (sgRouter)
@@ -197,7 +197,7 @@ The main thread reaches the ones in `JRScene.xml`'s interface by `callFunc`.
 | `navigateChainStep(routes, index)` | Navigates one route and, when its promise settles, the next. The last step takes focus | `replayDeepLinkReplacingPlayer` |
 | `resolveDeepLink(args)` | Fetches the item before navigating, then `onDeepLinkResolved` routes to it ([bootstrap.md](bootstrap.md#resolving)). `cancelDeepLinkResolve()` stops the fetch | `replayAfterLogin()`, `replayDeepLinkRuntime()` |
 | `replayDeepLinkReplacingPlayer(targetRoute)` | Replaces a playing player ([below](#replacing-an-active-player)) | `onDeepLinkResolved`, for a playback cast over a player |
-| `onPlaybackLaunchRequested()` | Observer of `m.global.playbackLaunchRequest`: audio goes to `/audio`, every video type to `/details/<type>/<id>/play`. The queue decides what plays | `QueueManager.playQueue`, which cannot navigate |
+| `onPlaybackLaunchRequested()` | Observer of `m.global.playbackLaunchRequest`: audio goes to `/audio`, every video type to `/details/<type>/<id>/play`. The queue decides what plays. Over an open player it replaces that player first ([below](#replacing-one-player-with-the-other)) | `QueueManager.playQueue`, which cannot navigate |
 | `onPhotoLaunchRequested()` | Observer of `m.global.photoLaunchRequest`: navigates to `/photo` with the request as route context | `QueueManager.onQuickPlayTaskOutput()`, `quickplay.bs` |
 | `reloadRoutedHome()` | Navigates to `/`, where `clearStackOnResolve` rebuilds Home with the new theme or language, then on to the screen Settings was opened from, each with the context it asked to reopen with ([below](#the-overhang-row-up-down-and-the-cluster)) | `main.bs`, on `SceneManager.reloadHomeRequested` |
 | `routerGoBack()` | `sgrouter.goBack()` | The remote-control Back command (`remoteDispatch.dispatchGoBack()`) |
@@ -287,6 +287,18 @@ One cast skips both steps: a plain play of a video while this Roku follows a Syn
 The chain follows `navigateTo`'s promise, which the router always settles, not the `routerState` observer. An earlier design popped the player with `goBack()` and waited for that observer to report `NavigationEnd`. It stranded every cast on device, because the observer drops that value and `goBack` returns a Boolean with no promise to wait on ([ADR 0020](../adr/0020-router-settle-primitive.md)).
 
 **Any other deep link over a player is dropped.** Display mirroring in `jellyfin-web` sends an `open` for every item a casting user browses, which would push `ItemDetails` over the video. `replayDeepLinkRuntime()` drops an `open` when `wouldStackOverActivePlayer()` finds a player active. The same check covers a Roku `open` deep link during playback. See [remote-control.md](remote-control.md).
+
+## Replacing one player with the other
+
+A queue can move from a song to a video, or back, and each has its own routed player. The open player asks for the other through `QueueManager.playQueue`, so the request reaches `onPlaybackLaunchRequested()` while a player is the active view (`isMediaPlayerSubtype`). A plain `navigateTo` would cover the open player instead of closing it, and **Back** from the new one would show the old one again, stopped.
+
+`replacePlayer()` closes it first:
+
+1. Every launch from a screen that is not a player sets a router checkpoint on that screen. `popToCheckpoint()` goes back to it and closes the player. Unlike `goBack()`, it returns a promise, so the next step waits for the real end of the navigation.
+2. The router has to show that screen on the way. `onActiveRoutedViewChanged()` opens a playback start in the same render pass, which hides the screen and the overhang before they are drawn. The next player takes the start and ends it.
+3. Once the pop settles, `AppWaitHost.holdScreenFocus()` takes the keys back from the screen the router focused, and `playQueue()` runs again, now with no player open. It asks the queue afresh, because a second **Next** during the swap can have moved it on. **Back** before that cancels the start, and the viewer stays on the screen.
+
+A **Next** pressed while a player is still opening finds the router busy. `replacePlayer()` holds that refusal and tries once more when the router is idle, as `navigateThenFocus()` does.
 
 ## Focus management
 

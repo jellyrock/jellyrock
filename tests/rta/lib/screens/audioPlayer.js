@@ -6,7 +6,7 @@
 import { stopPlayback } from '../steps.js';
 import { fieldIs, focusIn, Key, press, read, see } from '../verbs.js';
 import { home } from './home.js';
-import { cast } from './playback.js';
+import { cast, say } from './playback.js';
 
 const open = fieldIs('subtype()', (v) => v === 'AudioPlayerView');
 // A one-song queue that ends leaves the player for the song's details.
@@ -29,6 +29,7 @@ export const audioPlayer = Object.freeze({
   playing,
   paused,
   cast,
+  say,
   thumb,
   positionAtLeast,
   toSeconds,

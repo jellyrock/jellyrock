@@ -63,6 +63,14 @@ function begin(kind as string, label as string) as object
   return promise
 end function
 
+' The router focuses a screen it shows again, even one a wait began on while it was being shown
+' (JRScene.replacePlayer): take the focus back for each wait that holds its screen's keys.
+sub holdScreenFocus()
+  for each key in appWaits.holding(m.waits)
+    holdFocus(m.waits[key].held)
+  end for
+end sub
+
 ' A screen whose keys are held must take none: a second OK would start a second launch, and
 ' arrows would move a focus nobody can see. So remember where its focus was, the way the router's
 ' suspend does (JRScreen.saveLastFocus), and hold the focus here until no wait holds a screen's

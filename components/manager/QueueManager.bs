@@ -233,7 +233,9 @@ end function
 ' here, so that table is the one place the player is chosen. The view reads this same queue
 ' on mount.
 ' In-view queue advancement (next-item / Live TV restart / channel switch) does not come
-' back through here: the video host remounts its child; the audio view reloads in place.
+' back through here: the video host remounts its child; the audio view reloads in place. It does
+' when the next item needs the other player: the scene then closes the open one first
+' (JRScene.replacePlayer).
 ' A launcher clears the queue before it fills it. An item a SyncPlay group load left there carries
 ' the group's playlist id, so while the group plays it, groupClaimsPlay() takes the launch for the
 ' group's own load: it plays on this Roku and the group never hears of it.

@@ -11,6 +11,7 @@ import "pkg:/source/utils/audioSeek.bs"
 import "pkg:/source/utils/favorites.bs"
 import "pkg:/source/utils/itemImageUrl.bs"
 import "pkg:/source/utils/misc.bs"
+import "pkg:/source/utils/playKind.bs"
 import "pkg:/source/utils/screenWaits.bs"
 import "pkg:/source/utils/tasks.bs"
 import "pkg:/source/utils/translate.bs"
@@ -341,25 +342,30 @@ sub audioStateChanged()
 end sub
 
 ' Advance to the next queue item on auto-finish. Audio stays in this routed /audio view
-' (reload the stream in place via LoadNextSong). A non-audio next item in a mixed queue leaves
-' /audio for the player route: playQueue routes it to /play, which covers /audio, so the
-' router suspends it rather than destroying it.
+' (reload the stream in place via LoadNextSong), unless the next item is not a song.
 sub advanceToNextItem()
   nextPosition = m.queueManager.callFunc("getPosition") + 1
   if nextPosition > m.queueManager.callFunc("getCount") - 1 then return
 
-  if m.playlistTypeCount > 1
-    nextItem = m.queueManager.callFunc("getItemByIndex", nextPosition)
-    if m.queueManager.callFunc("getItemType", nextItem) <> "audio"
-      m.audioPlayer.control = "stop"
-      m.queueManager.callFunc("moveForward")
-      m.queueManager.callFunc("playQueue")
-      return
-    end if
-  end if
+  if playInOtherPlayer(nextPosition) then return
 
   LoadNextSong()
 end sub
+
+' Moves a mixed queue to the item at `position` when this screen cannot play it (a video):
+' playQueue asks for the right player, and the scene closes this screen first
+' (JRScene.replacePlayer). The item starts from its beginning, as any item a queue reaches does.
+'
+' @return {boolean} false when the item is not a video, so this screen plays it in place
+function playInOtherPlayer(position as integer) as boolean
+  kind = playKind.of(m.queueManager.callFunc("getItemType", m.queueManager.callFunc("getItemByIndex", position)))
+  if kind <> playKind.VIDEO and kind <> playKind.LIVE then return false
+
+  m.audioPlayer.control = "stop"
+  m.queueManager.callFunc("advanceTo", position)
+  m.queueManager.callFunc("playQueue")
+  return true
+end function
 
 ' Leave the routed /audio view, returning to the launching detail (the router resumes the view
 ' beneath). Stops playback + clears loop first. The physical back key already stops audio in
@@ -526,19 +532,7 @@ function previousClicked() as boolean
   currentQueuePosition = m.queueManager.callFunc("getPosition")
   if currentQueuePosition = 0 then return false
 
-  if m.playlistTypeCount > 1
-    previousItem = m.queueManager.callFunc("getItemByIndex", currentQueuePosition - 1)
-    previousItemType = m.queueManager.callFunc("getItemType", previousItem)
-
-    if previousItemType <> "audio"
-      ' A non-audio previous item leaves /audio for the player route (playQueue -> /play,
-      ' which covers /audio, so the router suspends it rather than destroying it).
-      m.audioPlayer.control = "stop"
-      m.queueManager.callFunc("moveBack")
-      m.queueManager.callFunc("playQueue")
-      return true
-    end if
-  end if
+  if playInOtherPlayer(currentQueuePosition - 1) then return true
 
   exitScrubMode()
 
@@ -594,19 +588,7 @@ function nextClicked() as boolean
   currentQueuePosition = m.queueManager.callFunc("getPosition")
   if currentQueuePosition >= m.queueManager.callFunc("getCount") - 1 then return false
 
-  if m.playlistTypeCount > 1
-    nextItem = m.queueManager.callFunc("getItemByIndex", currentQueuePosition + 1)
-    nextItemType = m.queueManager.callFunc("getItemType", nextItem)
-
-    if nextItemType <> "audio"
-      ' A non-audio next item leaves /audio for the player route (playQueue -> /play, which
-      ' covers /audio, so the router suspends it rather than destroying it).
-      m.audioPlayer.control = "stop"
-      m.queueManager.callFunc("moveForward")
-      m.queueManager.callFunc("playQueue")
-      return true
-    end if
-  end if
+  if playInOtherPlayer(currentQueuePosition + 1) then return true
 
   exitScrubMode()
 

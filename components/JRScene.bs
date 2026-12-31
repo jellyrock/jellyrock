@@ -15,6 +15,7 @@ import "pkg:/source/utils/dialogs.bs"
 import "pkg:/source/utils/imageReadiness.bs"
 import "pkg:/source/utils/itemDelete.bs"
 import "pkg:/source/utils/loadingStages.bs"
+import "pkg:/source/utils/mediaPlayers.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/pageSettings.bs"
 import "pkg:/source/utils/refusedNavigation.bs"
@@ -33,6 +34,9 @@ import "pkg:/source/roku_modules/sgrouter/router.brs"
 import "pkg:/source/roku_modules/sgrouter/RouterState.brs"
 import "pkg:/source/roku_modules/tkss_rodash_v0/rodash.brs"
 import "pkg:/source/utils/tasks.bs"
+
+' The router checkpoint on the screen a player was launched from (onPlaybackLaunchRequested).
+const PLAYER_LAUNCH_CHECKPOINT = "player-launch"
 
 sub init()
   ' Initialize the log manager HERE: this is the EARLIEST point in the app that can.
@@ -672,7 +676,12 @@ end sub
 ' one retry). A refusal because another navigation is still in flight is held in
 ' m.pendingNavigation and retried once the router reads idle (onRefusedNavigationPoll): that is
 ' how an OK on Home's search icon pressed before the Back navigation ended still opens search.
+' A request that `replacesPlayer` closes the open player first (replacePlayer).
 sub startNavigation(request as object)
+  if request.replacesPlayer = true
+    replacePlayer(request)
+    return
+  end if
   options = {}
   if isValidAndNotEmpty(request.context) then options = { context: request.context }
   promises.chain(sgrouter.navigateTo(request.routePath, options), request).then(sub(_result as object, request as object)
@@ -964,6 +973,15 @@ sub onPlaybackLaunchRequested()
     if not isValidAndNotEmpty(itemType) then itemType = "video"
     playPath = "/details/" + itemType + "/" + req.id + "/play"
   end if
+  ' A queue that moves from a song to a video, or back, asks for the other player from the one
+  ' that is open. The open one closes first: covered, it would come back stopped on Back.
+  openView = m.global.activeRoutedView
+  if isValid(openView) and isMediaPlayerSubtype(openView.subtype())
+    replacePlayer({ routePath: playPath, replacesPlayer: true, clearSpinner: false, signInWait: invalid, retried: false })
+    return
+  end if
+  ' Where replacePlayer comes back to.
+  sgrouter.setCheckpoint(PLAYER_LAUNCH_CHECKPOINT)
   ' No explicit setFocus: the mounted player self-focuses via its onScreenShown (the JRScreen
   ' onViewOpen bridge). The .catch is the point: a rejected nav (router busy / unknown route)
   ' would otherwise leave the populated queue with no player and nothing playing, silently.
@@ -972,6 +990,38 @@ sub onPlaybackLaunchRequested()
     ' Recover before logging, and log err whole (`.message` crashes on a non-AA rejection).
     m.global.queueManager.callFunc("failPendingPlaybackStart", "navigation to the player failed")
     m.log.warn("playback launch navigation failed", ctx.playPath, err)
+  end sub)
+end sub
+
+' Close the player that is open, back to the screen it was launched from, and play the queue from
+' there. The viewer never sees that screen: showing it opens a playback start, which hides it in the
+' same render pass (onActiveRoutedViewChanged) and which the next player takes. Back meanwhile
+' cancels the start and leaves the viewer on that screen, as Back from the player does. The queue is
+' asked again at the end: a second Next pressed meanwhile can have moved it to the other kind.
+'
+' Next pressed as a player opens finds the router busy, so a refusal is held and retried as a
+' navigation is (holdRefusedNavigation). Back can have closed the player by then.
+sub replacePlayer(request as object)
+  openView = m.global.activeRoutedView
+  if m.isReplacingPlayer = true or not isValid(openView) or not isMediaPlayerSubtype(openView.subtype()) then return
+  m.isReplacingPlayer = true
+  promises.chain(sgrouter.popToCheckpoint(PLAYER_LAUNCH_CHECKPOINT), request).then(sub(_result as object, _request as object)
+    start = m.replacementStart
+    m.isReplacingPlayer = false
+    m.replacementStart = invalid
+    if not appWaits.isOpen(start) then return
+    ' The router gave the screen the focus after the start began.
+    m.appWaitHost.callFunc("holdScreenFocus")
+    m.global.queueManager.callFunc("playQueue")
+  end sub).catch(sub(err as object, request as object)
+    m.isReplacingPlayer = false
+    m.replacementStart = invalid
+    if refusedNavigation.isTransientRefusal(err) and not request.retried
+      holdRefusedNavigation(request)
+      return
+    end if
+    m.global.queueManager.callFunc("failPendingPlaybackStart", "the open player did not close")
+    failNavigation(request, err)
   end sub)
 end sub
 
@@ -1109,6 +1159,10 @@ sub onActiveRoutedViewChanged()
   end if
   bindLoadingWaits(newView)
   m.appWaitHost.callFunc("failLeftBehind", newView)
+  ' The screen under a player that is being replaced: hide it before it is drawn (replacePlayer).
+  if m.isReplacingPlayer = true and not isValid(m.replacementStart) and not appWaits.isPlaybackScreen(newView)
+    m.replacementStart = m.global.queueManager.callFunc("beginPlaybackStart", "")
+  end if
 
   m.previousRoutedView = newView
 end sub

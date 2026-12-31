@@ -9,6 +9,7 @@ import "pkg:/source/utils/mediaDisplayTitle.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/playbackCaps.bs"
 import "pkg:/source/utils/playbackReport.bs"
+import "pkg:/source/utils/playKind.bs"
 import "pkg:/source/utils/queueBackdropHelper.bs"
 import "pkg:/source/utils/queueRepeat.bs"
 import "pkg:/source/utils/stillWatching.bs"
@@ -171,7 +172,13 @@ end sub
 ' Callers (onPlayerStateChange next-item; skipToCurrentQueueItem for the player's
 ' next / previous and channel switch) set the position + backdrop first. Replaces ViewCreator's
 ' clearPreviousScene + playQueue (which created a new pushed scene).
+' A song goes to the audio player instead: playQueue asks for it, and the scene closes this host.
 sub playCurrentQueueItem()
+  queueManager = m.global.queueManager
+  if playKind.of(queueManager.callFunc("getItemType", queueManager.callFunc("getCurrentItem"))) = playKind.AUDIO
+    queueManager.callFunc("playQueue")
+    return
+  end if
   destroyPlayer()
   mountPlayer()
 end sub

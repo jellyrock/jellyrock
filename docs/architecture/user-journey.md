@@ -10,7 +10,7 @@ related-files:
   - components/home/Home.bs
   - components/ItemGrid/BaseGridView.bs
   - source/utils/playKind.bs
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-31
 ---
 
 # The user journey
@@ -266,7 +266,7 @@ A photo never reaches `playQueue()`: `quickplay.photo` sets `m.global.photoLaunc
 
 ## Player
 
-`JRScene.onPlaybackLaunchRequested()` turns the request into a route on the render thread: audio opens `/audio` (`AudioPlayerView`), and every video type opens `/details/<type>/<id>/play` (`PlayerHostView`).
+`JRScene.onPlaybackLaunchRequested()` turns the request into a route on the render thread: audio opens `/audio` (`AudioPlayerView`), and every video type opens `/details/<type>/<id>/play` (`PlayerHostView`). When a player is already open, because the queue moved from a song to a video or back, it closes first ([`navigation.md`](navigation.md#replacing-one-player-with-the-other)).
 
 `VideoPlayerView` extends Roku's `Video` node, so it cannot be a routed view. `PlayerHostView` is the routed `JRScreen` that holds it. On `onScreenShown()`, `mountPlayer()` creates the player hidden (to avoid a black flash while it loads), wires its observers, sets the backdrop and appends it. The player reads the current queue item, fetches its media details, builds the stream URL and starts playback. The playback info report's `GetPlaybackInfoTask` is created only when the user opens the report. See [`playback.md`](playback.md) for the whole picture.
 

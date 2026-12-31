@@ -1,0 +1,6 @@
+' Whether a routed screen, by its component name, is a media player. Whatever starts playback over
+' one closes it first and never stacks on top: a deep link tears it down (replayRoute.bs), and a
+' queue that needs the other player replaces it (JRScene.replacePlayer).
+function isMediaPlayerSubtype(subtype as string) as boolean
+  return subtype = "PlayerHostView" or subtype = "AudioPlayerView" or subtype = "VideoPlayerView"
+end function

@@ -553,6 +553,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // target holds until the next key: terminal, not a pulse. Read 2026-12-10 against
   // AudioPlayerView.bs.
   '#seekTimestamp.text',
+  // The song on the music player. `setOnScreenTextValues()` writes it when the queue moves to a
+  // song and again, unchanged, when that song's details arrive, so it holds until the queue moves
+  // on. Read 2026-12-31 against AudioPlayerView.bs.
+  '#song.text',
   'itemId',
   'loadState',
   // A screen's selected tab, read off the active view. BaseGridView and Home write it only

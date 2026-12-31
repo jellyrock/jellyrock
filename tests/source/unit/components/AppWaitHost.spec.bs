@@ -233,6 +233,27 @@ namespace tests
       m.assertTrue(m.button.hasFocus())
     end function
 
+    @it("holdScreenFocus() takes the keys back from a screen the router focused after the start began")
+    function _()
+      start = m.begin()
+      m.button.setFocus(true)
+
+      m.host.callFunc("holdScreenFocus")
+      m.assertTrue(m.host.hasFocus())
+
+      appWaits.done(start)
+      m.assertTrue(m.button.hasFocus())
+    end function
+
+    @it("holdScreenFocus() leaves the focus alone when no wait holds the keys")
+    function _()
+      m.button.setFocus(true)
+
+      m.host.callFunc("holdScreenFocus")
+
+      m.assertTrue(m.button.hasFocus())
+    end function
+
     @it("leaves the focus with a player that took it on mount")
     function _()
       appWait = m.begin()
