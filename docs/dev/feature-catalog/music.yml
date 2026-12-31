@@ -126,12 +126,10 @@
 
 - id: mixed-playlist
   sees: A playlist with songs and videos plays each in its own player, one after another
-  page:
-    owed: No page covers it
+  page: music
   fixture: [playlist-songs-and-videos]
   screens:
     none: Each player looks as it always does, so a picture shows nothing new
   unit:
     owed: No spec covers moving from a song to a video
-  rta:
-    owed: No test plays a mixed playlist
+  rta: [tests/rta/specs/mixed-playlist.spec.js]

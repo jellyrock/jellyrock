@@ -681,7 +681,7 @@ When GitHub is unreachable, you aren't signed in to `gh`, or the device doesn't 
 The lock is for one Roku, so two runs can share a test server and its test account. Keep each of these on one Roku at a time, or give each run a server of its own:
 
 - **Specs and screens that record:** `record-programs`, `recordings`, and the screens `homeActiveRecordings` and `recordingPage`. `record-programs` counts every timer added since it started, and deletes them all at its end, another run's included.
-- **Specs that play the same film.** Both runs read and put back one saved place, so a run can fail on the other's position, or leave the film at a place nobody stopped at. `player-controls`, `player-lists` and `player-messages` do this. The server's log shows which run reported which stop.
+- **Specs that play the same film.** Both runs read and put back one saved place, so a run can fail on the other's position, or leave the film at a place nobody stopped at. `mixed-playlist`, `player-controls`, `player-lists` and `player-messages` do this. The server's log shows which run reported which stop.
 - **SyncPlay specs whose `GROUP_NAME` is a fixed text,** such as `syncplay-controls`: each run can join the other's group.
 
 ### Hold the device across several commands

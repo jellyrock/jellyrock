@@ -1,3 +1,4 @@
+import "pkg:/source/utils/mediaPlayers.bs"
 import "pkg:/source/utils/tasks.bs"
 ' ===========================================================================
 ' Deep-link resolution + deferred replay
@@ -194,7 +195,7 @@ sub replayDeepLinkRuntime()
   ' every browse, so a toast would spam. Playback actions fall through to replacePlayer below.
   if isValid(active) and wouldStackOverActivePlayer(deepLink.action, active.subtype()) then return
 
-  replacePlayer = isPlayback and isValid(active) and isDeepLinkPlayerView(active.subtype())
+  replacePlayer = isPlayback and isValid(active) and isMediaPlayerSubtype(active.subtype())
   m.scene.callFunc("resolveDeepLink", {
     itemId: deepLink.itemId,
     action: deepLink.action,
@@ -205,12 +206,6 @@ sub replayDeepLinkRuntime()
     detailsRoute: deepLinkDetailsRoute(deepLink)
   })
 end sub
-
-' Active routed views that ARE a media player (a deep link arriving over one must tear it down
-' before launching the next, not stack on top).
-function isDeepLinkPlayerView(subtype as string) as boolean
-  return subtype = "PlayerHostView" or subtype = "AudioPlayerView" or subtype = "VideoPlayerView"
-end function
 
 ' True when a non-playback ("open") deep link would stack a details screen on TOP of an active media
 ' player, and so must be dropped rather than enacted. jellyfin-web's display-mirroring fires a
@@ -223,7 +218,7 @@ end function
 function wouldStackOverActivePlayer(action as string, activeSubtype as dynamic) as boolean
   if isDeepLinkPlaybackAction(action) then return false
   if not isValidAndNotEmpty(activeSubtype) then return false
-  return isDeepLinkPlayerView(activeSubtype)
+  return isMediaPlayerSubtype(activeSubtype)
 end function
 
 ' Build the /details route for a deep link. The :type is only a display hint (ItemDetails

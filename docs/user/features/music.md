@@ -25,6 +25,8 @@ Open your music library from Home. Its tabs at the top of the screen choose how 
 
 The now-playing screen shows the album art, the song, the artist, and the progress, with buttons for previous, play and pause, next, **shuffle**, and **repeat**. Press **Back** to leave it; the music stops.
 
+A playlist can hold songs and videos. **Play** on its page plays each one in turn: a song on the now-playing screen, a video in the video player. **Back** from either returns to the playlist.
+
 You can also control the music by voice, shuffle and repeat included: see [Voice control](voice-control.md).
 
 When the music plays with no button pressed for as long as your Roku waits before its screensaver, JellyRock shows a screensaver of its own with the album art.

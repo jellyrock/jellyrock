@@ -12,6 +12,8 @@
     <function name="begin" />
     <!-- JRScene.onActiveRoutedViewChanged: fails the playback starts the viewer has left. -->
     <function name="failLeftBehind" />
+    <!-- JRScene.replacePlayer: takes the keys back from a screen shown again under a wait. -->
+    <function name="holdScreenFocus" />
     <!-- JRScene's Back arbiter: cancels the waits hiding a screen; true when there were any. -->
     <function name="cancelOnBack" />
     <!-- appWaits.commit: the wait has only local work left, so Back no longer cancels it;

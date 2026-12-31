@@ -68,7 +68,7 @@ related-files:
   - source/syncplay/syncPlayQueue.bs
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayState.bs
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 ---
 
 # Video and audio playback
@@ -551,6 +551,8 @@ A server stream counts position from its own start, and its node `duration` mean
 ## `AudioPlayerView`
 
 The "now playing" screen for music, a `JRScreen` routed at `/audio`. It shows the artwork, title, artist, progress and controls, and drives the engine by writing its fields (`content`, `control`, `seek`, `loopMode`) and observing `state`, `position` and `bufferingStatus`. Every seek goes through `startAudioAt()`, and a replay from the start through `replayFromStart()` ([above](#seeking-and-why-a-flac-seek-reloads-the-stream)). The engine outlives the screen, but leaving the screen stops the audio: **Back** sets `control = "stop"` and clears `loopMode`, and `exitAudioPlayback` and `teardownForDeepLink` stop it too.
+
+A queue can hold songs and videos, and each player plays only its own kind. Before either moves the queue to an item, it asks `playKind` whether that item is its own (`AudioPlayerView.playInOtherPlayer()`, `PlayerHostView.playCurrentQueueItem()`). For the other kind it moves the queue with `advanceTo()` and calls `playQueue()`, and [the scene swaps the players](navigation.md#replacing-one-player-with-the-other).
 
 ## Choosing a stream
 
