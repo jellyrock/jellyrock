@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Come back to a lost group as you left it ([#1791](https://github.com/jellyrock/jellyrock/pull/1791)) by [@cewert](https://github.com/cewert)
 - (home) Show a favorite's picture behind a library first ([#1790](https://github.com/jellyrock/jellyrock/pull/1790)) by [@cewert](https://github.com/cewert)
 - (playback) Show the server's error when it can't send a video ([#1787](https://github.com/jellyrock/jellyrock/pull/1787)) by [@cewert](https://github.com/cewert)
 - (syncplay) Stop following a group stuck on a finished video ([#1785](https://github.com/jellyrock/jellyrock/pull/1785)) by [@cewert](https://github.com/cewert)
