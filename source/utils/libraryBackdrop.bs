@@ -22,13 +22,15 @@ namespace libraryBackdrop
   end function
 
   ' Query params for one backdrop-bearing item inside the library, for
-  ' GetApi().BuildGetItemsByQueryRequest. One item: the tile shows one backdrop.
+  ' GetApi().BuildGetItemsByQueryRequest. One item: the tile shows one backdrop. Descending, since
+  ' Jellyfin sorts ascending unless told, which puts favorites last.
   function query(libraryId as string) as object
     return {
       ParentId: libraryId,
       Recursive: true,
       ImageTypes: "Backdrop",
       SortBy: "IsFavoriteOrLiked,Random",
+      SortOrder: "Descending",
       Limit: 1,
       EnableTotalRecordCount: false,
       EnableUserData: false

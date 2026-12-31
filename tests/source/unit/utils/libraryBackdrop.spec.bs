@@ -43,6 +43,7 @@ namespace tests
       m.assertEqual(q.Recursive, true)
       m.assertEqual(q.ImageTypes, "Backdrop")
       m.assertEqual(q.SortBy, "IsFavoriteOrLiked,Random")
+      m.assertEqual(q.SortOrder, "Descending", "ascending puts favorites last")
       m.assertEqual(q.Limit, 1)
     end function
 
