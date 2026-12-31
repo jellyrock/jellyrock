@@ -15,7 +15,7 @@ related-files:
   - scripts/lint/session-start-nudge.cjs
   - .github/workflows/pr-checks.yml
   - .github/workflows/_lint-docs.yml
-last-reviewed: 2026-12-22
+last-reviewed: 2026-12-30
 ---
 
 # System shape
@@ -84,6 +84,7 @@ Five layers, fastest feedback first:
 | End of turn | Two `Stop` hooks: [`check-touched-related-files.sh`](../../.claude/hooks/check-touched-related-files.sh), [`check-touched-lint.sh`](../../.claude/hooks/check-touched-lint.sh) | Name the architecture docs and dev guides that claim a touched file, and the lint that covers it. All advisory. |
 | Pre-push | [`.husky/pre-push`](../../.husky/pre-push) | Runs validation and lint scoped to the push range, plus one nudge: [`decision-shape-nudge.cjs`](../../scripts/lint/decision-shape-nudge.cjs) (a decision-shaped commit with no `docs/adr/` or `decisions.md` change). Checks abort the push; the nudge never does. |
 | PR | [`pr-checks.yml`](../../.github/workflows/pr-checks.yml), job `precheck`, a required check on `main` | Runs [`pr-body-check.js`](../../scripts/lint/pr-body-check.js). See below. |
+| PR | [`pr-pictures.yml`](../../.github/workflows/pr-pictures.yml), never required | Shows a `Pictures` status on a PR that changes app files: whether anyone answered for its pictures ([ADR 0074](../adr/0074-pull-request-carries-its-pictures.md)). Run by hand on a machine set up for pictures, `pr-body-check.js` also refuses a branch with no answer. |
 | CI | [`lint-docs.yml`](../../.github/workflows/lint-docs.yml), which calls [`_lint-docs.yml`](../../.github/workflows/_lint-docs.yml) | The journal and doc gates. See below. |
 
 **The PR check exists because the repo merges squash-only.** The PR title becomes the commit's first line and the description becomes its body. The title's type places the change in `CHANGELOG.md`: the types are defined once in [`scripts/lib/pr-title.js`](../../scripts/lib/pr-title.js), which `changelog-syncer.js` reads too. So `pr-body-check.js` fails a title with no known type, a description that is still the unfilled template, and a `repo#N` reference to another repo, which GitHub leaves unlinked. A bare `#N` always links to this repo, so text alone can't judge it; `--list-refs` resolves those for a person to confirm before posting. The workflow runs on `opened`, `edited`, `synchronize` and `reopened`. `edited` matters most: a title or description fixed in the GitHub UI re-runs the check with no new push.
