@@ -33,7 +33,7 @@ When the music plays with no button pressed for as long as your Roku waits befor
 
 ## Lyrics
 
-A song's page shows its lyrics when your server has them.
+A song's page shows the first lines of its lyrics when your server has them. To read them all, press **Up** from the buttons to reach the lyrics, then **OK**.
 
 ## Troubleshooting
 

@@ -121,7 +121,7 @@ import {
   readSearchReadLimit,
   resolveProgramsQuery,
 } from './lib/fixture-contract.js';
-import { albumToPlay, backdropOwner } from './lib/music.js';
+import { albumToPlay, backdropOwner, lyricsOf, songWithLyrics } from './lib/music.js';
 import { homeProgressBars } from './lib/progress-bars.js';
 import { toSeconds } from './lib/screens/playback.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
@@ -154,12 +154,14 @@ import {
   navPlaylistsLibrary,
   navSeriesDetails,
   navMusicDetail,
+  navAlbumDetails,
   navPlaylistDetails,
   navPersonDetails,
   navDeleteQuestion,
   navSeasonDetails,
   navEpisodeDetails,
   navAudioDetails,
+  navSongLyrics,
   navSearch,
   navSearchTyping,
   navSearchRecent,
@@ -703,6 +705,43 @@ async function assertPlaybackErrorDetails() {
     await mismatch('the details of the failure', { sections: sections.map((s) => s.id), rows });
 }
 
+/** Whether the backdrop on screen is the one the server has for `item`, or none when it has none. */
+async function readBackdrop(ctx, item) {
+  const owner = await backdropOwner(ctx.session, item);
+  const [behind] = await getVals(['#imageFader.uri']);
+  return {
+    behind,
+    backed: owner ? Boolean(behind?.includes(`/Items/${owner}/Images/Backdrop`)) : !behind,
+  };
+}
+
+/** `musicAlbumDetails`, `audioDetails`: the artist's backdrop, and Delete for who may delete. */
+async function assertMusicPage(ctx) {
+  await assertDeleteButton(ctx);
+  const [id] = await getActiveVals(['#extrasGrid.parentId']);
+  const { backed, behind } = await readBackdrop(ctx, { Id: id });
+  if (!backed) await mismatch('the backdrop of the page', { id, behind });
+}
+
+/** `songLyrics`: every line of the song's lyrics, over the artist's backdrop. */
+async function assertSongLyrics(ctx) {
+  const [id, text, shown] = await getActiveVals([
+    '#extrasGrid.parentId',
+    '#itemDescription.text',
+    '#itemDescription.visible',
+  ]);
+  const lyrics = await lyricsOf(ctx.session, id);
+  const { backed, behind } = await readBackdrop(ctx, { Id: id });
+  if (!lyrics || !shown || text !== lyrics || !backed)
+    await mismatch("the song's page", {
+      id,
+      shown,
+      text: text?.length,
+      lyrics: lyrics.length,
+      behind,
+    });
+}
+
 /**
  * `nowPlaying`: the album's first song, its artist, its place in the list and the album's picture,
  * over the artist's backdrop, or over none when the server has none.
@@ -715,9 +754,7 @@ async function assertNowPlaying(ctx) {
     '#numberofsongs.text',
     '#albumCover.uri',
   ]);
-  const owner = await backdropOwner(ctx.session, album);
-  const [behind] = await getVals(['#imageFader.uri']);
-  const backed = owner ? behind?.includes(`/Items/${owner}/Images/Backdrop`) : !behind;
+  const { backed, behind } = await readBackdrop(ctx, album);
   const ok =
     backed &&
     song === songs[0].Name &&
@@ -1539,6 +1576,10 @@ const ALBUM_TO_PLAY = {
   probe: async (ctx) => (await albumToPlay(ctx.session)) !== null,
   reason: 'no album on the server has a picture and three songs',
 };
+const SONG_WITH_LYRICS = {
+  probe: async (ctx) => (await songWithLyrics(ctx.session)) !== null,
+  reason: 'no song on the server has lyrics, or the server is older than 10.9',
+};
 const nextEpisodeFrame = async (session) => {
   const { id, runTimeSeconds } = await episodeWithNext(session);
   return { id, seconds: runTimeSeconds - NEXT_EPISODE_SHOT_SECONDS };
@@ -2192,10 +2233,10 @@ export const SCREENS = [
     ...DELETE_RIGHT,
     setup: markFirstEpisodeWatched,
   }),
-  vw('musicAlbumDetails', navMusicDetail, 'music', 'albums', {
+  vw('musicAlbumDetails', navAlbumDetails, 'music', 'albums', {
     group: 'item-details',
     caption: 'Album details',
-    assert: assertDeleteButton,
+    assert: assertMusicPage,
     ...DELETE_RIGHT,
   }),
   vw('musicArtistDetails', navMusicDetail, 'music', 'artists', {
@@ -2207,8 +2248,14 @@ export const SCREENS = [
   vw('audioDetails', navAudioDetails, 'music', 'albums', {
     group: 'item-details',
     caption: 'Song details',
-    assert: assertDeleteButton,
+    assert: assertMusicPage,
     ...DELETE_RIGHT,
+  }),
+  vw('songLyrics', navSongLyrics, 'music', 'albums', {
+    group: 'item-details',
+    caption: "A song's lyrics",
+    requires: SONG_WITH_LYRICS,
+    assert: assertSongLyrics,
   }),
   vw('playlistDetails', navPlaylistDetails, 'playlists', '', {
     group: 'item-details',

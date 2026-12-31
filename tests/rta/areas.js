@@ -113,7 +113,7 @@ export const RTA_AREAS = [
   {
     name: 'Audio',
     roots: ['components/music/'],
-    specs: ['audio-seek', 'mixed-playlist', 'music-player', 'playback-start'],
+    specs: ['audio-seek', 'mixed-playlist', 'music-pages', 'music-player', 'playback-start'],
   },
   {
     name: 'SyncPlay',
