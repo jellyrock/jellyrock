@@ -560,6 +560,11 @@ function isBefore10_11(version) {
   return major === 10 && minor < 11;
 }
 
+function isBefore10_10(version) {
+  const [major, minor] = String(version).split('.').map(Number);
+  return major === 10 && minor < 10;
+}
+
 async function signIn(server, { client, device, deviceId }) {
   const auth =
     `MediaBrowser Client="${client}", Device="${device}", ` +
@@ -1331,12 +1336,14 @@ const EPISODE_PAGE_SIZE = 200;
 /**
  * An episode with a marked segment of one type (`Intro`, `Recap`, and so on), as
  * `{ id, seriesName, startSeconds, endSeconds }`, or `null` when no episode the user can see
- * has one. The library is read a page at a time, so a large one is searched to its end.
+ * has one, which is every episode of a server older than 10.10: it has no media segments, and
+ * the app asks it for none (`supportsMediaSegments()`). The library is read a page at a time, so a large one is searched to its end.
  * Found by capability, never by name, as `findEpisodeWithNext` is. Episodes are
  * checked in SortName order and the first match wins, so the pick is stable on an unchanged
  * library. A segment that starts at 0 is passed over: a case has to be watching before it.
  */
 export async function findEpisodeWithSegment(session, type) {
+  if (isBefore10_10(session.serverVersion)) return null;
   for (let startIndex = 0; ; startIndex += EPISODE_PAGE_SIZE) {
     const episodesUrl =
       `${session.serverUrl}/Items?UserId=${session.userId}` +

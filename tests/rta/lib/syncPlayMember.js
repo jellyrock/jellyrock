@@ -14,6 +14,22 @@ import { postJson, tokenHeader } from './jellyfin.js';
 export const TICKS_PER_MS = 10000;
 
 /**
+ * The address of a session's socket. The token's name follows the server, as the app's
+ * `remoteProtocol.buildSocketUrl()` does: 10.7 reads `api_key` and ignores `ApiKey`, and 12
+ * refuses `api_key`.
+ *
+ * @param {{serverUrl: string, token: string, serverVersion?: string}} session a signed-in session
+ * @param {string} deviceId the device id `session` signed in with
+ */
+export function sessionSocketUrl(session, deviceId) {
+  const [major, minor] = String(session.serverVersion ?? '')
+    .split('.')
+    .map(Number);
+  const tokenName = major === 10 && minor < 8 ? 'api_key' : 'ApiKey';
+  return `${session.serverUrl.replace(/^http/, 'ws')}/socket?${tokenName}=${session.token}&deviceId=${deviceId}`;
+}
+
+/**
  * Opens the socket of `session` and returns the member.
  *
  * @param {{serverUrl: string, token: string}} session a signed-in session
@@ -25,9 +41,7 @@ export const TICKS_PER_MS = 10000;
  */
 export async function openMember(session, { name, deviceId, log = () => {} }) {
   const headers = { ...tokenHeader(session.token), 'Content-Type': 'application/json' };
-  const ws = new WebSocket(
-    `${session.serverUrl.replace(/^http/, 'ws')}/socket?ApiKey=${session.token}&deviceId=${deviceId}`,
-  );
+  const ws = new WebSocket(sessionSocketUrl(session, deviceId));
   const keepAlive = () => ws.send(JSON.stringify({ MessageType: 'KeepAlive' }));
   const member = { name, session, playlistItemId: null };
   let answersSeeks = false;

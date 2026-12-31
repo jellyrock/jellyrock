@@ -180,7 +180,7 @@ describe('openWebMember', () => {
     expect(enabled).toBeLessThan(preset);
     expect(preset).toBeLessThan(navigated);
     expect(h.sent[preset].params.source).toContain('"jellyrock-web-member-test"');
-    expect(h.sent[navigated].params.url).toBe('http://server:8096/web/');
+    expect(h.sent[navigated].params.url).toBe('http://server:8096/web/index.html');
 
     const filled = evaluated(h.sent).find((e) => e.includes('#txtManualPassword'));
     expect(

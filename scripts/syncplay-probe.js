@@ -47,6 +47,7 @@ import {
   sessionDeviceId,
   tokenHeader,
 } from '../tests/rta/lib/jellyfin.js';
+import { sessionSocketUrl } from '../tests/rta/lib/syncPlayMember.js';
 
 /** The role this tool signs in under, so its server session never collides with a suite's. */
 const ROLE = 'syncplay-probe';
@@ -224,10 +225,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Open the session socket and log every SyncPlay frame it carries. */
 async function openSocket(session, deviceId, log) {
-  // `ApiKey` is the parameter name Jellyfin 12.4.0 takes (checked 2026-11-21); `api_key` is refused there.
-  const ws = new WebSocket(
-    `${session.serverUrl.replace(/^http/, 'ws')}/socket?ApiKey=${session.token}&deviceId=${deviceId}`,
-  );
+  const ws = new WebSocket(sessionSocketUrl(session, deviceId));
   ws.onmessage = (event) => {
     const at = Date.now();
     let message;

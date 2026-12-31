@@ -153,11 +153,16 @@ const PAGE = Object.freeze({
   pressPlay: `
     [...document.querySelectorAll('.page:not(.hide) .btnPlay')].find((b) => b.offsetParent).click();
     return true;`,
+  // The item is the one the server holds for this browser's session. The video's address names
+  // it only for a file played as it is: a transcoded film plays from a blob address.
   player: `
+    if (!document.querySelector('video')) return null;
+    const mine = window.ApiClient.deviceId();
+    const sessions = await window.ApiClient.getJSON(window.ApiClient.getUrl('Sessions'));
     const v = document.querySelector('video');
     if (!v) return null;
     return {
-      itemId: (/\\/Videos\\/([0-9a-f]{32})\\//i.exec(v.currentSrc || '') || [])[1] || null,
+      itemId: sessions.find((s) => s.DeviceId === mine)?.NowPlayingItem?.Id ?? null,
       positionMs: Math.round(v.currentTime * 1000),
       durationMs: Number.isFinite(v.duration) ? Math.round(v.duration * 1000) : null,
       paused: v.paused,
@@ -310,7 +315,8 @@ export async function openWebMember(server, { chrome, deviceId, log = () => {}, 
       await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
         source: `try { localStorage.setItem('_deviceId2', ${JSON.stringify(deviceId)}); } catch {}`,
       });
-      await cdp.send('Page.navigate', { url: `${server.url}/web/` });
+      // Every server serves the client here; before 10.9 the bare folder answers 404.
+      await cdp.send('Page.navigate', { url: `${server.url}/web/index.html` });
       await until(PAGE.signInLoaded, {}, { label: 'the sign-in page', timeout: 30000 });
       await inPage(PAGE.showSignInForm);
       await until(PAGE.signInShown, {}, { label: 'the sign-in form' });
