@@ -68,6 +68,16 @@ The suite has no default server: set one before a run. Either:
 
 With none of these, `test:rta`, `screenshots:capture` and `rta:preflight` refuse before the build or the device lock, with a message naming these settings. `measure` needs none of them: it measures the server the device is already on, named by `--server` or `--no-server`. The demo is a control, not a substitute for a server of your own.
 
+### Run against an HTTPS server
+
+A Roku has no TLS on sockets, so on an `https://` server the app has no session socket. What the server pushes (a SyncPlay group's commands, a cast) reaches the app only through the long poll of the JellyRock Companion plugin: see [`remote-control.md`](../architecture/remote-control.md). To run the suite that way:
+
+- **Install the plugin on the server.** Without it, each spec that waits for a pushed command skips: it asks `commandChannelAvailable()` first.
+- **Give the server a certificate the Roku trusts.** A reverse proxy that holds a certificate from a public authority, in front of an `http` test server, is one way.
+- **Name the address on the command line:** `RTA_SERVER_URL=https://<host> npm run test:rta -- <specs>`, with the user and password of the same server's `http` address. Keep a private host name out of every tracked file.
+
+The run used the long poll when [the device console](#the-device-console-of-a-run) holds `long-poll plugin present; starting poll loop`. Copy `console.log` out of the run's record folder when the run ends: the next run on that device replaces it.
+
 ### Check the fixture before a full run
 
 Run `npm run rta:preflight` before taking the Roku. It reads the configured Jellyfin fixture and signs in and out under a separate session identity. It does not deploy, change the library, or update run records. Add `-- --json` for a report you can save privately.
