@@ -19,7 +19,7 @@
     "brighterscript-xml-plugin": "1.0.0-alpha.3",
     "dotenv": "18.0.10",
     "eslint": "10.17.0",
-    "eslint-config-prettier": "10.2.0",
+    "eslint-config-prettier": "10.3.0",
     "eslint-plugin-n": "18.6.0",
     "espree": "11.2.0",
     "fast-glob": "3.3.3",
