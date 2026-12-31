@@ -14,12 +14,14 @@ import {
   showWithMostSeasons,
   TRACK_LISTS,
   namedAudioTracks,
+  widestWithNext,
 } from './detail-content.js';
 
 vi.mock('./jellyfin.js', () => ({
   getJson: vi.fn(),
   listedIds: vi.fn(),
   secondsToTicks: (seconds) => seconds * 10000000,
+  TICKS_PER_SECOND: 10000000,
   tokenHeader: () => ({}),
 }));
 
@@ -93,6 +95,31 @@ describe('showWithMostSeasons', () => {
   it('is undefined when the server counts no seasons', async () => {
     getJson.mockResolvedValue({ Items: [{ Id: 'a' }] });
     expect(await showWithMostSeasons(session, 'lib')).toBeUndefined();
+  });
+});
+
+describe('widestWithNext', () => {
+  const episode = (Id, SeriesId, Width, RunTimeTicks = 600000000) => ({
+    Id,
+    SeriesId,
+    RunTimeTicks,
+    MediaStreams: [{ Type: 'Video', Width }],
+  });
+
+  it('picks the widest picture among the episodes another of the same show follows', () => {
+    const list = [
+      episode('a1', 'a', 400),
+      episode('a2', 'a', 1920),
+      episode('b1', 'b', 854),
+      episode('b2', 'b', 854),
+    ];
+    expect(widestWithNext(list)).toEqual({ id: 'b1', nextId: 'b2', runTimeSeconds: 60 });
+  });
+
+  it('answers null with nothing to follow, or no known length', () => {
+    expect(widestWithNext([])).toBeNull();
+    expect(widestWithNext([episode('a1', 'a', 400), episode('b1', 'b', 400)])).toBeNull();
+    expect(widestWithNext([episode('a1', 'a', 400, 0), episode('a2', 'a', 400)])).toBeNull();
   });
 });
 

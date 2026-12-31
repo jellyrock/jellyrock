@@ -17,13 +17,19 @@
 import { ecp, odc } from 'roku-test-automation';
 import { RTA_CONFIG } from '../config.js';
 import {
+  findEpisodeWithSegment,
   firstVideoFolder,
   libraryIdFor,
   listedIds,
   movieWithBothSubtitles,
   recentSearchTerms,
 } from './jellyfin.js';
-import { filmInCollection, filmWith, showWithMostSeasons } from './detail-content.js';
+import {
+  episodeWithNext,
+  filmInCollection,
+  filmWith,
+  showWithMostSeasons,
+} from './detail-content.js';
 import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
 import {
   channels,
@@ -33,7 +39,9 @@ import {
   thereAndBack,
   voiceMatches,
 } from './live-tv.js';
-import { arrange } from './arrange.js';
+import { arrange, arrangeVideoSeek } from './arrange.js';
+import { failRequests } from './failRequests.js';
+import { cast } from './screens/playback.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -81,7 +89,7 @@ import {
   waitHomeRows,
   homeRow,
 } from './steps.js';
-import { focusIn, type } from './verbs.js';
+import { focusIn, focusText, type } from './verbs.js';
 
 /**
  * From Home, move focus into the overhang and onto the icon with id `iconId`.
@@ -2823,6 +2831,13 @@ async function pressPlayButton() {
   await press(ecp.Key.Ok);
 }
 
+/** Seconds left when the picture of the next episode's button is taken: inside its default 30. */
+export const NEXT_EPISODE_SHOT_SECONDS = 25;
+// Near enough to the end to reach it soon, far enough for the seek to land before it.
+const STILL_WATCHING_SEEK_SECONDS = 10;
+// Longer than a picture takes, and past the text's first stage (loadingStages.STILL_LOADING_MS).
+const SLOW_START_MS = 60000;
+
 /**
  * How far before its target a seek may land: a device may land a direct-play seek on an
  * earlier frame, where another lands on the target.
@@ -2935,6 +2950,139 @@ export const navPlaybackInfo = (shot) => async (ctx) => {
   });
   await waitImagesPainted('the Playback Info report');
 };
+
+/** Stop the timer that would take a message off the screen, so it is still there for a picture. */
+const holdMessage = (timer) => arrange(`${timer}.control`, 'stop', { from: 'scene' });
+
+const waitDialogId = (id) =>
+  waitFor('#jrDialog.dialogId', (shown) => shown === id, {
+    label: `the message ${id}`,
+    timeout: 60000,
+  });
+
+/** The message a cast shows, that it plays the title, is gone: it would be in the picture. */
+const waitCastMessageGone = () =>
+  waitFor('#toast.visible', (visible) => visible === false, {
+    label: 'the message of the cast gone',
+    timeout: 15000,
+  });
+
+/** Play `itemId` from Home, as a cast does, and wait until it plays. */
+async function playFromHome(itemId) {
+  await cast(itemId);
+  await waitFor('state', (state) => state === 'playing', {
+    label: `${itemId} playing`,
+    timeout: 90000,
+    read: readPlayer(itemId),
+  });
+}
+
+/**
+ * Wait for the player's button `buttonId`, then pause the video under it, so its countdown and the
+ * time it is offered in both stand still. A pause from the remote would open the controls, which
+ * take the button away. `showing` holds for the 10 seconds or more the button is offered.
+ */
+async function holdPlayerButton(itemId, buttonId) {
+  // eslint-disable-next-line jellyrock-rta/wait-justified -- the two buttons' ids, both justified by name in the rule's list
+  await waitFor(`#${buttonId}.state`, (state) => state === 'showing', {
+    label: `the button ${buttonId}`,
+    timeout: 60000,
+    interval: 250,
+    read: readPlayer(itemId),
+  });
+  await holdMessage(`#${itemId}.#${buttonId}.#autoDismissTimer`);
+  // The button can come up before the seek has played, with Roku's own loading ring still drawn
+  await waitFor('state', (state) => state === 'playing', {
+    label: `${itemId} playing under its button`,
+    timeout: 30000,
+    interval: 250,
+    read: readPlayer(itemId),
+  });
+  await waitCastMessageGone();
+  await arrange(`#${itemId}.control`, 'pause', { from: 'scene' });
+  await waitFor('state', (state) => state === 'paused', {
+    label: `${itemId} held`,
+    timeout: 15000,
+    read: readPlayer(itemId),
+  });
+}
+
+/** An episode played to its last seconds -> the button for the next one, counting down. */
+export async function navNextEpisodeButton(ctx) {
+  const { id, runTimeSeconds } = await episodeWithNext(ctx.session);
+  await playFromHome(id);
+  await arrangeVideoSeek(id, runTimeSeconds - NEXT_EPISODE_SHOT_SECONDS);
+  await holdPlayerButton(id, 'nextEpisodeNotification');
+}
+
+/** An episode with a marked intro, played into it -> the button that skips it. */
+export async function navSkipIntro(ctx) {
+  const { id, startSeconds } = await findEpisodeWithSegment(ctx.session, 'Intro');
+  await playFromHome(id);
+  await arrangeVideoSeek(id, startSeconds + 1);
+  await holdPlayerButton(id, 'segmentNotification');
+}
+
+/** An episode played to its end -> the next one, with the question whether anyone is watching. */
+export async function navStillWatching(ctx) {
+  const { id, nextId, runTimeSeconds } = await episodeWithNext(ctx.session);
+  await arrange('rtaForceStillWatching', true, { from: 'global' });
+  await playFromHome(id);
+  await arrangeVideoSeek(id, runTimeSeconds - STILL_WATCHING_SEEK_SECONDS);
+  await waitFor('state', (state) => state === 'playing', {
+    label: `the next episode ${nextId} playing`,
+    timeout: 120000,
+    read: readPlayer(nextId),
+  });
+  await waitDialogId('still-watching');
+  await holdMessage('#stillWatchingTimer');
+}
+
+/** The hero, played from an address the server has nothing at -> the message that it failed. */
+export async function navPlaybackError(ctx) {
+  await arrange('rtaFailVideoLoads', 1, { from: 'global' });
+  await cast(ctx.heroId);
+  await waitDialogId('playback-error');
+  await waitCastMessageGone();
+}
+
+/** The message that a video failed -> **Details**. */
+export async function navPlaybackErrorDetails(ctx) {
+  await navPlaybackError(ctx);
+  await press(ecp.Key.Right);
+  await focusText('Details', { within: '#buttonRow' }).wait({ timeout: 8000 });
+  await press(ecp.Key.Ok);
+  await waitDialogId('playback-error-details');
+}
+
+/** Play on the Movies library, on a server slow to list it -> the spinner that says so. */
+export async function navSlowStart(ctx) {
+  await failRequests([
+    { prefix: 'qp_videoContainerMovies', kind: 'slow', ms: SLOW_START_MS, times: 1 },
+  ]);
+  await openLibraryByType('movies', libraryIdFor(ctx.libraries, 'movies'), { key: ecp.Key.Play });
+  await waitFor('#loadingStageText.text', (text) => text === 'Still loading…', {
+    label: 'the text of a slow start',
+    timeout: 20000,
+  });
+}
+
+/** Play on the Movies library, which the server says is empty -> the message about it on Home. */
+export async function navNothingToPlay(ctx) {
+  await failRequests([{ prefix: 'qp_videoContainerMovies', kind: 'empty', times: 1 }]);
+  await openLibraryByType('movies', libraryIdFor(ctx.libraries, 'movies'), { key: ecp.Key.Play });
+  await waitFor('#toast.message', (message) => message === 'Nothing to play here.', {
+    label: 'the message that there is nothing to play',
+    timeout: 15000,
+    interval: 250,
+  });
+  await holdMessage('#toast.#dismissTimer');
+  await waitFor('#toastContainer.opacity', (opacity) => opacity === 1, {
+    label: 'the message drawn',
+    timeout: 5000,
+    interval: 250,
+  });
+}
 
 /**
  * Playback -> trickplay seek strip on the target. The scrubber + position/remaining

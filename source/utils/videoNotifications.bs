@@ -13,3 +13,16 @@ function isNotificationVisible(notification as object) as boolean
   if not isValid(notification) then return false
   return notification.state = "showing" or notification.state = "dismissing"
 end function
+
+' Whether an episode is close enough to its end to offer the next one: inside the last
+' `buttonSeconds`, one second early so the count starts at the whole number, and with more than a
+' second left, since a button that goes at once cannot be pressed.
+'
+' @param {float} durationSeconds - the episode's length
+' @param {float} positionSeconds - where it is
+' @param {integer} buttonSeconds - playbackNextUpButtonSeconds
+' @return {boolean}
+function isInNextEpisodeWindow(durationSeconds as float, positionSeconds as float, buttonSeconds as integer) as boolean
+  if Int(durationSeconds - positionSeconds) <= 1 then return false
+  return Int(positionSeconds) >= durationSeconds - buttonSeconds - 1
+end function

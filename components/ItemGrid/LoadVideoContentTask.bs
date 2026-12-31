@@ -768,6 +768,14 @@ sub LoadItems_AddVideoContent(video as object, mediaSourceId as dynamic, audioSt
     end if
   end if
 
+  #if ENABLE_RTA
+    ' RTA-only: this load gets an address the server has nothing at (globals.bs).
+    if isValid(m.global.rtaFailVideoLoads) and m.global.rtaFailVideoLoads > 0
+      m.global.rtaFailVideoLoads = m.global.rtaFailVideoLoads - 1
+      video.content.url = buildURL("rta-no-such-video")
+    end if
+  #end if
+
   setCertificateAuthority(video.content)
   ' The Roku track id of the picked stream, worked out in addAudioStreamsToVideo()
   video.audioTrack = getRokuAudioTrackPosition(audioStreamIdx, video.fullAudioData)

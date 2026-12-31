@@ -29,6 +29,7 @@ import { crossesHourBoundary, runServerResetsHourly } from '../../../scripts/run
 export const RTA_HOOK_FIELDS = [
   'rtaEmptyUserList',
   'rtaFailRequests',
+  'rtaFailVideoLoads',
   'rtaForceStillWatching',
   'rtaGridPageSize',
   'rtaPublicUsersEmpty',
@@ -53,6 +54,8 @@ const HELD_ANSWERS = 'rtaHeldRequests';
 export const LIVE_HOOKS = {
   rtaFailRequests:
     'ApiQueueTask and SideEffectTask observe m.global.rtaFailRequests and swap in the new rules on each change',
+  rtaFailVideoLoads:
+    'LoadVideoContentTask LoadItems_AddVideoContent() reads m.global.rtaFailVideoLoads each time it loads a video',
   rtaGridPageSize:
     'LoadItemsTask2.init() reads m.global.rtaGridPageSize, and BaseGridView makes a new LoadItemsTask2 for each page load',
   rtaSkeletonHoldMs:
@@ -90,6 +93,10 @@ export const LIVE_SETTINGS = {
     'LoadVideoContentTask LoadItems_AddVideoContent() reads it each time it loads a video',
   playbackSegmentActionIntro:
     'VideoPlayerView checkMediaSegments() reads it on each position tick inside a segment',
+  playbackSegmentActionRecap:
+    'VideoPlayerView checkMediaSegments() reads it on each position tick inside a segment',
+  playbackTryDirectH264ProfileLevel:
+    'streamSelection triesDirectPlayOverLevel() reads it each time a video loads',
 };
 
 /** Whether a registry key is the saved copy of a live setting, which the next start rewrites. */
