@@ -90,6 +90,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'repeat all, set by voice, starts the list again after its last song',
     'the screensaver shows the album art, and the first key only closes it',
     'the screensaver changes between the album art and the logo with the song',
+    "each song of a list plays over its artist's backdrop, or over none",
     'the screensaver of a song with no picture shows the logo',
   ],
   'tests/rta/specs/player-lists.spec.js': [
@@ -312,6 +313,10 @@ export const FIXTURE_NEEDS = Object.freeze({
   'album-with-several-songs': {
     what: 'An album with a picture and three songs or more',
     provedBy: ['album-with-several-songs'],
+  },
+  'artist-backdrop': {
+    what: 'An album whose artist has a backdrop, and one whose artist has none',
+    provedBy: ['artist-backdrop'],
   },
   lyrics: { what: 'A song with lyrics', provedBy: ['song-lyrics'] },
   // Live TV

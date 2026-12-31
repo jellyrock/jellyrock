@@ -564,8 +564,9 @@ end function
 ' Besides url, streamformat and id (the PlaySessionId), the content carries the fields the
 ' player reads: length (the track's seconds), isFlac (a FLAC stream the player decodes),
 ' isSeekGuessed (a direct stream whose native seek lands in the wrong place),
-' isServerSeek (a stream the server started at startOffset) and startOffset (where the stream
-' begins in the track, so position plus startOffset is the position in the track).
+' isServerSeek (a stream the server started at startOffset), startOffset (where the stream
+' begins in the track, so position plus startOffset is the position in the track) and song (the
+' item as a JellyfinBaseItem, which the player shows).
 '
 ' @return {dynamic} the ContentNode, or invalid when the item or its stream could not be had
 function AudioStream(id as string, startSeconds = 0.0 as float, useServerSeek = false as boolean)
@@ -626,7 +627,7 @@ function AudioStream(id as string, startSeconds = 0.0 as float, useServerSeek = 
     end if
   end if
 
-  content.addFields({ isFlac: isFlac, isSeekGuessed: isSeekGuessed, isServerSeek: isServerSeek, startOffset: startOffset })
+  content.addFields({ isFlac: isFlac, isSeekGuessed: isSeekGuessed, isServerSeek: isServerSeek, startOffset: startOffset, song: JellyfinDataTransformer().transformBaseItem(songData) })
   return content
 end function
 

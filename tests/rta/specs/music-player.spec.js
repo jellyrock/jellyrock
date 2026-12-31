@@ -10,7 +10,15 @@ import { RTA_CONFIG } from '../config.js';
 import { arrange } from '../lib/arrange.js';
 import { authenticate } from '../lib/jellyfin.js';
 import { deepLink } from '../lib/launch.js';
-import { albumToPlay, albumWithoutPicture, songsBy, withPlaylist } from '../lib/music.js';
+import {
+  albumToPlay,
+  albumWithoutPicture,
+  backdropOwner,
+  songsBy,
+  songWithoutBackdrop,
+  withPlaylist,
+} from '../lib/music.js';
+import { backdrop } from '../lib/screens/backdrop.js';
 import { audioPlayer, home, itemDetails } from '../lib/screens/index.js';
 import { focusId, Key, press, read, see } from '../lib/verbs.js';
 
@@ -200,6 +208,39 @@ it('the screensaver changes between the album art and the logo with the song', a
       await see(shown, { label: `its picture: ${shown.label}` });
       expect(await hidden.met(), 'only one picture').toBe(false);
       expect(await screensaver.on.met(), 'the screensaver still up').toBe(true);
+    }
+  });
+  await audioPlayer.stop();
+}, 120000);
+
+it("each song of a list plays over its artist's backdrop, or over none", async () => {
+  const owner = await backdropOwner(session, album);
+  const plain = await songWithoutBackdrop(session);
+  if (!owner || !plain) {
+    throw new Error(`no artist with a backdrop, or none without, on ${RTA_CONFIG.server.url}`);
+  }
+  await withPlaylist(session, [songs[0], plain], async (playlistId) => {
+    await audioPlayer.arrive({
+      session,
+      locale: LOCALE,
+      item: { Id: playlistId, Name: 'a list' },
+      label: 'music-player',
+    });
+    const behind = [
+      [songs[0], backdrop.of(owner), "the artist's backdrop"],
+      [plain, backdrop.cleared, 'no backdrop'],
+    ];
+    // A cast of a playlist shuffles it, so either song can be first.
+    const { song: first } = await read({ song: '#song.text' });
+    if (first === plain.Name) behind.reverse();
+    const [start, other] = behind;
+    for (const [key, [song, shown, label]] of [
+      [null, start],
+      [Key.Forward, other],
+      [Key.Rewind, start],
+    ]) {
+      if (key) await press(key, { causes: audioPlayer.songIs(song), label: song.Name });
+      await see(shown, { timeout: 15000, label: `${label} behind ${song.Name}` });
     }
   });
   await audioPlayer.stop();
