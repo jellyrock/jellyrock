@@ -1318,7 +1318,7 @@ const NEXT_GIVE_UP_MS = 30000;
 async function finishedItemTheGroupNeverLeaves(name, fault) {
   await freshGroup(name);
   const first = await getJson(
-    `${session.serverUrl}/Items/${heroId}?UserId=${session.userId}`,
+    `${session.serverUrl}/Users/${session.userId}/Items/${heroId}`,
     tokenHeader(session.token),
   );
   expect(typeof first.RunTimeTicks, "the first item's length was read").toBe('number');

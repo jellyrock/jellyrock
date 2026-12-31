@@ -711,6 +711,18 @@ describe('findEpisodeWithSegment', () => {
     await expect(findEpisodeWithSegment(session(), 'Intro')).resolves.toBeNull();
   });
 
+  it('returns null on a server older than 10.10 without asking it for segments', async () => {
+    routes['/Items'] = [200, episodes];
+    routes['/MediaSegments/'] = [404, {}];
+
+    await expect(
+      findEpisodeWithSegment(session({ serverVersion: '10.9.11' }), 'Intro'),
+    ).resolves.toBeNull();
+    await expect(
+      findEpisodeWithSegment(session({ serverVersion: '10.10.7' }), 'Intro'),
+    ).rejects.toThrow(JellyfinRequestError);
+  });
+
   it('throws when a segment query fails instead of skipping that episode', async () => {
     routes['/Items'] = [200, episodes];
     routes['/MediaSegments/'] = [500, {}];

@@ -11,7 +11,7 @@ vi.mock('./jellyfin.js', () => ({
   tokenHeader: (token) => ({ Authorization: `token ${token}` }),
 }));
 
-const { openMember, TICKS_PER_MS } = await import('./syncPlayMember.js');
+const { openMember, sessionSocketUrl, TICKS_PER_MS } = await import('./syncPlayMember.js');
 
 const session = { serverUrl: 'http://server:8096', token: 't0k' };
 let sockets;
@@ -60,6 +60,13 @@ describe('openMember', () => {
   it('opens the session socket of its own device', async () => {
     const { socket } = await open();
     expect(socket.url).toBe('ws://server:8096/socket?ApiKey=t0k&deviceId=device-1');
+  });
+
+  it('names the token as the server reads it: api_key on 10.7, ApiKey from 10.8', () => {
+    const on = (serverVersion) => sessionSocketUrl({ ...session, serverVersion }, 'device-1');
+    expect(on('10.7.7')).toBe('ws://server:8096/socket?api_key=t0k&deviceId=device-1');
+    expect(on('10.8.13')).toBe('ws://server:8096/socket?ApiKey=t0k&deviceId=device-1');
+    expect(on('12.4.0')).toBe('ws://server:8096/socket?ApiKey=t0k&deviceId=device-1');
   });
 
   it("keeps the group's playing playlist item from each queue update", async () => {
