@@ -392,6 +392,36 @@ namespace tests
       m.assertEqual(m.manager.notice.kind, "rejoined", "told it is back, and not told of a halt it never saw")
     end function
 
+    @it("a second NotInGroup, for a request sent before the rejoin, changes nothing")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      syncPlayFrames.send(m.manager, m.update("NotInGroup", invalid))
+      m.manager.notice = invalid
+      joins = m.postCount(posts, "/SyncPlay/Join")
+      syncPlayFrames.send(m.manager, m.update("NotInGroup", invalid))
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), joins, "no second Join")
+      m.assertInvalid(m.manager.notice, "nothing is said until the group answers")
+      m.answerJoin()
+      m.assertEqual(m.manager.notice.kind, "rejoined", "told it is back, not that it joined")
+      m.assertEqual(m.manager.notice.groupName, "Movie night")
+      m.assertTrue(m.manager.inGroup)
+      m.assertTrue(m.manager.following)
+    end function
+
+    @it("a member that had stopped following still comes back not following after a second NotInGroup")
+    function _()
+      m.capturePosts()
+      m.haltWithServer()
+      syncPlayFrames.send(m.manager, m.update("NotInGroup", invalid))
+      syncPlayFrames.send(m.manager, m.update("NotInGroup", invalid))
+      m.manager.notice = invalid
+      m.answerJoin()
+      m.assertTrue(m.manager.inGroup)
+      m.assertFalse(m.manager.following)
+      m.assertEqual(m.manager.notice.kind, "rejoined")
+    end function
+
     @it("a group that ended meanwhile is said once, by its name")
     function _()
       m.capturePosts()
@@ -722,6 +752,15 @@ namespace tests
 
     private function lastPost(posts as object) as object
       return posts.getChild(posts.getChildCount() - 1).request
+    end function
+
+    ' How many of the captured posts went to that path.
+    private function postCount(posts as object, path as string) as integer
+      count = 0
+      for i = 0 to posts.getChildCount() - 1
+        if posts.getChild(i).request.url.instr(path) >= 0 then count++
+      end for
+      return count
     end function
 
     ' The viewer's own queue: fresh items, no playlist stamp (every launcher clears the queue).

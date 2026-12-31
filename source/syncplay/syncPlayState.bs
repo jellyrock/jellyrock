@@ -60,6 +60,19 @@ namespace syncPlayState
     return recent < REJOIN_LIMIT
   end function
 
+  ' Whether a NotInGroup answers a request this member sent before its rejoin, and so says
+  ' nothing new. A member whose socket reopened sends requests before it learns the server
+  ' dropped it, and the server answers each with a NotInGroup: the first starts the rejoin, and
+  ' the rest arrive while its Join is unanswered. A Join is never answered with NotInGroup, only
+  ' with GroupJoined, GroupDoesNotExist or a denial (SyncPlayManager.JoinGroup() in Jellyfin's
+  ' server, read 2026-12-30), so the update cannot be about the Join.
+  ' @param updateType - the update that arrived
+  ' @param inGroup - whether this member holds a membership now
+  ' @param isRejoining - whether a rejoin's Join is still unanswered
+  function answersRequestBeforeRejoin(updateType as string, inGroup as boolean, isRejoining as boolean) as boolean
+    return updateType = "NotInGroup" and not inGroup and isRejoining
+  end function
+
   ' Whether a group update is acted on. A leave always is: the Leave posted at launch for the
   ' last session's group is answered to a member that is in no group. Anything else needs a
   ' group, or a join or new group this app run asked for and has no answer to yet: a server or

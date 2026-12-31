@@ -687,6 +687,12 @@ sub onGroupUpdate(update as object)
     m.log.info("group update this app run did not ask for ignored", "type", updateType)
     return
   end if
+  if syncPlayState.answersRequestBeforeRejoin(updateType, m.state.inGroup, isValid(m.rejoin))
+    ' Taking it as a new loss would forget the rejoin, and the group's answer would then read
+    ' as an ordinary join by a member that follows.
+    m.log.info("NotInGroup for a request sent before the rejoin ignored", "groupId", m.rejoin.groupId)
+    return
+  end if
   if updateType = "PlayQueue" and syncPlayQueue.isStaleQueueUpdate(m.state, update)
     m.log.debug("stale PlayQueue update ignored", "lastUpdateMs", update.lastUpdateMs.toStr())
     return
