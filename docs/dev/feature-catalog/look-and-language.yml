@@ -147,11 +147,9 @@
   sees: A library tile on Home shows a background picture from that library
   page:
     owed: No page covers it
-  screens:
-    owed: home is pictured with Live TV focused, which has no picture
+  screens: [home]
   unit: [tests/source/unit/utils/libraryBackdrop.spec.bs]
-  rta:
-    owed: No test checks which picture a library tile shows
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: fallback-fonts
   sees: Use the server's own font so text in any script can be read

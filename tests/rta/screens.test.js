@@ -19,6 +19,7 @@ import {
   firstUnmetRequirement,
   listingProblem,
   FAVORITES_FIXTURE,
+  HOME_BACKDROP_FIXTURE,
   RESUME_FIXTURE,
   PLAYBACK_FIXTURE,
   withScreenState,
@@ -778,6 +779,18 @@ describe('FAVORITES_FIXTURE', () => {
     // The capture's next attempt runs setup again while the fixture's set is still in place.
     await FAVORITES_FIXTURE.setup(ctx());
     await FAVORITES_FIXTURE.teardown(ctx());
+    expect([...favorites].sort()).toEqual(['m4', 'x9']);
+  });
+
+  it.each([
+    ['one film', 'Sprite Fright', ['m3']],
+    ['no film on a server without it', 'Another film', []],
+  ])('makes %s the favorite for the pictures of Home', async (_what, Name, expected) => {
+    favorites = new Set(['m4', 'x9']);
+    library.mv[2].Name = Name;
+    await HOME_BACKDROP_FIXTURE.setup(ctx());
+    expect([...favorites]).toEqual(expected);
+    await HOME_BACKDROP_FIXTURE.teardown(ctx());
     expect([...favorites].sort()).toEqual(['m4', 'x9']);
   });
 });

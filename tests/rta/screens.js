@@ -49,7 +49,6 @@
 import { odc } from 'roku-test-automation';
 import {
   waitFor,
-  waitHome,
   hasChildren,
   getActiveVal,
   getActiveVals,
@@ -65,6 +64,7 @@ import {
   channelIds,
   favoriteIds,
   findEpisodeWithSegment,
+  findMovie,
   firstVideoFolder,
   getUserData,
   postJson,
@@ -126,6 +126,7 @@ import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/v
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
 import {
+  focusHomeLibraryTile,
   navHomeVideoFolder,
   navLibrary,
   navLibraryGrid,
@@ -644,6 +645,17 @@ async function assertPlaybackInfo(ctx) {
     await mismatch('the Playback Info report', { status, reasons, expected, playing: !!playing });
 }
 
+/** `home`: the **Movies** tile, once selected, has a film of that library behind it: the favorite. */
+async function assertHomeBackdrop(ctx) {
+  await focusHomeLibraryTile('movies', libraryIdFor(ctx.libraries, 'movies'));
+  const favorite = await homeBackdropFilm(ctx);
+  await waitFor(
+    '#imageFader.uri',
+    (uri) => uri?.includes('/Images/Backdrop') && uri.includes(favorite),
+    { label: `the picture of ${HOME_BACKDROP_FILM} behind the Movies tile`, timeout: 20000 },
+  );
+}
+
 /** `nextEpisode`: the button counts the seconds the episode has left. */
 async function assertNextEpisode() {
   const id = await playingId();
@@ -904,10 +916,25 @@ const vw = (
 });
 
 /**
- * The favorites `FAVORITES_FIXTURE.setup` found, for its `teardown` to put back. Cleared only
+ * The favorites an `exactFavorites()` setup found, for its `teardown` to put back. Cleared only
  * by a restore that landed, so a retry after a failed restore keeps the first set found.
  */
 let favoritesFound = null;
+
+/** A `setup` that makes the user's favorites exactly `idsFor(ctx)`, and its `teardown`. */
+function exactFavorites(idsFor) {
+  return {
+    setup: async (ctx) => {
+      if (!favoritesFound) favoritesFound = await favoriteIds(ctx.session);
+      await setExactFavorites(ctx.session, await idsFor(ctx));
+    },
+    teardown: async (ctx) => {
+      if (!favoritesFound) return;
+      await setExactFavorites(ctx.session, favoritesFound);
+      favoritesFound = null;
+    },
+  };
+}
 
 /**
  * The `setup` and `teardown` of every Favorites screen: the demo user's favorites become
@@ -915,17 +942,24 @@ let favoritesFound = null;
  * public and other visitors star items, so only an exact set draws the same screen twice.
  * Spread it into the entry.
  */
-export const FAVORITES_FIXTURE = {
-  setup: async (ctx) => {
-    if (!favoritesFound) favoritesFound = await favoriteIds(ctx.session);
-    await setExactFavorites(ctx.session, await favoritesFixtureIds(ctx.session, ctx.libraries));
-  },
-  teardown: async (ctx) => {
-    if (!favoritesFound) return;
-    await setExactFavorites(ctx.session, favoritesFound);
-    favoritesFound = null;
-  },
-};
+export const FAVORITES_FIXTURE = exactFavorites((ctx) =>
+  favoritesFixtureIds(ctx.session, ctx.libraries),
+);
+
+/** The film behind the **Movies** tile in the pictures of Home. */
+const HOME_BACKDROP_FILM = 'Sprite Fright';
+const homeBackdropFilm = async ({ session, libraries }) =>
+  (await findMovie(session, HOME_BACKDROP_FILM, { parentId: libraryIdFor(libraries, 'movies') }))
+    .id;
+
+/**
+ * The `setup` and `teardown` of a picture of Home on the **Movies** tile. The app draws a favorite
+ * of the library behind its tile, or a film at random with none, so one favorite makes every
+ * language show the same film. A server without that film keeps the random one.
+ */
+export const HOME_BACKDROP_FIXTURE = exactFavorites(async (ctx) =>
+  [await homeBackdropFilm(ctx)].filter(Boolean),
+);
 
 /**
  * The hero's watch state `RESUME_FIXTURE.setup` found, for its `teardown` to put back. Saved
@@ -1337,6 +1371,9 @@ const SIMILAR_TITLES = {
   reason: 'the server finds no title similar to the film this screen opens',
 };
 
+/** Home must have the Movies tile the picture selects. */
+const MOVIES_LIBRARY = libraryGate({ view: { collectionType: 'movies' } });
+
 /** The gate for a `view` screen: the server must hold a library of its collection type. */
 function libraryGate(screen) {
   return {
@@ -1468,7 +1505,11 @@ export const SCREENS = [
   {
     name: 'home',
     state: 'home',
-    assert: waitHome,
+    ...HOME_BACKDROP_FIXTURE,
+    requires: MOVIES_LIBRARY,
+    // It moves to the Movies tile, and is not a `nav` so that `npm run measure -- --nav home`
+    // still measures Home as it opens.
+    assert: assertHomeBackdrop,
     capture: { eligible: true, store: true, group: 'getting-started', caption: 'Home' },
   },
   {
@@ -1576,7 +1617,7 @@ export const SCREENS = [
     assert: assertPlaybackInfo,
   }),
   {
-    ...vw('slowStart', navSlowStart, 'movies', 'movies', {}),
+    ...vw('slowStart', navSlowStart, 'movies', 'movies', HOME_BACKDROP_FIXTURE),
     capture: {
       eligible: true,
       spinner: true,
@@ -1585,6 +1626,7 @@ export const SCREENS = [
     },
   },
   vw('nothingToPlay', navNothingToPlay, 'movies', 'movies', {
+    ...HOME_BACKDROP_FIXTURE,
     group: 'playback',
     caption: 'Nothing to play',
   }),
