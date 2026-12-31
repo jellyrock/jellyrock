@@ -13,13 +13,21 @@
  * cases guard the fix only on a file that does; the failed-stream case guards the server-seek
  * path on any FLAC.
  *
+ * An MP3 whose bit rate changes has its own fault: Roku guesses where a second is, lands early and
+ * shows the wrong time from then on, so the clock runs past the song's end.
+ *
  * Measured 2026-10-21 on a Stick 4K, Roku OS 15.3.4, before the fix: a 50% seek in
  * "Jellyfin" froze 13 of 13 times, and a seek into its last 10 s ended it at once 4 of 4.
  */
 import { beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { MAX_SEEK_TRACK_SECONDS, MIN_SEEK_TRACK_SECONDS } from '../lib/fixture-contract.js';
-import { authenticate, getAudioItems, selectSeekTrack } from '../lib/jellyfin.js';
+import {
+  authenticate,
+  getAudioItems,
+  hasChangingBitRate,
+  selectSeekTrack,
+} from '../lib/jellyfin.js';
 import { failRequests } from '../lib/failRequests.js';
 import { arrange } from '../lib/arrange.js';
 import { Key, press, see, read, toast, fieldIs } from '../lib/verbs.js';
@@ -34,20 +42,28 @@ const SEEK_FAILED_NOTICE = "Couldn't move to that point in the track. Try again.
 // Past the end of what is left to play: the guard's stall window and the swap to a server
 // stream both fit inside it.
 const END_SLACK_MS = 30000;
+// How much of the changing-rate MP3 is left to play after its seek, and how far past its end the
+// clock may read: one update, where Roku's own seek leaves it many seconds out.
+const CHANGING_LEFT_SECONDS = 30;
+const CLOCK_SLACK_SECONDS = 2;
 
 let session;
 let flac;
 let mp3;
+let changingMp3;
 
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
   const tracks = await getAudioItems(session);
   flac = selectSeekTrack(tracks, 'flac', RTA_CONFIG.audioFlacTrack);
-  mp3 = selectSeekTrack(tracks, 'mp3', RTA_CONFIG.audioMp3Track);
+  const fixed = tracks.filter((track) => !hasChangingBitRate(track));
+  mp3 = selectSeekTrack(fixed, 'mp3', RTA_CONFIG.audioMp3Track);
+  changingMp3 = selectSeekTrack(tracks.filter(hasChangingBitRate), 'mp3');
   // The cases are required, so a missing track throws instead of skipping.
   for (const [container, item] of [
     ['flac', flac],
-    ['mp3', mp3],
+    ['fixed-rate mp3', mp3],
+    ['changing-rate mp3', changingMp3],
   ]) {
     if (!item) {
       throw new Error(
@@ -160,6 +176,29 @@ it('when the server stream for a seek fails, the seek is refused and the song pl
   const { position } = await read({ position: 'audioPlayer.position' }, { from: 'global' });
   expect(position, 'the player stayed where it was, not at the target').toBeLessThan(target - 10);
   await audioPlayer.stop();
+});
+
+it('an MP3 with a changing bit rate plays on from the place it was moved to', async () => {
+  const length = changingMp3.RunTimeTicks / 1e7;
+  await audioPlayer.arrive({ session, locale: LOCALE, item: changingMp3, label: 'audio-seek' });
+  const target = await audioPlayer.scrubForward(
+    Math.floor((length - CHANGING_LEFT_SECONDS) / 10),
+    length,
+  );
+  const left = (length - target) * 1000;
+  const started = Date.now();
+  await press(Key.Ok, {
+    causes: audioPlayer.ended,
+    // Written so that a time that cannot be read, once the player has closed, does not break it
+    while: fieldIs(
+      '#positionTimestamp.text',
+      (text) => !(audioPlayer.toSeconds(text) > length + CLOCK_SLACK_SECONDS),
+    ),
+    timeout: left + END_SLACK_MS,
+    interval: 250,
+    label: 'the song ended with the clock at its end',
+  });
+  expect(Date.now() - started, 'the rest of the song played').toBeGreaterThan(left - 5000);
 });
 
 it('an MP3 seek stays in the stream that is playing', async () => {

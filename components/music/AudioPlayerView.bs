@@ -102,6 +102,7 @@ sub setupScreenSaver()
   m.screenSaverAlbumCoverFadeIn = m.top.findNode("screenSaverAlbumCoverFadeIn")
 
   ' Audio Screensaver
+  m.isLogoScreenSaver = false
   m.PosterOne = m.top.findNode("PosterOne")
   m.PosterOne.uri = "pkg:/images/branding/logo.png"
   m.BounceAnimation = m.top.findNode("BounceAnimation")
@@ -279,7 +280,8 @@ sub startScreenSaver()
   m.screenSaverBackground.visible = true
   m.top.isOverhangVisible = false
 
-  if m.albumCover.uri = ""
+  m.isLogoScreenSaver = (m.albumCover.uri = "")
+  if m.isLogoScreenSaver
     ' Audio Logo Screensaver
     m.PosterOne.visible = true
     m.PosterOneFadeIn.control = "start"
@@ -291,15 +293,29 @@ sub startScreenSaver()
   end if
 end sub
 
+' The song changed while the screensaver is up, and only one of the two has album art: show the
+' picture this song needs, or the screen would stay black.
+sub matchScreenSaverToArtwork()
+  if not screenSaverActive() then return
+  if m.isLogoScreenSaver = (m.albumCover.uri = "") then return
+
+  hideScreenSaverPictures()
+  startScreenSaver()
+end sub
+
 sub endScreenSaver()
+  hideScreenSaverPictures()
+  m.screenSaverBackground.visible = false
+  m.top.isOverhangVisible = true
+end sub
+
+sub hideScreenSaverPictures()
   m.PosterOneFadeIn.control = "pause"
   m.screenSaverAlbumCoverFadeIn.control = "pause"
   m.screenSaverAlbumAnimation.control = "pause"
   m.BounceAnimation.control = "pause"
-  m.screenSaverBackground.visible = false
   m.screenSaverAlbumCover.opacity = 0
   m.PosterOne.opacity = 0
-  m.top.isOverhangVisible = true
 end sub
 
 sub audioStateChanged()
@@ -419,8 +435,9 @@ function currentAudioPosition() as dynamic
 end function
 
 ' Starts the current track at seconds, the one way every seek goes (scrub, voice, remote).
-' A FLAC can't be started mid-file on the player (audioSeek), so it gets a stream the server
-' starts there; anything else seeks inside the stream that is playing.
+' A FLAC can't be started mid-file on the player, and in some other files its seek lands in the
+' wrong place (audioSeek), so those get a stream the server starts there; anything else seeks
+' inside the stream that is playing.
 '
 ' @return {boolean} false when the stream is still loading or the account forbids the seek
 function startAudioAt(seconds as float) as boolean
@@ -802,6 +819,7 @@ sub setPosterImage(posterURL as dynamic)
   if m.albumCover.uri = posterURL then return
   m.albumCover.uri = posterURL
   m.screenSaverAlbumCover.uri = posterURL
+  matchScreenSaverToArtwork()
 end sub
 
 ' Toggle the JRPlaceholder behind albumCover based on the real poster's load state.
@@ -815,6 +833,7 @@ sub onAlbumCoverLoadStatusChanged()
     ' gate at startScreenSaver() sees an empty albumCover.uri (audio-logo branch).
     m.albumCover.uri = ""
     m.screenSaverAlbumCover.uri = ""
+    matchScreenSaverToArtwork()
     m.albumPlaceholder.visible = true
   else
     m.albumPlaceholder.visible = true

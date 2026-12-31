@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- (syncplay) Say when out of step, and show long messages in full ([#1702](https://github.com/jellyrock/jellyrock/pull/1702)) by [@cewert](https://github.com/cewert)
+- (syncplay) Say when out of step, and show toast messages in full ([#1702](https://github.com/jellyrock/jellyrock/pull/1702)) by [@cewert](https://github.com/cewert)
 
 ### Changed
 
@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (audio) Land a seek where it was asked to in MP3, AAC and Ogg ([#1798](https://github.com/jellyrock/jellyrock/pull/1798)) by [@cewert](https://github.com/cewert)
+- (audio) Keep the music screensaver lit and the time box clear ([#1797](https://github.com/jellyrock/jellyrock/pull/1797)) by [@cewert](https://github.com/cewert)
 - (playback) Play a playlist's songs and videos in the right player ([#1795](https://github.com/jellyrock/jellyrock/pull/1795)) by [@cewert](https://github.com/cewert)
 - (syncplay) Come back to a lost group as you left it ([#1791](https://github.com/jellyrock/jellyrock/pull/1791)) by [@cewert](https://github.com/cewert)
 - (home) Show a favorite's picture behind a library first ([#1790](https://github.com/jellyrock/jellyrock/pull/1790)) by [@cewert](https://github.com/cewert)
@@ -57,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Dependencies
 
+- Update ajv from v8.20.0 to v8.21.0 ([#1748](https://github.com/jellyrock/jellyrock/pull/1748)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update js-yaml from v5.5.1 to v5.6.2 ([#1533](https://github.com/jellyrock/jellyrock/pull/1533), [#1629](https://github.com/jellyrock/jellyrock/pull/1629), [#1763](https://github.com/jellyrock/jellyrock/pull/1763)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update adm-zip from v0.6.1 to v0.6.3 ([#1757](https://github.com/jellyrock/jellyrock/pull/1757)) by [@renovate[bot]](https://github.com/apps/renovate)
 - Update java-jdk to v25.0.5 ([#1415](https://github.com/jellyrock/jellyrock/pull/1415)) by [@renovate[bot]](https://github.com/apps/renovate)

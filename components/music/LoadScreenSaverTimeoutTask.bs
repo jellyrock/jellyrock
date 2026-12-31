@@ -1,8 +1,15 @@
+import "pkg:/source/utils/misc.bs"
+
 sub init()
   m.top.functionName = "getScreensaverTimeout"
 end sub
 
 sub getScreensaverTimeout()
   appinfo = CreateObject("roAppManager")
-  m.top.content = appinfo.GetScreensaverTimeout() * 60
+  timeout = appinfo.GetScreensaverTimeout() * 60
+  ' RTA-only test hook (see source/utils/globals.bs)
+  if isValid(m.global.rtaScreensaverSeconds) and m.global.rtaScreensaverSeconds > 0
+    timeout = m.global.rtaScreensaverSeconds
+  end if
+  m.top.content = timeout
 end sub

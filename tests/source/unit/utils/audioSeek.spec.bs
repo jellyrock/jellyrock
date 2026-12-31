@@ -31,6 +31,21 @@ namespace tests
       m.assertEqual(result.startSeconds, 91.5)
     end function
 
+    @it("asks the server for a stream when Roku would guess the place")
+    function _()
+      result = audioSeek.startAction({ isFlac: false, isServerSeek: false, isSeekGuessed: true }, 91.5, true)
+      m.assertEqual(result.action, audioSeek.ACTION_REMUX)
+      m.assertEqual(result.startSeconds, 91.5)
+    end function
+
+    @it("seeks natively in a guessed file to 0, or when the server may not transcode")
+    @params(0, true)
+    @params(60, false)
+    function _(target, canRemux)
+      result = audioSeek.startAction({ isFlac: false, isServerSeek: false, isSeekGuessed: true }, target, canRemux)
+      m.assertEqual(result.action, audioSeek.ACTION_NATIVE)
+    end function
+
     @it("restarts the direct FLAC stream from 0 for a target of 0 or less")
     @params(false, 0)
     @params(true, 0)
@@ -59,6 +74,46 @@ namespace tests
       result = audioSeek.startAction({ isFlac: true, isServerSeek: true }, 60, false)
       m.assertEqual(result.action, audioSeek.ACTION_REFUSE)
       m.assertEqual(result.startSeconds, 60.0)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("isSeekGuessed() - whether Roku's own seek can land in the wrong place")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is false for an MP3 with a fixed bit rate")
+    @params(128000)
+    @params(320000)
+    function _(bitRate)
+      source = { Container: "mp3", MediaStreams: [{ Type: "EmbeddedImage" }, { Type: "Audio", BitRate: bitRate }] }
+      m.assertFalse(audioSeek.isSeekGuessed(source))
+    end function
+
+    @it("is true for an MP3 with a changing or unknown bit rate")
+    @params([{ Type: "Audio", BitRate: 177733 }])
+    @params([{ Type: "Audio" }])
+    @params([{ Type: "EmbeddedImage", BitRate: 320000 }])
+    @params(invalid)
+    function _(streams)
+      m.assertTrue(audioSeek.isSeekGuessed({ Container: "mp3", MediaStreams: streams }))
+    end function
+
+    @it("is true for AAC and Ogg files whatever their bit rate")
+    @params("aac")
+    @params("OGG")
+    function _(container)
+      m.assertTrue(audioSeek.isSeekGuessed({ Container: container, MediaStreams: [{ Type: "Audio", BitRate: 128000 }] }))
+    end function
+
+    @it("is false for files Roku can find a time in, and without a source")
+    @params("flac")
+    @params("m4a")
+    @params("mp4")
+    @params("mka")
+    @params("wav")
+    @params("")
+    function _(container)
+      m.assertFalse(audioSeek.isSeekGuessed({ Container: container, MediaStreams: [{ Type: "Audio", BitRate: 177733 }] }))
+      m.assertFalse(audioSeek.isSeekGuessed(invalid))
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

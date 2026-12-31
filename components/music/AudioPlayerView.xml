@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component name="AudioPlayerView" extends="JRScreen">
   <children>
-    <LabelSecondarySmallest id="positionTimestamp" width="100" height="25" horizAlign="right" translation="[590,838]" text="0:00" />
-    <LabelSecondarySmallest id="totalLengthTimestamp" width="100" height="25" horizAlign="left" translation="[1230,838]" />
+    <LabelSecondarySmallest id="positionTimestamp" width="100" height="25" horizAlign="right" translation="[590,858]" text="0:00" />
+    <LabelSecondarySmallest id="totalLengthTimestamp" width="100" height="25" horizAlign="left" translation="[1230,858]" />
 
-    <LayoutGroup id="toplevel" layoutDirection="vert" horizAlignment="center" translation="[960,175]" itemSpacings="[40]">
+    <LayoutGroup id="toplevel" layoutDirection="vert" horizAlignment="center" translation="[960,175]" itemSpacings="[60, 40]">
       <LayoutGroup id="mainGroup" layoutDirection="vert" horizAlignment="center" itemSpacings="[15]">
         <!--
           albumCoverContainer wraps the JRPlaceholder + Poster so they overlap. The
@@ -40,7 +40,7 @@
         <FloatFieldInterpolator id="playPositionAnimationWidth" key="[0.0, 1.0]" fieldToInterp="playPosition.width" />
       </Animation>
     </LayoutGroup>
-    <Rectangle id="seekPosition" visible="false" color="0x00000090" height="40" width="110" translation="[720, 790]">
+    <Rectangle id="seekPosition" visible="false" color="0x00000090" height="40" width="110" translation="[720, 800]">
       <LabelPrimarySmallest text="0:00" id="seekTimestamp" width="110" height="40" horizAlign="center" vertAlign="center" />
     </Rectangle>
     <Rectangle id="screenSaverBackground" width="1920" height="1080" color="#000000" visible="false" />

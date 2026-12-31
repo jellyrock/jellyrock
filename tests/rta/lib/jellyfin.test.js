@@ -51,6 +51,7 @@ import {
   recentSearchTerms,
   requireHeroId,
   secondsToTicks,
+  hasChangingBitRate,
   selectBitrateCapMovie,
   selectSeekTrack,
   markUnplayed,
@@ -457,6 +458,22 @@ describe('authenticateForPush', () => {
     await expect(authenticateForPush(target(), async () => undefined)).rejects.toThrow(
       /serverDeviceName/,
     );
+  });
+});
+
+describe('hasChangingBitRate', () => {
+  const song = (...streams) => ({ MediaSources: [{ MediaStreams: streams }] });
+
+  it('is true for an average rate and false for a fixed one', () => {
+    expect(hasChangingBitRate(song({ Type: 'Audio', BitRate: 191287 }))).toBe(true);
+    expect(hasChangingBitRate(song({ Type: 'Audio', BitRate: 320000 }))).toBe(false);
+  });
+
+  it('reads the audio stream, and is false when its rate is unknown', () => {
+    const picture = { Type: 'EmbeddedImage', BitRate: 191287 };
+    expect(hasChangingBitRate(song(picture, { Type: 'Audio', BitRate: 320000 }))).toBe(false);
+    expect(hasChangingBitRate(song({ Type: 'Audio' }))).toBe(false);
+    expect(hasChangingBitRate({})).toBe(false);
   });
 });
 

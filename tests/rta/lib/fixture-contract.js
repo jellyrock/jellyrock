@@ -15,6 +15,8 @@ export const MAX_SEEK_TRACK_SECONDS = 420;
 // under it without relying on how the server rounds.
 export const MIN_BITRATE_CAP_SOURCE_BPS = 2000000;
 export const MIN_CHANNELS = 4;
+// Fewer songs cannot show that shuffle changed the order, or that a list starts again.
+export const MIN_ALBUM_SONGS = 3;
 export const PAGE_SIZE = 4;
 
 /**
@@ -32,6 +34,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'a FLAC seeked into its last seconds plays them, then the queue moves on',
     'without audio transcoding, a FLAC seek is refused and the song plays on',
     'when the server stream for a seek fails, the seek is refused and the song plays on',
+    'an MP3 with a changing bit rate plays on from the place it was moved to',
     'an MP3 seek stays in the stream that is playing',
   ],
   'tests/rta/specs/deeplink.spec.js': [
@@ -79,6 +82,16 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   'tests/rta/specs/playback-advance.spec.js': [
     'an episode behind a Cinema Mode intro has no stale slot before it',
   ],
+  'tests/rta/specs/music-player.spec.js': [
+    "Shuffle on an album's page plays its songs with shuffle on",
+    "Shuffle on an artist's page plays their songs with shuffle on",
+    'shuffle keeps the song playing and changes the rest, and by voice puts the order back',
+    'repeat one plays the song again when it ends',
+    'repeat all, set by voice, starts the list again after its last song',
+    'the screensaver shows the album art, and the first key only closes it',
+    'the screensaver changes between the album art and the logo with the song',
+    'the screensaver of a song with no picture shows the logo',
+  ],
   'tests/rta/specs/player-lists.spec.js': [
     'the chapter list checks the chapter playing now, and a pick plays from its start',
     'a film starts on its main audio track, never the commentary, and a pick plays the one picked',
@@ -114,6 +127,10 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     'musicAlbumDetails',
     'musicArtistDetails',
     'audioDetails',
+    'nowPlaying',
+    'musicSeek',
+    'musicRepeat',
+    'musicScreensaver',
     'subtitlePanel',
     'subtitleLanguages',
     'movieDeleteQuestion',
@@ -291,6 +308,10 @@ export const FIXTURE_NEEDS = Object.freeze({
   'artist-on-another-album': {
     what: "An artist who has an album and plays on another artist's",
     provedBy: ['artist-on-another-album'],
+  },
+  'album-with-several-songs': {
+    what: 'An album with a picture and three songs or more',
+    provedBy: ['album-with-several-songs'],
   },
   lyrics: { what: 'A song with lyrics', provedBy: ['song-lyrics'] },
   // Live TV

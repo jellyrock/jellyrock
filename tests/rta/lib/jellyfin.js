@@ -876,6 +876,15 @@ export function selectSeekTrack(items, container, title = null) {
   return items.filter(qualifies).sort(byLength)[0] ?? null;
 }
 
+/** Bits per second that a song's stream has when its rate is fixed. An average is never this round. */
+const FIXED_RATE_STEP = 8000;
+
+/** Whether a song's bit rate changes as it plays, from the average the server reports for it. */
+export function hasChangingBitRate(item) {
+  const audio = item.MediaSources?.[0]?.MediaStreams?.find(({ Type }) => Type === 'Audio');
+  return Number.isFinite(audio?.BitRate) && audio.BitRate % FIXED_RATE_STEP !== 0;
+}
+
 /**
  * Every genre in a library, mapped to the FULL set of item names the server files
  * under it: `Map<genreName, Set<itemName>>`.

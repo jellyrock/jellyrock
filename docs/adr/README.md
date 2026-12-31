@@ -86,3 +86,4 @@ notes in [`../decisions.md`](../decisions.md), not here.
 | [0072](0072-journal-outside-the-repo.md) | The maintainer's journal lives outside the repo | Accepted | 2026-12-19 |
 | [0073](0073-definition-of-done.md) | A change is done when its feature is tested, shown and documented | Accepted | 2026-12-22 |
 | [0074](0074-pull-request-carries-its-pictures.md) | A pull request carries its pictures as a committed list (partially supersedes 0066) | Accepted | 2026-12-30 |
+| [0075](0075-guessed-seek-server-stream.md) | A seek the Roku would guess at loads a stream the server starts at the target (partially supersedes 0052) | Accepted | 2026-12-31 |

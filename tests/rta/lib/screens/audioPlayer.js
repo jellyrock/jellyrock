@@ -3,10 +3,12 @@
  * then casts the song to the app and waits for the player to open and play. `AudioPlayerView`
  * publishes no `rtaReady`, so readiness is the engine playing (`m.global.audioPlayer.state`).
  */
+import { odc } from 'roku-test-automation';
+import { focusDetailButton } from '../nav.js';
 import { stopPlayback } from '../steps.js';
 import { fieldIs, focusIn, Key, press, read, see } from '../verbs.js';
 import { home } from './home.js';
-import { cast, say } from './playback.js';
+import { cast, say, toSeconds } from './playback.js';
 
 const open = fieldIs('subtype()', (v) => v === 'AudioPlayerView');
 // A one-song queue that ends leaves the player for the song's details.
@@ -17,11 +19,10 @@ const thumb = focusIn('#thumb');
 const positionAtLeast = (seconds) =>
   fieldIs('audioPlayer.position', (v) => Number.isFinite(v) && v >= seconds, { from: 'global' });
 
-/** Seconds in the scrub bar's `m:ss` or `h:mm:ss` text, `NaN` for anything else. */
-export function toSeconds(text) {
-  if (typeof text !== 'string' || !/^\d+(:\d{2}){1,2}$/.test(text)) return NaN;
-  return text.split(':').reduce((total, part) => total * 60 + Number(part), 0);
-}
+const ask = async (funcName) =>
+  (await odc.callFunc({ base: 'global', keyPath: 'queueManager', funcName })).value;
+
+export { toSeconds };
 
 export const audioPlayer = Object.freeze({
   open,
@@ -33,6 +34,24 @@ export const audioPlayer = Object.freeze({
   thumb,
   positionAtLeast,
   toSeconds,
+  songIs: ({ Name }) => fieldIs('#song.text', (text) => text === Name),
+  /** The line under the song: its place in the list. */
+  trackIs: (number, count) =>
+    fieldIs('#numberofsongs.text', (text) => text === `Track ${number} of ${count}`),
+  /** The time on screen, which counts from the song's own start whatever stream plays. */
+  clockIs: (predicate) => fieldIs('#positionTimestamp.text', (text) => predicate(toSeconds(text))),
+  repeatIs: (mode) => fieldIs('audioPlayer.loopMode', (now) => now === mode, { from: 'global' }),
+  shuffleIs: (on) => fieldIs('#shuffle.isButtonSelected', (selected) => selected === on),
+  /** The ids of the songs in the list, in the order they play. */
+  queueIds: async () => (await ask('getQueue')).map((item) => item.id ?? item.Id),
+  /** Focus the player's button `buttonId`: `previous`, `play`, `next`, `shuffle` or `repeat`. */
+  focusButton: (buttonId) => focusDetailButton(buttonId),
+  screensaver: Object.freeze({
+    on: fieldIs('#screenSaverBackground.visible', (visible) => visible === true),
+    off: fieldIs('#screenSaverBackground.visible', (visible) => visible === false),
+    art: fieldIs('#screenSaverAlbumCover.opacity', (opacity) => opacity === 1),
+    logo: fieldIs('#PosterOne.opacity', (opacity) => opacity === 1),
+  }),
   async arrive({ session, locale, item, label }) {
     await home.arrive({ session, locale, label });
     await cast(item.Id);
