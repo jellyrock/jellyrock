@@ -246,6 +246,29 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("answersRequestBeforeRejoin()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a NotInGroup while a rejoin's Join is unanswered answers an older request")
+    function _()
+      m.assertTrue(syncPlayState.answersRequestBeforeRejoin("NotInGroup", false, true))
+    end function
+
+    @it("a NotInGroup with no rejoin under way, or for a member in a group, is a loss to act on")
+    function _()
+      m.assertFalse(syncPlayState.answersRequestBeforeRejoin("NotInGroup", false, false), "no rejoin under way")
+      m.assertFalse(syncPlayState.answersRequestBeforeRejoin("NotInGroup", true, true), "in a group")
+      m.assertFalse(syncPlayState.answersRequestBeforeRejoin("NotInGroup", true, false))
+    end function
+
+    @it("every other update is taken while a rejoin is under way")
+    function _()
+      for each updateType in ["GroupLeft", "GroupJoined", "GroupDoesNotExist", "LibraryAccessDenied", "JoinGroupDenied", "PlayQueue"]
+        m.assertFalse(syncPlayState.answersRequestBeforeRejoin(updateType, false, true), updateType)
+      end for
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("takesUpdate()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
