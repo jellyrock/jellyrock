@@ -1,0 +1,92 @@
+/**
+ * What the music player's screens and tests ask the server: which album to play, its songs in the
+ * order the app plays them, an album with no picture of its own, and a playlist made for one case.
+ */
+import { deleteRequest, getJson, postJson, tokenHeader } from './jellyfin.js';
+import { MIN_ALBUM_SONGS } from './fixture-contract.js';
+
+/** The album in the pictures, named so that new content on the server never changes them. */
+const PICTURED_ALBUM = 'The Run';
+
+const get = ({ serverUrl, token }, path) => getJson(`${serverUrl}${path}`, tokenHeader(token));
+
+const albumsOf = async (session) =>
+  (
+    await get(
+      session,
+      `/Items?userId=${session.userId}&recursive=true&includeItemTypes=MusicAlbum&sortBy=SortName`,
+    )
+  ).Items;
+
+const songsOf = async (session, albumId) =>
+  (
+    await get(
+      session,
+      `/Items?userId=${session.userId}&parentId=${albumId}&includeItemTypes=Audio` +
+        '&sortBy=ParentIndexNumber,IndexNumber,SortName',
+    )
+  ).Items;
+
+/**
+ * Of `albums`, each `{ album, songs }`, the one to play: the pictured one when it has a picture and
+ * enough songs, else the one with the most songs among those that do, the first on a tie, or `null`.
+ */
+export function pickAlbum(albums) {
+  const playable = albums.filter(
+    ({ album, songs }) => album.ImageTags?.Primary && songs.length >= MIN_ALBUM_SONGS,
+  );
+  const most = Math.max(0, ...playable.map(({ songs }) => songs.length));
+  return (
+    playable.find(({ album }) => album.Name === PICTURED_ALBUM) ??
+    playable.find(({ songs }) => songs.length === most) ??
+    null
+  );
+}
+
+/** The album the music player's screens and tests play, as `{ album, songs }`, or `null`. */
+export async function albumToPlay(session) {
+  const albums = [];
+  for (const album of await albumsOf(session))
+    albums.push({ album, songs: await songsOf(session, album.Id) });
+  return pickAlbum(albums);
+}
+
+/** The first album with songs and no picture, as `{ album, songs }`, or `null`. */
+export async function albumWithoutPicture(session) {
+  for (const album of await albumsOf(session)) {
+    if (album.ImageTags?.Primary) continue;
+    const songs = await songsOf(session, album.Id);
+    // A song's own picture would be drawn in place of the album's
+    if (songs.length > 0 && !songs[0].ImageTags?.Primary) return { album, songs };
+  }
+  return null;
+}
+
+/** Run `body(playlistId)` with a private playlist of `songs`, deleted afterwards even when it fails. */
+export async function withPlaylist(session, songs, body) {
+  const { Id } = await postJson(
+    `${session.serverUrl}/Playlists`,
+    { ...tokenHeader(session.token), 'Content-Type': 'application/json' },
+    {
+      Name: 'Music player test',
+      Ids: songs.map((song) => song.Id),
+      UserId: session.userId,
+      MediaType: 'Audio',
+      IsPublic: false,
+    },
+  );
+  try {
+    return await body(Id);
+  } finally {
+    await deleteRequest(session, `/Items/${Id}`);
+  }
+}
+
+/** Every song of the artist `artistId`, as the app asks for them. */
+export const songsBy = async (session, artistId) =>
+  (
+    await get(
+      session,
+      `/Items?userId=${session.userId}&artistIds=${artistId}&includeItemTypes=Audio&recursive=true`,
+    )
+  ).Items;

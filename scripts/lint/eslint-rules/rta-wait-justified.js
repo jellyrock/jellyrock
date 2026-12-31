@@ -548,6 +548,34 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // must not seek while it waits. Read 2026-12-03 against AudioPlayer.bs and
   // AudioPlayerView.bs (audio-seek.spec.js, after a refused seek).
   'audioPlayer.position',
+  // The music player's repeat mode. `loopClicked()` writes it on a press or a voice command and
+  // leaving the player clears it, so it holds until the next one. Terminal. Read against
+  // AudioPlayerView.bs 2026-12-31.
+  'audioPlayer.loopMode',
+  // The song's place in the list. `setTrackNumberDisplay()` writes it when the queue moves and when
+  // shuffle changes, and it holds until the next one. Terminal. Read against AudioPlayerView.bs
+  // 2026-12-31.
+  '#numberofsongs.text',
+  // The song's time on the music player. `audioPositionChanged()` writes it on each position tick
+  // and a seek writes its target, so it only climbs between a seek and the next song. A wait on it
+  // asks for a range many seconds wide, longer than any tick. Read against AudioPlayerView.bs
+  // 2026-12-31.
+  '#positionTimestamp.text',
+  // The music player's shuffle button. `shuffleClicked()` writes it on a press or a voice command,
+  // and it holds until the next one. Terminal. Read against AudioPlayerView.bs 2026-12-31.
+  '#shuffle.isButtonSelected',
+  // The black behind the music screensaver. `startScreenSaver()` shows it and only
+  // `endScreenSaver()`, on a key, hides it, until the Roku has been idle again. Terminal. Read
+  // against AudioPlayerView.bs 2026-12-31.
+  '#screenSaverBackground.visible',
+  // The logo the music screensaver draws for a song with no picture. `PosterOneFadeIn` ends at 1
+  // and does not repeat, and only `endScreenSaver()` writes 0. Terminal once 1. Read against
+  // AudioPlayerView.bs and AudioPlayerView.xml 2026-12-31.
+  '#PosterOne.opacity',
+  // The music screensaver's album art. `screenSaverAlbumCoverFadeIn` ends at 1 and does not
+  // repeat, and only `endScreenSaver()`, on a key, writes 0. Terminal once 1. Read against
+  // AudioPlayerView.bs and AudioPlayerView.xml 2026-12-31.
+  '#screenSaverAlbumCover.opacity',
   // The scrub bar's time. `processScrubAction()` writes the scrub target in scrub mode, and the
   // position observer writes it only outside scrub mode (`if not m.isInScrubMode`), so a scrub
   // target holds until the next key: terminal, not a pulse. Read 2026-12-10 against

@@ -392,6 +392,16 @@ await arrange('rtaForceStillWatching', true, { from: 'global' });
 
 `specs/still-watching.spec.js` uses it; when to ask is unit-tested in `tests/source/unit/utils/stillWatching.spec.bs`.
 
+### Starting the music screensaver soon (`rtaScreensaverSeconds`)
+
+The music player shows its screensaver when no key was pressed for as long as the Roku waits before its own: whole minutes, or never when the Roku's is off. Above 0, `rtaScreensaverSeconds` is what `LoadScreenSaverTimeoutTask` answers in place of that setting. The player reads it once, as it opens, so set it first. The screensaver starts 2 seconds before the time is up:
+
+```js
+await arrange('rtaScreensaverSeconds', 10, { from: 'global' });
+```
+
+`specs/music-player.spec.js` uses it.
+
 ### Making a video fail (`rtaFailVideoLoads`)
 
 `rtaFailRequests` reaches the app's own requests, never the stream, which the Roku fetches itself. `rtaFailVideoLoads` is how many of the next video loads go to an address the server has nothing at. `LoadVideoContentTask` counts it down, so a second try plays:
@@ -546,6 +556,7 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
   | `VOICE_MATCH` (`guideVoiceSearch`), `PROGRAM_TO_FIND` (`searchPrograms`) | The configured content is missing | `RTA_PROGRAMS_QUERY` matches no channel or every channel now or soon, or no program in the guide |
   | `filmHas()`, `SIMILAR_TITLES`, `FILM_IN_COLLECTION` (the item details screens) | The configured content is missing | No movie has what the screen shows, such as chapters or a second version. The nav opens the movie with the most of it, through [`lib/detail-content.js`](../../tests/rta/lib/detail-content.js) |
   | `filmHas()` (`playerChapters`, `playerVersions`, `playerAudio`, `playerSubtitles`, `playbackInfo`) | The configured content is missing | No movie has what the player's list or report shows |
+  | `ALBUM_TO_PLAY` (`nowPlaying`, `musicSeek`, `musicRepeat`, `musicScreensaver`) | The configured content is missing | No album has a picture and three songs. The nav plays the album [`lib/music.js`](../../tests/rta/lib/music.js) picks |
   | `VERSION_POSITIONS` (`movieVersionMenu`), `FILM_IN_COLLECTION` (`movieCollections`) | Server version | The server is older than 12.0 |
   | `trickplayAvailable()` (`trickplay`) | Data the server derives | The server extracted no trickplay images for that film |
 

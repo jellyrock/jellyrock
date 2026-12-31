@@ -31,6 +31,7 @@ import {
   showWithMostSeasons,
 } from './detail-content.js';
 import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
+import { albumToPlay } from './music.js';
 import {
   channels,
   seriesOnNow,
@@ -41,7 +42,7 @@ import {
 } from './live-tv.js';
 import { arrange, arrangeVideoSeek } from './arrange.js';
 import { failRequests } from './failRequests.js';
-import { cast } from './screens/playback.js';
+import { cast, toSeconds } from './screens/playback.js';
 import { diagnosedError, FAILURE_KINDS } from './diagnostics.js';
 import { recordRecovery } from '../../../scripts/run-record.js';
 import { HOME_TABS, focusIsInHomeContent, homeListKeyPaths, homeTab } from './home-list.js';
@@ -53,6 +54,7 @@ import {
   getVals,
   getActiveVal,
   getActiveVals,
+  getGlobalVal,
   waitFor,
   waitFocused,
   waitFocusInside,
@@ -3036,6 +3038,75 @@ export async function navStillWatching(ctx) {
   });
   await waitDialogId('still-watching');
   await holdMessage('#stillWatchingTimer');
+}
+
+/** Where in the song the pictures of the music player are taken: its bar has some of each color. */
+const MUSIC_SHOT_SECONDS = 75;
+const MUSIC_SHOT_SCRUB_STEPS = 7;
+// Short, and still longer than the player takes to open
+const SCREENSAVER_SHOT_SECONDS = 5;
+
+/** The album `albumToPlay()` picks, played from Home as a cast does, until its message is gone. */
+async function playAlbum(ctx) {
+  const { album } = await albumToPlay(ctx.session);
+  await cast(album.Id);
+  await waitFor('audioPlayer.state', (state) => state === 'playing', {
+    label: `the album ${album.Name} playing`,
+    timeout: 60000,
+    read: getGlobalVal,
+  });
+  await waitCastMessageGone();
+}
+
+/** An album played from Home -> the music player, some way into its first song. */
+export async function navNowPlaying(ctx) {
+  await playAlbum(ctx);
+  await arrange('audioPlayer.seek', MUSIC_SHOT_SECONDS, { from: 'global' });
+  await waitFor('audioPlayer.position', (at) => at >= MUSIC_SHOT_SECONDS, {
+    label: 'the song playing from the place of the picture',
+    timeout: 20000,
+    read: getGlobalVal,
+  });
+}
+
+/** The music player -> its progress bar, moved ahead of the song and not chosen yet. */
+export async function navMusicSeek(ctx) {
+  await navNowPlaying(ctx);
+  await press(ecp.Key.Up);
+  await waitFocusInside('#thumb', { label: 'the progress bar focused', timeout: 5000 });
+  const ahead = MUSIC_SHOT_SECONDS + MUSIC_SHOT_SCRUB_STEPS * 10;
+  for (let i = 0; i < MUSIC_SHOT_SCRUB_STEPS; i++) await press(ecp.Key.Right);
+  await waitFor('#seekTimestamp.text', (text) => toSeconds(text) >= ahead, {
+    label: 'the progress bar moved ahead',
+    timeout: 5000,
+    read: getActiveVal,
+  });
+}
+
+/** The music player -> **Repeat** pressed twice, which repeats one song. */
+export async function navMusicRepeat(ctx) {
+  await navNowPlaying(ctx);
+  await focusDetailButton('repeat');
+  for (const mode of ['all', 'one']) {
+    await press(ecp.Key.Ok);
+    await waitFor('audioPlayer.loopMode', (now) => now === mode, {
+      label: `repeat ${mode}`,
+      timeout: 5000,
+      read: getGlobalVal,
+    });
+  }
+}
+
+/** The music player, left alone -> its screensaver, held where its picture has come in. */
+export async function navMusicScreensaver(ctx) {
+  await arrange('rtaScreensaverSeconds', SCREENSAVER_SHOT_SECONDS, { from: 'global' });
+  await playAlbum(ctx);
+  await waitFor('#screenSaverAlbumCover.opacity', (opacity) => opacity === 1, {
+    label: "the screensaver's album art",
+    timeout: 30000,
+    read: getActiveVal,
+  });
+  await arrange('#screenSaverAlbumAnimation.control', 'stop');
 }
 
 /** The hero, played from an address the server has nothing at -> the message that it failed. */
