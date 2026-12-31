@@ -119,10 +119,6 @@ end sub
 
 ' Creates tasks to gather data needed to render Scene and play song
 sub setupDataTasks()
-  ' Song metadata: a new node per run, created at the launch in onAudioStreamLoaded; any run is
-  ' released on every track change (pageContentChanged) and in onDestroy.
-  m.LoadMetaDataTask = invalid
-
   ' Load audio stream
   m.LoadAudioStreamTask = CreateObject("roSGNode", "LoadItemsTask")
   m.LoadAudioStreamTask.itemsToLoad = "audioStream"
@@ -693,16 +689,12 @@ sub pageContentChanged()
   m.isTrackLoading = true
 
   m.LoadAudioStreamTask = replaceTask(m.LoadAudioStreamTask, "LoadItemsTask", "content", { itemsToLoad: "audioStream" })
-  ' A metadata run still in flight belongs to the song being left. Dropped here, not only when
-  ' the next song launches its own, because the next song may not need one: its late delivery
-  ' would still be the current node's and paint the old title and artwork over this song.
-  m.LoadMetaDataTask = releaseTask(m.LoadMetaDataTask, "content")
 
   currentItem = m.queueManager.callFunc("getCurrentItem")
 
   ' Update the queue-derived display NOW (same tick as the position-bar/timestamp reset the
   ' caller did) so the title + "Track X of Y" don't lag behind until the async stream task
-  ' returns. onAudioStreamLoaded/onMetaDataLoaded re-apply once the fuller item resolves.
+  ' returns. onAudioStreamLoaded re-applies it from the server's full answer.
   applyTrackInfo(currentItem)
 
   m.LoadAudioStreamTask.itemId = currentItem.id
@@ -730,35 +722,10 @@ sub onAudioStreamLoaded(event as object)
     ' Reset buffer bar without animation
     m.bufferPosition.width = 0
 
-    shouldUseMetaTask = false
-    currentItem = m.queueManager.callFunc("getCurrentItem")
-
-    if not isValid(currentItem.runTimeTicks) or currentItem.runTimeTicks = 0
-      shouldUseMetaTask = true
-    end if
-
-    if not isValidAndNotEmpty(currentItem.albumArtist)
-      shouldUseMetaTask = true
-    end if
-
-    if not isValidAndNotEmpty(currentItem.name)
-      shouldUseMetaTask = true
-    end if
-
-    if not isValid(currentItem.artists) or currentItem.artists.count() = 0
-      shouldUseMetaTask = true
-    end if
-
-    ' If we don't have enough data to populate the screen, load metadata (which also sets the artwork)
-    if shouldUseMetaTask
-      m.LoadMetaDataTask = replaceTask(m.LoadMetaDataTask, "LoadItemsTask", "content", { itemsToLoad: "metaData" })
-      m.LoadMetaDataTask.itemId = currentItem.id
-      m.LoadMetaDataTask.observeField("content", "onMetaDataLoaded")
-      launchTask(m.LoadMetaDataTask)
-    else
-      applyItemArtwork(currentItem)
-      applyTrackInfo(currentItem)
-    end if
+    ' From the stream's own answer, not the queue's copy: a queue filled from a list has no
+    ' artist's backdrop on Jellyfin 12.
+    applyItemArtwork(data.song)
+    applyTrackInfo(data.song)
 
     m.audioPlayer.content = data
     m.audioPlayer.control = "none"
@@ -766,26 +733,6 @@ sub onAudioStreamLoaded(event as object)
   else
     appWaits.fail(m.playbackStart, "the load found nothing to play")
   end if
-end sub
-
-sub onMetaDataLoaded(event as object)
-  if not isCurrentTaskEvent(event, m.LoadMetaDataTask) then return
-  data = m.LoadMetaDataTask.content[0]
-  m.LoadMetaDataTask.unobserveField("content")
-
-  ' A failed fetch publishes [invalid]. The song is already playing, and nothing has set its
-  ' artwork yet (the screen still shows the PREVIOUS song's), so use the queue item's own.
-  if not isValid(data) or not isValidAndNotEmpty(data.id)
-    m.log.warn("song metadata did not load; showing the queue item's own artwork", m.LoadMetaDataTask.itemId)
-    currentItem = m.queueManager.callFunc("getCurrentItem")
-    ' The user skipped on while it loaded: that song's own load sets its artwork.
-    if not isValid(currentItem) or currentItem.id <> m.LoadMetaDataTask.itemId then return
-    applyItemArtwork(currentItem)
-    return
-  end if
-
-  applyItemArtwork(data)
-  applyTrackInfo(data)
 end sub
 
 ' Set the backdrop and poster from a song. getItemBackdropUrl falls back to the parent's
@@ -1079,14 +1026,11 @@ sub onDestroy()
   ' Detach every task observer before releasing any task reference. Interleaving
   ' them leaves a window: a handler that reads another task's ref, arriving after
   ' that ref was nulled but before its own observer came off, would dot into
-  ' invalid (&hec) - the #733 teardown shape. The metadata node is detached by
-  ' releaseTask below in the same call that drops it (it may already be invalid).
+  ' invalid (&hec) - the #733 teardown shape.
   m.LoadAudioStreamTask.unobserveField("content")
   m.LoadScreenSaverTimeoutTask.unobserveField("content")
 
   ' Stop and release task nodes (observers may already be cleared by their callbacks)
-  m.LoadMetaDataTask = releaseTask(m.LoadMetaDataTask, "content")
-
   m.LoadAudioStreamTask.control = "STOP"
   m.LoadAudioStreamTask = invalid
 

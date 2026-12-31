@@ -1,7 +1,7 @@
 /** Which album the music player's pictures and tests play: a wrong pick would change every picture. */
 import { describe, expect, it, vi } from 'vitest';
-import { deleteRequest, postJson } from './jellyfin.js';
-import { pickAlbum, withPlaylist } from './music.js';
+import { deleteRequest, getJson, postJson } from './jellyfin.js';
+import { backdropOwner, pickAlbum, songWithoutBackdrop, withPlaylist } from './music.js';
 
 vi.mock('./jellyfin.js', () => ({
   deleteRequest: vi.fn(),
@@ -45,5 +45,33 @@ describe('withPlaylist', () => {
     expect(postJson.mock.calls[0][2]).toMatchObject({ Ids: ['a', 'b'], IsPublic: false });
     expect(body).toHaveBeenCalledWith('made');
     expect(deleteRequest).toHaveBeenCalledWith(session, '/Items/made');
+  });
+});
+
+describe('the backdrop behind an album', () => {
+  const session = { serverUrl: 'http://server', userId: 'u1', token: 't' };
+  const artists = { ParentBackdropImageTags: ['tag'], ParentBackdropItemId: 'artist' };
+  const serve = (albums) =>
+    getJson.mockImplementation(async (url) => {
+      const { pathname, searchParams } = new URL(url);
+      const album = albums[pathname.split('/').at(-1)];
+      if (album) return album;
+      const parent = searchParams.get('parentId');
+      if (parent) return { Items: [{ Id: `${parent}-song` }] };
+      return { Items: Object.keys(albums).map((Id) => ({ Id })) };
+    });
+
+  it("is the album's own, then its artist's, then none", async () => {
+    serve({ own: { BackdropImageTags: ['tag'], ...artists }, inherited: artists, none: {} });
+    expect(await backdropOwner(session, { Id: 'own' })).toBe('own');
+    expect(await backdropOwner(session, { Id: 'inherited' })).toBe('artist');
+    expect(await backdropOwner(session, { Id: 'none' })).toBeNull();
+  });
+
+  it('is missing from the song picked for a plain background', async () => {
+    serve({ inherited: artists, none: {} });
+    expect(await songWithoutBackdrop(session)).toEqual({ Id: 'none-song' });
+    serve({ inherited: artists });
+    expect(await songWithoutBackdrop(session)).toBeNull();
   });
 });

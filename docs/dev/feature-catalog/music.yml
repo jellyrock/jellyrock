@@ -61,12 +61,12 @@
 - id: now-playing
   sees: Play a song, album or artist on a screen with the album art, song, artist and progress
   page: music
-  fixture: [album-with-several-songs]
+  fixture: [album-with-several-songs, artist-backdrop]
   components: [AudioPlayerView]
   screens: [nowPlaying]
   unit:
     owed: No spec covers the music player's screen
-  rta: [tests/rta/specs/playback-start.spec.js]
+  rta: [tests/rta/specs/playback-start.spec.js, tests/rta/specs/music-player.spec.js]
 
 - id: music-shuffle
   sees: Play an artist or album in random order, or shuffle what is playing

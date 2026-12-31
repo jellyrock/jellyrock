@@ -260,6 +260,16 @@ async function checkContent({ check, get, list, userId, config, contract, jellyf
     }
     return false;
   });
+  // One album at a time: Jellyfin 12 leaves an artist's backdrop out of a list.
+  await check('artist-backdrop', async () => {
+    const taken = [];
+    for (const { Id } of await musicAlbums()) {
+      const album = await get(`/Users/${userId}/Items/${encodeURIComponent(Id)}`);
+      requireValid(object(album));
+      taken.push(Boolean(album.ParentBackdropItemId));
+    }
+    return taken.includes(true) && taken.includes(false);
+  });
   await check('artist-with-two-albums', async () => {
     const ids = await albumArtistIds();
     return new Set(ids).size < ids.length;
