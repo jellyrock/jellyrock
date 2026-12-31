@@ -12,7 +12,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SCREENSHOTS_REPO, runGit } from './lib/screenshot-gallery.js';
-import { PICTURE_BRANCH_PREFIX, PICTURE_LIST, isListed, parseList } from './lib/pr-pictures.js';
+import {
+  PICTURE_BRANCH_PREFIX,
+  PICTURE_LIST,
+  isListed,
+  parseList,
+  parseNameStatus,
+  publishTitle,
+} from './lib/pr-pictures.js';
 import { writeManifest } from './lib/gallery-manifest.js';
 import { generateIndex } from './screenshots-index.js';
 
@@ -112,8 +119,11 @@ async function main() {
 
   const from = runGit(['-C', repoRoot, 'log', '-1', '--format=%s', '--', PICTURE_LIST]);
   const sha = runGit(['-C', repoRoot, 'log', '-1', '--format=%H', '--', PICTURE_LIST]);
-  // A bare #N would link to this other repository's pull request.
-  const title = `Pictures from ${from.replace(/\(#(\d+)\)$/, '(jellyrock/jellyrock#$1)')}`;
+  const changes = git('diff', '--cached', '--name-status', '--no-renames', '-z', 'HEAD');
+  // Named in full: a bare #N would link to this other repository's pull request.
+  const pull = from.match(/\(#(\d+)\)$/)?.[1];
+  const title =
+    publishTitle(parseNameStatus(changes)) + (pull ? ` (jellyrock/jellyrock#${pull})` : '');
   const branches = mergedBranches(git, list.files);
   // The merged pictures' own commits are parents, so this pull request keeps them, and the
   // images in the app's pull request, once their branch is deleted.
@@ -123,7 +133,7 @@ async function main() {
   git('push', '--force', 'origin', `${commit}:refs/heads/${branch}`);
   const url = gh(
     ...['pr', 'create', '--base', 'main', '--head', branch, '--title', title],
-    ...['--body', `Makes the pictures match ${PICTURE_LIST} in jellyrock/jellyrock@${sha}.`],
+    ...['--body', `From "${from.replace(/ \(#\d+\)$/, '')}", jellyrock/jellyrock@${sha}.`],
   );
   await merge(url);
   console.log(`Published: ${url}`);

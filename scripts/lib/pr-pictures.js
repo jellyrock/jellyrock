@@ -100,6 +100,41 @@ export function parseNameStatus(z) {
   return out;
 }
 
+const andMore = (names) =>
+  names.length < 2
+    ? names.join('')
+    : names.length < 4
+      ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+      : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+
+/**
+ * What a publish changes in the gallery, for its pull request and commit there: "Add nextEpisode,
+ * update home and osd". A screen counts once whatever its languages, and is new or gone by its
+ * gallery picture, since only some screens have the others.
+ */
+export function publishTitle({ added, modified, deleted }) {
+  const screens = new Map();
+  const note = (files, verb) => {
+    for (const file of files.filter((f) => isListed(f) && f.includes('/'))) {
+      const screen = file
+        .split('/')
+        .pop()
+        .replace(/\.[^.]+$/, '');
+      const gallery = file.startsWith('en_US/');
+      if (gallery || !screens.has(screen)) screens.set(screen, gallery ? verb : 'update');
+    }
+  };
+  note(added, 'add');
+  note(modified, 'update');
+  note(deleted, 'remove');
+  const parts = ['add', 'update', 'remove'].flatMap((verb) => {
+    const names = [...screens].filter(([, v]) => v === verb).map(([name]) => name);
+    return names.length ? [`${verb} ${andMore(names)}`] : [];
+  });
+  const text = parts.join(', ') || 'update the gallery index';
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 const nameOf = (file) =>
   file
     .split('/')
