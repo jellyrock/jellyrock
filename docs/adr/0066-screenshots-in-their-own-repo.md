@@ -1,6 +1,6 @@
 # ADR 0066: Screenshots live in their own repository
 
-**Status:** Accepted.
+**Status:** Accepted. Its publish step is replaced by [ADR 0074](0074-pull-request-carries-its-pictures.md).
 **Date:** 2026-12-02
 
 **related-files**: `scripts/capture-screenshots.js`, `scripts/screenshots-setup.js`, `scripts/screenshots-pr.js`, `scripts/screenshots-sync.js`, `scripts/lib/screenshot-gallery.js`, `scripts/lint/image-locations.cjs`, `docs/dev/rta-tests.md`
