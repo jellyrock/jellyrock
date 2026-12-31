@@ -477,6 +477,16 @@ A screen object holds how to arrive at a screen, where its readiness is read, an
 
 `npm run lint:js` fails a spec that imports the transport (`roku-test-automation`, or `ecp`, `odc`, `device`, `utils` or `relaunch` from `lib/driver.js`), `lib/registry.js`, `steps.js` or `nav.js`, through `no-restricted-imports` in `eslint.config.js`. An exception is an `eslint-disable-next-line no-restricted-imports -- <why>` on the import line, with the reason the screen objects cannot serve.
 
+## Prove a new case
+
+A case that passes may be checking nothing. Before you call a new or changed case done, see it fail for its own reason, and see it pass on both kinds of Roku.
+
+1. **Break the one rule the case covers, and only that one.** With several rules broken at once, the first case can fail and leave a state that fails the next ones, so a case that checks nothing looks proven.
+2. **Break it with code that still builds.** Change a value or add a condition to an existing line. Taking out a function's only call fails the build's dead-code check, and an `and false` fails its unreachable-code check. The run then ends with `npm run build failed: refusing to deploy a stale build/`, and no case ran.
+3. **Read the case's own failure line in the log,** never the exit code alone: a refused build and a failed case both exit non-zero.
+4. **Keep each timeout under any limit of the server's that would rescue the case.** Jellyfin 12.1 and later stops waiting for a SyncPlay member after 30 seconds, so a case that allows 45 passes with its rule broken.
+5. **Compare each case's time on a fast Roku and on a low-end one,** which you run it on anyway ([Run tests for the areas you changed](#run-tests-for-the-areas-you-changed)). A case several times slower on one of them may be passing on a timeout. In `syncplay-wait`, the first case took 39 s on a low-end Stick, where only the server's limit started the group, and 9 s on a Stick 4K (measured 2026-12-30).
+
 ## Probe the device
 
 To answer a question about the device now (what a field reads after a key, how a value moves over a second), write a probe, not a throwaway spec. Copy [`example.probe.js`](../../tests/rta/probes/example.probe.js) to `tests/rta/probes/<name>.probe.js`, edit it, and run:
@@ -631,9 +641,10 @@ A nav that presses a key right after starting playback presses into a component 
 
 ## "nothing is listening on <host>:9000": the run refused to start
 
-Every RTA entry point checks the on-device component is there before its first ODC call, and stops within seconds when it isn't. Three things cause it, and they look the same from outside:
+Every RTA entry point checks the on-device component is there before its first ODC call, and stops within seconds when it isn't. Four things cause it, and they look the same from outside:
 
 - **The installed build has no ODC.** A Rooibos test build (`npm run test:unit`) and a `build:prod` both leave a working channel with no component. Deploy the dev build again; `npm run test:rta` does unless you set `RTA_NO_DEPLOY=1`.
+- **Another build ran in this checkout at the same time.** Every build writes to the same `build/`, so this run can install what another command built, such as a Rooibos test build for another Roku. Run them one after another, or run one from a second worktree.
 - **The channel is closed.** The component lives inside the app, so port 9000 goes quiet when the app exits. That is also why "ODC not answering" from `npm run device:check` is not on its own a reason to redeploy.
 - **The device is asleep or off, or `ROKU_IP` names another host.** Run `npm run device:check`.
 
@@ -661,9 +672,17 @@ The restore also relaunches the app, so after a run the device shows its own sig
 
 ## When the device is locked
 
-A run that finds the device locked fails at once and names the holder. There is no queue: another device on the network is usually free (`ROKU_IP=<other-ip> npm run test:rta`). `npm run device:check` shows every device's lock state and names a free one. `npm run device:status` names the holder. A local one can be a run you left in the background, so read `ps -o args= -p <pid>` and `readlink /proc/<pid>/cwd` before you take it for someone else's. `npm run device:release` drops a stuck lock. It refuses while a run, or the restore helper of a stopped run, still owns the device's registry snapshot, since that process frees the lock itself; `npm run device:release -- --force` overrides. When the holder is a local run that is no longer running on your machine, the refusal says so and names `npm run device:release`. A lock taken by a checkout older than yours is never taken over, even after its lease: the refusal says so, and `npm run device:release` frees it once that run has stopped. `npm run device:status` starts with the lock's state: `free`, `held` (with when the lease was last renewed) or `expired` (a lease past its 15 minutes, which the next run takes). A script waiting for the device matches that first word. Another run can take a `free` device before yours starts, so the script also tries again when its run refuses with `is in use by`, as `npm run test:rta:servers` does. How the lock works, and why it lives on a git ref and not on the device, is in [The device lock](../architecture/device-runs.md#the-device-lock).
+A run that finds the device locked fails at once and names the holder. There is no queue: another device on the network is usually free (`ROKU_IP=<other-ip> npm run test:rta`), but some specs cannot run on two devices at once ([Two runs on one server](#two-runs-on-one-server)). `npm run device:check` shows every device's lock state and names a free one. `npm run device:status` names the holder. A local one can be a run you left in the background, so read `ps -o args= -p <pid>` and `readlink /proc/<pid>/cwd` before you take it for someone else's. `npm run device:release` drops a stuck lock. It refuses while a run, or the restore helper of a stopped run, still owns the device's registry snapshot, since that process frees the lock itself; `npm run device:release -- --force` overrides. When the holder is a local run that is no longer running on your machine, the refusal says so and names `npm run device:release`. A lock taken by a checkout older than yours is never taken over, even after its lease: the refusal says so, and `npm run device:release` frees it once that run has stopped. `npm run device:status` starts with the lock's state: `free`, `held` (with when the lease was last renewed) or `expired` (a lease past its 15 minutes, which the next run takes). A script waiting for the device matches that first word. Another run can take a `free` device before yours starts, so the script also tries again when its run refuses with `is in use by`, as `npm run test:rta:servers` does. How the lock works, and why it lives on a git ref and not on the device, is in [The device lock](../architecture/device-runs.md#the-device-lock).
 
 When GitHub is unreachable, you aren't signed in to `gh`, or the device doesn't answer, a run can't take the lock and refuses before it deploys. The message names the reason. Fix it and run again, or set `RTA_SKIP_LOCK=1` to run without the lock at your own risk: the run records `locked: false` and the reason in `run-meta.json` and its `runs.jsonl` line. CI runs without the lock in those cases, since it is alone on its device; `RTA_REQUIRE_LOCK=1` makes that a failure.
+
+### Two runs on one server
+
+The lock is for one Roku, so two runs can share a test server and its test account. Keep each of these on one Roku at a time, or give each run a server of its own:
+
+- **Specs and screens that record:** `record-programs`, `recordings`, and the screens `homeActiveRecordings` and `recordingPage`. `record-programs` counts every timer added since it started, and deletes them all at its end, another run's included.
+- **Specs that play the same film.** Both runs read and put back one saved place, so a run can fail on the other's position, or leave the film at a place nobody stopped at. `player-controls`, `player-lists` and `player-messages` do this. The server's log shows which run reported which stop.
+- **SyncPlay specs whose `GROUP_NAME` is a fixed text,** such as `syncplay-controls`: each run can join the other's group.
 
 ### Hold the device across several commands
 
