@@ -5,7 +5,8 @@
 ' resolve there and must never be called from a Task. All sgRouter-era coupling is quarantined here.
 '
 ' source/ auto-scope reaches the seams without imports: stashDeepLink + onRuntimeDeepLink live in
-' source/replayRoute.bs, getActiveView in source/utils/misc.bs, remoteCommand.ticksToSeconds in
+' source/replayRoute.bs, getActiveView in source/utils/misc.bs, isMediaPlayerSubtype in
+' source/utils/mediaPlayers.bs, remoteCommand.ticksToSeconds in
 ' source/remotecontrol/remoteCommand.bs.
 namespace remoteDispatch
 
@@ -125,7 +126,7 @@ namespace remoteDispatch
       sceneType = activeScene.subtype()
       ' Routed video playback's active view is the PlayerHostView wrapper; it forwards
       ' handleTransport to the child player.
-      if sceneType = "PlayerHostView" or sceneType = "VideoPlayerView" or sceneType = "AudioPlayerView"
+      if isMediaPlayerSubtype(sceneType)
         ret = activeScene.callFunc("handleTransport", evt)
         if isValid(ret) and isValid(ret.status)
           status = ret.status
