@@ -146,7 +146,12 @@ const PAGE = Object.freeze({
   openSyncPlayMenu: `document.querySelector('.headerSyncButton').click(); return true;`,
   newGroupOffered: `return Boolean(document.querySelector('.actionSheet button[data-id="new-group"]'));`,
   chooseNewGroup: `document.querySelector('.actionSheet button[data-id="new-group"]').click(); return true;`,
-  openDetails: `location.hash = '#/details?id=' + a.itemId + '&serverId=' + a.serverId; return true;`,
+  // A client before 10.9 routes by `#!` and ignores a changed hash: its own navigation opens the page.
+  openDetails: `
+    const route = 'details?id=' + a.itemId + '&serverId=' + a.serverId;
+    if (location.hash.startsWith('#!')) window.Dashboard.navigate(route);
+    else location.hash = '#/' + route;
+    return true;`,
   playOffered: `
     if (!location.hash.includes(a.itemId)) return false;
     return [...document.querySelectorAll('.page:not(.hide) .btnPlay')].some((b) => b.offsetParent);`,
