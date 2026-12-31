@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (audio) Land a seek where it was asked to in MP3, AAC and Ogg ([#1798](https://github.com/jellyrock/jellyrock/pull/1798)) by [@cewert](https://github.com/cewert)
 - (audio) Keep the music screensaver lit and the time box clear ([#1797](https://github.com/jellyrock/jellyrock/pull/1797)) by [@cewert](https://github.com/cewert)
 - (playback) Play a playlist's songs and videos in the right player ([#1795](https://github.com/jellyrock/jellyrock/pull/1795)) by [@cewert](https://github.com/cewert)
 - (syncplay) Come back to a lost group as you left it ([#1791](https://github.com/jellyrock/jellyrock/pull/1791)) by [@cewert](https://github.com/cewert)
