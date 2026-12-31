@@ -36,6 +36,8 @@ describe('script test job path filter', () => {
       'feature catalog schema',
       ['docs/dev/feature-catalog/schema.json', 'docs/dev/feature-catalog/exempt-schema.json'],
     ],
+    // pr-pictures.test.js reads it.
+    ['picture list', ['docs/screenshots.json']],
   ])('matches every tracked %s file', (_kind, files) => {
     expect(files.length).toBeGreaterThan(0);
     expect(files.filter((file) => !pattern.test(file))).toEqual([]);

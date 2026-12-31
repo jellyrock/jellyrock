@@ -1,0 +1,43 @@
+# Shows on each pull request whether its pictures are answered for, as a `Pictures` status:
+# not answered, on the way, not needed (and why), or ready. It is never a required check, so it
+# never blocks a merge.
+#
+# It runs for every pull request, however it was opened, so a skipped step is visible rather than
+# silent. `npm run screenshots:pr` sets the same status itself when an answer changes.
+#
+# pull_request_target, because a fork's pull request gets no token that can set a status. The job
+# checks out main, never the pull request, and reads the pull request through the API alone.
+
+name: Pull request pictures
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: pr-pictures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  status:
+    if: github.repository == 'jellyrock/jellyrock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "lts/*" # the script imports only Node built-ins, so no install
+      - name: Show whether the pictures are answered for
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/pr-pictures-status.js "$NUMBER"

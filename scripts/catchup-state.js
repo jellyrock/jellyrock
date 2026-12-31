@@ -174,12 +174,18 @@ run('prs', () => {
   const yours_open = filterByAreaTitle(
     JSON.parse(
       exec(
-        `gh pr list --state open --search 'author:@me' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,isDraft,updatedAt,reviewDecision`,
+        `gh pr list --state open --search 'author:@me' --limit ${AREA_KEYWORD ? AREA_FETCH_LIMIT : 5} --json number,title,isDraft,updatedAt,reviewDecision,statusCheckRollup`,
       ),
     ),
     AREA_KEYWORD,
     5,
-  );
+  ).map(({ statusCheckRollup, ...pr }) => ({
+    ...pr,
+    // The `Pictures` status (.github/workflows/pr-pictures.yml) waits until someone answers.
+    pictures_open: (statusCheckRollup ?? []).some(
+      (check) => check.context === 'Pictures' && check.state === 'PENDING',
+    ),
+  }));
   return { review_requested, yours_open };
 });
 

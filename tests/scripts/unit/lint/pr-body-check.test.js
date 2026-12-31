@@ -335,10 +335,12 @@ describe('pr-body-check CLI', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pr-body-'));
     const file = join(dir, 'body.md');
     writeFileSync(file, FILLED);
-    const ok = spawnScript(SCRIPT, ['--pr-title', 'fix: x', '--body-file', file]);
+    // No screenshots clone, so this checkout's own branch is never asked about its pictures.
+    const env = { GIT_CONFIG_GLOBAL: '/dev/null' };
+    const ok = spawnScript(SCRIPT, ['--pr-title', 'fix: x', '--body-file', file], { env });
     expect(ok.exitCode).toBe(0);
     writeFileSync(file, '# Overview\n\n## Changes\n\n-\n');
-    const bad = spawnScript(SCRIPT, ['--pr-title', 'fix: x', '--body-file', file]);
+    const bad = spawnScript(SCRIPT, ['--pr-title', 'fix: x', '--body-file', file], { env });
     expect(bad.exitCode).toBe(1);
     expect(bad.stderr).toContain('"## Changes" is empty');
     rmSync(dir, { recursive: true, force: true });

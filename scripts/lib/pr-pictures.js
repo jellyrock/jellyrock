@@ -1,0 +1,208 @@
+/**
+ * The pictures a pull request carries: which changes can show on screen, the committed list of
+ * current pictures (docs/screenshots.json), the pull request's comment, and its status. Pure,
+ * and Node built-ins only, because the status workflow runs it with no install.
+ *
+ * The list is what makes a merge publish: it names the version of every picture that is current,
+ * and `scripts/screenshots-sync.js` makes jellyrock/screenshots match it after the merge.
+ */
+
+/** The committed list of current pictures, by path from the repository root. */
+export const PICTURE_LIST = 'docs/screenshots.json';
+
+/** The status GitHub shows on the pull request. Never a required one. */
+export const STATUS_CONTEXT = 'Pictures';
+
+/** The branch of jellyrock/screenshots that holds a pull request's pictures until it merges. */
+export const PICTURE_BRANCH_PREFIX = 'pictures/';
+
+const APP_FOLDERS = ['components/', 'source/', 'images/', 'settings/'];
+const APP_FILES = ['locale/custom/en_US.json', 'tests/rta/screens.js'];
+
+/** Whether a changed file can change what a gallery screen looks like. */
+export function canShowOnScreen(file) {
+  return APP_FILES.includes(file) || APP_FOLDERS.some((folder) => file.startsWith(folder));
+}
+
+/** A file name that is safe as a git branch part and a folder: `fix/a b` gives `fix-a-b`. */
+export function pictureSlug(branch) {
+  return branch.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
+}
+
+/**
+ * Whether the list owns a path of jellyrock/screenshots: a locale's images, the store frames and
+ * the credits. That repository's own files, and the index and manifest generated there, are not.
+ */
+export function isListed(file) {
+  return (
+    file === 'CREDITS.md' ||
+    /^[a-z]{2,3}(_[A-Za-z]+)?\/[A-Za-z0-9]+\.webp$/.test(file) ||
+    /^store\/[a-z]{2,3}(_[A-Za-z]+)?\/[A-Za-z0-9]+\.(jpg|png)$/.test(file)
+  );
+}
+
+const BLOB = /^[0-9a-f]{40}$/;
+
+/** The list from its text. Throws one message that names every entry it cannot use. */
+export function parseList(text) {
+  let list;
+  try {
+    list = JSON.parse(text);
+  } catch (e) {
+    throw new Error(`${PICTURE_LIST} is not valid JSON: ${e.message}`, { cause: e });
+  }
+  const files = list?.files;
+  if (!files || typeof files !== 'object' || !Object.keys(files).length) {
+    throw new Error(`${PICTURE_LIST} lists no pictures`);
+  }
+  const bad = Object.entries(files).filter(([file, id]) => !isListed(file) || !BLOB.test(id));
+  if (bad.length) {
+    throw new Error(
+      `${PICTURE_LIST} has entries it cannot use: ${bad.map(([file]) => file).join(', ')}`,
+    );
+  }
+  return list;
+}
+
+/** The list's text: its files in order, one to a line, so two pull requests rarely conflict. */
+export function formatList({ server, files }) {
+  const sorted = Object.fromEntries(
+    Object.keys(files)
+      .sort()
+      .map((file) => [file, files[file]]),
+  );
+  const list = {
+    _comment:
+      'The current version of every picture in jellyrock/screenshots, by git blob id. Written by ' +
+      'npm run screenshots:pr; do not edit it by hand. How: docs/dev/rta-tests.md, "Screenshots".',
+    ...(server ? { server } : {}),
+    files: sorted,
+  };
+  return `${JSON.stringify(list, null, 2)}\n`;
+}
+
+/** The list with a pull request's pictures in it. `ids[file]` is each new version's blob id. */
+export function updateList(list, { added, modified, deleted }, ids, server = list.server) {
+  const files = { ...list.files };
+  for (const file of [...added, ...modified]) if (isListed(file)) files[file] = ids[file];
+  for (const file of deleted) delete files[file];
+  return { server, files };
+}
+
+/** The changes in `git diff --name-status --no-renames -z` output, as path lists. */
+export function parseNameStatus(z) {
+  const out = { added: [], modified: [], deleted: [] };
+  const parts = z.split('\0').filter(Boolean);
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const kind = parts[i] === 'A' ? 'added' : parts[i] === 'D' ? 'deleted' : 'modified';
+    out[kind].push(parts[i + 1]);
+  }
+  return out;
+}
+
+const nameOf = (file) =>
+  file
+    .split('/')
+    .pop()
+    .replace(/(\.spec)?\.[^.]+$/, '')
+    .toLowerCase();
+
+/** Every string in a catalog entry's field, whatever its shape. */
+const words = (value) =>
+  value === null || value === undefined
+    ? []
+    : typeof value === 'object'
+      ? Object.values(value).flatMap(words)
+      : [String(value)];
+
+/**
+ * The screens a change may have changed: the gallery screens with no picture yet, which are
+ * certain, and those of each feature catalog entry that names a changed file, by its component or
+ * by its unit spec. A hint: `unmatched` holds the changed files no entry names.
+ */
+export function suggestScreens({ files, entries, gallery, list }) {
+  const fresh = gallery.filter((name) => !Object.hasOwn(list.files, `en_US/${name}.webp`));
+  const likely = new Map();
+  const unmatched = [];
+  for (const file of files.filter((f) => canShowOnScreen(f) && /\.(bs|xml)$/.test(f))) {
+    const wanted = nameOf(file);
+    const hits = entries.filter((entry) =>
+      [...words(entry.components), ...words(entry.unit)].some((word) => nameOf(word) === wanted),
+    );
+    if (!hits.length) unmatched.push(file);
+    for (const entry of hits) {
+      for (const screen of Array.isArray(entry.screens) ? entry.screens : []) {
+        if (gallery.includes(screen) && !fresh.includes(screen)) likely.set(screen, entry.id);
+      }
+    }
+  }
+  return { fresh, likely: [...likely].map(([screen, entry]) => ({ screen, entry })), unmatched };
+}
+
+const MARKER = '<!-- jellyrock-pictures ';
+
+/** The comment for an answer. `body` is the before and after tables, for a `ready` answer. */
+export function renderComment(answer, body = '') {
+  const { state, reason, screens = [], source } = answer;
+  // `-->` in a reason would end the marker early.
+  const data = JSON.stringify({ state, reason, screens, source }).replaceAll('>', '\\u003e');
+  const text = {
+    none: `**Pictures:** not needed. ${reason}`,
+    later: `**Pictures:** on the way, waiting for a Roku: ${screens.join(', ')}.`,
+    ready: `## Pictures\n\nMerging this pull request publishes these.\n\n${body}`,
+  }[state];
+  return `${MARKER}${data} -->\n${text.trimEnd()}\n`;
+}
+
+/** The answer a comment holds, or null when it is not a pictures comment. */
+export function parseComment(body) {
+  const line = String(body ?? '').split('\n')[0];
+  if (!line.startsWith(MARKER) || !line.trimEnd().endsWith('-->')) return null;
+  try {
+    const answer = JSON.parse(line.slice(MARKER.length, line.lastIndexOf('-->')));
+    return ['none', 'later', 'ready'].includes(answer.state) ? answer : null;
+  } catch {
+    return null;
+  }
+}
+
+const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+
+/** The pull request's pictures comment, `{ id, url, answer }`, from GitHub's comment list. */
+export function findComment(comments) {
+  for (const c of comments) {
+    const answer = TRUSTED.includes(c.author_association) ? parseComment(c.body) : null;
+    if (answer) return { id: c.id, url: c.html_url, answer };
+  }
+  return null;
+}
+
+const DESCRIPTION_LIMIT = 140;
+const clip = (text) =>
+  text.length <= DESCRIPTION_LIMIT ? text : `${text.slice(0, DESCRIPTION_LIMIT - 1)}…`;
+
+/**
+ * The status to show, or null for a pull request that cannot change a screen. `changedSince`:
+ * app files changed after the pictures were taken. `outside`: its author cannot take them.
+ */
+export function statusFor({ files, answer, changedSince = false, outside = false }) {
+  if (!answer) {
+    if (!files.some(canShowOnScreen)) return null;
+    return {
+      state: 'pending',
+      description: outside
+        ? 'A maintainer adds pictures if this needs them. Nothing for you to do.'
+        : 'Not answered: does this change what a screen looks like?',
+    };
+  }
+  if (answer.state === 'later')
+    return { state: 'pending', description: clip(`On the way: ${answer.screens.join(', ')}`) };
+  if (answer.state === 'none')
+    return { state: 'success', description: clip(`Not needed: ${answer.reason}`) };
+  return {
+    state: 'success',
+    description: changedSince
+      ? 'Ready, but the app changed after they were taken'
+      : 'Ready: before and after are in the comment',
+  };
+}

@@ -567,57 +567,59 @@ They have no `capture`, and they still run as functional tests, so a workload th
 
 The Roku store takes 6 screenshots; the captured set is larger, and the rest feed the website's gallery.
 
-- **`eligible`:** captured, written to `<locale>/` in the screenshots clone and saved by `RTA_CAPTURE`.
+- **`eligible`:** captured, published as `<locale>/<screen>.webp` and saved by `RTA_CAPTURE`.
 - **`store`:** also one of the store 6. Only these go into `npm run screenshots:store`.
 
-`screenshots.json` in the screenshots clone lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the capture names any registry screen it left out. [`screens.test.js`](../../tests/rta/screens.test.js) holds `store: true` to exactly the 6 that ship; a seventh is a Developer Portal decision.
+`screenshots.json` in the screenshots repository lists three: `screens` (the gallery), `storeScreens` and `groups` (the gallery's sections, each screen with its caption). Each lists only screens with an image in the `galleryLocale` folder, so the website never asks for a missing file; the publish run names any registry screen it left out. [`screens.test.js`](../../tests/rta/screens.test.js) holds `store: true` to exactly the 6 that ship; a seventh is a Developer Portal decision.
 
 A skipped screen is listed in a summary at the end of the capture run, and the run fails when a store screen was skipped.
 
-### Set up and publish
+### Pictures in a pull request
 
-The images live in their own repository, [`jellyrock/screenshots`](https://github.com/jellyrock/screenshots), so this repo's clone stays small.
+A pull request that changes what a screen looks like carries its new pictures. You see each one before and after in a comment, and merging the pull request makes them live.
 
-1. Run `npm run screenshots:setup` once per machine. It clones that repository and records the folder in the `jellyrock.screenshotsDir` git setting.
-2. Run `npm run screenshots:capture`. It writes into the clone, and pulls it first when it has no changes.
-   Against a private server it signs in as `RTA_SCREENSHOT_USER`, not the tests' account, and refuses to run without that user and `RTA_CREDITS_FILE`. The credits and the server's name and version reach the screenshots repository with the images: the capture copies the credits to `CREDITS.md` and records the server in `screenshots.json`. Against the public demo it refuses while the clone holds `CREDITS.md`, so demo images never ship beside credits for another server's media.
-3. Run `npm run screenshots:publish`. It opens a pull request on the screenshots repository, or updates the open refresh PR when there is one (it commits onto that PR's branch and rewrites its body, with before images from `main`). GitHub's own diff does not show WebP, so the body shows each change as a before and after image. Add `-- --dry-run` to print the body without changing anything.
+The images live in their own repository, [`jellyrock/screenshots`](https://github.com/jellyrock/screenshots), so this repo's clone stays small. This repo keeps [`docs/screenshots.json`](../screenshots.json), the list of which version of each picture is current. When a merge changes the list, a workflow makes that repository match it, and the website rebuilds.
+
+**Contributors have nothing to do here.** Pictures come from the maintainer's own test server and a Roku that draws at 1080p, so a maintainer adds them to your pull request.
+
+Maintainers run `npm run screenshots:setup` once per machine. Then, on the pull request's branch, with the app change committed:
+
+1. Run `npm run screenshots:pr`. It names the new screens, the screens the feature catalog links to your change, and the changed files you must judge yourself.
+2. Run `npm run screenshots:capture -- --screens=home,osd` with the screens that changed. It takes the device lock, builds the release build and takes each picture. Add `--wait` to wait for a busy Roku, up to two hours.
+3. Look at each picture in the folder it prints. To take one again, run the capture for that screen again.
+4. Run `npm run screenshots:pr -- publish`. It uploads the pictures and updates the list. Commit the list and push.
+5. Open the pull request, then run `npm run screenshots:pr -- comment`. With one already open, step 4 posts the comment itself.
+
+When nothing on screen changes, answer with the reason instead: `npm run screenshots:pr -- none --reason="Only a log line changes"`. When every Roku is busy, open the pull request, run `npm run screenshots:pr -- later --screens=home,osd`, and take the pictures with `--wait`.
+
+**To take pictures for someone else's pull request,** read its code first, because the capture builds and runs it. Then `gh pr checkout <number>` and follow the same steps.
+
+**The `Pictures` status** on each pull request shows the answer: not answered, on the way, not needed and why, or ready. It never blocks a merge. A pull request that changes no app file has no such status. On a machine set up for pictures, `pr-body-check.js --body-file` also refuses a description while the branch has no answer.
+
+**Two pull requests that change the same picture** conflict in `docs/screenshots.json`. Merge `main` into the second one, keep `main`'s version of the list, then take its pictures again.
+
+**When the publish run fails,** it says so on the merged pull request. Run the **Publish pictures** workflow again: it compares the whole list, so it repairs whatever an earlier run missed.
+
+**Who the capture signs in as.** Against a private server it signs in as `RTA_SCREENSHOT_USER`, not the tests' account, and refuses to run without that user and `RTA_CREDITS_FILE`. The credits and the server's name and version are published with the images. Against the public demo it refuses while the gallery holds `CREDITS.md`, so demo images never ship beside credits for another server's media.
 
 ### Image format and size
 
-Committed images are lossy WebP at quality 95, because the device frame is already a JPEG and quality 90 visibly softens small marks such as the watched check ([decision `screenshot-lossy-webp-store-frames`](../decisions.md)). The capture also keeps each store screen's device frame in the clone's `store/<locale>/` folder, and publish commits it with the gallery. `npm run screenshots:store` copies the published frames, unchanged, into `out/store/<lang>/` from any checkout or machine: the store takes a 1920 by 1080 JPEG or PNG, and a re-encode would only add artifacts. It fast-forwards a clean clone to `origin/main` first. It refuses frames that are not merged yet: publish, merge the PR, then run it. It fails with the list of missing frames when a store screen has none. Only the `galleryLocale` (en_US) folder holds every screen; other store locales hold only the store screens. The manifest records `format` and `galleryLocale` so the website can find `<locale>/<screen>.<format>`.
+Committed images are lossy WebP at quality 95, because the device frame is already a JPEG and quality 90 visibly softens small marks such as the watched check ([decision `screenshot-lossy-webp-store-frames`](../decisions.md)). The capture also keeps each store screen's device frame in `store/<locale>/`, and it is published with the gallery. `npm run screenshots:store` copies the published frames, unchanged, into `out/store/<lang>/` from any checkout or machine: the store takes a 1920 by 1080 JPEG or PNG, and a re-encode would only add artifacts. It fast-forwards a clean clone to `origin/main` first. Only merged frames ship. It fails with the list of missing frames when a store screen has none. Only the `galleryLocale` (en_US) folder holds every screen; other store locales hold only the store screens. The manifest records `format` and `galleryLocale` so the website can find `<locale>/<screen>.<format>`.
 
 ### Two capture tiers
 
 | | `RTA_CAPTURE=1` (test runner) | `screenshots:capture` (store) |
 | --- | --- | --- |
-| Output | `out/rta-captures/<screen>.png` (gitignored) | `<locale>/<screen>.webp` and `screenshots.json` in the screenshots clone |
-| Locales | en_US only | All of them |
+| Output | `out/rta-captures/<screen>.png` (gitignored) | `<locale>/<screen>.webp` in the branch's picture folder |
+| Locales | en_US only | Every screen in en_US, the store screens in all of them |
 | Build | Dev | Prod, with release branding |
 | OSD background | Black: the video plane can't be captured | A real film frame, composited with ffmpeg |
 | SyncPlay icon | As the server leaves it (disabled on the demo, which lacks the JellyRock plugin) | Enabled, with the dot for a group to join, set on the icon once it has settled |
 | For | Seeing the UI while you design it | Store and website images |
 
-`screenshots:capture:dev` and `screenshots:capture:fast` are the alternatives ([`capture-screenshots.js`](../../scripts/capture-screenshots.js)).
-
-### Capturing only new screens
-
-You don't need to regenerate the whole set:
-
-```bash
-# Functional test, only the new screens (skip redeploy after the first full run):
-npm run test:rta:fast -- -t 'serverSelect|settings'
-
-# Capture ONLY the new screens, full locale matrix (leaves the other images untouched).
-# DEPLOY=1 on the first run to push the build; drop it on re-captures.
-DEPLOY=1 node scripts/capture-screenshots.js --screens=serverSelect,settings
-```
-
-`--screens=` overwrites only those screens' files, and `--languages=` narrows the locales. `screenshots.json` and the README index are rebuilt from the config each run, so they always describe the full set.
-
 ### Store languages
 
-`screenshots:capture` writes every locale in `RTA_CONFIG.languages`. Only `RTA_CONFIG.storeLanguages`, the one hand-kept list of what ships, goes in the store listing. `npm run screenshots:store` copies those into `out/store/<lang>/` for upload. To add a store language, add it to `storeLanguages`, then capture and publish again; `storeLocales` in `screenshots.json` tells the website which they are.
+`screenshots:capture` writes every locale in `RTA_CONFIG.languages`. Only `RTA_CONFIG.storeLanguages`, the one hand-kept list of what ships, goes in the store listing. `npm run screenshots:store` copies those into `out/store/<lang>/` for upload. To add a store language, add it to `storeLanguages`, then take the store screens again in the same pull request; `storeLocales` in `screenshots.json` tells the website which they are.
 
 ## Load windows, and testing on a second device
 

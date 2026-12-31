@@ -1,0 +1,76 @@
+# Makes jellyrock/screenshots match docs/screenshots.json when a merge changes that list, so
+# merging a pull request publishes its pictures. That repository's own workflow then tells the
+# website to rebuild.
+#
+# It compares the whole list, so running it again repairs a run that failed. When it fails, it
+# says so on the pull request that changed the list.
+
+name: Publish pictures
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/screenshots.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and never stopped part way: each run publishes the newest list.
+concurrency:
+  group: publish-pictures
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'jellyrock/jellyrock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Generate GitHub App Token
+        id: app-token
+        uses: actions/create-github-app-token@f8d387b68d61c58ab83c6c016672934102569859
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: jellyrock
+          repositories: |
+            jellyrock
+            screenshots
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0 # the pull request is titled after the commit that last changed the list
+          persist-credentials: false
+      # Every branch, since a merged pull request's pictures are on one of them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jellyrock/screenshots
+          path: .screenshots
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "lts/*"
+          cache: npm
+      - run: npm ci
+      - name: Make the gallery match the list
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GIT_AUTHOR_NAME: jellyrock[bot]
+          GIT_AUTHOR_EMAIL: jellyrock[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: jellyrock[bot]
+          GIT_COMMITTER_EMAIL: jellyrock[bot]@users.noreply.github.com
+        run: node scripts/screenshots-sync.js .screenshots
+      - name: Say on the pull request that its pictures are not live
+        if: failure() && github.event_name == 'push' && steps.app-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number // ""')
+          [ -n "$number" ] || exit 0
+          gh pr comment "$number" -R "$GITHUB_REPOSITORY" --body "This merged, but its pictures are not live yet: [the publish run failed]($RUN_URL). Run it again, or the next picture change publishes them too."

@@ -4,15 +4,14 @@
  * The reusable RTA layer (device driver, nav/wait steps, registry seeds, the
  * Jellyfin demo helpers, and the screen registry) lives under tests/rta/ and is
  * shared with the RTA functional tests. THIS script is the store-specific
- * orchestrator on top of it: it captures the full per-language matrix, composites
- * the real in-film frame behind the OSD (the video plane can't be screenshotted),
- * and emits the website manifest.
+ * orchestrator on top of it: it captures the full per-language matrix and composites
+ * the real in-film frame behind the OSD (the video plane can't be screenshotted), into the
+ * branch's picture folder. scripts/screenshots-pr.js publishes them with its pull request.
  *
  * Output: the gallery locale's folder holds every screen and every other locale's
- * folder holds only the store screens, so the website reads <screenshots clone>/<locale>/
+ * folder holds only the store screens, so the website reads <locale>/
  * with no fallback logic:
- *   <screenshots clone>/<locale>/<screen>.webp  one lossy WebP (quality 95) per screen, per language
- *   <screenshots clone>/screenshots.json        manifest: locales + screen order
+ *   <picture folder>/<locale>/<screen>.webp  one lossy WebP (quality 95) per screen, per language
  * Language-agnostic screens (capture.scope === 'shared') are captured ONCE then
  * copied into each locale folder that keeps them.
  *
@@ -20,12 +19,12 @@
  * ships). RTA's deploy flips the manifest ENABLE_RTA on regardless of build
  * flavor, so prod works fine. Device creds: .env (ROKU_IP / ROKU_PASSWORD). The
  * device captures JPEG; we convert to lossy WebP at 95. Each store screen's device frame is
- * also kept in <screenshots clone>/store/<locale>/ for `npm run screenshots:store`.
+ * also kept in <picture folder>/store/<locale>/ for `npm run screenshots:store`.
  *
- *   npm run screenshots:capture            # build:prod + deploy + capture (store default)
- *   npm run screenshots:capture:dev        # dev build instead of prod
- *   npm run screenshots:capture:fast       # no build/deploy: re-capture against the deployed build
- *   node scripts/capture-screenshots.js --languages=fr --screens=home   # subset (add DEPLOY=1 to deploy first)
+ *   npm run screenshots:capture -- --screens=home,osd          # the screens a change touched
+ *   npm run screenshots:capture -- --screens=home --wait       # wait for a busy Roku
+ *   npm run screenshots:capture -- --screens=home --languages=fr
+ *   npm run screenshots:capture                                # every screen
  *
  * ============================ MAINTENANCE ============================
  * Capture server / hero movie / seek position / locales live in tests/rta/config.js
@@ -36,12 +35,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-import { acquireDeviceLock } from './device-lock.js';
+import { acquireDeviceLock, fetchDeviceInfo } from './device-lock.js';
 import { beginRun, RUN_OUTCOMES } from './run-record.js';
 import { setFailureContext } from '../tests/rta/lib/diagnostics.js';
 import {
@@ -79,20 +78,19 @@ import {
   assertSeedTookEffect,
 } from '../tests/rta/lib/seed.js';
 import { snapshotRegistry, restoreRegistry } from '../tests/rta/lib/registry.js';
-import { firstUnmetRequirement, withScreenState, SCREENS, GROUPS } from '../tests/rta/screens.js';
+import { firstUnmetRequirement, withScreenState, SCREENS } from '../tests/rta/screens.js';
 import {
-  assertRegistry,
   galleryScreens,
   nonGalleryNames,
   STORE_FRAME_EXTS,
   storeFrameDir,
   frameExt,
-  manifestScreens,
-  resolveScreenshotsDir,
   captureServerPlan,
   runGit,
 } from './lib/screenshot-gallery.js';
-import { generateIndex } from './screenshots-index.js';
+import { currentBranch, preparePictureFolder, recordCaptured } from './lib/picture-folder.js';
+import { canShowOnScreen } from './lib/pr-pictures.js';
+import { waitForLock, waitMinutes } from './lib/wait-for-lock.js';
 import { summarizeSkips } from './lib/capture-skips.js';
 import { installRestoreOnStop } from './lib/restore-on-stop.js';
 
@@ -101,10 +99,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(__dirname, '..');
 
 // Store-specific config = the shared RTA config + the output location. The descriptors are
-// copied rather than spread: a spread reads `server`, which throws with no server set, and
-// `--regen` needs none.
+// copied rather than spread: a spread reads `server`, which throws with no server set, before
+// main() can say so plainly.
 const CONFIG = Object.defineProperties(
-  { outDir: null }, // the screenshots clone, set at the top of main()
+  { outDir: null }, // the branch's picture folder, set in main()
   Object.getOwnPropertyDescriptors(RTA_CONFIG),
 );
 
@@ -140,9 +138,7 @@ function parseArgs() {
   return {
     languages: args.languages ? String(args.languages).split(',') : CONFIG.languages,
     screens,
-    deploy: process.env.DEPLOY === '1',
-    // Rebuild the manifest + README index from the files already on disk, no device.
-    regen: process.argv.includes('--regen'),
+    minutes: waitMinutes(args.wait), // to wait for a Roku another run is using
   };
 }
 
@@ -298,8 +294,8 @@ async function waitSplashUri(screen, serverUrl) {
 }
 
 /**
- * Capture the current screen to <screenshots clone>/<folder>/<name>.webp (device JPEG to lossy
- * WebP at 95). With `keepFrame`, also keep the device frame in <screenshots clone>/store/<folder>/.
+ * Capture the current screen to <picture folder>/<folder>/<name>.webp (device JPEG to lossy
+ * WebP at 95). With `keepFrame`, also keep the device frame in <picture folder>/store/<folder>/.
  */
 async function capture(name, folder, { keepFrame = false, spinner = false } = {}) {
   // Guard: a visible scene spinner means the screen is still loading, so the shot would
@@ -343,7 +339,9 @@ async function capture(name, folder, { keepFrame = false, spinner = false } = {}
     const frame = path.join(frameDir, `${name}.${ext}`);
     fs.copyFileSync(shot.path, frame);
     console.log(`  kept store frame ${path.relative(repoRoot, frame)}`);
+    return [dest, frame];
   }
+  return [dest];
 }
 
 /** Copy a store screen's kept device frame from one locale's frame folder to another's. */
@@ -357,84 +355,21 @@ function copyStoreFrame(name, fromLocale, toLocale) {
   const toDir = path.join(storeFrameDir(CONFIG.outDir), toLocale);
   fs.mkdirSync(toDir, { recursive: true });
   for (const e of STORE_FRAME_EXTS) fs.rmSync(path.join(toDir, `${name}.${e}`), { force: true });
-  fs.copyFileSync(path.join(fromDir, `${name}.${ext}`), path.join(toDir, `${name}.${ext}`));
+  const frame = path.join(toDir, `${name}.${ext}`);
+  fs.copyFileSync(path.join(fromDir, `${name}.${ext}`), frame);
+  return frame;
 }
 
-/**
- * Write the screenshots.json manifest: the contract the website (jellyrock.app)
- * reads. The `galleryLocale` folder contains every screen and the other locale
- * folders only `storeScreens`, so the site renders, for the chosen locale,
- * `<locale>/<screen>.<format>` for each screen in that list's order.
- * Built from the registry and the gallery locale's images on disk, so a --screens or
- * --languages subset still lists every screen an earlier run captured, and a registry
- * screen with no image yet is left out (and named) rather than listed as a missing file.
- */
-function writeManifest(server) {
-  assertRegistry({ screens: SCREENS, groups: GROUPS });
-  const hasImage = (name) =>
-    fs.existsSync(path.join(CONFIG.outDir, GALLERY_LOCALE, `${name}.webp`));
-  const { screens, storeScreens, groups, withoutImage } = manifestScreens(
-    { screens: SCREENS, groups: GROUPS },
-    hasImage,
-  );
-  if (withoutImage.length) {
-    console.warn(
-      `  ⚠ ${withoutImage.length} gallery screen(s) have no ${GALLERY_LOCALE} image, so the ` +
-        `manifest leaves them out: ${withoutImage.join(', ')}`,
-    );
-  }
-  // A --regen run has no server: keep the one the clone's manifest already records.
-  if (!server) {
-    try {
-      server = JSON.parse(
-        fs.readFileSync(path.join(CONFIG.outDir, 'screenshots.json'), 'utf8'),
-      ).server;
-    } catch {
-      server = undefined;
-    }
-  }
-  const manifest = {
-    _comment:
-      'Generated by scripts/capture-screenshots.js. Images are `format` (WebP). The ' +
-      '`galleryLocale` folder contains the full `screens` set; every other locale folder ' +
-      'contains only `storeScreens`. Render <locale>/<screen>.<format> from the repository root. ' +
-      'store/<locale>/ holds the device frames uploaded, unchanged, to the store listing. ' +
-      '`screens` is the gallery set (the screens with an image); `storeScreens` is the curated subset shipped ' +
-      'in the Roku store listing (capped at 6). storeLocales is ' +
-      'the curated subset of locales that ships in the store listing. ' +
-      "`groups` is the gallery's sections in order, each `{ id, title, screens: [{ name, caption }] }`. " +
-      '`server` is the Jellyfin server the images were captured against, `{ name, version }`.',
-    format: 'webp',
-    galleryLocale: GALLERY_LOCALE,
-    locales: CONFIG.languages,
-    storeLocales: CONFIG.storeLanguages,
-    screens,
-    storeScreens,
-    groups,
-    ...(server ? { server } : {}),
-  };
-  const dest = path.join(CONFIG.outDir, 'screenshots.json');
-  fs.mkdirSync(CONFIG.outDir, { recursive: true });
-  fs.writeFileSync(dest, JSON.stringify(manifest, null, 2) + '\n');
-  console.log(`  wrote ${dest}`);
-}
-
-/** The clone must be on main; a clean one is brought up to date, a dirty one is warned about. */
-function checkScreenshotsClone(dir) {
-  const git = (...args) => runGit(['-C', dir, ...args]);
-  const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
-  if (branch !== 'main') {
-    console.error(
-      `${dir} is on branch ${branch}, not main. Switch it back to main: npm run screenshots:publish leaves it on main.`,
-    );
-    process.exit(1);
-  }
-  if (git('status', '--porcelain')) {
-    console.warn(
-      `The screenshots clone has changes from an earlier run. They stay, and this run adds to them.`,
-    );
-  } else {
-    git('pull', '--ff-only');
+/** Build this checkout as it ships. Throws when a step fails, so no older build is deployed. */
+async function buildRelease() {
+  for (const script of ['check:install', 'build:prod']) {
+    const code = await new Promise((resolve, reject) => {
+      const step = spawn('npm', ['run', '-s', script], { cwd: repoRoot, stdio: 'inherit' });
+      step.once('error', reject);
+      step.once('close', resolve);
+    });
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    if (code !== 0) throw new Error(`npm run ${script} failed, so nothing was deployed`);
   }
 }
 
@@ -442,28 +377,28 @@ function checkScreenshotsClone(dir) {
 let activeLock = null;
 
 async function main() {
-  const { languages, screens, deploy, regen } = parseArgs();
+  const { languages, screens, minutes } = parseArgs();
 
-  // Output goes only to the screenshots clone, never to this repo.
+  // Pictures say which commit they show, so an app change that is not committed is refused.
+  const dirty = runGit(['-C', repoRoot, 'status', '--porcelain', '--no-renames'])
+    .split('\n')
+    .map((line) => line.trim().replace(/^\S+\s+/, ''))
+    .filter(canShowOnScreen);
+  if (dirty.length) {
+    console.error(`Commit these first, so the pictures show a commit: ${dirty.join(', ')}`);
+    process.exit(1);
+  }
+  const source = runGit(['-C', repoRoot, 'rev-parse', 'HEAD']);
+
+  // Output goes only to this branch's folder of the screenshots clone, never to this repo.
   try {
-    CONFIG.outDir = resolveScreenshotsDir();
+    CONFIG.outDir = preparePictureFolder(currentBranch(repoRoot));
   } catch (e) {
     console.error(e.message);
     process.exit(1);
   }
 
-  // --regen: only rebuild the manifest + README from files already on disk (used
-  // after a manual image change, for example the PNG->WebP migration). No device needed.
-  if (regen) {
-    writeManifest();
-    generateIndex(CONFIG.outDir);
-    console.log('Regenerated manifest + index from existing files.');
-    process.exit(0);
-  }
-
-  checkScreenshotsClone(CONFIG.outDir);
-
-  // Read the server after --regen, which needs none, and before the device lock.
+  // Read before the device lock, so a missing server never costs one.
   let server;
   try {
     server = CONFIG.server;
@@ -495,8 +430,19 @@ async function main() {
 
   setupRtaEnv(); // reads ROKU_IP / ROKU_PASSWORD from .env (throws if missing)
 
-  // Taken AFTER the --regen early-exit above, which touches no device at all.
-  const lock = await acquireDeviceLock({ what: 'screenshots:capture' });
+  // The gallery is 1920 by 1080, and a Roku that draws at 720p sends smaller pictures.
+  const drawsAt = (await fetchDeviceInfo(process.env.ROKU_IP))['ui-resolution'];
+  if (drawsAt !== '1080p') {
+    console.error(
+      `This Roku draws at ${drawsAt}, and pictures need 1080p. Set ROKU_IP to another.`,
+    );
+    process.exit(1);
+  }
+
+  const lock = await waitForLock(() => acquireDeviceLock({ what: 'screenshots:capture' }), {
+    minutes,
+    sleep,
+  });
   activeLock = lock;
   // Records to `out/screenshots/`. This path drives the same navs as the RTA
   // suite, so it produces the same failure records, and used to write them into
@@ -513,10 +459,11 @@ async function main() {
   let restorePending = false;
   installRestoreOnStop({ name: 'capture', lock, run, restorePending: () => restorePending });
 
-  if (deploy) {
-    console.log('Deploying screenshot build (ENABLE_RTA) ...');
-    await deployRtaBuild();
-  }
+  // Built under the lock, so no other run takes the Roku in between, and always the release
+  // build of this checkout: a picture of any other build could reach the store.
+  await buildRelease();
+  console.log('Deploying screenshot build (ENABLE_RTA) ...');
+  await deployRtaBuild();
 
   // Good citizen: snapshot the device's current session so we can restore it after
   // (capturing logs the device into the capture server; we put it back the way we found it).
@@ -536,7 +483,7 @@ async function main() {
   if (plan.copyCredits) {
     fs.mkdirSync(CONFIG.outDir, { recursive: true });
     fs.copyFileSync(CONFIG.creditsFile, path.join(CONFIG.outDir, 'CREDITS.md'));
-    console.log('  copied CREDITS.md into the screenshots clone');
+    console.log('  copied CREDITS.md into the picture folder');
   }
   const serverInfo = { name: session.serverName, version: session.serverVersion };
   if (!serverInfo.version) {
@@ -608,6 +555,13 @@ async function main() {
     console.log(`  backdrop[${screen.name}] = ${frame ? `${frame.length}b frame` : '(none)'}`);
   }
 
+  // Recorded after each picture, so a run that stops part way keeps what it took.
+  const took = (files) =>
+    recordCaptured(CONFIG.outDir, {
+      files: files.map((file) => path.relative(CONFIG.outDir, file)),
+      source,
+      server: serverInfo,
+    });
   const localizedScreens = wanted.filter((s) => s.capture?.scope !== 'shared');
   const sharedScreens = wanted.filter((s) => s.capture?.scope === 'shared');
   // `ctx` is the one `withScreenState()` passes: a `viewer` screen's session is its own account's,
@@ -651,10 +605,12 @@ async function main() {
     await showSyncPlayBadge();
     await showStandInName(ctx, targetFor(screen).session.username);
     await waitSplashUri(screen, ctx.session.serverUrl);
-    await capture(screen.name, folder, {
-      keepFrame: !!screen.capture?.store,
-      spinner: !!screen.capture?.spinner,
-    });
+    took(
+      await capture(screen.name, folder, {
+        keepFrame: !!screen.capture?.store,
+        spinner: !!screen.capture?.spinner,
+      }),
+    );
   };
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
   // playback stall, a demo-server blip) is recoverable by retrying, and
@@ -727,7 +683,7 @@ async function main() {
           fs.mkdirSync(path.dirname(dest), { recursive: true });
           fs.copyFileSync(src, dest);
           console.log(`  copied ${screen.name}.webp -> ${locale}/`);
-          copyStoreFrame(screen.name, GALLERY_LOCALE, locale);
+          took([dest, copyStoreFrame(screen.name, GALLERY_LOCALE, locale)]);
         }
       }
     }
@@ -738,8 +694,6 @@ async function main() {
     await ecp.sendLaunchChannel({ channelId: 'dev', verifyLaunch: false }).catch(() => {});
   }
 
-  writeManifest(serverInfo);
-  generateIndex(CONFIG.outDir); // regenerate the clone's README.md (the by-language index)
   const { lines, storeSkipped } = summarizeSkips(skips);
   for (const line of lines) console.warn(line);
   if (storeSkipped) {
@@ -751,7 +705,7 @@ async function main() {
     process.exit(1);
   }
   console.log('Done.');
-  console.log('Next: review the images, then npm run screenshots:publish');
+  console.log(`Look at each picture in ${CONFIG.outDir}, then: npm run screenshots:pr -- publish`);
   // This line is only reached after the whole matrix and the restore; every other
   // path exits through the `main().catch` below, where the net labels it `crashed`.
   run.close(RUN_OUTCOMES.PASSED);

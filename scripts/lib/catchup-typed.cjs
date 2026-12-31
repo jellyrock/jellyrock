@@ -75,6 +75,17 @@ function typedLines(state) {
     );
   }
 
+  for (const pr of prs?.yours_open ?? []) {
+    if (!pr.pictures_open) continue;
+    out.push(
+      note(
+        'INFO',
+        'pictures-open',
+        `PR #${pr.number} still owes its pictures or an answer (npm run screenshots:pr on its branch): ${pr.title}`,
+      ),
+    );
+  }
+
   const stale = section(state, 'docs_stale')?.architecture ?? [];
   if (stale.length > 0) {
     const list = stale
