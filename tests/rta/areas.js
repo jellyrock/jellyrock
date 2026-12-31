@@ -102,6 +102,7 @@ export const RTA_AREAS = [
       'playback-start',
       'player-controls',
       'player-lists',
+      'player-messages',
       'player-times',
       'still-watching',
       'subtitle-panel',

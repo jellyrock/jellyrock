@@ -301,12 +301,13 @@ async function waitSplashUri(screen, serverUrl) {
  * Capture the current screen to <screenshots clone>/<folder>/<name>.webp (device JPEG to lossy
  * WebP at 95). With `keepFrame`, also keep the device frame in <screenshots clone>/store/<folder>/.
  */
-async function capture(name, folder, { keepFrame = false } = {}) {
+async function capture(name, folder, { keepFrame = false, spinner = false } = {}) {
   // Guard: a visible scene spinner means the screen is still loading, so the shot would
-  // show the spinner instead of the content. Throw so captureScreen retries the whole nav.
-  if ((await getVal('#spinner.visible')) === true) {
+  // show the spinner instead of the content. Throw so captureScreen retries the whole nav. A
+  // screen whose picture is of the spinner says so (`capture.spinner`), and must have one.
+  if (((await getVal('#spinner.visible')) === true) !== spinner) {
     // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
-    throw new Error(`capture of ${folder}/${name} refused: #spinner.visible is true`);
+    throw new Error(`capture of ${folder}/${name} refused: #spinner.visible is ${!spinner}`);
   }
   const tmp = path.join('/tmp/rta-shots', `${folder}-${name}`);
   fs.mkdirSync(path.dirname(tmp), { recursive: true });
@@ -594,12 +595,13 @@ async function main() {
     if (!backdrop) continue;
     let target = targetFor(screen);
     if (backdrop !== true) {
-      const found = backdrop.need
-        ? await filmWith(session, moviesLibraryId, backdrop.need)
-        : await findMovie(session, backdrop.film, { parentId: moviesLibraryId });
-      // No film has it, so the screen's own `requires` skips it, with its reason.
-      if (!found) continue;
-      target = mkTarget(found, backdrop.seconds);
+      // Nothing has it, so the screen's own `requires` skips it, with its reason.
+      if (await firstUnmetRequirement(screen, targetFor(screen))) continue;
+      let found;
+      if (backdrop.find) found = await backdrop.find(session);
+      else if (backdrop.need) found = await filmWith(session, moviesLibraryId, backdrop.need);
+      else found = await findMovie(session, backdrop.film, { parentId: moviesLibraryId });
+      target = mkTarget(found, found.seconds ?? backdrop.seconds);
     }
     const frame = await prepareBackdrop(session, target);
     backdrops[screen.name] = frame;
@@ -649,7 +651,10 @@ async function main() {
     await showSyncPlayBadge();
     await showStandInName(ctx, targetFor(screen).session.username);
     await waitSplashUri(screen, ctx.session.serverUrl);
-    await capture(screen.name, folder, { keepFrame: !!screen.capture?.store });
+    await capture(screen.name, folder, {
+      keepFrame: !!screen.capture?.store,
+      spinner: !!screen.capture?.spinner,
+    });
   };
   // Each screen reseeds + relaunches from scratch, so a transient hiccup (a
   // playback stall, a demo-server blip) is recoverable by retrying, and

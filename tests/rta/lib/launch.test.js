@@ -540,6 +540,7 @@ describe('live hooks', () => {
   it('names the app code that reads each one', () => {
     expect(LIVE_HOOKS.rtaFailRequests).toContain('ApiQueueTask');
     expect(LIVE_HOOKS.rtaFailRequests).toContain('SideEffectTask');
+    expect(LIVE_HOOKS.rtaFailVideoLoads).toContain('LoadVideoContentTask');
     expect(LIVE_HOOKS.rtaGridPageSize).toContain('LoadItemsTask2');
     expect(LIVE_HOOKS.rtaSkeletonHoldMs).toContain('LoadItemsTask2');
   });

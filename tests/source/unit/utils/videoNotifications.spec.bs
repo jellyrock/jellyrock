@@ -60,6 +60,35 @@ namespace tests
       m.assertTrue(isNotificationVisible(notification))
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("isInNextEpisodeWindow()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("offers the next episode only in the seconds the setting names")
+    @params(1000, 0, 30, false)
+    @params(1000, 968.9, 30, false)
+    @params(1000, 969, 30, true)
+    @params(1000, 985, 30, true)
+    @params(1000, 998, 30, true)
+    @params(1000, 985, 10, false)
+    @params(1000, 989, 10, true)
+    function _(duration, position, buttonSeconds, expected)
+      m.assertEqual(isInNextEpisodeWindow(duration, position, buttonSeconds), expected)
+    end function
+
+    @it("stays down with a second or less to go, and past the end")
+    @params(1000, 998.5)
+    @params(1000, 1000)
+    @params(1000, 1003)
+    function _(duration, position)
+      m.assertFalse(isInNextEpisodeWindow(duration, position, 30))
+    end function
+
+    @it("stays down while the length is not known")
+    function _()
+      m.assertFalse(isInNextEpisodeWindow(0, 12, 30))
+    end function
+
   end class
 
 end namespace

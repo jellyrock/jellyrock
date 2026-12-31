@@ -212,6 +212,9 @@ export const videoPlayer = Object.freeze({
   playSessionIs: (itemId, predicate) => fieldFrom('PlaySessionId', predicate, readPlayer(itemId)),
   nextEpisodeShowing: (itemId) =>
     fieldFrom('#nextEpisodeNotification.state', (value) => value === 'showing', readPlayer(itemId)),
+  /** The button that skips a marked part is up. */
+  skipShowing: (itemId) =>
+    fieldFrom('#segmentNotification.state', (value) => value === 'showing', readPlayer(itemId)),
   read: (itemId, fields) =>
     read(
       Object.fromEntries(
