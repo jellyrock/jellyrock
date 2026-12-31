@@ -783,7 +783,7 @@ describe('FAVORITES_FIXTURE', () => {
   });
 
   it.each([
-    ['one film', 'Sprite Fright', ['m3']],
+    ['one film', 'Big Buck Bunny', ['m3']],
     ['no film on a server without it', 'Another film', []],
   ])('makes %s the favorite for the pictures of Home', async (_what, Name, expected) => {
     favorites = new Set(['m4', 'x9']);

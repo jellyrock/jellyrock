@@ -946,8 +946,8 @@ export const FAVORITES_FIXTURE = exactFavorites((ctx) =>
   favoritesFixtureIds(ctx.session, ctx.libraries),
 );
 
-/** The film behind the **Movies** tile in the pictures of Home. */
-const HOME_BACKDROP_FILM = 'Sprite Fright';
+/** The film behind the **Movies** tile in the pictures of Home: its backdrop fills the screen. */
+const HOME_BACKDROP_FILM = 'Big Buck Bunny';
 const homeBackdropFilm = async ({ session, libraries }) =>
   (await findMovie(session, HOME_BACKDROP_FILM, { parentId: libraryIdFor(libraries, 'movies') }))
     .id;
