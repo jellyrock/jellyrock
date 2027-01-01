@@ -3984,6 +3984,10 @@ sub setItemLogo(item as object)
 
   logoItemId = item.id
   logoImageTag = item.logoImageTag
+  ' A logo is drawn to fill this box whatever its file's size (logoDisplaySize), so a 720p
+  ' screen can ask for fewer pixels. The primary images below can't: one smaller than its box
+  ' is drawn at its file's own size.
+  logoSize = imagePixels.requestSize({ width: LOGO_MAX_DISPLAY_WIDTH, height: LOGO_MIN_DISPLAY_HEIGHT }, m.global.device.uiResolution)
 
   if item.type = "Person"
     ' Person: display primary (portrait) photo where the logo sits; fall back to silhouette glyph
@@ -4008,7 +4012,7 @@ sub setItemLogo(item as object)
   else if item.type = "MusicAlbum"
     ' Square album art as the primary image; typed placeholder if none
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4017,7 +4021,7 @@ sub setItemLogo(item as object)
   else if item.type = "Playlist"
     ' Square playlist cover as primary image; typed placeholder if none
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4026,7 +4030,7 @@ sub setItemLogo(item as object)
   else if item.type = "Photo" or item.type = "PhotoAlbum"
     ' Photo thumbnail or album cover as primary image; typed placeholder if none
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4035,7 +4039,7 @@ sub setItemLogo(item as object)
   else if item.type = "TvChannel"
     ' Channel logo (typically square); folder-fallback placeholder if none
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4044,10 +4048,10 @@ sub setItemLogo(item as object)
   else if item.type = "Program"
     ' Program image, then channel logo, then typed placeholder
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else if isValidAndNotEmpty(item.channelPrimaryImageTag) and isValidAndNotEmpty(item.channelId)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.channelPrimaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.channelPrimaryImageTag }
       setLogoImage(item.channelId, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4056,10 +4060,10 @@ sub setItemLogo(item as object)
   else if item.type = "Audio"
     ' Own primary image, then album art fallback, then typed placeholder
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else if isValidAndNotEmpty(item.albumId) and isValidAndNotEmpty(item.albumPrimaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.albumPrimaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.albumPrimaryImageTag }
       setLogoImage(item.albumId, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4069,7 +4073,7 @@ sub setItemLogo(item as object)
     ' Show the item's own primary image first (episode still, season poster).
     ' If none, fall through to the series logo chain via logoItemId/logoImageTag.
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
       return
     end if
@@ -4081,7 +4085,7 @@ sub setItemLogo(item as object)
     ' Videos and MusicVideos don't typically have Logo images. Use the Primary (poster)
     ' image instead; playCircle placeholder if none.
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 212, maxWidth: 500, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: logoSize.height, maxWidth: logoSize.width, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4090,14 +4094,13 @@ sub setItemLogo(item as object)
   end if
 
   if isValidAndNotEmpty(logoImageTag)
-    imgParams = { maxHeight: 212, maxWidth: 500, quality: 90, tag: logoImageTag }
+    imgParams = { maxHeight: logoSize.height, maxWidth: logoSize.width, quality: 90, tag: logoImageTag }
     setLogoImage(logoItemId, "Logo", imgParams)
   else if item.type = "Movie" or item.type = "Series" or item.type = "BoxSet"
-    ' No logo: fall back to primary (poster) image, fetched at full quality; display height is
-    ' capped by LOGO_MAX_DISPLAY_HEIGHT in onLogoLoadStatusChanged to avoid overlapping info rows.
+    ' No logo: fall back to primary (poster) image, no taller than it is drawn.
     ' Movie placeholder if neither logo nor primary is available.
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4106,7 +4109,7 @@ sub setItemLogo(item as object)
     ' No item primary (already tried above), no series logo: fall back to series primary poster,
     ' then a playCircle placeholder if the series has no primary image either.
     if isValidAndNotEmpty(item.seriesPrimaryImageTag) and isValidAndNotEmpty(item.seriesId)
-      imgParams = { maxHeight: 534, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.seriesPrimaryImageTag }
+      imgParams = { maxHeight: LOGO_MAX_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.seriesPrimaryImageTag }
       setLogoImage(item.seriesId, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)

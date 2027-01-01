@@ -24,7 +24,7 @@ JellyRock picks the size of the pictures your server made that best fits your sc
 
 Jellyfin stores trickplay images as tiles, each a grid of preview pictures. Its default trickplay setting makes tiles of 10 by 10 pictures, and JellyRock reads them as they are.
 
-On a Roku with 512 MB of memory, JellyRock loads each tile at half size. These Roku models refuse to show a full-size tile, so without this, trickplay wouldn't work on them.
+On a Roku with 512 MB of memory, JellyRock loads large tiles at a smaller size, so the pictures are a little softer. These Roku models refuse to show a full-size tile, so without this, trickplay wouldn't work on them.
 
 ## Troubleshooting
 

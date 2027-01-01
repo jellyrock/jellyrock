@@ -1,5 +1,23 @@
 namespace trickplay
 
+  ' The longest side, in pixels, of a sheet loaded on a 512 MB Roku. Three sheets are in
+  ' texture memory at once, and the third fails to load at 2048.
+  const LOW_MEMORY_SHEET_SIDE = 1600
+
+  ' The longest side to load a sheet of thumbnails at on a 512 MB Roku. It is the sheet's own,
+  ' halved until it fits: Roku decodes an exact half or quarter of a JPEG several times faster
+  ' than any other size, so a smaller odd size is both blurrier and slower.
+  ' @param {integer} sheetWidth - the sheet's width in pixels
+  ' @param {integer} sheetHeight - the sheet's height in pixels
+  ' @return {integer} - pixels, rounded up
+  function lowMemorySheetSide(sheetWidth as integer, sheetHeight as integer) as integer
+    side = sheetWidth > sheetHeight ? sheetWidth : sheetHeight
+    while side > trickplay.LOW_MEMORY_SHEET_SIDE
+      side = int((side + 1) / 2)
+    end while
+    return side
+  end function
+
   ' Calculates which thumbnail index corresponds to a given video position
   ' @param {Float} position - Current video position in seconds
   ' @param {Integer} interval - Milliseconds between thumbnails

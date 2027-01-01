@@ -1,4 +1,5 @@
 import "pkg:/source/logging/Logger.bs"
+import "pkg:/source/utils/imagePixels.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/tasks.bs"
 import "pkg:/source/utils/trickplay.bs"
@@ -117,20 +118,28 @@ sub onConfigChanged()
   ' Calculate thumbs per tile for velocity calculations
   m.thumbsPerTile = m.config.tileWidth * m.config.tileHeight
 
-  ' Configure preloader poster for low memory devices
-  ' Must be done after config is loaded so we know tile dimensions
-  if m.isLowMemoryDevice
-    fullTileWidth = m.config.tileWidth * m.config.width
-    fullTileHeight = m.config.tileHeight * m.config.height
-    m.preloaderPoster.loadWidth = fullTileWidth / 2
-    m.preloaderPoster.loadHeight = fullTileHeight / 2
-    m.preloaderPoster.loadDisplayMode = "limitSize"
-    m.log.info("Low memory device detected - using reduced texture size", "loadWidth", fullTileWidth / 2, "loadHeight", fullTileHeight / 2)
-  end if
+  if m.isLowMemoryDevice then limitSheetSize()
 
   ' Start early tile caching immediately when config is available
   ' This ensures tiles are downloading before user starts scrubbing
   performEarlyCaching()
+end sub
+
+' Low memory devices: load every sheet at a size that fits in their texture memory (about 50 MB).
+' The preloader and the visible posters get the same limits, so they share one texture.
+sub limitSheetSize()
+  side = trickplay.lowMemorySheetSide(m.config.tileWidth * m.config.width, m.config.tileHeight * m.config.height)
+  ratio = imagePixels.ratio(m.global.device.uiResolution)
+  limits = {
+    loadWidth: imagePixels.toUnits(side, ratio[0]),
+    loadHeight: imagePixels.toUnits(side, ratio[1]),
+    loadDisplayMode: "limitSize"
+  }
+  m.preloaderPoster.setFields(limits)
+  for each poster in m.posterArray
+    poster.setFields(limits)
+  end for
+  m.log.info("Low memory device: sheets load at a reduced size", "longest side in pixels", side)
 end sub
 
 ' Calculates display dimensions for thumbnails based on actual aspect ratio from trickplay metadata
@@ -683,14 +692,6 @@ sub updateSinglePoster(posterIndex as integer, thumbnailIndex as integer)
   ' Calculate full tile dimensions (source image size before display scaling)
   fullTileWidth = m.config.tileWidth * m.config.width
   fullTileHeight = m.config.tileHeight * m.config.height
-
-  ' Low memory devices: load texture at half size to fit in limited texture memory (~50MB)
-  ' Roku scales the smaller texture to fill poster.width/height, reducing quality but enabling display
-  if m.isLowMemoryDevice
-    poster.loadWidth = fullTileWidth / 2
-    poster.loadHeight = fullTileHeight / 2
-    poster.loadDisplayMode = "limitSize"
-  end if
 
   ' Set poster to scaled full tile size for display
   poster.width = fullTileWidth * scaleX

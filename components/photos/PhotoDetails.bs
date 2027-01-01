@@ -93,7 +93,8 @@ sub onItemContentChanged()
   ' item itself can still be invalid when itemsNode has neither children nor an id.
   uri = ""
   if isValid(item) and isValidAndNotEmpty(item.Id)
-    uri = ImageURL(item.Id, "Primary", { maxHeight: 1080, maxWidth: 1920 })
+    uiResolution = m.global.device.uiResolution
+    uri = ImageURL(item.Id, "Primary", { maxHeight: uiResolution[1], maxWidth: uiResolution[0] })
   end if
   showPhoto(uri)
 end sub

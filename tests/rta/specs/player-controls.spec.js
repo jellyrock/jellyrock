@@ -20,7 +20,7 @@ import {
   tokenHeader,
 } from '../lib/jellyfin.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
-import { fieldFrom, Key, press, see } from '../lib/verbs.js';
+import { fieldFrom, Key, press, read, see } from '../lib/verbs.js';
 
 // How far from where it aimed a seek may land
 const LANDING_SECONDS = 5;
@@ -172,10 +172,15 @@ it("a film's logo shows, a scrub plays from the time picked, and leaving keeps t
     drawn: '#osd.#videoLogo.sceneBoundingRect()',
   });
   expect(logo, "the film's own logo").toContain(`/Items/${film.Id}/Images/Logo`);
-  // One layout unit to a pixel of the file, whatever size the Roku draws the screen at
+  // One screen pixel to a pixel of the file, so it is never stretched, within its 500x300 space
   const file = await sharp(await (await fetch(logo)).arrayBuffer()).metadata();
-  expect(Math.abs(drawn.width - file.width), `${drawn.width} wide`).toBeLessThanOrEqual(1);
-  expect(Math.abs(drawn.height - file.height), `${drawn.height} tall`).toBeLessThanOrEqual(1);
+  const { screen } = await read({ screen: 'device.uiResolution' }, { from: 'global' });
+  const wide = (file.width * 1920) / screen[0];
+  const tall = (file.height * 1080) / screen[1];
+  expect(Math.abs(drawn.width - wide), `${drawn.width} wide`).toBeLessThanOrEqual(1);
+  expect(Math.abs(drawn.height - tall), `${drawn.height} tall`).toBeLessThanOrEqual(1);
+  expect(drawn.width, 'no wider than its space').toBeLessThanOrEqual(501);
+  expect(drawn.height, 'no taller than its space').toBeLessThanOrEqual(301);
   await press(Key.Back, { causes: videoPlayer.osdIs(film.Id, false), label: 'the controls gone' });
 
   // Far enough in to step back from, and for the server to keep a place

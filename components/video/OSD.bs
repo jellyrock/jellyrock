@@ -4,7 +4,6 @@ import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/dialogs.bs"
-import "pkg:/source/utils/imagePixels.bs"
 import "pkg:/source/utils/liveTv.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/overhangRow.bs"
@@ -20,11 +19,9 @@ sub init()
   m.inactivityTimer = m.top.findNode("inactivityTimer")
   m.endsAtTime = m.top.findNode("endsAtTime")
   m.videoLogo = m.top.findNode("videoLogo")
-  ' The server is asked for a logo no larger than imageSize.LOGO_OSD, and the Poster draws it at
-  ' its own size, which keeps it at the top left of the safe zone. Don't set width/height on the
-  ' Poster: that forces a fixed layout box and centers the image. Roku enlarges an image drawn
-  ' at its own size below 1080p, so the scale undoes that.
-  m.videoLogo.scale = imagePixels.ratio(m.global.device.uiResolution)
+  ' The server is asked for a logo that fills at most imageSize.LOGO_OSD on this screen, and the
+  ' Poster draws the file pixel for pixel, so it is never stretched. Don't set width/height on
+  ' the Poster: that forces a fixed layout box and centers the image.
   m.videoTitle = m.top.findNode("videoTitle")
   m.videoSubtitleGroup = m.top.findNode("videoSubtitleGroup")
   m.top.findNode("endsAtText").text = translate(translationKeys.LabelEndsAt)
