@@ -13,31 +13,25 @@
   sees: An album's page with a row of its photos
   page: photos
   fixture: [photo-album]
-  screens:
-    owed: No registry screen opens a photo album
+  screens: [photoAlbum]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta:
-    owed: Tests start a slideshow from the page but do not check the row
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: photo-page
   sees: A photo's page with its size, camera, year and album
-  page:
-    owed: photos does not mention the page
+  page: photos
   fixture: [photo-camera-details]
-  screens:
-    owed: No registry screen opens a photo's page
+  screens: [photoPage]
   unit:
     owed: Specs cover its rows and not these facts
-  rta:
-    owed: Tests open the page but do not check these facts
+  rta: [tests/rta/specs/screens.spec.js]
 
 - id: photo-viewer
   sees: Look at a photo full screen, with Left and Right moving through an album's photos
   page: photos
   fixture: [photo-library]
   components: [PhotoDetails]
-  screens:
-    owed: No registry screen shows a photo full screen
+  screens: [photoViewer]
   unit: [tests/source/integration/playbackStart.spec.bs]
   rta: [tests/rta/specs/in-screen-action-waits.spec.js]
 

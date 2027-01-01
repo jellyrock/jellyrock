@@ -122,6 +122,7 @@ import {
   resolveProgramsQuery,
 } from './lib/fixture-contract.js';
 import { albumToPlay, backdropOwner, lyricsOf, songWithLyrics } from './lib/music.js';
+import { albumWithMostPhotos, photoFacts, photosOf, photoWithCamera } from './lib/photos.js';
 import { homeProgressBars } from './lib/progress-bars.js';
 import { toSeconds } from './lib/screens/playback.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
@@ -155,6 +156,9 @@ import {
   navSeriesDetails,
   navMusicDetail,
   navAlbumDetails,
+  navPhotoAlbum,
+  navPhotoPage,
+  navPhotoViewer,
   navPlaylistDetails,
   navPersonDetails,
   navDeleteQuestion,
@@ -740,6 +744,43 @@ async function assertSongLyrics(ctx) {
       lyrics: lyrics.length,
       behind,
     });
+}
+
+/** `photoAlbum`: how many photos the album has, and all of them in its row, in order. */
+async function assertPhotoAlbum(ctx) {
+  const [id, count, row] = await getActiveVals([
+    '#extrasGrid.parentId',
+    '#photoCount.text',
+    '#extrasGrid.rowItemFocused',
+  ]);
+  const photos = await photosOf(ctx.session, id);
+  if (count !== `${photos.length} Photos`) await mismatch("the album's page", { id, count });
+  return assertListing(
+    'the Photos row',
+    `#extrasGrid.content.${row[0]}`,
+    photos.map(({ Id }) => Id),
+  );
+}
+
+/** `photoPage`: the photo's size, camera, year and album. */
+async function assertPhotoPage(ctx) {
+  const facts = photoFacts(await photoWithCamera(ctx.session));
+  const labels = Object.keys(facts);
+  const shown = await getActiveVals(labels.map((label) => `#${label}.text`));
+  if (labels.some((label, i) => shown[i] !== facts[label]))
+    await mismatch("the photo's page", { shown, facts });
+}
+
+/** `photoViewer`: that photo, with nothing else over it. */
+async function assertPhotoViewer(ctx) {
+  const photo = await photoWithCamera(ctx.session);
+  const [uri, message, overhang] = await getActiveVals([
+    '#photo.uri',
+    '#background.opacity',
+    'isOverhangVisible',
+  ]);
+  if (!uri?.includes(`/Items/${photo.Id}/Images/`) || message !== 0 || overhang !== false)
+    await mismatch('the photo viewer', { uri, message, overhang });
 }
 
 /**
@@ -1336,6 +1377,18 @@ const itemsIn = (collectionType, type) => ({
 export const PHOTOS_PRESENT = {
   probe: itemsIn('homevideos', 'Photo').probe,
   reason: 'no photo in the home videos and photos library',
+};
+
+/** An album must have photos. */
+const PHOTO_ALBUM = {
+  probe: async (ctx) => (await albumWithMostPhotos(ctx.session)) !== null,
+  reason: 'no photo album on the server has a photo',
+};
+
+/** A photo in an album must name its camera. */
+const PHOTO_WITH_CAMERA = {
+  probe: async (ctx) => (await photoWithCamera(ctx.session)) !== null,
+  reason: 'no photo in an album on the server names its camera',
 };
 
 /** The home videos library must have a folder with a video in it. */
@@ -2075,6 +2128,24 @@ export const SCREENS = [
     caption: 'Photos library',
     requires: PHOTOS_PRESENT,
     assert: assertGridListing(),
+  }),
+  vw('photoAlbum', navPhotoAlbum, 'homevideos', '', {
+    group: 'photos',
+    caption: "A photo album's page",
+    requires: PHOTO_ALBUM,
+    assert: assertPhotoAlbum,
+  }),
+  vw('photoPage', navPhotoPage, 'homevideos', '', {
+    group: 'photos',
+    caption: "A photo's page",
+    requires: PHOTO_WITH_CAMERA,
+    assert: assertPhotoPage,
+  }),
+  vw('photoViewer', navPhotoViewer, 'homevideos', '', {
+    group: 'photos',
+    caption: 'A photo on the whole screen',
+    requires: PHOTO_WITH_CAMERA,
+    assert: assertPhotoViewer,
   }),
   vw('homeVideosLibrary', navHomeVideoFolder, 'homevideos', '', {
     group: 'home-videos',

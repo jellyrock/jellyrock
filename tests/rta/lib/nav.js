@@ -32,6 +32,7 @@ import {
 } from './detail-content.js';
 import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
 import { albumToPlay, songWithLyrics } from './music.js';
+import { albumWithMostPhotos, photoWithCamera } from './photos.js';
 import {
   channels,
   seriesOnNow,
@@ -1655,6 +1656,7 @@ const FIRST_TILE_DETAIL_TYPES = Object.freeze({
   music: ['MusicAlbum', 'MusicArtist'],
   playlist: ['Playlist'],
   collection: ['BoxSet'],
+  photoAlbum: ['PhotoAlbum'],
   channel: ['TvChannel'],
 });
 
@@ -2061,6 +2063,34 @@ export async function navSeasonsRow(ctx) {
 export async function navEpisodesRow(ctx) {
   await navSeasonDetails(ctx);
   await showDetailRow('Episodes');
+}
+
+/** Photo library -> the album with the most photos -> its Photos row. */
+export async function navPhotoAlbum(ctx) {
+  const { album } = await albumWithMostPhotos(ctx.session);
+  await navLibrary('homevideos')(ctx);
+  await openFirstGridTileDetail('photoAlbum', { itemId: album.Id });
+  await showDetailRow('Photos');
+}
+
+/** Photo library -> the album of a photo that names its camera -> that photo's page. */
+export async function navPhotoPage(ctx) {
+  const photo = await photoWithCamera(ctx.session);
+  await navLibrary('homevideos')(ctx);
+  await openFirstGridTileDetail('photoAlbum', { itemId: photo.AlbumId });
+  await openChildDetailByRowType('Photo', { itemId: photo.Id });
+}
+
+/** The page of a photo -> **View** -> the photo on the whole screen. */
+export async function navPhotoViewer(ctx) {
+  await navPhotoPage(ctx);
+  await focusDetailButton('viewPhotoButton');
+  await press(ecp.Key.Ok);
+  await waitFor('#photo.loadStatus', (status) => status === 'ready', {
+    label: 'the photo drawn',
+    timeout: 30000,
+    read: getActiveVal,
+  });
 }
 
 /** Collections library -> its first collection's detail. */
