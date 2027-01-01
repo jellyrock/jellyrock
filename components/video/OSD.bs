@@ -1,4 +1,3 @@
-import "pkg:/source/constants/imageSize.bs"
 import "pkg:/source/logging/Logger.bs"
 import "pkg:/source/syncplay/syncPlayHooks.bs"
 import "pkg:/source/translationKeys.bs"
@@ -21,14 +20,10 @@ sub init()
   m.inactivityTimer = m.top.findNode("inactivityTimer")
   m.endsAtTime = m.top.findNode("endsAtTime")
   m.videoLogo = m.top.findNode("videoLogo")
-  ' loadWidth/loadHeight bound texture memory to imageSize.LOGO_OSD with AR preserved
-  ' (Roku treats them as a bounding box, not independent axes). noScale renders at the loaded
-  ' size so the Poster auto-sizes to its content, keeping top-left alignment in the safe zone.
-  ' Don't set width/height on the Poster node: that forces a fixed layout box and centers the image.
-  osdLogoSize = imageSize.LOGO_OSD
-  m.videoLogo.loadWidth = osdLogoSize.width
-  m.videoLogo.loadHeight = osdLogoSize.height
-  ' The image draws at its own size, which Roku enlarges below 1080p
+  ' The server is asked for a logo no larger than imageSize.LOGO_OSD, and the Poster draws it at
+  ' its own size, which keeps it at the top left of the safe zone. Don't set width/height on the
+  ' Poster: that forces a fixed layout box and centers the image. Roku enlarges an image drawn
+  ' at its own size below 1080p, so the scale undoes that.
   m.videoLogo.scale = imagePixels.ratio(m.global.device.uiResolution)
   m.videoTitle = m.top.findNode("videoTitle")
   m.videoSubtitleGroup = m.top.findNode("videoSubtitleGroup")

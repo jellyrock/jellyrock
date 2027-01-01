@@ -47,6 +47,30 @@ namespace tests
       end for
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("loadedSize()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("gives a server picture's size in its file's own pixels")
+    function _()
+      poster = { uri: "http://192.168.1.50:8096/Items/1/Images/Primary", bitmapWidth: 565.5, bitmapHeight: 801 }
+      m.assertEqual(imagePixels.loadedSize(poster, m.hd), [377, 534])
+      poster.bitmapWidth = 377
+      poster.bitmapHeight = 534
+      m.assertEqual(imagePixels.loadedSize(poster, [1920, 1080]), [377, 534])
+    end function
+
+    @it("leaves one of the app's own pictures as Roku reports it")
+    function _()
+      poster = { uri: "pkg:/images/icons/play_$$RES$$.png", bitmapWidth: 63.0, bitmapHeight: 63.0 }
+      m.assertEqual(imagePixels.loadedSize(poster, m.hd), [63, 63])
+    end function
+
+    @it("gives no size before a picture has loaded")
+    function _()
+      m.assertEqual(imagePixels.loadedSize({ uri: "", bitmapWidth: 0, bitmapHeight: 0 }, m.hd), [0, 0])
+    end function
+
   end class
 
 end namespace

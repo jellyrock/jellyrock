@@ -4230,9 +4230,8 @@ sub onLogoLoadStatusChanged()
     ' drawn in it (scaleToFit keeps the aspect). Otherwise it is placed from the bitmap.
     placement = m.logoBox
     if not m.logoBoxKnown or not isValid(placement)
-      ' A placeholder has a file for each screen size, so its reported size is already right.
-      pixels = isPlaceholder ? [1.0, 1.0] : imagePixels.ratio(m.global.device.uiResolution)
-      placement = logoBoxFor(imagePixels.fromUnits(m.itemLogo.bitmapWidth, pixels[0]), imagePixels.fromUnits(m.itemLogo.bitmapHeight, pixels[1]))
+      loaded = imagePixels.loadedSize(m.itemLogo, m.global.device.uiResolution)
+      placement = logoBoxFor(loaded[0], loaded[1])
     end if
 
     if isValid(placement)
