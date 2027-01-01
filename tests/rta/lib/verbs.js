@@ -475,6 +475,6 @@ export async function type(text, { into, shows, timeout, label } = {}) {
 }
 
 /** Wait for the screen's own readiness signal (content, not images). */
-export function settled(screen, opts) {
+export function settled(screen, opts = undefined) {
   return screen.settled(opts);
 }

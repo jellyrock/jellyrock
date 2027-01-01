@@ -3855,6 +3855,16 @@ The music player shows each song from the item `AudioStream()` reads when it loa
 
 Ruled out: asking for the song again when the queue's copy has no backdrop (one more request for every song whose artist has none), and building the address from the artist's id (a 404 when there is no picture, and a changed picture stays cached with no tag). Library, search and Home still read lists, so they wait for a fix in Jellyfin.
 
+## decision-id: helper-arguments-counted-by-lint
+
+**date**: 2026-12-31
+**status**: accepted
+**related-files**: `scripts/lint/eslint-rules/imported-call-arguments.js`, `eslint.config.js`
+
+A call to a function imported from another file of this repo must pass every argument the function requires, and a local ESLint rule (`jellyrock-calls/imported-call-arguments`) checks it. A parameter that may be left out has a default where the function is written. JavaScript accepts a call with too few arguments, so when `introFor()` gained `session` (#1780), the one caller that was missed loaded and linted, and only the nightly of 2026-12-31 found it. An ESLint rule shows the mistake in the editor and needs no new script or workflow.
+
+Ruled out: TypeScript's `checkJs`, the usual answer. It takes the parameters of an undocumented JavaScript function as optional, so on the commit that failed it reported 1,075 other errors and not this call (measured 2026-12-31, `strict` off). Also ruled out: only a written rule to run every case of an edited spec, which depends on someone following it. The rule does not check a method, such as `itemDetails.settled()`, because the syntax does not say which function runs. Look at TypeScript again if the helpers get documented types for another reason.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

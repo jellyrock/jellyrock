@@ -207,7 +207,7 @@ export function classifyResolution(id, flatTree) {
  * It does spend budget, on purpose: a device answering nothing would otherwise
  * retry a census on every audited read for the whole file.
  */
-export async function auditSceneResolution(keyPath, options) {
+export async function auditSceneResolution(keyPath, options = undefined) {
   return auditSceneResolutions([keyPath], options);
 }
 

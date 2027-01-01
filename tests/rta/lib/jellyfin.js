@@ -502,7 +502,7 @@ function getBufferUntimed(urlStr, headers) {
  * hashed, not raw, because a LAN address is the device's own business and this string
  * is sent to a third-party server.
  */
-export function sessionDeviceId(role, deviceKey) {
+export function sessionDeviceId(role, deviceKey = undefined) {
   const disc =
     deviceKey ||
     process.env.RTA_DEVICE_KEY ||
@@ -656,7 +656,7 @@ export async function findMovie(session, movieName, { parentId } = {}) {
  * The movie used by movieDetails + osd (RTA_CONFIG.heroMovie), scoped to the movies
  * library the grid actually shows. See `findMovie` for why the scope matters.
  */
-export const getHero = (session, parentId) =>
+export const getHero = (session, parentId = undefined) =>
   findMovie(session, RTA_CONFIG.heroMovie, { parentId });
 
 /**

@@ -904,7 +904,7 @@ export function splitWorkload(measurement, fields = {}) {
  * 0028 names: `measure.js` claims the device at import, so a rule that lives there has
  * no gate under it.
  */
-export function unitFor(key, measurement) {
+export function unitFor(key, measurement = undefined) {
   if (measurement?.workload?.includes(key)) return '';
   if (measurement?.counts?.includes(key)) return '';
   return /Us$/.test(key) ? 'µs' : 'ms';
