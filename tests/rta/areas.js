@@ -116,6 +116,11 @@ export const RTA_AREAS = [
     specs: ['audio-seek', 'mixed-playlist', 'music-pages', 'music-player', 'playback-start'],
   },
   {
+    name: 'Photos',
+    roots: ['components/photos/'],
+    specs: ['in-screen-action-waits', 'photos'],
+  },
+  {
     name: 'SyncPlay',
     roots: ['components/syncplay/', 'source/syncplay/'],
     specs: syncPlay,

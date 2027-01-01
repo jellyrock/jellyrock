@@ -52,8 +52,7 @@
     none: A slide looks the same as a single photo
   unit:
     owed: No spec covers how the slideshow advances or pauses
-  rta:
-    owed: No test checks that a slideshow moves to the next photo or pauses
+  rta: [tests/rta/specs/photos.spec.js]
 
 - id: photo-random-order
   sees: Show an album's photos in random order
@@ -66,5 +65,4 @@
     none: A slide looks the same in any order
   unit:
     owed: No spec covers the random order
-  rta:
-    owed: No test shuffles an album
+  rta: [tests/rta/specs/photos.spec.js]

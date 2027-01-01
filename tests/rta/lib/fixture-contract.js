@@ -103,6 +103,11 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
     "Instant Mix on an album's page plays the server's mix",
     "Instant Mix on a song's page plays the server's mix, that song first",
   ],
+  'tests/rta/specs/photos.spec.js': [
+    "Slideshow shows an album in its page's order, and moves on by itself",
+    'Right and Left change the photo and the slideshow goes on, until Play pauses it',
+    'Shuffle shows every photo of an album once, in another order',
+  ],
   'tests/rta/specs/player-lists.spec.js': [
     'the chapter list checks the chapter playing now, and a pick plays from its start',
     'a film starts on its main audio track, never the commentary, and a pick plays the one picked',

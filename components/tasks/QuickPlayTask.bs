@@ -21,6 +21,7 @@ import "pkg:/source/utils/quickplayOutcome.bs"
 '   seriesCount (integer) - optional, for folder series vs movie heuristic
 '   channelId (string)    - optional, for program-to-channel redirect
 '   seasonId (string)     - optional, for season Play All
+'   isRandom (boolean)    - optional, for a photo album: show it in random order
 '
 ' Output AA fields:
 '   action (string)       - "queue", "photo", or "trailer"
@@ -373,11 +374,13 @@ sub doPlaylist(input as object, items as object)
   end if
 end sub
 
+' An album's photos, in the order its page lists them (LoadExtrasRowsTask, "photoAlbumItems") or
+' in one random order, which the viewer then walks, so Shuffle shows no photo twice.
 sub doPhotoAlbum(input as object, items as object)
   data = m.reader.json(GetApi().BuildGetItemsByQueryRequest({
     "parentId": input.id,
     "includeItemTypes": "Photo",
-    "sortBy": "Random",
+    "sortBy": input.isRandom = true ? "Random" : "SortName",
     "Recursive": true
   }), "qp_photoAlbum")
   if isValid(data) and isValidAndNotEmpty(data.items)
@@ -424,6 +427,7 @@ function doFolder(input as object) as dynamic
   else if folderType = "photoalbum"
     paramArray["parentId"] = input.id
     paramArray["includeItemTypes"] = "Photo"
+    paramArray["sortBy"] = "SortName"
     paramArray.delete("videoTypes")
     paramArray.delete("Recursive")
   else

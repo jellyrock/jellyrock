@@ -27,10 +27,6 @@ sub init()
   m.isPrerollActive = m.global.user.settings.playbackCinemaMode
   m.position = 0
   m.shuffleEnabled = false
-  ' PhotoAlbum shuffle launches a random slideshow; the shuffle button sets this before
-  ' launchQuickPlayAction so onQuickPlayTaskOutput's photo branch
-  ' knows to randomize. Defaults false (a plain photoalbum item-tap is sequential).
-  m.photoAlbumShuffleMode = false
   ' The video the viewer explicitly picked for this queue (versionPick.preferenceFor), carried
   ' to the items the queue arrives at. Belongs to the queue, so a new queue starts without one.
   m.versionPreference = invalid
@@ -398,15 +394,13 @@ sub onQuickPlayTaskOutput(msg as object)
   else if output.action = "photo"
     ' Route the slideshow to the /photo view. QueueManager has no router chain, so signal via
     ' m.global.photoLaunchRequest
-    ' (JRScene navigates with this AA as route context). isRandom comes from the shuffle-mode flag
-    ' launchPhotoAlbum set; reset it after use.
+    ' (JRScene navigates with this AA as route context). The items are already in the order to
+    ' show them in (QuickPlayTask.doPhotoAlbum).
     m.global.photoLaunchRequest = {
       itemsArray: output.items,
       itemIndex: 0,
-      isSlideshow: true,
-      isRandom: m.photoAlbumShuffleMode = true
+      isSlideshow: true
     }
-    m.photoAlbumShuffleMode = false
     ' The start stays open until the viewer that mounts takes it (PhotoDetails).
   else if output.action = "trailer"
     if isValid(output.items[0]) and isValidAndNotEmpty(output.items[0].id)
@@ -498,15 +492,13 @@ sub onShuffleItemsLoaded(msg as object)
   end if
 end sub
 
-' Launch a PhotoAlbum slideshow. isRandom = true is the Shuffle button (random slideshow);
-' false is the Slideshow button (sequential). Sets the shuffle
-' mode the onQuickPlayTaskOutput photo branch reads, then runs the loadPhotoAlbum task.
+' Launch a PhotoAlbum slideshow. isRandom = true is the Shuffle button (one random order);
+' false is the Slideshow button (the order of the album's page).
 sub launchPhotoAlbum(isRandom as boolean, id as string)
-  m.photoAlbumShuffleMode = isRandom
   ' A slideshow opens the viewer the way a song opens the player: PhotoDetails takes the start.
   ' It replaces a start still pending, whose queue build runQuickPlayAction is about to stop.
   beginPlaybackStart("")
-  runQuickPlayAction({ action: "loadPhotoAlbum", id: id })
+  runQuickPlayAction({ action: "loadPhotoAlbum", id: id, isRandom: isRandom })
 end sub
 
 ' Return isPrerollActive status

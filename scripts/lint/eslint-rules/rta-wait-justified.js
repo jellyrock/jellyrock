@@ -561,6 +561,13 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // asks for a range many seconds wide, longer than any tick. Read against AudioPlayerView.bs
   // 2026-12-31.
   '#positionTimestamp.text',
+  // The photo in the photo viewer. `showPhoto()` writes it when the viewer moves to a photo, which
+  // then stays for a whole slide of the slideshow or until a key. Read against PhotoDetails.bs
+  // 2026-12-31.
+  '#photo.uri',
+  // The photo viewer's message. Only Play writes it, and nothing clears it, so it holds until the
+  // next Play. Terminal. Read against PhotoDetails.bs 2026-12-31.
+  '#status.text',
   // The music player's shuffle button. `shuffleClicked()` writes it on a press or a voice command,
   // and it holds until the next one. Terminal. Read against AudioPlayerView.bs 2026-12-31.
   '#shuffle.isButtonSelected',
