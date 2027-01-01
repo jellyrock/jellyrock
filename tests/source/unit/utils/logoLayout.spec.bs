@@ -44,6 +44,40 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("wasShrunkPastSpace()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("is true only for a file that fills a request smaller than its space")
+    @params(149, 224, 333, 224, true)
+    @params(333, 187, 333, 224, true)
+    @params(320, 200, 333, 224, false)
+    @params(224, 336, 500, 336, false)
+    function _(width, height, askedWidth, askedHeight, expected)
+      request = { asked: { width: askedWidth, height: askedHeight }, space: { width: 500, height: 336 } }
+      m.assertEqual(wasShrunkPastSpace({ width: width, height: height }, request), expected)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("grownToSpace()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("gives a large original the size it has from a full request")
+    @params(1000, 1500)
+    @params(1000, 1000)
+    @params(1920, 1080)
+    function _(width, height)
+      full = serverFitSize(width, height, 500, 336)
+      grown = grownToSpace(serverFitSize(width, height, 333, 224), { width: 500, height: 336 })
+      m.assertTrue(abs(grown.width - full.width) <= 1)
+      m.assertTrue(abs(grown.height - full.height) <= 1)
+    end function
+
+    @it("leaves a file with no size alone")
+    function _()
+      m.assertEqual(grownToSpace({ width: 0, height: 0 }, { width: 500, height: 336 }), { width: 0, height: 0 })
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("logoDisplaySize()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
