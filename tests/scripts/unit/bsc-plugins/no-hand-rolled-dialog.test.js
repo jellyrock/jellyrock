@@ -101,7 +101,7 @@ describe('no-hand-rolled-dialog', () => {
           'components/ui/button/TextButton.xml': `<?xml version="1.0" encoding="utf-8"?>
             <component name="TextButton" extends="Group">
               <children>
-                <Poster id="background" uri="pkg:/images/9patch/filled-rounded.9.png" />
+                <Poster id="background" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" />
               </children>
             </component>`,
         }),
@@ -114,7 +114,7 @@ describe('no-hand-rolled-dialog', () => {
           'components/ui/toast/Toast.xml': `<?xml version="1.0" encoding="utf-8"?>
             <component name="Toast" extends="Group">
               <children>
-                <Poster id="toastBackground" uri="pkg:/images/9patch/filled-rounded.9.png" />
+                <Poster id="toastBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" />
               </children>
             </component>`,
         }),
@@ -127,7 +127,7 @@ describe('no-hand-rolled-dialog', () => {
           'components/ui/dropdown/JRDropdown.xml': `<?xml version="1.0" encoding="utf-8"?>
             <component name="JRDropdown" extends="Group">
               <children>
-                <Poster id="edge" uri="pkg:/images/9patch/border-3px.9.png" />
+                <Poster id="edge" uri="pkg:/images/9patch/border-3px_$$RES$$.9.png" />
               </children>
             </component>`,
         }),

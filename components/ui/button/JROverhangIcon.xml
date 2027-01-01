@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component name="JROverhangIcon" extends="Group">
   <children>
-    <Poster id="buttonBackground" uri="pkg:/images/9patch/filled-rounded.9.png" visible="false" />
-    <Poster id="buttonBorder" uri="pkg:/images/9patch/border-6px.9.png" visible="false" />
+    <Poster id="buttonBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" visible="false" />
+    <Poster id="buttonBorder" uri="pkg:/images/9patch/border-6px_$$RES$$.9.png" visible="false" />
     <Poster id="buttonIcon" width="42" height="42" loadWidth="42" loadHeight="42" loadDisplayMode="limitSize" />
     <Poster id="badge" uri="pkg:/images/icons/circle_$$RES$$.png" loadDisplayMode="limitSize" visible="false" />
   </children>

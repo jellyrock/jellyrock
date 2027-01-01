@@ -26,8 +26,8 @@ sub applyListFocusChrome(list as object)
   ' 6px, not 3px: the border-weight convention encodes interaction state, and a
   ' focus indicator is the definitive "you can act on this". See the border-weight
   ' section in components/CLAUDE.md.
-  list.focusBitmapUri = "pkg:/images/9patch/border-6px.9.png"
+  list.focusBitmapUri = "pkg:/images/9patch/border-6px_$$RES$$.9.png"
   list.focusBitmapBlendColor = constants.colorPrimary
-  list.focusFootprintBitmapUri = "pkg:/images/9patch/filled-rounded.9.png"
+  list.focusFootprintBitmapUri = "pkg:/images/9patch/filled-rounded_$$RES$$.9.png"
   list.focusFootprintBlendColor = constants.colorBackgroundSecondary
 end sub

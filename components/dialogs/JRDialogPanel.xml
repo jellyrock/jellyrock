@@ -27,8 +27,8 @@
     <!-- The panel and its edge, so the card reads as elevated against any backdrop.
          border-3px is the STATIC panel-edge weight; 6px is reserved for focusable
          things (see the border-weight convention in components/CLAUDE.md). -->
-    <Poster id="panelBackground" uri="pkg:/images/9patch/filled-rounded.9.png" />
-    <Poster id="panelBorder" uri="pkg:/images/9patch/border-3px.9.png" />
+    <Poster id="panelBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" />
+    <Poster id="panelBorder" uri="pkg:/images/9patch/border-3px_$$RES$$.9.png" />
 
     <!-- Title, and the short accent rule that belongs to it. Both hidden when the
          dialog has no title. -->

@@ -861,7 +861,7 @@ sub loadProgramDetails(programId as string, channelIndex as integer, programInde
     ' Roku TimeGrid). Must be set here because the ReplaceChild below swaps the lightweight
     ' schedule item for this fully-loaded node, so the indicator must be carried over.
     if isValidAndNotEmpty(node.timerId)
-      node.hdsmalliconurl = "pkg:/images/red.png"
+      node.hdsmalliconurl = "pkg:/images/icons/recordingDot_$$RES$$.png"
     else
       node.hdsmalliconurl = ""
     end if

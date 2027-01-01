@@ -393,6 +393,61 @@ describe('icons-build', () => {
     expect(stderr).toMatch(/failed to render broken\.svg/);
   });
 
+  describe('9-patch borders', () => {
+    const BORDER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" fill="none" stroke="#FFFFFF" stroke-width="6"/></svg>`;
+
+    async function renderBorder() {
+      dir = setupTree({ svgs: { 'play.svg': SQUARE_SVG } });
+      mkdirSync(join(dir, 'resources', '9patch'), { recursive: true });
+      writeFileSync(join(dir, 'resources', '9patch', 'ring.svg'), BORDER_SVG);
+      expect(spawnScript(SCRIPT, [dir]).exitCode).toBe(0);
+      const read = async (res) => {
+        const { data, info } = await sharp(join(dir, 'images', '9patch', `ring_${res}.9.png`))
+          .ensureAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true });
+        const alpha = (x, y) => data[(y * info.width + x) * 4 + 3];
+        return { width: info.width, height: info.height, data, alpha };
+      };
+      return { fhd: await read('fhd'), hd: await read('hd') };
+    }
+
+    it('draws the edge two thirds as thick for 720p', async () => {
+      const { fhd, hd } = await renderBorder();
+      const edge = ({ width, alpha }) => {
+        const row = Array.from({ length: width }, (_, x) => alpha(x, width / 2));
+        return row.slice(1, width / 2).filter((a) => a === 255).length;
+      };
+      expect([fhd.width, edge(fhd)]).toEqual([26, 6]);
+      expect([hd.width, edge(hd)]).toEqual([18, 4]);
+    });
+
+    it('marks the same middle stretch on the top and left, in black, and nothing else', async () => {
+      for (const { width, height, data, alpha } of Object.values(await renderBorder())) {
+        const middle = [-2, -1, 0, 1].map((i) => width / 2 + i);
+        const marked = (length, at) =>
+          Array.from({ length }, (_, i) => i).filter((i) => at(i) !== 0);
+        expect(marked(width, (x) => alpha(x, 0))).toEqual(middle);
+        expect(marked(height, (y) => alpha(0, y))).toEqual(middle);
+        expect(marked(width, (x) => alpha(x, height - 1))).toEqual([]);
+        expect(marked(height, (y) => alpha(width - 1, y))).toEqual([]);
+        expect([...data.slice(middle[0] * 4, middle[0] * 4 + 4)]).toEqual([0, 0, 0, 255]);
+      }
+    });
+  });
+
+  // Roku shows nothing, and logs nothing, for a picture whose file is missing.
+  it('the manifest names only resolutions that have files', () => {
+    const line = readFileSync('manifest', 'utf8').match(/^uri_resolution_autosub=(.*)$/m)[1];
+    const [token, ...resolutions] = line.split(',');
+    expect(token).toBe('$$RES$$');
+    expect(resolutions).toHaveLength(3);
+    for (const res of resolutions) {
+      expect(existsSync(`images/icons/play_${res}.png`), res).toBe(true);
+      expect(existsSync(`images/9patch/border-6px_${res}.9.png`), res).toBe(true);
+    }
+  });
+
   it('reports zero-work when resources/icons/ is empty', () => {
     dir = setupTree({});
     const { exitCode, stdout } = spawnScript(SCRIPT, [dir]);

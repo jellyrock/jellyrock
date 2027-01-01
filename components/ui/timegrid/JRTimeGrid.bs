@@ -13,14 +13,15 @@ sub init()
   m.top.loadingDataText = translate(translationKeys.LabelLoading)
   m.top.channelNoDataText = translate(translationKeys.LabelLoading)
   m.top.showPastTimeScreen = true
-  m.top.focusBitmapUri = "pkg:/images/9patch/border-6px.9.png"
+  m.top.focusBitmapUri = "pkg:/images/9patch/border-6px_$$RES$$.9.png"
   m.top.focusBitmapBlendColor = constants.colorPrimary
   m.top.iconFocusedColor = "#ff0000"
 
   m.top.pastTimeScreenBlendColor = constants.colorTextDisabled
   m.top.currentTimeIndicatorColor = constants.colorPrimary
 
-  m.top.nowBarWidth = 12
+  m.top.nowBarBitmapUri = "pkg:/images/icons/nowLine_$$RES$$.png"
+  m.top.nowBarWidth = 3
   m.top.timeLabelColor = constants.colorTextSecondary
   m.top.nowBarBlendColor = constants.colorSecondary
   m.top.channelInfoTextColor = constants.colorTextSecondary

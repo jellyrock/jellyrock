@@ -76,6 +76,7 @@ related-files:
   - scripts/roku-devices.js
   - .github/workflows/roku-hardware-sync.yml
   - resources/icons/
+  - resources/9patch/
   - resources/placeholders/
   - resources/placeholders/placeholders.json
   - scripts/lib/png-compare.js
@@ -108,7 +109,7 @@ related-files:
   - .prettierrc.json
   - .prettierignore
   - vitest.config.js
-last-reviewed: 2026-12-22
+last-reviewed: 2027-01-01
 ---
 
 # Build and tooling
@@ -457,14 +458,14 @@ The socket checks are in [remote-control.md](remote-control.md), the API floor c
 The `manifest` declares `ui_resolutions=fhd`: the app is laid out in 1920×1080 coordinates and the OS scales the frame to the device. It also declares:
 
 ```text
-uri_resolution_autosub=$$RES$$,sd,hd,fhd
+uri_resolution_autosub=$$RES$$,hd,hd,fhd
 ```
 
 At image-load time the OS replaces `$$RES$$` in an image URI with the string for the device's UI resolution. `pkg:/images/icons/play_$$RES$$.png` loads `play_fhd.png` on a 1080p UI and `play_hd.png` on a 720p UI.
 
 The substitution follows the device's UI resolution, not `ui_resolutions`. A 720p device loads the `_hd` assets and the OS decodes them at the output size, so the smaller assets render close to native today. This was checked on hardware on 2026-08-07 (#419's closing comment) through the debug console's `r2d2_bitmaps`.
 
-No `_sd` assets exist. Roku's manifest reference describes the third value as the SD replacement string and describes no fallback, so what an SD UI loads is unverified. See [`sd-resolution-native-support`](tech-debt.md#sd-resolution-native-support). The manifest's splash and channel-poster images use separate per-resolution keys and are not affected.
+The values are for an SD, HD and FHD screen, in that order. No `_sd` assets exist, so SD takes the `_hd` files: Roku's manifest reference describes no fallback for a missing file. How they look on an SD screen is unverified. See [`sd-resolution-native-support`](tech-debt.md#sd-resolution-native-support). The manifest's splash and channel-poster images use separate per-resolution keys and are not affected.
 
 ### Source layout
 
@@ -472,6 +473,7 @@ No `_sd` assets exist. Roku's manifest reference describes the third value as th
 - [`scripts/generate/icons-build.js`](../../scripts/generate/icons-build.js) renders `images/icons/<name>_fhd.png` and `<name>_hd.png` with [sharp](https://sharp.pixelplumbing.com/). The PNGs are committed.
 - `resources/icons/icons.json` overrides an icon's `sizeFhd` (the canvas, which is the Poster's width and height) and `glyphSize` (the visible glyph inside it). Both default to what the existing PNG measures ([README](../../resources/icons/README.md#glyph-density)).
 - `resources/placeholders/placeholders.json` drives a second pass: 256×256 placeholder glyphs in `images/placeholders/`. `JRPlaceholder` loads them through `getPlaceholderImagePath()` over a themed backdrop, so backgrounds are themed at runtime rather than baked into the PNG.
+- [`resources/9patch/`](../../resources/9patch/) holds the focus rings, borders and rounded panels, drawn at their 1080p size. The same script renders them to `images/9patch/<name>_fhd.9.png` and `<name>_hd.9.png` and adds the stretch marks. Roku stretches the middle of a 9-patch and never scales its corners or edges, so one file for both resolutions draws them 1.5 times too thick at 720p.
 - A glyph used both outlined and filled commits `<name>.svg` and `<name>_filled.svg`. The icon pass skips `_filled.svg` files, which only placeholders use.
 
 ### Pipeline contract
@@ -484,7 +486,7 @@ No `_sd` assets exist. Roku's manifest reference describes the third value as th
 
 Write mode leaves a pixel-identical file alone, so a rebuild on one machine does not rewrite every asset for the next contributor. `icons:build -- --force` rewrites them all, which is how you adopt a newer encoder on purpose. `gradients:build` has the same flag for the same reason.
 
-The pre-push hook regenerates icons as an auto-fix when an icon or placeholder source, `icons-build.js` or `png-compare.js` changes, then runs the check.
+The pre-push hook regenerates icons as an auto-fix when an icon, 9-patch or placeholder source, `icons-build.js` or `png-compare.js` changes, then runs the check.
 
 ### Gradients and hardware data
 

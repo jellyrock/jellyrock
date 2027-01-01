@@ -54,6 +54,8 @@ jobs:
           # The icon + placeholder source and output trees are here because
           # icons-build.test.js asserts the COMMITTED PNGs still match the
           # generator, exactly as gradient-assets.test.js does for the ramps.
+          # The manifest is here because the same test checks that each
+          # resolution it names has files.
           # This is icons:check's only CI home: `vitest / vitest` is a required
           # context, so wiring the gate here makes it block a merge on the day
           # it lands, with no branch-protection change. package-lock.json (above)
@@ -84,7 +86,7 @@ jobs:
           # The feature-catalog schemas are here because feature-catalog.test.js reads them,
           # the PR template because pr-body-check.test.js does, and the picture list because
           # pr-pictures.test.js does.
-          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$|^docs/dev/feature-catalog/(exempt-)?schema\.json$|^\.github/pull_request_template\.md$|^docs/screenshots\.json$'
+          pattern: '^scripts/|^tests/scripts/|^\.github/workflows/|^tests/rta/|^docs/architecture/rta-harness\.md$|^images/gradients/|^resources/icons/|^images/icons/|^resources/9patch/|^images/9patch/|^manifest$|^resources/placeholders/|^images/placeholders/|^vitest(\.rta)?\.config\.js$|^package(-lock)?\.json$|^\.lintstagedrc\.cjs$|^\.spellcheckerrc\.ya?ml$|^dictionary(-sentence-final)?\.txt$|^eslint\.config\.js$|^tests/source/|^bsconfig[^/]*\.json$|\.(spec|test)\.[^./]+$|^docs/dev/feature-catalog/(exempt-)?schema\.json$|^\.github/pull_request_template\.md$|^docs/screenshots\.json$'
           force: ${{ inputs.force }}
       - id: app
         if: steps.detect.outputs.relevant != 'true'

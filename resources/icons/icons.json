@@ -41,5 +41,7 @@
   "shuffle": { "sizeFhd": 63, "glyphSize": 46 },
   "tv": { "sizeFhd": 63, "glyphSize": 44 },
   "videoFile": { "sizeFhd": 63, "glyphSize": 54 },
-  "warning": { "sizeFhd": 63, "glyphSize": 58 }
+  "warning": { "sizeFhd": 63, "glyphSize": 58 },
+  "recordingDot": { "sizeFhd": 52, "glyphSize": 42 },
+  "nowLine": { "sizeFhd": 3, "glyphSize": 3 }
 }

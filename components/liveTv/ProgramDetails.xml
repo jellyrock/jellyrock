@@ -18,11 +18,11 @@
 
           <LayoutGroup id="episodeDetailsGroup" layoutDirection="horiz" itemSpacings="[10]">
             <Group id="isLive">
-              <Poster id="isLiveBackground" uri="pkg:/images/9patch/filled-rounded.9.png" blendColor="#FF0000" />
+              <Poster id="isLiveBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" blendColor="#FF0000" />
               <LabelPrimarySmallest id="isLiveText" text="" translation="[8,4]" isBold="true" />
             </Group>
             <Group id="isRepeat">
-              <Poster id="isRepeatBackground" uri="pkg:/images/9patch/filled-rounded.9.png" blendColor="#009688" />
+              <Poster id="isRepeatBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" blendColor="#009688" />
               <LabelPrimarySmallest id="isRepeatText" text="" translation="[8,4]" isBold="true" />
             </Group>
             <LabelPrimarySmall id="episodeNumber" />

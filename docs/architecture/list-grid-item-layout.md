@@ -45,7 +45,7 @@ A `MarkupList` with an `itemComponentName` still draws its own focus indicator. 
 
 > **`drawFocusFeedback` defaults to `true`.** Turning it off means the list draws no indicator, so the row has to. A per-row indicator can only switch on and off, while the list's own indicator glides between rows. That difference is what reads as lag.
 
-The subtitle panel used to set `drawFocusFeedback="false"`, and each row toggled a `filled-rounded.9.png` and `border-6px.9.png` pair. Those are the same two images and the same two theme colors `applyListFocusChrome()` already applies: identical pixels, no animation, two extra posters per row and a second copy of the focus styling.
+The subtitle panel used to set `drawFocusFeedback="false"`, and each row toggled a `filled-rounded` and `border-6px` pair. Those are the same two images and the same two theme colors `applyListFocusChrome()` already applies: identical pixels, no animation, two extra posters per row and a second copy of the focus styling.
 
 **Use [`applyListFocusChrome(list)`](../../source/utils/listTheme.bs)** and leave `drawFocusFeedback` alone. Three things follow, all measured on a Stick 4K:
 
