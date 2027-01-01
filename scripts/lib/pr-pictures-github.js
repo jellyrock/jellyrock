@@ -8,7 +8,7 @@ import { STATUS_CONTEXT, canShowOnScreen, findComment, statusFor } from './pr-pi
 export const APP_REPO = 'jellyrock/jellyrock';
 
 /** Runs gh and returns its stdout; `input` goes in on stdin. Throws when gh fails. */
-export function gh(args, input) {
+export function gh(args, input = undefined) {
   return execFileSync('gh', args, {
     encoding: 'utf8',
     input,

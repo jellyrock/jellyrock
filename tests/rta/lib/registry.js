@@ -519,7 +519,7 @@ function clearSnapshotFile(restoredFile) {
  * from: a caller reporting "the previous run never restored this device" has to
  * name the path it actually found, not the one it would write.
  */
-export function readSnapshotFile(file) {
+export function readSnapshotFile(file = undefined) {
   const found =
     !file && process.env.RTA_STATE_ROOT
       ? findSnapshot(deviceHost())

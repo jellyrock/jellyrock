@@ -229,7 +229,7 @@ export function coldSamples(record) {
  * say) would still resolve: the same fallback `measure.js` uses when it prints a
  * series summary.
  */
-export function buildArm(label, records, selector, field) {
+export function buildArm(label, records, selector, field = undefined) {
   const { series, excluded, nonSampleOutcomes } = selectSeries(records, selector);
   const primary = field || series[0]?.primary || null;
   const samples = [];

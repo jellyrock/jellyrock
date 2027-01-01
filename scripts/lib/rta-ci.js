@@ -479,7 +479,7 @@ export function writeCiReport(file, report) {
 }
 
 /** The verified report, or null when the file is not exactly what the projection writes. */
-export function readCiReport(file, identity, options) {
+export function readCiReport(file, identity, options = undefined) {
   try {
     if (!fs.lstatSync(file).isFile()) return null;
     const raw = fs.readFileSync(file, 'utf8');
@@ -497,7 +497,7 @@ export function readCiReport(file, identity, options) {
   return null;
 }
 
-export function readCiVerdict(file, identity, options) {
+export function readCiVerdict(file, identity, options = undefined) {
   return readCiReport(file, identity, options)?.verdict ?? 'unverified';
 }
 

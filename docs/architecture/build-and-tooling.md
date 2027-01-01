@@ -548,10 +548,11 @@ The rule modules sit in two namespaces, chosen by scope:
 - `jellyrock-rta/*` covers `tests/rta/**` and `scripts/capture-screenshots.js`. `wait-justified` and `sleep-budgeted` are inventories: a per-file count that ratchets, because some instances must be argued for. `home-list-resolved` lets the Home row list ids appear only in `tests/rta/lib/home-list.js`.
 - A core `no-restricted-imports` block for `tests/rta/specs/**/*.spec.js` bans the transport, `relaunch`, `lib/registry.js`, `steps.js` and `nav.js` in a spec or a probe ([ADR 0069](../adr/0069-rta-verbs-and-screen-objects.md)). It replaced an exact per-spec allowance once every spec reached 0.
 - `jellyrock-tests/*` covers test files repo-wide. `ordering-asserts-presence` requires an ordering assertion over `indexOf` or `findIndex` to assert its operands were found, since `-1` sorts before every real index. It has no budget and no escape hatch, because compliance always costs one line.
+- `jellyrock-calls/imported-call-arguments` covers every ES module. It fails a call to a function imported from this repo that leaves out a required argument, which JavaScript accepts and TypeScript's `checkJs` does not report. A parameter that may be left out has a default where the function is written. It cannot check a method, a call with a spread, or a function from a `.cjs` file.
 
 A rule with no escape hatch is reasonable only when compliance is free; otherwise it needs the inventory shape. All the `jellyrock-rta` rules share one `files:` block, because a flat config replaces a rule's options rather than merging them.
 
-Both shapes ride `lint:js`, which already has a CI home, so they need no new script or workflow. Prefer them over a new `scripts/lint/` checker unless the rule reasons across files. A legitimate exception disables the rule on its line, with a reason.
+Both shapes ride `lint:js`, which already has a CI home, so they need no new script or workflow. Prefer them over a new `scripts/lint/` checker unless the rule reasons across the whole repo; `imported-call-arguments` reads only the files the linted one imports. A legitimate exception disables the rule on its line, with a reason.
 
 ### Prettier and Vitest
 
