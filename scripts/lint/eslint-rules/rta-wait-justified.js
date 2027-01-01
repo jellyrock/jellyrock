@@ -561,6 +561,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // asks for a range many seconds wide, longer than any tick. Read against AudioPlayerView.bs
   // 2026-12-31.
   '#positionTimestamp.text',
+  // Whether the photo viewer has drawn its photo. Roku's Poster sets `ready` once the picture is
+  // in, and it holds until the address changes, which takes a slide or a key. Read 2026-12-31
+  // against PhotoDetails.bs.
+  '#photo.loadStatus',
   // The photo in the photo viewer. `showPhoto()` writes it when the viewer moves to a photo, which
   // then stays for a whole slide of the slideshow or until a key. Read against PhotoDetails.bs
   // 2026-12-31.

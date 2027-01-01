@@ -6,8 +6,9 @@
  */
 import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
-import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
+import { authenticate } from '../lib/jellyfin.js';
 import { deepLink } from '../lib/launch.js';
+import { albumWithMostPhotos } from '../lib/photos.js';
 import { home, itemDetails, photoViewer } from '../lib/screens/index.js';
 import { Key, press, see } from '../lib/verbs.js';
 
@@ -22,22 +23,12 @@ let session;
 let album;
 let photos;
 
-const itemsOf = async (query) =>
-  (
-    await getJson(
-      `${session.serverUrl}/Items?userId=${session.userId}&recursive=true&sortBy=SortName&${query}`,
-      tokenHeader(session.token),
-    )
-  ).Items;
-
 beforeAll(async () => {
   session = await authenticate(RTA_CONFIG.server);
-  for (const found of await itemsOf('includeItemTypes=PhotoAlbum')) {
-    photos = await itemsOf(`includeItemTypes=Photo&parentId=${found.Id}`);
-    album = found;
-    if (photos.length >= MIN_PHOTOS) return;
-  }
-  throw new Error(`photos setup: no album of ${MIN_PHOTOS} photos on ${RTA_CONFIG.server.url}`);
+  const found = await albumWithMostPhotos(session);
+  if (!(found?.photos.length >= MIN_PHOTOS))
+    throw new Error(`photos setup: no album of ${MIN_PHOTOS} photos on ${RTA_CONFIG.server.url}`);
+  ({ album, photos } = found);
 });
 
 const ids = (items) => items.map(({ Id }) => Id);
