@@ -21,14 +21,14 @@ function serverFitSize(width as integer, height as integer, maxWidth as integer,
   return { width: int(width * scale + 0.5), height: int(height * scale + 0.5) }
 end function
 
-' The size the logo is drawn at, from the size of the bitmap that loads.
+' The size the logo is drawn at, from the size of the image file, in pixels (imagePixels).
 '
 ' A small logo is scaled up to limits.minHeight, keeping aspect, unless that would make it
 ' wider than limits.maxWidth: maxWidth is a hard layout bound, minHeight only a target.
 ' When capHeight is set, a tall image is then scaled down to limits.maxHeight so it stays
 ' clear of the text rows above it.
-' @param {integer} width - the bitmap's width
-' @param {integer} height - the bitmap's height
+' @param {integer} width - the image file's width
+' @param {integer} height - the image file's height
 ' @param {object} limits - { minHeight, maxWidth, maxHeight }
 ' @param {boolean} capHeight - whether limits.maxHeight applies
 ' @return {object} { width, height }, or invalid when either side is unknown (0)

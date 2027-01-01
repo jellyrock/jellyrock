@@ -1,0 +1,30 @@
+import "pkg:/source/utils/misc.bs"
+
+' Converts between an image file's pixels and the app's 1080p layout units.
+'
+' The layout is 1920x1080 on every Roku, but an image file is measured in screen pixels. On a
+' Roku that draws at 720p, bitmapWidth reports a 500 pixel file as 750 units, and a Poster with
+' no size draws it that big. Use this for an image from the server. A $$RES$$ picture needs
+' nothing: its 720p file is smaller, so its reported size is already right.
+namespace imagePixels
+
+  ' File pixels per reported layout unit: 1 at 1080p, two thirds at 720p. Width and height are
+  ' apart because they differ at 480p.
+  ' @param {dynamic} uiResolution - m.global.device.uiResolution, [width, height]
+  ' @return {object} [widthRatio, heightRatio], in the shape a node's scale field takes
+  function ratio(uiResolution as dynamic) as object
+    if not isValidAndNotEmpty(uiResolution) or uiResolution.count() < 2 then return [1.0, 1.0]
+    if uiResolution[0] <= 0 or uiResolution[1] <= 0 then return [1.0, 1.0]
+    return [uiResolution[0] / 1920, uiResolution[1] / 1080]
+  end function
+
+  ' A length in layout units as whole file pixels. It turns a loaded image's reported size back
+  ' into the file's own, and a size wanted on screen into the size to ask the server for.
+  ' @param {float} units - a width with ratio()[0], or a height with ratio()[1]
+  ' @param {float} axisRatio - that side's ratio
+  ' @return {integer}
+  function fromUnits(units as float, axisRatio as float) as integer
+    return int(units * axisRatio + 0.5)
+  end function
+
+end namespace

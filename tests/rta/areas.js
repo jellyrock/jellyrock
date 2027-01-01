@@ -142,6 +142,7 @@ export const RTA_AREAS = [
     specs: [
       'backdrop-mode',
       'deeplink',
+      'details-artwork',
       'dialogs',
       'focus',
       'header-strip',

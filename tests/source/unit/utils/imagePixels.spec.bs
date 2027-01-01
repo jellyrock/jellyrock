@@ -1,0 +1,52 @@
+import "pkg:/source/utils/imagePixels.bs"
+
+namespace tests
+
+  @suite("imagePixels.bs")
+  class ImagePixelsTests extends tests.BaseTestSuite
+
+    private hd = [1280, 720]
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("fromUnits() with ratio()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("leaves a size alone at 1080p")
+    function _()
+      ratio = imagePixels.ratio([1920, 1080])
+      m.assertEqual(imagePixels.fromUnits(418, ratio[0]), 418)
+      m.assertEqual(imagePixels.fromUnits(534, ratio[1]), 534)
+    end function
+
+    @it("turns the size Roku reports at 720p back into the file's own")
+    function _()
+      ' Measured 2026-12-31: a 377x534 poster reports 565.5x801 on a 720p Stick.
+      ratio = imagePixels.ratio(m.hd)
+      m.assertEqual(imagePixels.fromUnits(565.5, ratio[0]), 377)
+      m.assertEqual(imagePixels.fromUnits(801, ratio[1]), 534)
+    end function
+
+    @it("gives the pixels to ask for so a picture fills a size on screen")
+    function _()
+      m.assertEqual(imagePixels.fromUnits(60, imagePixels.ratio(m.hd)[1]), 40)
+    end function
+
+    @it("converts width and height apart at 480p, whose pixels are not square")
+    function _()
+      ratio = imagePixels.ratio([720, 480])
+      m.assertEqual(imagePixels.fromUnits(1920, ratio[0]), 720)
+      m.assertEqual(imagePixels.fromUnits(1080, ratio[1]), 480)
+    end function
+
+    @it("changes nothing when the screen's size is unknown")
+    function _()
+      for each unknown in [invalid, [], [1280], [0, 0]]
+        ratio = imagePixels.ratio(unknown)
+        m.assertEqual(ratio[0], 1.0)
+        m.assertEqual(ratio[1], 1.0)
+      end for
+    end function
+
+  end class
+
+end namespace
