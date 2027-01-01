@@ -31,7 +31,7 @@ import {
   showWithMostSeasons,
 } from './detail-content.js';
 import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
-import { albumToPlay } from './music.js';
+import { albumToPlay, songWithLyrics } from './music.js';
 import {
   channels,
   seriesOnNow,
@@ -1794,6 +1794,16 @@ export async function navMusicDetail(ctx) {
 }
 
 /**
+ * Music library, on Albums -> the page of the album the music player's pictures play, or of the
+ * first album with a picture when the server has none to play.
+ */
+export async function navAlbumDetails(ctx) {
+  const itemId = (await albumToPlay(ctx.session))?.album.Id;
+  await navMusicLibrary(ctx);
+  await openFirstGridTileDetail('music', { withImage: true, itemId });
+}
+
+/**
  * Playlists library -> Playlist detail: the playlist `ctx.ownPlaylistId` names when the screen
  * made one, and the first tile otherwise.
  */
@@ -1924,9 +1934,36 @@ export async function focusDetailRow(wanted, { by = 'type' } = {}) {
   }
 }
 
+/** In the detail row with focus, move to tile `tile`, counted from 0. */
+const scrollDetailRow = (tile, label) =>
+  scrollFocus({
+    keyPath: '#extrasGrid.rowItemFocused',
+    select: (focused) => focused?.[1],
+    target: tile,
+    forwardKey: ecp.Key.Right,
+    backKey: ecp.Key.Left,
+    read: getActiveVal,
+    label,
+  });
+
+/** In the detail row with focus, move to the tile of `itemId`. */
+async function focusRowTile(itemId) {
+  const [row] = await getActiveVal('#extrasGrid.rowItemFocused');
+  const tiles = await readRowTiles(`#extrasGrid.content.${row}`, ['id']);
+  const tile = tiles.findIndex(({ id }) => id === itemId);
+  if (tile < 0) {
+    throw await diagnosedError(`the detail row has no tile for ${itemId}`, {
+      kind: FAILURE_KINDS.LISTING_MISMATCH,
+      label: `detail row tile ${itemId}`,
+      observed: { wanted: itemId, ids: tiles.map(({ id }) => id) },
+    });
+  }
+  await scrollDetailRow(tile, `detail row -> tile ${tile}`);
+}
+
 /**
  * From an ItemDetails screen, open the first tile of the detail row whose tiles are
- * of `tileType` -> that child's ItemDetails.
+ * of `tileType`, or the tile of `itemId` -> that child's ItemDetails.
  *
  * Loaded gate: focus landing on the child detail's button row.
  * (`#videoTitle` is not used: with the parent ItemDetails still in the scene tree,
@@ -1934,8 +1971,9 @@ export async function focusDetailRow(wanted, { by = 'type' } = {}) {
  * moves focus from the parent's `#extrasGrid` into the child's `#buttons`, which is
  * unambiguous.)
  */
-export async function openChildDetailByRowType(tileType) {
+export async function openChildDetailByRowType(tileType, { itemId } = {}) {
   await focusDetailRow(tileType);
+  if (itemId) await focusRowTile(itemId);
   // Read before the press: the child is an ItemDetails too, so only a load numbered above
   // the parent's counts as the child's.
   const parent = await readReadiness();
@@ -1982,10 +2020,18 @@ export async function navEpisodeDetails(ctx) {
   await openChildDetailByRowType('Episode');
 }
 
-/** MusicAlbum detail -> Songs row -> first song -> Audio detail. */
+/** Album details (`navAlbumDetails`) -> Songs row -> first song -> Audio detail. */
 export async function navAudioDetails(ctx) {
-  await navMusicDetail(ctx);
+  await navAlbumDetails(ctx);
   await openChildDetailByRowType('Audio');
+}
+
+/** Music library, on Albums -> the album of a song with lyrics -> that song's page. */
+export async function navSongLyrics(ctx) {
+  const song = await songWithLyrics(ctx.session);
+  await navMusicLibrary(ctx);
+  await openFirstGridTileDetail('music', { itemId: song.AlbumId });
+  await openChildDetailByRowType('Audio', { itemId: song.Id });
 }
 
 /** `extrasLayout.PANEL_OPEN_Y`: where the slide of the details rows and the subtitle panel ends. */
@@ -2492,15 +2538,7 @@ export function navFilmRow(need, title, { tile = 0 } = {}) {
   return async (ctx) => {
     await navFilmWith(ctx, need);
     await showDetailRow(title);
-    await scrollFocus({
-      keyPath: '#extrasGrid.rowItemFocused',
-      select: (focused) => focused?.[1],
-      target: tile,
-      forwardKey: ecp.Key.Right,
-      backKey: ecp.Key.Left,
-      read: getActiveVal,
-      label: `${title} row -> tile ${tile}`,
-    });
+    await scrollDetailRow(tile, `${title} row -> tile ${tile}`);
   };
 }
 

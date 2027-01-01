@@ -17,8 +17,7 @@
   fixture: [artist-with-two-albums, artist-on-another-album]
   screens: [musicArtistDetails]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta:
-    owed: No test checks the rows on an artist's page
+  rta: [tests/rta/specs/music-pages.spec.js]
 
 - id: album-page
   sees: An album's page with its songs and more albums by the artist
@@ -33,8 +32,7 @@
   page: music
   screens: [audioDetails]
   unit: [tests/source/unit/extras/extrasRows.spec.bs]
-  rta:
-    owed: No test checks the row of other songs on a song's page
+  rta: [tests/rta/specs/music-pages.spec.js]
 
 - id: go-to-album-or-artist
   sees: Open a song's album or an album's artist from its page
@@ -42,8 +40,7 @@
   screens: [audioDetails, musicAlbumDetails]
   unit:
     owed: No spec covers the buttons
-  rta:
-    owed: No test presses the buttons
+  rta: [tests/rta/specs/music-pages.spec.js]
 
 - id: song-lyrics
   sees: A song's lyrics on its page
@@ -52,11 +49,9 @@
   fixture: [lyrics]
   api: [supportsLyrics]
   dialogs: [full-text]
-  screens:
-    owed: audioDetails is not set up with a song that has lyrics
+  screens: [songLyrics]
   unit: [tests/source/unit/api/items-supportsLyrics.spec.bs]
-  rta:
-    owed: No test opens a song with lyrics
+  rta: [tests/rta/specs/music-pages.spec.js]
 
 - id: now-playing
   sees: Play a song, album or artist on a screen with the album art, song, artist and progress
@@ -81,8 +76,7 @@
   screens: [musicArtistDetails, musicAlbumDetails, audioDetails]
   unit:
     owed: No spec covers the mix
-  rta:
-    owed: No test presses Instant Mix on a page, only a link starts one
+  rta: [tests/rta/specs/music-pages.spec.js]
 
 - id: music-repeat
   sees: Repeat one song or the whole list in the music player

@@ -69,6 +69,8 @@ export const itemDetails = Object.freeze({
   title,
   /** The details screen is the active view. */
   shown: fieldIs('subtype()', (v) => v === 'ItemDetails'),
+  /** The page of the item `id` is the active view, whichever page was before it. */
+  pageOf: (id) => fieldIs('#extrasGrid.parentId', (shown) => shown === id),
   /** A channel's page, focus on its Watch button. */
   channelPage: focusIn('#watchChannelButton'),
   /**
@@ -118,6 +120,14 @@ export const itemDetails = Object.freeze({
     read({ type: '#extrasGrid.type', id: '#extrasGrid.parentId', title: '#videoTitle.text' }),
   /** The details screen has its rows, every row of the load at once. */
   hasRows: fieldIs('#extrasGrid.content.getChildCount()', (count) => count > 0),
+  /** The ids of every row's tiles, by the row's title. */
+  async rows() {
+    const row = '#extrasGrid.content';
+    const rows = await readRowTiles(row, ['title']);
+    const ids = [];
+    for (const i of rows.keys()) ids.push(await readRowTiles(`${row}.${i}`, ['id']));
+    return Object.fromEntries(rows.map(({ title }, i) => [title, ids[i].map(({ id }) => id)]));
+  },
   /** `fields` of each tile in the row at `rowIndex`, as one object per tile. */
   rowTiles: (rowIndex, fields) => readRowTiles(`#extrasGrid.content.${rowIndex}`, fields),
   /**
