@@ -446,7 +446,7 @@ let failureContext;
  *
  * Pass nothing to clear.
  */
-export function setFailureContext(context) {
+export function setFailureContext(context = undefined) {
   failureContext = context && Object.keys(context).length ? context : undefined;
 }
 

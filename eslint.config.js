@@ -21,6 +21,7 @@ import rtaWaitJustified from './scripts/lint/eslint-rules/rta-wait-justified.js'
 import rtaSleepBudgeted from './scripts/lint/eslint-rules/rta-sleep-budgeted.js';
 import rtaHomeListResolved from './scripts/lint/eslint-rules/rta-home-list-resolved.js';
 import orderingAssertsPresence from './scripts/lint/eslint-rules/ordering-asserts-presence.js';
+import importedCallArguments from './scripts/lint/eslint-rules/imported-call-arguments.js';
 
 /** The message every old-style import in an RTA spec gets. */
 const SPEC_USES_VERBS =
@@ -335,6 +336,18 @@ export default [
     },
     rules: {
       'jellyrock-tests/ordering-asserts-presence': 'error',
+    },
+  },
+
+  // Every ES module. JavaScript accepts a call with too few arguments, so a caller missed when a
+  // helper gains a parameter fails only when it runs, which for a device test is the nightly.
+  {
+    files: ['**/*.{js,mjs}'],
+    plugins: {
+      'jellyrock-calls': { rules: { 'imported-call-arguments': importedCallArguments } },
+    },
+    rules: {
+      'jellyrock-calls/imported-call-arguments': 'error',
     },
   },
 

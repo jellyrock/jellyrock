@@ -83,7 +83,7 @@ export function homeListLedger(listId) {
  * @param {string} suffix the keyPath BELOW the list, for example `content.getChildCount()`
  * @returns {string[]} candidate keyPaths, aligned with `HOME_ROW_LIST_IDS`
  */
-export function homeListKeyPaths(suffix) {
+export function homeListKeyPaths(suffix = undefined) {
   return HOME_ROW_LIST_IDS.map((id) => (suffix ? `${id}.${suffix}` : id));
 }
 

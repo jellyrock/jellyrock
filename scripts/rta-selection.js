@@ -107,7 +107,7 @@ export function validateMap(cwd, map = RTA_AREAS) {
   return { specs, areas };
 }
 
-export function selectSpecs(cwd, changed, map) {
+export function selectSpecs(cwd, changed, map = undefined) {
   let inventory;
   try {
     inventory = validateMap(cwd, map);
