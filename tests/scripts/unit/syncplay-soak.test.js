@@ -3,20 +3,25 @@ import { describe, expect, it } from 'vitest';
 
 import {
   analyzeFolder,
+  analyzeLines,
   analyzeRun,
   defaultRecordName,
   attemptStep,
+  hostRecord,
   outFolderRefusal,
   outFolderTrackedRefusal,
   pairOptions,
   pairRefusal,
   parseConsole,
   parseStepsFile,
+  runMakeup,
   runOptions,
+  serverIdentity,
   settledReading,
   shouldRunBranch,
   sleepUnless,
   signInRefusal,
+  unlikeWarnings,
 } from '../../../scripts/syncplay-soak.js';
 
 const sample = path.join(import.meta.dirname, 'fixtures/syncplay-soak/sample');
@@ -244,5 +249,140 @@ describe('analyze', () => {
     const rec = '{"step":"seek","to":"playing","outcome":"ok","end":{"drift":0}}\n';
     expect(analyzeRun('r', rec, '', ['cpu-hog: yes'])).toMatch(/marks: cpu-hog: yes$/);
     expect(analyzeRun('r', rec, '', [])).toMatch(/marks: none$/);
+  });
+});
+
+describe('unlike runs', () => {
+  // Made-up ids: no real server's or film's.
+  const SERVER = { id: 'aaaaaaaa11112222', version: '12.4.0' };
+  const step = (name, film, playlistEntry) =>
+    JSON.stringify({ step: name, end: { readAs: film, itemId: playlistEntry } });
+  const record = (...lines) =>
+    `${['{"step":"reset"}', ...lines, '{"note":"not a step"}'].join('\n')}\n`;
+  const made = (name, over = {}) => ({
+    name,
+    steps: ['seek', 'pause'],
+    films: ['film-one', 'film-two'],
+    server: SERVER,
+    ...over,
+  });
+
+  it('reads the steps in order, the films by their library id and the server', () => {
+    const text = record(step('seek', 'film-two', 'p1'), step('pause', 'film-one', 'p2'));
+    expect(runMakeup(text, SERVER)).toEqual({
+      steps: ['seek', 'pause'],
+      films: ['film-one', 'film-two'],
+      server: SERVER,
+    });
+  });
+
+  it('reads a part the files do not hold as unknown', () => {
+    const text = record('{"step":"seek","end":{"itemId":"p1"}}');
+    expect(runMakeup(text, undefined)).toEqual({ steps: ['seek'], films: null, server: null });
+    expect(runMakeup(text, { id: 'aaaaaaaa11112222', version: null }).server).toBeNull();
+    expect(runMakeup(text, { id: null, version: '12.4.0' }).server).toBeNull();
+  });
+
+  it('keeps the id and the version of the sign-in, and nothing else of it', () => {
+    const session = {
+      serverUrl: 'http://192.168.1.50:8096',
+      serverName: 'a name',
+      token: 'a token',
+      serverId: SERVER.id,
+      serverVersion: SERVER.version,
+    };
+    expect(serverIdentity(session)).toEqual(SERVER);
+    expect(serverIdentity({ serverId: SERVER.id, serverVersion: '' })).toEqual({
+      id: SERVER.id,
+      version: null,
+    });
+  });
+
+  it('writes a host.json that analyze reads the server back from', () => {
+    const session = { serverUrl: 'http://192.168.1.50:8096', token: 'a token' };
+    const host = hostRecord({
+      label: 'a',
+      commit: 'c0ffee',
+      branch: 'main',
+      session: { ...session, serverId: SERVER.id, serverVersion: SERVER.version },
+      start: { phase: 'start' },
+      end: { phase: 'end' },
+      marks: [],
+    });
+    expect(Object.keys(host)).toEqual([
+      'label',
+      'commit',
+      'branch',
+      'server',
+      'start',
+      'end',
+      'marks',
+    ]);
+    expect(JSON.stringify(host)).not.toMatch(/192\.168|a token/);
+    const text = record(step('seek', 'film-one', 'p1'));
+    expect(runMakeup(text, JSON.parse(JSON.stringify(host)).server).server).toEqual(SERVER);
+  });
+
+  it('says nothing on two runs alike, or on one run alone', () => {
+    expect(unlikeWarnings([made('a'), made('b')])).toEqual([]);
+    expect(unlikeWarnings([made('a', { films: null, server: null })])).toEqual([]);
+  });
+
+  it('says nothing when only the playlist entries differ', () => {
+    const a = runMakeup(record(step('seek', 'film-one', 'p1')), SERVER);
+    const b = runMakeup(record(step('seek', 'film-one', 'p9')), SERVER);
+    expect(
+      unlikeWarnings([
+        { name: 'a', ...a },
+        { name: 'b', ...b },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('warns on other steps, and on the same steps in another order', () => {
+    expect(unlikeWarnings([made('a'), made('b', { steps: ['seek'] })])).toEqual([
+      'WARNING: not the same steps: a (2 steps) | b (1 steps)',
+    ]);
+    expect(unlikeWarnings([made('a'), made('b', { steps: ['pause', 'seek'] })])).toEqual([
+      'WARNING: not the same steps: a (2 steps) | b (2 steps)',
+    ]);
+  });
+
+  it('warns on other films, naming which runs share them', () => {
+    const other = { films: ['film-nine', 'film-two'] };
+    expect(unlikeWarnings([made('a'), made('b', other), made('c')])).toEqual([
+      'WARNING: not the same films: a, c (film-one and film-two) | b (film-nin and film-two)',
+    ]);
+  });
+
+  it('warns on another server, by its id or by its version', () => {
+    const upgraded = { server: { ...SERVER, version: '12.5.0' } };
+    expect(unlikeWarnings([made('a'), made('b', upgraded)])).toEqual([
+      'WARNING: not the same server: a (Jellyfin 12.4.0, id aaaaaaaa) | b (Jellyfin 12.5.0, id aaaaaaaa)',
+    ]);
+    const another = { server: { ...SERVER, id: 'bbbbbbbb33334444' } };
+    expect(unlikeWarnings([made('a'), made('b', another)])).toEqual([
+      'WARNING: not the same server: a (Jellyfin 12.4.0, id aaaaaaaa) | b (Jellyfin 12.4.0, id bbbbbbbb)',
+    ]);
+  });
+
+  it('reads a run with no server as unknown, never as the same', () => {
+    expect(unlikeWarnings([made('a'), made('b', { server: null })])).toEqual([
+      'WARNING: server unknown (not recorded) for: b',
+    ]);
+    expect(unlikeWarnings([made('a', { server: null }), made('b', { server: null })])).toEqual([
+      'WARNING: server unknown (not recorded) for: a, b',
+    ]);
+  });
+
+  it('prints the warnings after the rows, naming each run by its folder', () => {
+    const lines = analyzeLines([sample, sample]);
+    expect(lines).toHaveLength(5);
+    expect(lines[1]).toBe(analyzeFolder(sample));
+    expect(lines.slice(3)).toEqual([
+      `WARNING: films unknown (not recorded) for: ${sample}, ${sample}`,
+      `WARNING: server unknown (not recorded) for: ${sample}, ${sample}`,
+    ]);
+    expect(analyzeLines([sample])).toHaveLength(2);
   });
 });
