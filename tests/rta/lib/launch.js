@@ -27,6 +27,7 @@ import { crossesHourBoundary, runServerResetsHourly } from '../../../scripts/run
 
 /** Every `m.global` test hook the specs set. `launch.test.js` fails when a spec sets one not listed here. */
 export const RTA_HOOK_FIELDS = [
+  'rtaCloseSessionSocket',
   'rtaEmptyUserList',
   'rtaFailRequests',
   'rtaFailVideoLoads',
