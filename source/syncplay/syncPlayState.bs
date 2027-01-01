@@ -53,6 +53,13 @@ namespace syncPlayState
   ' @param nowMs - the device clock now
   function rejoinsAfterLoss(updateType as string, wasInGroup as boolean, leaveAsked as boolean, rejoinTimesMs as object, nowMs as longinteger) as boolean
     if updateType <> "NotInGroup" or not wasInGroup or leaveAsked then return false
+    return rejoinAllowed(rejoinTimesMs, nowMs)
+  end function
+
+  ' Whether one more rejoin fits inside REJOIN_LIMIT, whatever asks for it.
+  ' @param rejoinTimesMs - when earlier rejoins were asked, on the device clock
+  ' @param nowMs - the device clock now
+  function rejoinAllowed(rejoinTimesMs as object, nowMs as longinteger) as boolean
     recent = 0
     for each askedAtMs in rejoinTimesMs
       if nowMs - askedAtMs < REJOIN_WINDOW_MS then recent++
@@ -162,12 +169,39 @@ namespace syncPlayState
   ' mpv-shim and Streamyfin apply; web does not). `following` is not part of it: a halted member
   ' still tracks the group's state, and SyncPlayManager applies nothing while halted.
   function acceptsCommand(state as object, command as object) as boolean
+    if not isOfThisMembership(state, command) then return false
+    if command.command <> "Stop" and command.playlistItemId <> state.playingItemId then return false
+    return true
+  end function
+
+  ' How many commands in a row for a playlist item this member does not hold mean its queue is
+  ' stale (namesUnknownItem). Frames arrive in order, so the first already says a queue update
+  ' never came: the count is room for doubt, not a wait.
+  const STALE_QUEUE_COMMANDS = 3
+
+  ' Whether a command acceptsCommand set aside says this member's queue is stale: it is the
+  ' group's, as new as the queue this member holds, and names another playlist item. Only a
+  ' queue update that never arrived explains it. A member with no queue yet is left out: a join
+  ' is followed by its queue.
+  function namesUnknownItem(state as object, command as object) as boolean
+    if not isOfThisMembership(state, command) then return false
+    if command.command = "Stop" or state.playingItemId = "" then return false
+    return command.playlistItemId <> state.playingItemId
+  end function
+
+  ' Whether that many such commands in a row are enough to act on.
+  function queueIsStale(unknownItemCommands as integer) as boolean
+    return unknownItemCommands >= STALE_QUEUE_COMMANDS
+  end function
+
+  ' Whether a parsed command is this group's, emitted at or after the join and the playing
+  ' item's last change: everything acceptsCommand asks but the playlist item.
+  function isOfThisMembership(state as object, command as object) as boolean
     if not isValid(command) or command.kind <> "syncplaycommand" then return false
     if not state.inGroup then return false
     if isValidAndNotEmpty(command.groupId) and command.groupId <> state.groupId then return false
     if command.emittedAtMs < state.joinedAtMs then return false
     if command.emittedAtMs < state.playbackQueueAtMs then return false
-    if command.command <> "Stop" and command.playlistItemId <> state.playingItemId then return false
     return true
   end function
 

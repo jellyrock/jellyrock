@@ -3865,6 +3865,16 @@ A call to a function imported from another file of this repo must pass every arg
 
 Ruled out: TypeScript's `checkJs`, the usual answer. It takes the parameters of an undocumented JavaScript function as optional, so on the commit that failed it reported 1,075 other errors and not this call (measured 2026-12-31, `strict` off). Also ruled out: only a written rule to run every case of an edited spec, which depends on someone following it. The rule does not check a method, such as `itemDetails.settled()`, because the syntax does not say which function runs. Look at TypeScript again if the helpers get documented types for another reason.
 
+## decision-id: syncplay-stale-queue-rejoins
+
+**date**: 2026-12-31
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayState.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A member that missed the queue update for a new playing item holds a queue the group has left. Each command the group sends then names a playlist item the member does not hold, and `acceptsCommand()` sets it aside. After `STALE_QUEUE_COMMANDS` such commands in a row (`syncPlayState.namesUnknownItem()`) the member joins its group again, through the path a lost membership takes (`SyncPlayManager.onUnknownItemCommand()`, `rejoinGroup()`), inside the same limit on rejoins. With no rejoin left it leaves and is told. Measured 2026-12-31 on Jellyfin 12.4.0 with two scripted members: a group playing without the member answered its `Ready` with an `Unpause` naming the new item and no queue (three of three runs), and a Join by a member already in the group brought `GroupJoined` and the full queue (two runs).
+
+Ruled out: asking again, because a playing group never answers with the queue. A halt with the usual notice, because Resume with Group loads from the member's own stale queue (`loadGroupItem()`) and would halt again. Leaving the group and telling the viewer at once, because a rejoin mends it with nothing for the viewer to do. Acting on the first such command, though frames arrive in order and one already means an update was lost: three leaves room for doubt and costs a few seconds. Not run: the stale state in the app on a device, and a Join by an existing member on a server before 12.4.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
