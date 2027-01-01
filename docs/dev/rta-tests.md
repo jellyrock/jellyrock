@@ -706,6 +706,7 @@ The lock is for one Roku, so two runs can share a test server and its test accou
 
 - **Specs and screens that record:** `record-programs`, `recordings`, and the screens `homeActiveRecordings` and `recordingPage`. `record-programs` counts every timer added since it started, and deletes them all at its end, another run's included.
 - **Specs that play the same film.** Both runs read and put back one saved place, so a run can fail on the other's position, or leave the film at a place nobody stopped at. `mixed-playlist`, `player-controls`, `player-lists` and `player-messages` do this. The server's log shows which run reported which stop.
+- **Specs and screens that set favorites:** `guide-favorites`, `home-failure`, `library-tabs`, and every screen in `tests/rta/screens.js` with `HOME_BACKDROP_FIXTURE` or `FAVORITES_FIXTURE`, such as `home`. Each run sets the account's favorites and puts back what it found. So one run can clear the favorite another still needs, or leave the other's favorite set.
 - **`syncplay-menu` and `syncplay-web-member`.** `syncplay-menu` counts every group the server lists to know how many rows the menu shows, so another run's group changes its count. `syncplay-web-member` makes its group from the menu in jellyfin-web, under a name the spec cannot choose, and takes the first new group the server lists. The other SyncPlay specs name their group for the run (`uniqueGroupName()` in `tests/rta/lib/syncPlayFixture.js`) and can share a server.
 
 ### Hold the device across several commands
