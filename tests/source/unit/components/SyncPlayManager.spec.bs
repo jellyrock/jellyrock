@@ -492,7 +492,7 @@ namespace tests
       m.assertFalse(m.manager.inGroup)
       ' Ten more looks post nothing.
       count = posts.getChildCount()
-      sleep(1000)
+      sleep(300)
       m.assertEqual(posts.getChildCount(), count, "nothing more is posted")
       ' The next join is an ordinary one.
       m.answerJoin()
@@ -749,29 +749,29 @@ namespace tests
       m.enableServer()
     end sub
 
-    ' The repeating inbox check looks ten times as often, so a case need not wait out a
+    ' The repeating inbox check looks about thirty times as often, so a case need not wait out a
     ' rejoin's seconds: the manager counts looks, not time. A spec runs on the main thread, so
     ' the timer goes on firing on the render thread while a case sleeps.
     private sub quickenInboxLooks()
       timer = m.manager.findNode("inboxTimer")
-      timer.duration = 0.1
+      timer.duration = 0.03
       timer.control = "start"
     end sub
 
-    ' Whether that many posts went to a path within ten seconds.
+    ' Whether that many posts went to a path within four seconds.
     private function waitForPosts(posts as object, path as string, count as integer) as boolean
       for i = 1 to 200
         if m.postCount(posts, path) >= count then return true
-        sleep(50)
+        sleep(20)
       end for
       return false
     end function
 
-    ' Whether the manager raised a notice within ten seconds.
+    ' Whether the manager raised a notice within four seconds.
     private function waitForNotice() as boolean
       for i = 1 to 200
         if isValid(m.manager.notice) then return true
-        sleep(50)
+        sleep(20)
       end for
       return false
     end function
