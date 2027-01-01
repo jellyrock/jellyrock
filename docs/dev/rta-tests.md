@@ -634,11 +634,19 @@ Maintainers run `npm run screenshots:setup` once per machine. Then, on the pull 
 4. Run `npm run screenshots:pr -- publish`. It uploads the pictures and updates the list. Commit the list and push.
 5. Open the pull request, then run `npm run screenshots:pr -- comment`. With one already open, step 4 posts the comment itself.
 
-When nothing on screen changes, answer with the reason instead: `npm run screenshots:pr -- none --reason="Only a log line changes"`. When every Roku is busy, open the pull request, run `npm run screenshots:pr -- later --screens=home,osd`, and take the pictures with `--wait`.
+**When a reviewer could see a difference that the gallery doesn't show,** show it in the pull request alone. The gallery is taken at 1080p and holds one picture of each screen, so it misses a change at 720p, on one Roku model, or on a screen it doesn't have:
+
+1. Take the picture before and after: `npm run test:rta:capture` on `main` and then on the branch saves every screen in `out/rta-captures/`, on any Roku. Crop both the same way when the change is small.
+2. Look at each picture. They are public, so show nothing but the test server's own media and accounts.
+3. Run `npm run screenshots:pr -- show --title="Trickplay at 720p" --before=old.png --after=new.png`, once for each difference. Leave `--before` out for something new. The same title replaces a picture, and `--remove="Trickplay at 720p"` takes it out.
+
+It works beside gallery pictures too, in the same comment. These images go to one shared branch of `jellyrock/screenshots`, `pr-pictures`, in a folder for each pull request. Nothing merges or publishes them. Don't delete or rename a file there, because old comments link to it.
+
+When nobody could see a difference, answer with the reason instead: `npm run screenshots:pr -- none --reason="Only a log line changes"`. When every Roku is busy, open the pull request, run `npm run screenshots:pr -- later --screens=home,osd`, and take the pictures with `--wait`.
 
 **To take pictures for someone else's pull request,** read its code first, because the capture builds and runs it. Then `gh pr checkout <number>` and follow the same steps.
 
-**The `Pictures` status** on each pull request shows the answer: not answered, on the way, not needed and why, or ready. It never blocks a merge. A pull request that changes no app file has no such status. On a machine set up for pictures, `pr-body-check.js --body-file` also refuses a description while the branch has no answer.
+**The `Pictures` status** on each pull request shows the answer: not answered, on the way, not needed and why, shown in the comment, or ready. It never blocks a merge. A pull request that changes no app file has no such status. On a machine set up for pictures, `pr-body-check.js --body-file` also refuses a description while the branch has no answer.
 
 **Two pull requests that change the same picture** conflict in `docs/screenshots.json`. Merge `main` into the second one, keep `main`'s version of the list, then take its pictures again.
 

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { gitSafeEnv } from './_helpers/git-env.js';
 import { formatList, parseList } from '../../../scripts/lib/pr-pictures.js';
@@ -55,6 +56,11 @@ case "$1 $2" in
   "pr merge") git -C "$BARE" branch -f main "$(cat "$LOG.head")"; exit ;;
 esac
 case "$*" in
+  *"-X PUT"*contents/*)
+    if [ -e "$LOG.busy" ]; then rm "$LOG.busy"; echo 'gh: is at x but expected y (HTTP 409)' >&2; exit 1; fi
+    cat > "$LOG.up.$(basename "$4")" ;;
+  *contents/*)
+    name=$(basename "$2"); [ -e "$LOG.up.\${name%%\\?*}" ] || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; } ;;
   *statuses*) cat > "$LOG.status" ;;
   *"-X "*comments*) cat > "$LOG.comment"; echo '{"html_url":"https://github.com/c/1"}' ;;
   *issues/7/comments*)
@@ -239,6 +245,78 @@ describe('a pull request with pictures', () => {
     expect(synced.status).toBe(1);
     expect(synced.stderr).toContain('does not have the listed version of: en_US/home.webp');
     expect(live('en_US/home.webp')).toBe('home 1');
+  });
+});
+
+describe('a change the gallery does not show', () => {
+  const comment = () => JSON.parse(fs.readFileSync(`${s.log}.comment`, 'utf8')).body;
+  const show = (...args) => node('screenshots-pr.js', 'show', ...args);
+  const uploads = () => calls().match(/-X PUT \S+/g) ?? [];
+  let old;
+  let now;
+  beforeEach(async () => {
+    [old, now] = [path.join(root, 'old.png'), path.join(root, 'new.png')];
+    const flat = (background) =>
+      sharp({ create: { width: 8, height: 8, channels: 3, background } });
+    await flat('#000').png().toFile(old);
+    await flat('#fff').png().toFile(now);
+  });
+
+  it('is kept until the pull request is open, then uploaded once and shown', async () => {
+    const first = show('--title=Logo', `--before=${old}`, `--after=${now}`);
+    expect(first.stderr).toBe('');
+    expect(first.stdout).toContain('No pull request is open yet');
+    write(root, 'open', '');
+    expect(node('screenshots-pr.js', 'comment').stderr).toBe('');
+    expect(node('screenshots-pr.js', 'comment').status).toBe(0);
+    expect(uploads()).toHaveLength(2);
+
+    const [, name] = comment().match(/pr-pictures\/7\/(logo-after-[0-9a-f]{8}\.webp)/);
+    const sent = JSON.parse(fs.readFileSync(`${s.log}.up.${name}`, 'utf8'));
+    expect(sent).toMatchObject({
+      branch: 'pr-pictures',
+      message: 'Pictures for jellyrock/jellyrock#7',
+    });
+    const image = await sharp(Buffer.from(sent.content, 'base64')).metadata();
+    expect(image).toMatchObject({ format: 'webp', width: 8 });
+    expect(JSON.parse(fs.readFileSync(`${s.log}.status`, 'utf8')).state).toBe('success');
+    expect(git(s.app, 'status', '--porcelain')).toBe('');
+  });
+
+  it('tries an upload again when another one moved the branch', () => {
+    write(root, 'open', '');
+    write(root, 'log.busy', '');
+    const r = show('--title=Logo', `--after=${now}`);
+    expect(r.stderr).toBe('');
+    expect(uploads()).toHaveLength(2);
+    expect(comment()).toContain('### Logo');
+  });
+
+  it('stays beside gallery pictures, in either order', () => {
+    write(root, 'open', '');
+    expect(show('--title=Logo', `--after=${now}`).status).toBe(0);
+    take({ 'en_US/home.webp': 'home 2' });
+    publish();
+    expect(show('--title=Trickplay', `--after=${now}`).status).toBe(0);
+    for (const text of ['Merging this pull request publishes these', '### Logo', '### Trickplay'])
+      expect(comment()).toContain(text);
+    expect(comment()).toContain('"state":"ready"');
+  });
+
+  it('can be taken out again, but not when it is the whole answer', () => {
+    write(root, 'open', '');
+    show('--title=Logo', `--after=${now}`);
+    expect(show('--remove=Logo').status).toBe(1);
+    show('--title=Trickplay', `--after=${now}`);
+    expect(show('--remove=Logo').status).toBe(0);
+    expect(comment()).not.toContain('### Logo');
+    expect(show('--remove=Logo').stderr).toContain('No picture here is titled "Logo"');
+  });
+
+  it('is refused without a title, a picture or a file that exists', () => {
+    expect(show(`--after=${now}`).status).toBe(1);
+    expect(show('--title=Logo').status).toBe(1);
+    expect(show('--title=Logo', '--after=missing.png').stderr).toContain('no file missing.png');
   });
 });
 

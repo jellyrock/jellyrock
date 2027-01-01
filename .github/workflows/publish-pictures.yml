@@ -44,12 +44,14 @@ jobs:
           ref: main
           fetch-depth: 0 # the pull request is titled after the commit that last changed the list
           persist-credentials: false
-      # Every branch, since a merged pull request's pictures are on one of them.
+      # Every branch, since a merged pull request's pictures are on one of them. The images come
+      # only as they are needed: pr-pictures keeps some that are never published.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jellyrock/screenshots
           path: .screenshots
           fetch-depth: 0
+          filter: blob:none
           token: ${{ steps.app-token.outputs.token }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
