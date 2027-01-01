@@ -29,8 +29,8 @@ jobs:
           # it reads `<field onChange="...">`, so adding an onChange to a field the
           # codebehind already observes is a duplicate registration expressed
           # ENTIRELY in XML. `.husky/pre-push` has always triggered validate on
-          # `\.(bs|brs|xml)$|^bsconfig.*\.json$`; this job now matches that set
-          # exactly, and tests/scripts/unit/lint/brightscript-trigger-parity.test.js
+          # `\.(bs|brs|xml)$|^bsconfig.*\.json$|^images/`; this job now matches that set
+          # exactly (`picture-size` reads which image files exist), and tests/scripts/unit/lint/brightscript-trigger-parity.test.js
           # fails if the two drift apart again. Plus `scripts/bsc-plugins/` and
           # `scripts/lib/`: `npm run validate` loads every plugin, and the convention
           # plugins share `scripts/lib/bsc-rule.cjs`, so an edit to any of
@@ -44,7 +44,7 @@ jobs:
           # below. Each reads only .bs/.brs, so a PR that edits ONE OF THE CHECKS
           # rather than a source file would otherwise skip the job that runs it,
           # that is, the guard could be weakened by a change that never re-runs it.
-          pattern: '\.(brs|bs|xml)$|^bsconfig.*\.json$|^scripts/(bsc-plugins|lib)/|^\.promise-ratchet-baseline$|^\.dead-code-baseline\.json$|^scripts/lint/(promise-ratchet\.cjs|socket-auth-binding-check\.js|log-manager-init-check\.js|migration-versions-check\.js)$'
+          pattern: '\.(brs|bs|xml)$|^images/|^bsconfig.*\.json$|^scripts/(bsc-plugins|lib)/|^\.promise-ratchet-baseline$|^\.dead-code-baseline\.json$|^scripts/lint/(promise-ratchet\.cjs|socket-auth-binding-check\.js|log-manager-init-check\.js|migration-versions-check\.js)$'
           force: ${{ inputs.force }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.detect.outputs.relevant == 'true' || env.RELEASE_PR == 'true'

@@ -9,7 +9,6 @@
 
     <!-- HEADER LEFT -->
     <LayoutGroup id="videoLogoGroup" itemSpacings="[15]" layoutDirection="vert" translation="[96,54]">
-      <!-- loadWidth/loadHeight set from imageSize.LOGO_OSD in OSD.bs init() -->
       <Poster id="videoLogo" loadDisplayMode="noScale" />
     </LayoutGroup>
 

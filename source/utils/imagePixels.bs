@@ -5,7 +5,8 @@ import "pkg:/source/utils/misc.bs"
 ' The layout is 1920x1080 on every Roku, but an image file is measured in screen pixels. On a
 ' Roku that draws at 720p, bitmapWidth reports a 500 pixel file as 750 units, and a Poster with
 ' no size draws it that big. Use this for an image from the server. A $$RES$$ picture needs
-' nothing: its 720p file is smaller, so its reported size is already right.
+' nothing: its 720p file is smaller, so its reported size is already right. The picture-size
+' BSC plugin fails the build on a loaded size read anywhere else.
 namespace imagePixels
 
   ' File pixels per reported layout unit: 1 at 1080p, two thirds at 720p. Width and height are
@@ -25,6 +26,16 @@ namespace imagePixels
   ' @return {integer}
   function fromUnits(units as float, axisRatio as float) as integer
     return int(units * axisRatio + 0.5)
+  end function
+
+  ' The size of the picture a Poster has loaded: a server picture's in its file's own pixels,
+  ' and one of the app's as Roku reports it, which is already right.
+  ' @param {object} poster - a Poster whose loadStatus is "ready"
+  ' @param {dynamic} uiResolution - m.global.device.uiResolution, [width, height]
+  ' @return {object} [width, height], whole numbers
+  function loadedSize(poster as object, uiResolution as dynamic) as object
+    pixels = Left(poster.uri, 5) = "pkg:/" ? [1.0, 1.0] : ratio(uiResolution)
+    return [fromUnits(poster.bitmapWidth, pixels[0]), fromUnits(poster.bitmapHeight, pixels[1])]
   end function
 
 end namespace

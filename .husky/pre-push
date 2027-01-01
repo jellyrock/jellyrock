@@ -26,8 +26,8 @@
 #     node_modules or the applied patches differ from package-lock.json and
 #     patches/ (fix: npm ci).
 #   - npm run validate: when *.bs / *.brs / *.xml / bsconfig*.json /
-#     .dead-code-baseline.json changed (full BSC project compile; can't be
-#     file-scoped)
+#     .dead-code-baseline.json / images/ changed (full BSC project compile;
+#     can't be file-scoped)
 #   - npm run lint:bs: when *.bs / *.brs changed (bslint; needs full project
 #     context)
 #   - npm run lint:language-coverage: when its inputs changed
@@ -142,7 +142,7 @@ fi
 # ──────────────────────────────────────────────────────────────────────────
 # File-type detection
 # ──────────────────────────────────────────────────────────────────────────
-HAS_VALIDATE_TRIGGERS=$(echo "$CHANGED" | grep -qE '\.(bs|brs|xml)$|^bsconfig.*\.json$|^\.dead-code-baseline\.json$' && echo 1 || true)
+HAS_VALIDATE_TRIGGERS=$(echo "$CHANGED" | grep -qE '\.(bs|brs|xml)$|^bsconfig.*\.json$|^\.dead-code-baseline\.json$|^images/' && echo 1 || true)
 HAS_BS=$(echo "$CHANGED" | grep -qE '\.(bs|brs)$' && echo 1 || true)
 HAS_DEV_DOCS=$(echo "$CHANGED" | grep -qE '^docs/dev/.*\.md$' && echo 1 || true)
 TRANSLATION_TRIGGERS=$(echo "$CHANGED" | grep -E '^(source|components)/.*\.bs$|^locale/|^settings/settings\.json$' || true)

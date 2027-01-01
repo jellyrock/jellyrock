@@ -11,6 +11,7 @@
 
   <children>
     <!-- Hidden poster for texture preloading - warms GPU cache before visible posters need tile -->
+    <!-- ' bsc-disable-next-line picture-without-size: never drawn, it only loads a sheet into memory -->
     <Poster id="preloaderPoster" visible="false" />
 
     <Group id="posterGroup">
@@ -19,23 +20,23 @@
       <!-- Side thumbnails: 320x180 display, Center: 480x270 display -->
 
       <Group id="clipMinus2" clippingRect="[0, 0, 320, 180]" translation="[0, 45]">
-        <Poster id="posterMinus2" />
+        <Poster id="posterMinus2" width="320" height="180" />
       </Group>
 
       <Group id="clipMinus1" clippingRect="[0, 0, 320, 180]" translation="[330, 45]">
-        <Poster id="posterMinus1" />
+        <Poster id="posterMinus1" width="320" height="180" />
       </Group>
 
       <Group id="clipCenter" clippingRect="[0, 0, 480, 270]" translation="[660, 0]">
-        <Poster id="posterCenter" />
+        <Poster id="posterCenter" width="480" height="270" />
       </Group>
 
       <Group id="clipPlus1" clippingRect="[0, 0, 320, 180]" translation="[1150, 45]">
-        <Poster id="posterPlus1" />
+        <Poster id="posterPlus1" width="320" height="180" />
       </Group>
 
       <Group id="clipPlus2" clippingRect="[0, 0, 320, 180]" translation="[1480, 45]">
-        <Poster id="posterPlus2" />
+        <Poster id="posterPlus2" width="320" height="180" />
       </Group>
     </Group>
   </children>
