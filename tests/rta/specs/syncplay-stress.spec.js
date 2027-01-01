@@ -45,12 +45,13 @@ import { authenticate, authenticateForPush, commandChannelAvailable } from '../l
 import { failRequests } from '../lib/failRequests.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
 import {
-  listGroups,
   longMovieIds,
+  newGroup,
   serverDeviceName,
   syncPlay,
   syncPlayManager,
   transcodeVideoId,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { fieldIs, Key, press, see } from '../lib/verbs.js';
 import {
@@ -91,9 +92,8 @@ const MIX_LOAD_WINDOW_MS = 90000;
 const MIX_LOAD_STEPS = new Set(['item-step', 'halt-refollow']);
 const MIX_RECOVER_WINDOW_MS = 90000;
 const LOCALE = RTA_CONFIG.languages[0];
-// Every run uses this name and joins by it, so two runs on one server can put both Rokus in one
-// group, each driving the other. Give each run its own server.
-const GROUP_NAME = 'RTA stress party';
+// `npm run syncplay:probe` finds the group by this text, the start of its name.
+const GROUP_NAME = uniqueGroupName('RTA stress party');
 const GAP_MS = 300;
 const COMMAND_WINDOW_MS = 4000;
 const SETTLE_WINDOW_MS = 12000;
@@ -439,11 +439,8 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
     seedStarted = true;
     await home.arrive({ session, locale: LOCALE, label: 'syncplay-stress' });
 
-    await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+    const { GroupId: groupId } = await newGroup(member, GROUP_NAME);
     await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-    const groups = await listGroups(member);
-    const groupId = groups.find((g) => g.GroupName === GROUP_NAME)?.GroupId;
-    expect(groupId, 'the member created the group').toBeTruthy();
     await syncPlayManager.join(groupId);
     await see(
       fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),

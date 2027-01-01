@@ -33,10 +33,12 @@ import { home, overlayDialog, syncPlayMenu, videoPlayer } from '../lib/screens/i
 import {
   listGroups,
   longMovieIds,
+  newGroup,
   playbackTimeOffset,
   serverDeviceName,
   syncPlay,
   syncPlayManager,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { AHEAD_BAR_MS, BEHIND_BAR_MS } from '../lib/soak-mix.js';
 import { captureRawUI } from '../capture.js';
@@ -51,7 +53,7 @@ import {
 
 const LOCALE = RTA_CONFIG.languages[0];
 const CAPTURE = process.env.RTA_CAPTURE === '1';
-const GROUP_NAME = 'RTA controls party';
+const GROUP_NAME = uniqueGroupName('RTA controls party');
 
 let session;
 let member;
@@ -107,11 +109,9 @@ beforeAll(async () => {
   seedStarted = true;
   await home.arrive({ session, locale: LOCALE, label: 'syncplay-controls' });
 
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  ({ GroupId: groupId } = await newGroup(member, GROUP_NAME));
   // The REST member never reports Ready: without this the group waits on it for good.
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-  groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
-  expect(groupId, 'the member created the group').toBeTruthy();
   await syncPlayManager.join(groupId);
   await see(
     fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),
@@ -1180,7 +1180,7 @@ it('the gear shows the group rows while following, and its Leave Group leaves wi
 /**
  * A new group the REST member made and this Roku joined, with nothing queued. The cases below
  * each start from one, so none depends on what the case before it left.
- * @param {string} name the group's name, which finds it in the server's list
+ * @param {string} name the group's name, from `uniqueGroupName`
  * @returns {Promise<string>} the group's id
  */
 async function freshGroup(name) {
@@ -1190,11 +1190,9 @@ async function freshGroup(name) {
     label: 'the Roku out of the group before',
   });
   await syncPlay(member, 'Leave').catch(() => {});
-  await syncPlay(member, 'New', { GroupName: name });
+  const { GroupId: id } = await newGroup(member, name);
   // The REST member never reports Ready: without this the group waits on it for good.
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-  const id = (await listGroups(member)).find((g) => g.GroupName === name)?.GroupId;
-  expect(id, `the member created ${name}`).toBeTruthy();
   await syncPlayManager.join(id);
   await see(inGroupIs(true), {
     timeout: 20000,
@@ -1230,7 +1228,7 @@ it("another member's Stop closes this Roku's player and leaves it in the group, 
   await videoPlayer.stop();
   await waitHomeBehindPlayer("Home, once the viewer's own video is closed");
 
-  await freshGroup('RTA stop party');
+  await freshGroup(uniqueGroupName('RTA stop party'));
   await queueHero();
   await videoPlayer.mediaPlaying("the group's item", 90000);
   await see(lastCommandNamed('Unpause'), {
@@ -1257,7 +1255,7 @@ it("a fetch of the group's queue that fails once is tried again, and the item pl
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  await freshGroup('RTA retry party');
+  await freshGroup(uniqueGroupName('RTA retry party'));
   // A player left open would satisfy the playing wait below before this group's item loads.
   expect(await home.open.met(), 'Home before the queue').toBe(true);
   const loadsBefore = await syncPlayManager.read('sync.loadCount');
@@ -1285,7 +1283,7 @@ it("a group's queue that cannot be loaded stops this Roku following, so the grou
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  const id = await freshGroup('RTA unloadable party');
+  const id = await freshGroup(uniqueGroupName('RTA unloadable party'));
   expect(await home.open.met(), 'Home before the queue').toBe(true);
   try {
     // An answer with no items: the group's playing item is not in it, which no retry can fix.
@@ -1366,7 +1364,9 @@ it('a finished item whose next ask the server takes and never answers ends the f
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   // Answered here and never sent: the app sees its ask taken, and the group never moves on.
-  await finishedItemTheGroupNeverLeaves('RTA silent next party', { kind: 'empty' });
+  await finishedItemTheGroupNeverLeaves(uniqueGroupName('RTA silent next party'), {
+    kind: 'empty',
+  });
 });
 
 it('a finished item whose next ask keeps failing ends the follow and closes the player', async (testCtx) => {
@@ -1374,7 +1374,10 @@ it('a finished item whose next ask keeps failing ends the follow and closes the 
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  await finishedItemTheGroupNeverLeaves('RTA failing next party', { kind: 'http', status: 503 });
+  await finishedItemTheGroupNeverLeaves(uniqueGroupName('RTA failing next party'), {
+    kind: 'http',
+    status: 503,
+  });
 });
 
 it('reset() leaves the group on the server, which ends a group this Roku was the last member of', async (testCtx) => {
@@ -1382,7 +1385,7 @@ it('reset() leaves the group on the server, which ends a group this Roku was the
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  const id = await freshGroup('RTA reset party');
+  const id = await freshGroup(uniqueGroupName('RTA reset party'));
   // The REST member leaves first, so this Roku's Leave is what ends the group.
   await syncPlay(member, 'Leave');
   // Both members sign in as one user and the list names users, so it cannot count them. A
