@@ -499,6 +499,22 @@ namespace tests
       m.assertEqual(type(result.width), "roInteger")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("lowMemorySheetSide(sheetWidth, sheetHeight)")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("halves a sheet until its longest side fits, and leaves one that fits alone")
+    @params(3200, 1800, 1600) ' Jellyfin's default: 10 by 10 thumbnails, 320 wide
+    @params(3200, 2400, 1600)
+    @params(6400, 3600, 1600)
+    @params(4800, 2700, 1200)
+    @params(3200, 5690, 1423) ' upright video: the height is the longest side
+    @params(1600, 900, 1600)
+    @params(800, 450, 800)
+    function _(sheetWidth, sheetHeight, expected)
+      m.assertEqual(trickplay.lowMemorySheetSide(sheetWidth, sheetHeight), expected)
+    end function
+
   end class
 
 end namespace

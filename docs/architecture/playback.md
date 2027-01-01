@@ -507,7 +507,7 @@ The channel queue comes from `VideoPlayerView.loadChannelListForQueue()`, a rend
 
 ## `TrickplayCarousel`
 
-The scrub thumbnails. `VideoPlayerView` reads the position label of Roku's trick-play bar (`findTrickPlayBarPositionLabel()`, `onTrickPlayBarTextChange()`) and writes `thumbnailIndex` and `playbackPosition` to the carousel, which shows a row of five thumbnails around that position. `TrickplayTileLoader`, a Task, fetches the tiles from Jellyfin, ahead in the scrub direction first. On a low-memory device (`m.global.device.isLowMemoryDevice`) the posters and the preloading poster load tiles at half size.
+The scrub thumbnails. `VideoPlayerView` reads the position label of Roku's trick-play bar (`findTrickPlayBarPositionLabel()`, `onTrickPlayBarTextChange()`) and writes `thumbnailIndex` and `playbackPosition` to the carousel, which shows a row of five thumbnails around that position. `TrickplayTileLoader`, a Task, fetches the tiles from Jellyfin, ahead in the scrub direction first. On a low-memory device (`m.global.device.isLowMemoryDevice`) the posters and the preloading poster load each tile halved until its longest side is at most `trickplay.LOW_MEMORY_SHEET_SIDE` pixels (`lowMemorySheetSide()`). Three tiles have to fit in texture memory at once, and Roku decodes an exact half or quarter fastest.
 
 ## `VideoNotification`
 

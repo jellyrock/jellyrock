@@ -28,6 +28,15 @@ namespace imagePixels
     return int(units * axisRatio + 0.5)
   end function
 
+  ' A length in file pixels as layout units, which a Poster's loadWidth and loadHeight take.
+  ' It rounds up, so a file of exactly that size still loads whole.
+  ' @param {integer} pixels - a width with ratio()[0], or a height with ratio()[1]
+  ' @param {float} axisRatio - that side's ratio
+  ' @return {integer}
+  function toUnits(pixels as integer, axisRatio as float) as integer
+    return int(pixels / axisRatio + 0.99)
+  end function
+
   ' The size of the picture a Poster has loaded: a server picture's in its file's own pixels,
   ' and one of the app's as Roku reports it, which is already right.
   ' @param {object} poster - a Poster whose loadStatus is "ready"
