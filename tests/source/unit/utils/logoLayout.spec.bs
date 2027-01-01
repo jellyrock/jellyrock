@@ -54,6 +54,34 @@ namespace tests
       m.assertEqual(size.height, 250)
     end function
 
+    @it("draws a logo the same size from a file asked for at 720p's pixels")
+    @params(800, 310)
+    @params(835, 783)
+    @params(1600, 200)
+    @params(300, 100)
+    function _(width, height)
+      full = serverFitSize(width, height, 500, 212)
+      small = serverFitSize(width, height, 333, 141)
+      fromFull = logoDisplaySize(full.width, full.height, m.limits, true)
+      fromSmall = logoDisplaySize(small.width, small.height, m.limits, true)
+      m.assertTrue(abs(fromFull.width - fromSmall.width) <= 2)
+      m.assertTrue(abs(fromFull.height - fromSmall.height) <= 2)
+    end function
+
+    @it("draws a poster the same size from a file asked for at the height it is drawn")
+    @params(1000, 1500)
+    @params(1000, 1000)
+    @params(400, 300)
+    @params(1920, 1080)
+    function _(width, height)
+      tall = serverFitSize(width, height, 500, 534)
+      drawn = serverFitSize(width, height, 500, 336)
+      fromTall = logoDisplaySize(tall.width, tall.height, m.limits, true)
+      fromDrawn = logoDisplaySize(drawn.width, drawn.height, m.limits, true)
+      m.assertTrue(abs(fromTall.width - fromDrawn.width) <= 2)
+      m.assertTrue(abs(fromTall.height - fromDrawn.height) <= 2)
+    end function
+
     @it("scales a short bitmap up to the minimum height")
     function _()
       ' 106 divides 212 exactly; 212/100 = 2.12 lands a float hair under 424 and truncates.

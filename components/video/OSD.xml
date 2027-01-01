@@ -9,6 +9,7 @@
 
     <!-- HEADER LEFT -->
     <LayoutGroup id="videoLogoGroup" itemSpacings="[15]" layoutDirection="vert" translation="[96,54]">
+      <!-- ' bsc-disable-next-line picture-without-size: drawn pixel for pixel, and the request limits the file to imageSize.LOGO_OSD on this screen -->
       <Poster id="videoLogo" loadDisplayMode="noScale" />
     </LayoutGroup>
 

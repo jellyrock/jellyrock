@@ -24,7 +24,7 @@ The video playback subsystem. [docs/architecture/playback.md](../../docs/archite
 
 ## Trickplay
 
-- `TrickplayCarousel` shows the scrub thumbnails, and `TrickplayTileLoader`, a Task, fetches the tiles, ahead in the scrub direction first. On a low-memory device (`m.global.device.isLowMemoryDevice`) the tiles load at half size, to protect texture memory.
+- `TrickplayCarousel` shows the scrub thumbnails, and `TrickplayTileLoader`, a Task, fetches the tiles, ahead in the scrub direction first. On a low-memory device (`m.global.device.isLowMemoryDevice`) the tiles load at a reduced size, to protect texture memory: an exact half or quarter of the file, which Roku decodes fastest (`trickplay.lowMemorySheetSide()`).
 - Don't fetch tiles synchronously from the player: always through the loader Task.
 
 ## Notifications

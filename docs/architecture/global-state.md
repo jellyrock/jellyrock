@@ -151,7 +151,7 @@ A component that copies a theme color when it is built keeps the old color until
 
 `SaveDeviceToGlobal()` fills `m.global.device` from `roDeviceInfo`. The fields other code reads most:
 
-- **`isLowMemoryDevice`**: true when the model number starts with one of the `LOW_MEMORY_DEVICE_PREFIXES` in `globals.bs`, the 512 MB models. It narrows the API pool (`apiPool.widthFor()`), picks the smaller video buffer when transcode settings are worked out (`getDeviceBufferSize()`), and loads trickplay tiles at half size (`TrickplayCarousel`).
+- **`isLowMemoryDevice`**: true when the model number starts with one of the `LOW_MEMORY_DEVICE_PREFIXES` in `globals.bs`, the 512 MB models. It narrows the API pool (`apiPool.widthFor()`), picks the smaller video buffer when transcode settings are worked out (`getDeviceBufferSize()`), and loads trickplay tiles at a reduced size (`TrickplayCarousel`).
 - **`videoHeight` and `videoWidth`**: the resolution the Roku is set to output, parsed from `GetVideoMode()`. It can be lower than the TV supports. `canPlay4k()` and stream selection read the height and width; `LoadVideoContentTask` sizes trickplay from the width.
 - **`serverDeviceName`**: the `DeviceId` JellyRock sends Jellyfin. `user.SetServerDeviceName()` sets it after sign-in, and the auth header, the remote-control socket and the session lookups all read it.
 - **`locale`**: the Roku's locale, used to pick translations before anyone signs in.

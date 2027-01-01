@@ -48,6 +48,30 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("toUnits()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("gives the load limit that keeps a file of that size whole")
+    @params(1600, 1920, 1600)
+    @params(1600, 1280, 2400)
+    @params(1200, 1280, 1800)
+    @params(1423, 1280, 2135)
+    function _(pixels, screenWidth, expected)
+      m.assertEqual(imagePixels.toUnits(pixels, imagePixels.ratio([screenWidth, 1080])[0]), expected)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("requestSize()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("asks for the size drawn, in this screen's pixels")
+    function _()
+      size = { width: 500, height: 300 }
+      m.assertEqual(imagePixels.requestSize(size, [1920, 1080]), { width: 500, height: 300 })
+      m.assertEqual(imagePixels.requestSize(size, m.hd), { width: 333, height: 200 })
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("loadedSize()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
