@@ -22,7 +22,6 @@
     <field id="itemsNode" type="node" />
     <field id="itemsArray" type="roArray" />
     <field id="isSlideshow" type="bool" />
-    <field id="isRandom" type="bool" />
     <field id="itemIndex" type="integer" value="-1" />
   </interface>
 </component>

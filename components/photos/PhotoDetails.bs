@@ -42,7 +42,6 @@ sub init()
   ' onChange does not appear to be removable by unobserveField: see the wiring
   ' rule in components/CLAUDE.md.
   m.top.observeField("isSlideshow", "onIsSlideshowChanged")
-  m.top.observeField("isRandom", "onIsRandomChanged")
   m.top.observeField("itemIndex", "onItemContentChanged")
 end sub
 
@@ -56,7 +55,6 @@ sub onScreenShown()
     if isValid(ctx.itemsNode) then m.top.itemsNode = ctx.itemsNode
     if isValid(ctx.itemsArray) then m.top.itemsArray = ctx.itemsArray
     if isValid(ctx.isSlideshow) then m.top.isSlideshow = ctx.isSlideshow
-    if isValid(ctx.isRandom) then m.top.isRandom = ctx.isRandom
     startIndex = 0
     if isValid(ctx.itemIndex) then startIndex = ctx.itemIndex
     m.top.itemIndex = startIndex
@@ -189,11 +187,6 @@ sub onIsSlideshowChanged()
   m.slideshow = m.top.isSlideshow
 end sub
 
-' isRandom component field has changed
-sub onIsRandomChanged()
-  m.random = m.top.isRandom
-end sub
-
 function onKeyEvent(key as string, press as boolean) as boolean
   if not press then return false
 
@@ -215,8 +208,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
 
   if key = "play"
     if m.slideshowTimer.control = "start"
-      ' stop the slideshow if the user hits "pause"
+      ' stop the slideshow if the user hits "pause". Both modes go off, or showPhoto would start
+      ' it again on the next Left or Right.
       m.slideshowTimer.control = "stop"
+      m.slideshow = false
+      m.random = false
       m.status.text = translate(translationKeys.LabelSlideshowPaused)
       if m.textBackground.opacity = 0
         m.showStatusAnimation.control = "start"
@@ -249,7 +245,6 @@ sub onDestroy()
   ' Detach the interface observers registered in init(). Must precede every
   ' reference release below: these handlers dereference them.
   m.top.unobserveField("isSlideshow")
-  m.top.unobserveField("isRandom")
   m.top.unobserveField("itemIndex")
 
   m.log.verbose("onDestroy")
