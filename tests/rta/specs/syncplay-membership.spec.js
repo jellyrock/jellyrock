@@ -21,16 +21,18 @@ import { invalidateLaunch } from '../lib/launch.js';
 import { home, libraryGrid, overlayDialog, syncPlayMenu } from '../lib/screens/index.js';
 import {
   listGroups,
+  newGroup,
   serverDeviceName,
   signedInName,
   syncPlay,
   syncPlayManager,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { fieldIs, Key, press, see, toast } from '../lib/verbs.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from '../lib/viewer.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const GROUP_NAME = `RTA membership party ${Date.now()}`;
+const GROUP_NAME = uniqueGroupName('RTA membership party');
 // locale/custom/en_US.json ButtonSyncPlayNewGroup.
 const NEW_GROUP = 'New group';
 
@@ -64,9 +66,7 @@ beforeAll(async () => {
   guest = await authenticate(RTA_CONFIG.server, { role: 'membership-guest' });
   await syncPlay(member, 'Leave').catch(() => {});
   await syncPlay(guest, 'Leave').catch(() => {});
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
-  groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
-  expect(groupId, 'the member created the group').toBeTruthy();
+  ({ GroupId: groupId } = await newGroup(member, GROUP_NAME));
   if (!pushAvailable) return;
   await home.arrive({ session, locale: LOCALE, label: 'syncplay-membership' });
   landed = true;

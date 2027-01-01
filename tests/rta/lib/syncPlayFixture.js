@@ -17,6 +17,33 @@ export const syncPlay = (who, action, body = {}) =>
  */
 export const listGroups = (who) =>
   getJson(`${who.serverUrl}/SyncPlay/List`, tokenHeader(who.token));
+/**
+ * A group name no other run uses: `label`, then the time of the call. Two runs on one server
+ * share its list of groups, so a name both used would hand one run the other's group.
+ */
+export const uniqueGroupName = (label, now = Date.now()) => `${label} ${now}`;
+
+/**
+ * Creates a group named `name` and returns the server's record of it. Servers that answer New
+ * with no body give no id, so the group is the one of that name the list did not hold before:
+ * a spec that makes a second group of one name gets the new one, never the first.
+ * @param {object} who a session that may list the groups
+ * @param {string} name the group's name, from `uniqueGroupName`
+ * @param {(action: string, body?: object) => Promise<unknown>} [post] sends a SyncPlay request
+ *   as the member that creates the group; `who` sends it when this is left out
+ * @returns {Promise<object>} the group, as `/SyncPlay/List` gives it
+ */
+export async function newGroup(who, name, post = (action, body) => syncPlay(who, action, body)) {
+  const before = new Set((await listGroups(who)).map((g) => g.GroupId));
+  await post('New', { GroupName: name });
+  const made = (await listGroups(who)).filter(
+    (g) => g.GroupName === name && !before.has(g.GroupId),
+  );
+  if (made.length !== 1) {
+    throw new Error(`expected one new group named "${name}", and the server lists ${made.length}`);
+  }
+  return made[0];
+}
 export const serverDeviceName = () => getGlobalVal('device.serverDeviceName');
 export const signedInName = () => getGlobalVal('user.name');
 export const savedGroup = async (userId) =>

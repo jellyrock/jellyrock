@@ -11,7 +11,7 @@ last-reviewed: 2026-12-13
 
 These runs go through the RTA runner, so its setup, lock and registry restore apply ([`rta-tests.md`](rta-tests.md)).
 
-- **Run one soak per server at a time.** Every run gives its group the same name and joins by it (`GROUP_NAME` in the spec), so two devices soaking against one server can land in one group and drive each other. To soak two devices at once, give each its own server.
+- **Run one soak per server at a time.** A second soak's streams load the server the first is measured against, and the guard refuses a start while the transcode folder holds another run's files. To soak two devices at once, give each its own server.
 - **Fix the defects you know about first, and run the long soak last, on the fixed code.** A soak of a build you are about to change has to be run again.
 
 ## Stress a SyncPlay race (`syncplay-stress`)

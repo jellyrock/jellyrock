@@ -11,6 +11,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  groupNamed,
   commandRecord,
   edgeBetween,
   offsetsFromLine,
@@ -210,5 +211,29 @@ describe('the record options', () => {
     expect(() => recordOptions(['--out', 'a.jsonl', '--seconds', 'soon'], env)).toThrow(
       '--seconds',
     );
+  });
+});
+
+describe('the group --group names', () => {
+  const groups = [
+    { GroupName: 'RTA stress party 1700000000000' },
+    { GroupName: 'RTA watch party' },
+  ];
+
+  it('takes a group whose name starts with the text and a space', () => {
+    expect(groupNamed(groups, 'RTA stress party')).toBe(groups[0]);
+  });
+
+  it('takes a group of exactly that name', () => {
+    expect(groupNamed(groups, 'RTA watch party')).toBe(groups[1]);
+  });
+
+  it('finds nothing for a text that only starts another word', () => {
+    expect(groupNamed(groups, 'RTA stress part')).toBeUndefined();
+  });
+
+  it('throws naming both when two groups match', () => {
+    const two = [...groups, { GroupName: 'RTA stress party 1700000000001' }];
+    expect(() => groupNamed(two, 'RTA stress party')).toThrow('matches 2 groups');
   });
 });

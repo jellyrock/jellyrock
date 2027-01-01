@@ -23,16 +23,17 @@ import {
 import { failRequests } from '../lib/failRequests.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
 import {
-  listGroups,
   longMovieIds,
+  newGroup,
   serverDeviceName,
   syncPlayManager,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { openMember, TICKS_PER_MS } from '../lib/syncPlayMember.js';
 import { fieldIs, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const GROUP_NAME = `RTA wait party ${Date.now()}`;
+const GROUP_NAME = uniqueGroupName('RTA wait party');
 const MEMBER_ROLE = 'wait-member';
 // `syncPlayPlayback.SETTLE_CORRECTION_MS` and `SKIP_TO_SYNC_MIN_MS`: inside them nothing corrects.
 const AHEAD_BAR_MS = 150;
@@ -207,11 +208,9 @@ beforeAll(async () => {
   seedStarted = true;
   await home.arrive({ session, locale: LOCALE, label: 'syncplay-wait' });
 
-  await member.post('New', { GroupName: GROUP_NAME });
-  const groupId = (await listGroups(memberSession)).find(
-    (g) => g.GroupName === GROUP_NAME,
-  )?.GroupId;
-  expect(groupId, 'the member created the group').toBeTruthy();
+  const { GroupId: groupId } = await newGroup(memberSession, GROUP_NAME, (action, body) =>
+    member.post(action, body),
+  );
   await syncPlayManager.join(groupId);
   await see(
     fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),

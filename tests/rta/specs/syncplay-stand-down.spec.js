@@ -23,11 +23,17 @@ import {
 } from '../lib/jellyfin.js';
 import { arrange } from '../lib/arrange.js';
 import { home, overlayDialog, videoPlayer } from '../lib/screens/index.js';
-import { listGroups, serverDeviceName, syncPlay, syncPlayManager } from '../lib/syncPlayFixture.js';
+import {
+  newGroup,
+  serverDeviceName,
+  syncPlay,
+  syncPlayManager,
+  uniqueGroupName,
+} from '../lib/syncPlayFixture.js';
 import { fieldIs, Key, press, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const GROUP_NAME = `RTA stand-down party ${Date.now()}`;
+const GROUP_NAME = uniqueGroupName('RTA stand-down party');
 const MEMBER_ROLE = 'stand-down-member';
 const TICKS_PER_SECOND = 10_000_000;
 // The Next Episode button's window (`playbackNextUpButtonSeconds`, set below).
@@ -103,11 +109,9 @@ beforeAll(async () => {
   // Outside a group this asks at every automatic advance (still-watching.spec.js).
   await arrange('rtaForceStillWatching', true, { from: 'global' });
 
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  const { GroupId: groupId } = await newGroup(member, GROUP_NAME);
   // The REST member never reports Ready: without this the group waits on it for good.
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-  const groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
-  expect(groupId, 'the member created the group').toBeTruthy();
   await syncPlayManager.join(groupId);
   await see(
     fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),

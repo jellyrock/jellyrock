@@ -20,7 +20,8 @@
  *   `record` refuses any other server (`isThisMachine()`).
  * - `RTA_SERVER_URL`, `RTA_SERVER_USER` and `RTA_SERVER_PASS` name the server, as for the RTA
  *   suite. `--roku` or `ROKU_IP` names the device. ECP needs no sign-in and no device lock.
- * - A playing group with the Roku in it, named by `--group`. The tool waits for the group to
+ * - A playing group with the Roku in it, named by `--group`: its whole name, or the start of
+ *   it, since a spec adds the time of its run (`groupNamed`). The tool waits for the group to
  *   appear, gives the Roku `--settle-seconds` to load, then joins and tells the server never
  *   to wait on it.
  * - With `--drive pause` or `--drive seek`, nothing else may drive the group during the run.
@@ -176,6 +177,25 @@ export function summaryLine(label, summary) {
 }
 
 /**
+ * The group `--group` names: the one with that name, or whose name starts with it and a space,
+ * since a spec adds the time of its run to its group's name. Two matches throw, because a probe
+ * that picked one would measure a run nobody named.
+ * @param {Array<{ GroupName: string }>} groups the server's list
+ * @param {string} name the `--group` text
+ * @returns {object | undefined} the group, or undefined when none matches yet
+ */
+export function groupNamed(groups, name) {
+  const matches = groups.filter((g) => g.GroupName === name || g.GroupName.startsWith(`${name} `));
+  if (matches.length > 1) {
+    const names = matches.map((g) => `"${g.GroupName}"`).join(', ');
+    throw new Error(
+      `--group "${name}" matches ${matches.length} groups (${names}): give one's whole name`,
+    );
+  }
+  return matches[0];
+}
+
+/**
  * The `record` options, from its arguments and the environment.
  *
  * @param {string[]} argv
@@ -322,7 +342,7 @@ async function record(argv) {
   const waitUntil = Date.now() + options.waitSeconds * 1000;
   while (!group && Date.now() < waitUntil) {
     const groups = await getJson(`${session.serverUrl}/SyncPlay/List`, tokenHeader(session.token));
-    group = groups.find((g) => g.GroupName === options.group);
+    group = groupNamed(groups, options.group);
     if (!group) await sleep(1000);
   }
   if (!group) throw new Error(`no group named "${options.group}" after ${options.waitSeconds} s`);

@@ -37,6 +37,7 @@ import { fieldIs, focusIn, Key, press as pressFor, read, see, toast } from '../l
 import {
   getPlaybackCaps,
   listGroups,
+  newGroup,
   savedGroup,
   serverDeviceName,
   setPlaybackCaps,
@@ -44,13 +45,14 @@ import {
   startMovieQueue,
   syncPlay,
   syncPlayManager,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { hardRelaunch } from '../lib/driver.js';
 import { failRequests } from '../lib/failRequests.js';
 import { recordAssertion } from '../../../scripts/run-record.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const GROUP_NAME = 'RTA watch party';
+const GROUP_NAME = uniqueGroupName('RTA watch party');
 const toastShown = (message, options) =>
   see(toast(message), { timeout: 15000, interval: 250, ...options });
 const iconActiveIs = (predicate) =>
@@ -341,10 +343,10 @@ it('OK on a group joins it and makes the icon active; the icon then offers Leave
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  const made = await newGroup(member, GROUP_NAME);
   const groups = await listGroups(member);
-  const index = groups.findIndex((g) => g.GroupName === GROUP_NAME);
-  expect(index, 'the member created the group').toBeGreaterThanOrEqual(0);
+  const index = groups.findIndex((g) => g.GroupId === made.GroupId);
+  expect(index, 'the server lists the group the member created').toBeGreaterThanOrEqual(0);
 
   await see(syncPlayMenu.iconFocused, {
     timeout: 8000,
@@ -442,12 +444,10 @@ it('Play on a movie while in a group goes to the group, whose answer starts the 
     testCtx.skip(
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  const group = await newGroup(member, GROUP_NAME);
   // The REST member never reports Ready: without this the group waits on it for good, and
   // the Roku's player would sit paused at the start.
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-  const group = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME);
-  expect(group, 'the member created the group').toBeTruthy();
 
   // The menu's join is the test above; this one joins directly and checks the icon agrees.
   await syncPlayManager.join(group.GroupId);
@@ -1015,7 +1015,7 @@ it('joining a group that is already playing opens its item with the joined toast
     timeout: 20000,
   });
   await syncPlay(member, 'Leave').catch(() => {});
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  const made = await newGroup(member, GROUP_NAME);
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
   const [movie] = await moviesOtherThanHero(1);
   await syncPlay(member, 'SetNewQueue', {
@@ -1023,7 +1023,7 @@ it('joining a group that is already playing opens its item with the joined toast
     PlayingItemPosition: 0,
     StartPositionTicks: 0,
   });
-  const group = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME);
+  const group = (await listGroups(member)).find((g) => g.GroupId === made.GroupId);
   expect(group?.State, 'the group plays something before the Roku joins').not.toBe('Idle');
 
   // The server answers this join with GroupJoined and then the group's queue, before any
@@ -1052,9 +1052,7 @@ it('a membership the app exit left behind is remembered, and ended at the next l
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
   await syncPlay(member, 'Leave').catch(() => {});
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
-  const group = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME);
-  expect(group, 'the member created the group').toBeTruthy();
+  const group = await newGroup(member, GROUP_NAME);
   await syncPlayManager.join(group.GroupId);
   // The case before this one leaves the Roku in a group of the same name, with the icon active.
   // Only this group's id says this join arrived.

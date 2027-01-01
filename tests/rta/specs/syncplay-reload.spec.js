@@ -31,16 +31,17 @@ import {
 } from '../lib/jellyfin.js';
 import { home, videoPlayer } from '../lib/screens/index.js';
 import {
-  listGroups,
   longMovieIds,
+  newGroup,
   serverDeviceName,
   syncPlay,
   syncPlayManager,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { fieldIs, see } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const GROUP_NAME = 'RTA reload party';
+const GROUP_NAME = uniqueGroupName('RTA reload party');
 
 let session;
 let member;
@@ -138,11 +139,9 @@ beforeAll(async () => {
   seedStarted = true;
   await home.arrive({ session, locale: LOCALE, label: 'syncplay-reload' });
 
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  const { GroupId: groupId } = await newGroup(member, GROUP_NAME);
   // The REST member never reports Ready: without this the group waits on it for good.
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-  const groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
-  expect(groupId, 'the member created the group').toBeTruthy();
   await syncPlayManager.join(groupId);
   await see(
     fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),

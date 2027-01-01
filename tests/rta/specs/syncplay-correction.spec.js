@@ -27,17 +27,18 @@ import { authenticate, authenticateForPush, commandChannelAvailable } from '../l
 import { home, syncPlayMenu, videoPlayer } from '../lib/screens/index.js';
 import {
   inboxGapCount,
-  listGroups,
   longMovieIds,
+  newGroup,
   seekBudget,
   serverDeviceName,
   syncPlay,
   syncPlayManager,
+  uniqueGroupName,
 } from '../lib/syncPlayFixture.js';
 import { fieldFrom, fieldIs, Key, press, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
-const GROUP_NAME = `RTA correction party ${Date.now()}`;
+const GROUP_NAME = uniqueGroupName('RTA correction party');
 // `syncPlayPlayback.SETTLE_CORRECTION_MS`, the bar for a member ahead, and `SKIP_TO_SYNC_MIN_MS`,
 // the bar for a member behind: past them the manager corrects.
 const THRESHOLD_MS = 150;
@@ -279,10 +280,8 @@ beforeAll(async () => {
   seedStarted = true;
   await home.arrive({ session, locale: LOCALE, label: 'syncplay-correction' });
 
-  await syncPlay(member, 'New', { GroupName: GROUP_NAME });
+  const { GroupId: groupId } = await newGroup(member, GROUP_NAME);
   await syncPlay(member, 'SetIgnoreWait', { IgnoreWait: true });
-  const groupId = (await listGroups(member)).find((g) => g.GroupName === GROUP_NAME)?.GroupId;
-  expect(groupId, 'the member created the group').toBeTruthy();
   await syncPlayManager.join(groupId);
   await see(
     fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, { from: 'scene' }),

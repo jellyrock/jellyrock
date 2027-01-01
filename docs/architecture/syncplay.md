@@ -420,6 +420,7 @@ The user page's [Known limits](../user/features/syncplay.md#known-limits) lists 
 - A play press a waiting server took, with its reply lost, goes a second time when another member's command arrives during its usual tries. A wait due to play takes the second press as forcing the start (simulator, 2026-12-28).
 - A catch-up seek on a young transcode can fall back to where its stream started, and two shapes of that are not handled. After the group seeks back, that start is ahead of the group, so the member plays on far ahead. In a playing group, each reload draws a command that makes the budget whole, so the member can reload over and over. Both were seen in the simulator only (Streaming Stick 4K, 2026-12-28).
 - No queue edits from the Roku, and voice fast-forward and rewind are unchecked.
+- After a `Buffering` the server ignored, the member still counts itself as holding the group, with no point to wait at. Seen in the simulator only.
 - After a stall and a pause pressed during its wait, the server pauses the group ahead of where every member stands, by the length of the wait. A paused member does not follow the point there. It catches up at the next play, about 3 s late in the simulator (Streaming Stick 4K, 2026-12-24). The film that passed during the wait is skipped for the whole group, which is the server's doing.
 
 The drift bars and the write limits came from the first engine, and the request limits are provisional. `defaultPolicy()` says so in its own comment. Treat a change to any of them as a change to measure with the soak, before and after.
