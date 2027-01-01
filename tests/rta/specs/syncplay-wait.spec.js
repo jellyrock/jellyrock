@@ -9,7 +9,9 @@
  * - the other member never reports ready, and the server's limit starts the group without it;
  * - this Roku cannot load the group's new queue and stops following, and the group it kept waiting
  *   plays on without it.
- * The suite skips on a server with no push channel to the Roku (https without the companion
+ * Its first case needs no Roku: it fails when a recording of the simulator's server
+ * (`npm run syncplay:record-server`) is older than the server the run talks to.
+ * The rest of the suite skips on a server with no push channel to the Roku (https without the companion
  * plugin).
  */
 import { afterAll, beforeAll, it, expect } from 'vitest';
@@ -25,6 +27,8 @@ import { home, videoPlayer } from '../lib/screens/index.js';
 import {
   longMovieIds,
   newGroup,
+  recordedServerVersions,
+  recordingsAgainst,
   serverDeviceName,
   syncPlayManager,
   uniqueGroupName,
@@ -246,6 +250,13 @@ const skipWithoutPush = (testCtx) => {
       'the server has no command channel to this Roku (https without the companion plugin)',
     );
 };
+
+// No Roku takes part: a run is where this checkout's recordings meet the server's version.
+it("no recording of the simulator's server is older than this server", (testCtx) => {
+  const { verdict, message } = recordingsAgainst(session.serverVersion, recordedServerVersions());
+  if (verdict === 'prerelease') testCtx.skip(message);
+  expect(verdict, message).toBe('current');
+});
 
 it('this Roku is ready first after a group Seek: it waits for the other member, and both play', async (testCtx) => {
   skipWithoutPush(testCtx);

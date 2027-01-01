@@ -102,5 +102,5 @@ JELLYROCK_RTA_ENV=<your test server's env file> npm run syncplay:record-server
 ```
 
 - It needs a test server on this machine with a movie longer than five minutes, and no Roku. `-- --only <name>` records one scenario.
-- Record again after a Jellyfin release the app will support, and after a change to the simulator's server. A scenario is in `scripts/syncplay-record-server.js`, with whether the simulator is expected to match it.
+- Record again after a Jellyfin release the app will support, and after a change to the simulator's server. A scenario is in `scripts/syncplay-record-server.js`, with whether the simulator is expected to match it. The first case of `syncplay-wait` fails when a recording is older than the server the run talks to, and names each such file. It skips on a release candidate or a master build, since the recordings follow releases.
 - A scenario whose recording does not hold what it is for is not written, and the run fails naming it.

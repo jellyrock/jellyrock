@@ -14,7 +14,8 @@ vi.mock('./jellyfin.js', async (importOriginal) => ({
   getJson: (...a) => getJson(...a),
 }));
 
-const { newGroup, transcodeVideoId, uniqueGroupName } = await import('./syncPlayFixture.js');
+const { newGroup, recordedServerVersions, recordingsAgainst, transcodeVideoId, uniqueGroupName } =
+  await import('./syncPlayFixture.js');
 
 const who = { serverUrl: 'http://server', userId: 'u', token: 't' };
 const TEN_MINUTES_TICKS = 10 * 60 * 10_000_000;
@@ -88,5 +89,73 @@ describe('newGroup', () => {
     await expect(newGroup(who, 'mine 1', post)).rejects.toThrow(
       'expected one new group named "mine 1", and the server lists 0',
     );
+  });
+});
+
+describe('recordingsAgainst', () => {
+  const recordings = [
+    { name: 'a.json', server: '12.4.0' },
+    { name: 'b.json', server: '12.4.0' },
+  ];
+
+  it('is current on the server the recordings were made on', () => {
+    expect(recordingsAgainst('12.4.0', recordings).verdict).toBe('current');
+  });
+
+  it('is current on an older server, and on one that names no patch', () => {
+    expect(recordingsAgainst('10.11.11', recordings).verdict).toBe('current');
+    expect(recordingsAgainst('12.4', recordings).verdict).toBe('current');
+  });
+
+  it('is behind on a newer patch, a newer minor and a newer major, by number and not by text', () => {
+    expect(recordingsAgainst('12.4.1', recordings).verdict).toBe('behind');
+    expect(recordingsAgainst('12.10.0', recordings).verdict).toBe('behind');
+    expect(recordingsAgainst('13.0', recordings).verdict).toBe('behind');
+  });
+
+  it('names only the files that are behind, with the command that records them', () => {
+    const mixed = [
+      { name: 'old.json', server: '12.4.0' },
+      { name: 'new.json', server: '12.5.0' },
+    ];
+    const { verdict, message } = recordingsAgainst('12.5.0', mixed);
+    expect(verdict).toBe('behind');
+    expect(message).toContain('1 of 2 recordings');
+    expect(message).toContain('old.json 12.4.0');
+    expect(message).not.toContain('new.json');
+    expect(message).toContain('npm run syncplay:record-server');
+  });
+
+  it('is prerelease on a release candidate and on a master build, older or newer', () => {
+    expect(recordingsAgainst('12.5.0-rc1', recordings).verdict).toBe('prerelease');
+    expect(recordingsAgainst('10.11.0-rc2', recordings).verdict).toBe('prerelease');
+    expect(recordingsAgainst('20240402201942', recordings).verdict).toBe('prerelease');
+    expect(recordingsAgainst('20240207.2', recordings).verdict).toBe('prerelease');
+  });
+
+  it('is unreadable on a version that is not a release version', () => {
+    for (const version of ['', undefined, null, 12, 'latest', '12', '12.4.0.1'])
+      expect(recordingsAgainst(version, recordings).verdict, String(version)).toBe('unreadable');
+  });
+
+  it('is unreadable when no recording was found', () => {
+    expect(recordingsAgainst('12.4.0', []).verdict).toBe('unreadable');
+  });
+
+  it('is unreadable when a recording names no release, and says which', () => {
+    const { verdict, message } = recordingsAgainst('12.4.0', [
+      ...recordings,
+      { name: 'c.json', server: undefined },
+    ]);
+    expect(verdict).toBe('unreadable');
+    expect(message).toContain('c.json');
+  });
+});
+
+describe('recordedServerVersions', () => {
+  it('reads a release version from every committed recording', () => {
+    const recordings = recordedServerVersions();
+    expect(recordings.length).toBeGreaterThan(0);
+    expect(recordingsAgainst('0.0', recordings).verdict).toBe('current');
   });
 });
