@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
+- (video) Remove a SyncPlay guard no call can reach ([#1821](https://github.com/jellyrock/jellyrock/pull/1821)) by [@cewert](https://github.com/cewert)
 - (navigation) Route keys lost in a screen swap to the scene ([#1587](https://github.com/jellyrock/jellyrock/pull/1587)) by [@cewert](https://github.com/cewert)
 
 ### Fixed
