@@ -9,9 +9,10 @@
  * The four codes:
  *  - `picture-size-read`: `bitmapWidth` or `bitmapHeight` read outside
  *    `source/utils/imagePixels.bs`. Call `imagePixels.loadedSize()`.
- *  - `picture-without-size`: a Poster that never gets both a width and a height, unless every
- *    picture it loads is a `$$RES$$` one, or its `scale` comes from `imagePixels.ratio()`.
- *    `loadWidth` and `loadHeight` don't count: they only shrink a picture that is larger.
+ *  - `picture-without-size`: a Poster that never gets both a width and a height. Roku says to
+ *    set both, so the layout is right before the picture loads. The one other way is a `scale`
+ *    from `imagePixels.ratio()`, for a server picture whose shape is not known. `loadWidth` and
+ *    `loadHeight` don't count: they only shrink a picture that is larger.
  *  - `picture-one-size`: a file in `images/` without an `_hd` and an `_fhd` version that
  *    ONE_SIZE_PICTURES does not list, a list entry that no longer applies, or code that names
  *    one file of a pair instead of `$$RES$$`.
@@ -147,7 +148,7 @@ function readCode(file, posters) {
     return text.startsWith('m.') ? text : `${func?.location?.range?.start?.line ?? -1}:${text}`;
   };
   const usesOf = (key) => {
-    if (!uses.has(key)) uses.set(key, { fields: new Set(), pictures: [], scaled: false });
+    if (!uses.has(key)) uses.set(key, { fields: new Set(), scaled: false });
     return uses.get(key);
   };
   const functionOf = (node) => node.findAncestor(brighterscript.isFunctionExpression);
@@ -156,7 +157,6 @@ function readCode(file, posters) {
     const use = usesOf(key);
     const name = field.toLowerCase();
     use.fields.add(name);
-    if (name === 'uri') use.pictures.push(value);
     if (name === 'scale' && callsImagePixels(value.parent ?? value, 'ratio')) use.scaled = true;
   };
   const assign = (reference, value, node) => {
@@ -188,6 +188,20 @@ function readCode(file, posters) {
       const owner = referenceText(call.callee.obj);
       if (owner) setFieldsCalls.push({ owner, call });
     },
+    // `for each icon in [m.up, m.down]`: what the body writes on `icon`, it writes on each
+    ForEachStatement: (loop) => {
+      if (!brighterscript.isArrayLiteralExpression(loop.target)) return;
+      const item = loop.tokens.item.text.toLowerCase();
+      const owners = loop.target.elements.map(referenceText).filter(Boolean);
+      walk(loop.body, {
+        DottedSetStatement: (statement) => {
+          if (referenceText(statement.obj)?.toLowerCase() !== item) return;
+          for (const owner of owners) {
+            write(keyOf(owner, functionOf(loop)), statement.tokens.name.text, statement.value);
+          }
+        },
+      });
+    },
   });
 
   for (const { owner, call } of setFieldsCalls) {
@@ -208,9 +222,20 @@ function readCode(file, posters) {
 }
 
 /** True when a Poster with these uses is drawn at the same size on every Roku. */
-function hasSize({ fields, pictures, scaled }) {
-  if (scaled || (fields.has('width') && fields.has('height'))) return true;
-  return pictures.length > 0 && pictures.every((text) => text?.includes('$$RES$$'));
+function hasSize({ fields, scaled }) {
+  return scaled || (fields.has('width') && fields.has('height'));
+}
+
+/** The node fields an interface gives a value through `alias="a.width,b.width"`, lowercased. */
+function aliasedFields(xmlFile) {
+  const targets = new Set();
+  for (const field of xmlFile.ast?.componentElement?.interfaceElement?.fields ?? []) {
+    if (!field.getAttributeValue('value')) continue;
+    for (const target of (field.getAttributeValue('alias') ?? '').split(',')) {
+      targets.add(target.trim().toLowerCase());
+    }
+  }
+  return targets;
 }
 
 function checkCode({ file, code, report }) {
@@ -254,8 +279,7 @@ function checkCode({ file, code, report }) {
   });
 
   for (const { key, call } of code.created) {
-    const use = key && code.usesOf(key);
-    if (use && hasSize({ ...use, pictures: use.pictures.map(leadingText) })) continue;
+    if (key && hasSize(code.usesOf(key))) continue;
     report({
       code: 'picture-without-size',
       message:
@@ -277,6 +301,8 @@ function checkNamesPair({ text, location, file, report }) {
 }
 
 function checkComponent({ xmlFile, code, posters, report }) {
+  const aliased = aliasedFields(xmlFile);
+
   const visit = (element) => {
     for (const attribute of element.attributes ?? []) {
       checkNamesPair({
@@ -292,22 +318,21 @@ function checkComponent({ xmlFile, code, posters, report }) {
 
   const checkPoster = (element) => {
     const attribute = (name) => element.getAttributeValue(name);
-    const use = { fields: new Set(), pictures: [], scaled: false };
-    for (const name of ['width', 'height']) if (attribute(name)) use.fields.add(name);
-    if (attribute('uri')) use.pictures.push(attribute('uri'));
-
+    const use = { fields: new Set(), scaled: false };
     const id = attribute('id')?.toLowerCase();
+    for (const name of ['width', 'height']) {
+      if (attribute(name) || aliased.has(`${id}.${name}`)) use.fields.add(name);
+    }
     for (const entry of code?.ids ?? []) {
       if (entry.id !== id) continue;
       const inCode = code.usesOf(entry.key);
       for (const field of inCode.fields) use.fields.add(field);
-      use.pictures.push(...inCode.pictures.map(leadingText));
       use.scaled ||= inCode.scaled;
     }
     if (hasSize(use)) return;
     report({
       code: 'picture-without-size',
-      message: `Poster '${attribute('id') ?? ''}' never gets both a width and a height, so at 720p its picture is drawn 1.5 times too big. Set both here or in the codebehind, or load a $$RES$$ picture.`,
+      message: `Poster '${attribute('id') ?? ''}' never gets both a width and a height, so at 720p its picture is drawn 1.5 times too big. Set both here or in the codebehind.`,
       location: element.location,
       file: xmlFile,
     });

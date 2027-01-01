@@ -78,20 +78,45 @@ describe('picture-without-size', () => {
     expect(check('<Poster id="a" loadWidth="10" loadHeight="10" />')).toHaveLength(1);
   });
 
-  it('allows a width and height, and a $$RES$$ picture', () => {
+  it('allows a width and height', () => {
     expect(check('<Poster id="a" width="10" height="10" uri="pkg:/images/a.png" />')).toEqual([]);
-    expect(check('<Poster id="a" uri="pkg:/images/a_$$RES$$.png" />')).toEqual([]);
   });
 
-  it('fails a $$RES$$ Poster whose code loads another picture in it', () => {
+  it('fails a $$RES$$ picture with no size', () => {
+    expect(check('<Poster id="a" uri="pkg:/images/a_$$RES$$.png" />')).toHaveLength(1);
+  });
+
+  it('allows a size set in a loop over the Posters, and only on those it names', () => {
     const code = `
       sub init()
-        m.logo = m.top.findNode("logo")
-      end sub
-      sub onUrl()
-        m.logo.uri = m.top.url
+        m.up = m.top.findNode("up")
+        m.down = m.top.findNode("down")
+        m.other = m.top.findNode("other")
+        for each icon in [m.up, m.down]
+          icon.width = 24
+          icon.height = 24
+        end for
       end sub`;
-    expect(check('<Poster id="logo" uri="pkg:/images/a_$$RES$$.png" />', code)).toHaveLength(1);
+    expect(check('<Poster id="up" /><Poster id="down" />', code)).toEqual([]);
+    expect(check('<Poster id="other" />', code)).toHaveLength(1);
+    const sizesAnother = code.replaceAll('icon.width', 'box.width');
+    expect(check('<Poster id="up" />', sizesAnother)).toHaveLength(1);
+  });
+
+  it('allows a size the interface gives through an alias, when it has a value', () => {
+    const files = (value) => ({
+      'components/Foo.xml': component('<Poster id="line" />').replace(
+        '<children>',
+        `<interface>
+    <field id="w" alias="line.width,box.width" ${value} />
+    <field id="h" alias="box.height, line.height" ${value} />
+  </interface>
+  <children>`,
+      ),
+      'components/Foo.bs': 'sub init()\nend sub',
+    });
+    expect(messages(CODE, files('value="60"'))).toEqual([]);
+    expect(messages(CODE, files(''))).toHaveLength(1);
   });
 
   it('allows a size set in the codebehind', () => {

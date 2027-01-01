@@ -264,7 +264,7 @@ These turn conventions from `components/CLAUDE.md` and `source/CLAUDE.md` into e
 | `unobserve-before-release` | warning | An `unobserveField` in `onDestroy` that runs after a release (`m.x = invalid`) of a reference the observer's handler dereferences. The fix is to move the unobserve first, not to add a guard | [ADR 0032](../adr/0032-teardown-key-guard-injected.md), the plugin file |
 | `no-direct-favorite-request` | error | A `BuildMarkFavoriteRequest()` or `BuildUnmarkFavoriteRequest()` call outside `source/utils/favorites.bs` and `source/api/ApiClient.bs`. A toggle built any other way skips the `favoritesVersion` bump, so grids showing favorites keep a stale list | The plugin file |
 | `no-direct-sdk` | error | A `sdk.<ns>.<fn>()` call outside `source/api/ApiClient.bs` and `source/api/sdk.bs` | [api.md](api.md) |
-| `picture-size` | error | A picture that comes out the wrong size below 1080p: a loaded size read outside `imagePixels.bs`, a Poster with no width and height whose picture is not a `$$RES$$` pair, an image file with one size that is not listed with its reason, or a server picture handed to a node Roku draws itself | [Icon resolution pipeline](#icon-resolution-pipeline), the plugin file |
+| `picture-size` | error | A picture that comes out the wrong size below 1080p: a loaded size read outside `imagePixels.bs`, a Poster with no width and height, an image file with one size that is not listed with its reason, or a server picture handed to a node Roku draws itself | [Icon resolution pipeline](#icon-resolution-pipeline), the plugin file |
 | `no-raw-run` | error | A Task started without `launchTask()`: `control` written with `"RUN"`, or with a value that cannot be resolved, outside `source/utils/tasks.bs` | [ADR 0031](../adr/0031-task-thread-ceiling.md) |
 | `no-task-fanout` | error | A `launchTask()` inside a loop body, directly or one same-file helper call away, unless its argument is a stable `m.` path the loop does not rebind | [ADR 0031](../adr/0031-task-thread-ceiling.md), decisions [`task-fanout-keys-on-argument`](../decisions.md#decision-id-task-fanout-keys-on-argument) and [`task-fanout-follows-helpers`](../decisions.md#decision-id-task-fanout-follows-helpers) |
 | `no-same-node-relaunch` | error | Relaunching a Task node the same function stopped; launching `m.x` with no new node assigned first; a `replaceTask()` handler that does not open with `isCurrentTaskEvent()` | [ADR 0037](../adr/0037-task-run-replacement.md), decisions [`same-node-relaunch-gate`](../decisions.md#decision-id-same-node-relaunch-gate) and [`relaunch-gate-no-stop-shapes`](../decisions.md#decision-id-relaunch-gate-no-stop-shapes) |
@@ -496,9 +496,10 @@ The pre-push hook regenerates icons as an auto-fix when an icon, 9-patch or plac
 
 An image file is measured in screen pixels and the layout in 1080p units, so a picture with one file and no size set is drawn 1.5 times too big at 720p. At 1080p it looks right. The `picture-size` [plugin](#convention-plugins) fails the build on it:
 
-- **Give a Poster a width and a height**, or a `$$RES$$` picture.
+- **Give every Poster a width and a height.** Roku's [Poster reference](https://gitlab.com/rokudev/dev-doc/-/blob/v2.0/docs/REFERENCES/scenegraph/renderable-nodes/poster.md) asks for both, so the layout is right before the picture loads.
 - **Give a new image an `_hd` and an `_fhd` file**, or list it in `ONE_SIZE_PICTURES` with the reason one file is right.
 - **Read a loaded picture's size with `imagePixels.loadedSize()`** ([`imagePixels.bs`](../../source/utils/imagePixels.bs)).
+- **Load a picture at the size it is drawn.** Ask the server for that size in screen pixels, and set `loadWidth`, `loadHeight` and `loadDisplayMode="limitSize"` when the file could be larger. A larger file only wastes texture memory. The plugin does not check this.
 - **A node Roku draws itself takes no size**, so ask the server for its picture in screen pixels, with `imagePixels.fromUnits()`.
 
 ### Gradients and hardware data
