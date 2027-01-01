@@ -22,6 +22,7 @@ import "pkg:/source/utils/chapterItems.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/dialogs.bs"
 import "pkg:/source/utils/favorites.bs"
+import "pkg:/source/utils/imagePixels.bs"
 import "pkg:/source/utils/liveStreamHandoff.bs"
 import "pkg:/source/utils/liveTv.bs"
 import "pkg:/source/utils/mediaSegments.bs"
@@ -2696,7 +2697,7 @@ sub onLiveTvMetadataRefreshed()
   ' has no artwork. Mirrors the initial-load chain in LoadVideoContentTask.
   newLogoUrl as string = ""
   if meta.type = "TvChannel"
-    osdLogoSize = imageSize.LOGO_OSD
+    osdLogoSize = imagePixels.requestSize(imageSize.LOGO_OSD, m.global.device.uiResolution)
     currentProgram = meta.currentProgram
     if isValid(currentProgram) and isValidAndNotEmpty(currentProgram.logoImageTag)
       newLogoUrl = ImageURL(currentProgram.id, "Logo", { maxHeight: osdLogoSize.height, maxWidth: osdLogoSize.width, quality: 90, tag: currentProgram.logoImageTag })

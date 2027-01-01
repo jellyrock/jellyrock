@@ -61,6 +61,17 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("requestSize()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("asks for the size drawn, in this screen's pixels")
+    function _()
+      size = { width: 500, height: 300 }
+      m.assertEqual(imagePixels.requestSize(size, [1920, 1080]), { width: 500, height: 300 })
+      m.assertEqual(imagePixels.requestSize(size, m.hd), { width: 333, height: 200 })
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("loadedSize()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
