@@ -1,4 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { odc } from 'roku-test-automation';
+import {
+  compareSemverBase,
+  isReleaseVersionBase,
+  isUnstableVersion,
+} from '../../../scripts/lib/signals-fetch.cjs';
 import { RTA_CONFIG } from '../config.js';
 import { findVideo, getJson, postJson, tokenHeader } from './jellyfin.js';
 import { getGlobalVal } from './steps.js';
@@ -139,3 +145,61 @@ export async function startMovieQueue(firstId, secondId) {
 
 export const setPlaybackCaps = (caps) => queueCall('setPlaybackCaps', [caps]);
 export const getPlaybackCaps = () => queueCall('getPlaybackCaps');
+
+// What `npm run syncplay:record-server` wrote: what a real server sent two scripted members.
+const RECORDINGS_DIR = new URL('../../source/mocks/syncplay/server-transcripts/', import.meta.url);
+
+/**
+ * The Jellyfin version each recording of the simulator's server was made on.
+ * @param {URL} [dir] the folder of recordings
+ * @returns {{name: string, server: unknown}[]} one entry for each file, by name
+ */
+export function recordedServerVersions(dir = RECORDINGS_DIR) {
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => ({ name, server: JSON.parse(readFileSync(new URL(name, dir), 'utf8')).server }));
+}
+
+/**
+ * Whether the recordings are as new as the server a run talks to. A recording older than the
+ * server may hold answers that server no longer gives, and the simulator's check would go on
+ * passing against them.
+ * @param {unknown} serverVersion the server's `Version`, from `/System/Info/Public`
+ * @param {{name: string, server: unknown}[]} recordings from `recordedServerVersions`
+ * @returns {{verdict: 'current' | 'behind' | 'prerelease' | 'unreadable', message: string}}
+ *   `prerelease` for a release candidate or a master build, which the recordings do not follow;
+ *   `unreadable` when a version is not one this can compare, or no recording was found
+ */
+export function recordingsAgainst(serverVersion, recordings) {
+  if (recordings.length === 0)
+    return { verdict: 'unreadable', message: 'no recording of the simulator’s server was found' };
+  const unread = recordings.filter((recording) => !isReleaseVersionBase(recording.server));
+  if (unread.length > 0)
+    return {
+      verdict: 'unreadable',
+      message: `${unread.map((recording) => recording.name).join(', ')} names no release as its server`,
+    };
+  const version = typeof serverVersion === 'string' ? serverVersion.trim() : '';
+  const base = version.replace(/-.*$/, '');
+  if (isUnstableVersion(version) || (base !== version && isReleaseVersionBase(base)))
+    return {
+      verdict: 'prerelease',
+      message: `a ${version} server is not a release, and the recordings of the simulator's server follow releases`,
+    };
+  if (!isReleaseVersionBase(version))
+    return {
+      verdict: 'unreadable',
+      message: `the server's version (${JSON.stringify(serverVersion)}) is not a release version`,
+    };
+  const behind = recordings.filter((recording) => compareSemverBase(recording.server, version) < 0);
+  if (behind.length === 0)
+    return { verdict: 'current', message: `no recording is older than the ${version} server` };
+  return {
+    verdict: 'behind',
+    message:
+      `${behind.length} of ${recordings.length} recordings of the simulator's server are older than this ${version} server ` +
+      `(${behind.map((recording) => `${recording.name} ${recording.server}`).join(', ')}). ` +
+      'Record them again with `npm run syncplay:record-server` (docs/dev/syncplay-soak.md, "Record the server\'s answers again")',
+  };
+}
