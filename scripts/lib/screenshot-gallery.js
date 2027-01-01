@@ -8,6 +8,13 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 /**
+ * How every picture is encoded. Lossy at 95 because the device frame is already a JPEG; q90
+ * visibly softens small UI marks such as the watched check. See decision
+ * `screenshot-lossy-webp-store-frames`.
+ */
+export const GALLERY_WEBP = { quality: 95, effort: 6 };
+
+/**
  * Every way the registry breaks the gallery's rules, one line each; [] when none.
  *
  * @param {{ screens: object[], groups: {id: string, title: string}[] }} registry

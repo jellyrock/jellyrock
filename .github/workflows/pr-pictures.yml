@@ -1,6 +1,6 @@
 # Shows on each pull request whether its pictures are answered for, as a `Pictures` status:
-# not answered, on the way, not needed (and why), or ready. It is never a required check, so it
-# never blocks a merge.
+# not answered, on the way, not needed (and why), shown in the comment, or ready. It is never a
+# required check, so it never blocks a merge.
 #
 # It runs for every pull request, however it was opened, so a skipped step is visible rather than
 # silent. `npm run screenshots:pr` sets the same status itself when an answer changes.

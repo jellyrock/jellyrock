@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   PICTURE_LIST,
+  addShown,
   canShowOnScreen,
   findComment,
   formatList,
@@ -13,6 +14,8 @@ import {
   pictureSlug,
   publishTitle,
   renderComment,
+  shownBody,
+  shownName,
   statusFor,
   suggestScreens,
   updateList,
@@ -162,8 +165,14 @@ describe('the comment', () => {
       { state: 'none', reason: 'A log line --> only', screens: [] },
       { state: 'later', screens: ['home', 'osd'] },
       { state: 'ready', screens: ['home'], source: A },
+      { state: 'shown', screens: [] },
     ])
-      expect(parseComment(renderComment(answer, 'tables'))).toEqual(answer);
+      expect(parseComment(renderComment(answer, 'tables', 'extra'))).toEqual(answer);
+  });
+
+  it('puts the pictures shown only here after the gallery ones', () => {
+    const body = renderComment({ state: 'ready', screens: ['home'] }, 'tables', 'extra');
+    expect(body).toMatch(/tables[\s\S]*extra/);
   });
 
   it('is found only when someone with write access wrote it', () => {
@@ -172,6 +181,33 @@ describe('the comment', () => {
     expect(findComment(by('NONE'))).toBeNull();
     expect(findComment(by('MEMBER'))).toMatchObject({ id: 1, url: 'u' });
     expect(findComment([{ author_association: 'OWNER', body: 'Looks good' }])).toBeNull();
+  });
+});
+
+describe('pictures shown only in a pull request', () => {
+  const picture = { title: 'Trickplay', before: 'a.webp', after: 'b.webp' };
+
+  it('are named by what they show, which side they are, and their content', () => {
+    expect(shownName('Trickplay at 720p!', 'after', A)).toBe(
+      'trickplay-at-720p-after-aaaaaaaa.webp',
+    );
+    expect(shownName('日本', 'after', A)).toBe('picture-after-aaaaaaaa.webp');
+  });
+
+  it('are replaced by title, in the same place', () => {
+    const other = { title: 'Logo', after: 'c.webp' };
+    const again = { ...picture, after: 'd.webp' };
+    expect(addShown([picture], other)).toEqual([picture, other]);
+    expect(addShown([picture, other], again)).toEqual([again, other]);
+  });
+
+  it('link to the shared branch, and call a picture with no before new', () => {
+    const shown = [picture, { title: 'Logo', after: 'c.webp' }];
+    const body = shownBody({ shown, repo: 'o/shots', number: 7 });
+    const at = (name) => `https://raw.githubusercontent.com/o/shots/pr-pictures/7/${name}`;
+    expect(body).toContain(`### Trickplay\n\nBefore\n\n<img src="${at('a.webp')}">`);
+    expect(body).toContain(`After\n\n<img src="${at('b.webp')}">`);
+    expect(body).toContain(`### Logo\n\nNew\n\n<img src="${at('c.webp')}">`);
   });
 });
 
@@ -194,6 +230,10 @@ describe('statusFor', () => {
     const none = statusFor({ files, answer: { state: 'none', reason: 'x'.repeat(200) } });
     expect(none.state).toBe('success');
     expect(none.description).toHaveLength(140);
+    expect(statusFor({ files, answer: { state: 'shown', screens: [] } })).toMatchObject({
+      state: 'success',
+      description: expect.stringContaining('Shown in the comment'),
+    });
     const ready = { state: 'ready', screens: ['osd'] };
     expect(statusFor({ files, answer: ready }).description).toContain('Ready');
     expect(statusFor({ files, answer: ready, changedSince: true }).description).toContain(

@@ -80,6 +80,7 @@ import {
 import { snapshotRegistry, restoreRegistry } from '../tests/rta/lib/registry.js';
 import { firstUnmetRequirement, withScreenState, SCREENS } from '../tests/rta/screens.js';
 import {
+  GALLERY_WEBP,
   galleryScreens,
   nonGalleryNames,
   STORE_FRAME_EXTS,
@@ -111,9 +112,6 @@ const CONFIG = Object.defineProperties(
 // store/ folder, so the store listing never takes the gallery's lossy step. To keep the
 // repo lean, only GALLERY_LOCALE holds the full screen set; other store locales hold only the store
 // screens (a full per-language gallery isn't worth the weight). See docs/dev/rta-tests.md.
-// Lossy at 95 because the device frame is already a JPEG; q90 visibly softens small UI
-// marks such as the watched check. See decision `screenshot-lossy-webp-store-frames`.
-const GALLERY_WEBP = { quality: 95, effort: 6 };
 
 const GALLERY_LOCALE = CONFIG.languages.includes('en_US') ? 'en_US' : CONFIG.languages[0];
 
