@@ -128,7 +128,10 @@
         "musicAlbumDetails",
         "musicArtistDetails",
         "audioDetails",
-        "playlistDetails"
+        "playlistDetails",
+        "musicVideoDetails",
+        "homeVideoDetails",
+        "photoPage"
       ],
       "https": null,
       "page": "docs/user/features/delete-media.md",

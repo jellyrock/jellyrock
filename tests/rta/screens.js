@@ -125,6 +125,12 @@ import { albumToPlay, backdropOwner, lyricsOf, songWithLyrics } from './lib/musi
 import { albumWithMostPhotos, photoFacts, photosOf, photoWithCamera } from './lib/photos.js';
 import { homeProgressBars } from './lib/progress-bars.js';
 import { toSeconds } from './lib/screens/playback.js';
+import {
+  homeVideoFacts,
+  homeVideoToOpen,
+  musicVideoFacts,
+  musicVideoToOpen,
+} from './lib/video-pages.js';
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
@@ -159,6 +165,8 @@ import {
   navPhotoAlbum,
   navPhotoPage,
   navPhotoViewer,
+  navMusicVideoPage,
+  navHomeVideoPage,
   navPlaylistDetails,
   navPersonDetails,
   navDeleteQuestion,
@@ -762,14 +770,25 @@ async function assertPhotoAlbum(ctx) {
   );
 }
 
-/** `photoPage`: the photo's size, camera, year and album. */
-async function assertPhotoPage(ctx) {
-  const facts = photoFacts(await photoWithCamera(ctx.session));
+/** The page shows each of `facts`, the text of a label by its id, and the Delete button. */
+async function assertFacts(ctx, page, facts) {
+  await assertDeleteButton(ctx);
   const labels = Object.keys(facts);
   const shown = await getActiveVals(labels.map((label) => `#${label}.text`));
-  if (labels.some((label, i) => shown[i] !== facts[label]))
-    await mismatch("the photo's page", { shown, facts });
+  if (labels.some((label, i) => shown[i] !== facts[label])) await mismatch(page, { shown, facts });
 }
+
+/** `photoPage`: the photo's size, camera, year and album. */
+const assertPhotoPage = async (ctx) =>
+  assertFacts(ctx, "the photo's page", photoFacts(await photoWithCamera(ctx.session)));
+
+/** `musicVideoDetails`: the music video's title, year and artist. */
+const assertMusicVideoPage = async (ctx) =>
+  assertFacts(ctx, "the music video's page", musicVideoFacts(await musicVideoToOpen(ctx)));
+
+/** `homeVideoDetails`: the home video's title and description. */
+const assertHomeVideoPage = async (ctx) =>
+  assertFacts(ctx, "the home video's page", homeVideoFacts(await homeVideoToOpen(ctx)));
 
 /** `photoViewer`: that photo, with nothing else over it. */
 async function assertPhotoViewer(ctx) {
@@ -1396,6 +1415,18 @@ export const HOME_VIDEO_FOLDER_PRESENT = {
   probe: async (ctx) =>
     (await firstVideoFolder(ctx.session, libraryIdFor(ctx.libraries, 'homevideos'))) !== null,
   reason: 'no folder of videos in the home videos and photos library',
+};
+
+/** A music video must name its artist and its year. */
+const MUSIC_VIDEO_TO_OPEN = {
+  probe: async (ctx) => (await musicVideoToOpen(ctx)) !== null,
+  reason: 'no music video on the server names its artist and year',
+};
+
+/** A home video must have a description. */
+const HOME_VIDEO_TO_OPEN = {
+  probe: async (ctx) => (await homeVideoToOpen(ctx)) !== null,
+  reason: 'no video in the first folder of home videos has a description',
 };
 
 /** Live TV must have a channel. */
@@ -2121,6 +2152,13 @@ export const SCREENS = [
     requires: itemsIn('musicvideos'),
     assert: assertGridListing(),
   }),
+  vw('musicVideoDetails', navMusicVideoPage, 'musicvideos', 'musicvideos', {
+    group: 'music-videos',
+    caption: "A music video's page",
+    requires: MUSIC_VIDEO_TO_OPEN,
+    assert: assertMusicVideoPage,
+    ...DELETE_RIGHT,
+  }),
   // A library of photos and one of home videos have the same collection type and are drawn as a
   // folder, with no tabs, so nothing is seeded for either.
   vw('photosLibrary', navLibrary('homevideos'), 'homevideos', '', {
@@ -2140,6 +2178,7 @@ export const SCREENS = [
     caption: "A photo's page",
     requires: PHOTO_WITH_CAMERA,
     assert: assertPhotoPage,
+    ...DELETE_RIGHT,
   }),
   vw('photoViewer', navPhotoViewer, 'homevideos', '', {
     group: 'photos',
@@ -2152,6 +2191,13 @@ export const SCREENS = [
     caption: 'A folder of home videos',
     requires: HOME_VIDEO_FOLDER_PRESENT,
     assert: assertGridListing(),
+  }),
+  vw('homeVideoDetails', navHomeVideoPage, 'homevideos', '', {
+    group: 'home-videos',
+    caption: "A home video's page",
+    requires: HOME_VIDEO_TO_OPEN,
+    assert: assertHomeVideoPage,
+    ...DELETE_RIGHT,
   }),
   vw('liveTvChannels', navLibrary('livetv'), 'livetv', 'channels', {
     group: 'live-tv',

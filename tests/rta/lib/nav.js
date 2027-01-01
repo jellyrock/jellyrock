@@ -33,6 +33,7 @@ import {
 import { readGuideSoonSeconds, resolveProgramsQuery } from './fixture-contract.js';
 import { albumToPlay, songWithLyrics } from './music.js';
 import { albumWithMostPhotos, photoWithCamera } from './photos.js';
+import { homeVideoToOpen, musicVideoToOpen } from './video-pages.js';
 import {
   channels,
   seriesOnNow,
@@ -1657,6 +1658,8 @@ const FIRST_TILE_DETAIL_TYPES = Object.freeze({
   playlist: ['Playlist'],
   collection: ['BoxSet'],
   photoAlbum: ['PhotoAlbum'],
+  musicVideo: ['MusicVideo'],
+  homeVideo: ['Video'],
   channel: ['TvChannel'],
 });
 
@@ -2091,6 +2094,20 @@ export async function navPhotoViewer(ctx) {
     timeout: 30000,
     read: getActiveVal,
   });
+}
+
+/** Music videos library -> the page of a music video that names its artist and year. */
+export async function navMusicVideoPage(ctx) {
+  const { Id } = await musicVideoToOpen(ctx);
+  await navLibrary('musicvideos')(ctx);
+  await openFirstGridTileDetail('musicVideo', { itemId: Id });
+}
+
+/** Home videos library -> its first folder of videos -> the page of one with a description. */
+export async function navHomeVideoPage(ctx) {
+  const { Id } = await homeVideoToOpen(ctx);
+  await navHomeVideoFolder(ctx);
+  await openFirstGridTileDetail('homeVideo', { itemId: Id });
 }
 
 /** Collections library -> its first collection's detail. */

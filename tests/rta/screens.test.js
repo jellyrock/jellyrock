@@ -471,6 +471,9 @@ describe('the screen registry', () => {
     'musicArtistDetails',
     'audioDetails',
     'playlistDetails',
+    'musicVideoDetails',
+    'homeVideoDetails',
+    'photoPage',
   ];
 
   it('gives exactly the screens that show Delete an optional account that may delete', () => {
