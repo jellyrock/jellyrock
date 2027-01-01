@@ -3883,6 +3883,16 @@ Ruled out: asking again, because a playing group never answers with the queue. A
 
 Pictures that only a pull request shows live on one branch of `jellyrock/screenshots`, `pr-pictures`, in a folder for each pull request. It is never merged or cleared, because old comments link to it. They link by branch and file name, not by commit, so its history can be squashed later without breaking a kept picture. Ruled out: a branch for each pull request, which would have to be kept forever too, and clearing old folders on a schedule, which would empty old comments. It adds to [ADR 0074](adr/0074-pull-request-carries-its-pictures.md), whose gallery pictures keep a branch of their own until the merge.
 
+## decision-id: eslint-ignores-read-gitignore
+
+**date**: 2027-01-01
+**status**: accepted
+**related-files**: `eslint.config.js`, `.gitignore`, `tests/scripts/unit/lint/eslint-config-ignores.test.js`
+
+ESLint takes its ignore list from `.gitignore`, through `includeIgnoreFile`, which the installed ESLint exports. The config keeps by hand only what git does not ignore: `locale/` and `.claude/`, tracked folders it skips on purpose, and `.cache/`, where git ignores one folder only. A new gitignored scratch folder therefore needs no entry in `eslint.config.js`. The list kept in the config had been a second copy of `.gitignore`, caught up by hand for three folders before, and it missed `.device-runs/`: a script saved there failed `npm run lint` and the pre-push hook four times between 2026-12-30 and 2027-01-01, on a file nobody can commit.
+
+Ruled out: adding `.device-runs/` to the hand-kept list, which fixes one folder and leaves the copy to drift again. The cost of reading `.gitignore` is that a pattern there which matches a tracked script would take that script out of the lint without a word. The test fails when any tracked script outside `locale/` and `.claude/` is ignored. Look again if a tracked script ever has to be gitignored on purpose.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
