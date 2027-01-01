@@ -421,8 +421,6 @@ end function
 ' @returns {boolean}
 function shouldAskStillWatching(nextItem as dynamic) as boolean
   if isValid(nextItem) and nextItem.followsIntro = true then return false
-  ' A group's playback is attended by the group; a prompt here would pause this member alone.
-  if syncPlayHooks.following() then return false
 
   if not isValid(m.deviceInfo) then m.deviceInfo = CreateObject("roDeviceInfo")
   thresholds = stillWatchingThresholds(textOrEmpty(m.global.user.settings.playbackStillWatching))
