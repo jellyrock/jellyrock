@@ -2,14 +2,16 @@
  * Who is in a SyncPlay group, and who may be, as this Roku shows it:
  * - another member joining and leaving the group is told by name;
  * - the overhang icon stays active on a screen other than Home;
+ * - its session socket drops, the server ends its membership, and it joins the group again;
  * - an account that may join groups but not create them gets no New group row;
  * - an account with no SyncPlay access gets no icon.
- * The first two skip on a server with no push channel to the Roku (https without the companion
+ * The first three skip on a server with no push channel to the Roku (https without the companion
  * plugin). The last two make an account of their own, so they skip for a user who is not an
  * administrator.
  */
 import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
+import { arrange } from '../lib/arrange.js';
 import {
   authenticate,
   authenticateForPush,
@@ -103,6 +105,26 @@ it('the icon stays active on a library screen', async (testCtx) => {
   expect(await libraryGrid.shown.met(), 'a library screen, not Home').toBe(true);
   expect(await syncPlayMenu.iconField('isActive'), 'the icon is active away from Home').toBe(true);
   expect(await syncPlayManager.read('inGroup'), 'still a member').toBe(true);
+});
+
+// `m.global.rtaCloseSessionSocket` (RTA builds only): each new number makes the app drop its session
+// socket once, as a lost connection does. The server ends a session with no socket and takes it
+// out of its group, and answers this Roku's next request with NotInGroup.
+it('its session socket drops: the server ends the membership, and this Roku joins the group again', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  if (session.serverUrl.startsWith('https:'))
+    testCtx.skip('an HTTPS server has no session socket to drop: the long poll stands in for it');
+  expect(await syncPlayManager.read('inGroup'), 'a member before the drop').toBe(true);
+  const reopensBefore = await syncPlayManager.read('sync.socketReopens');
+  expect(typeof reopensBefore, 'the count of reopened sockets was read').toBe('number');
+  await arrange('rtaCloseSessionSocket', (Date.now() % 1_000_000_000) + 1, { from: 'global' });
+  await toastShown(`Reconnected to ${GROUP_NAME}.`, 'the toast for the rejoin');
+  await see(iconActive, { timeout: 20000, label: 'the icon active after the rejoin' });
+  expect(await syncPlayManager.read('groupId'), 'in the same group').toBe(groupId);
+  expect(
+    await syncPlayManager.read('sync.socketReopens'),
+    'the app reopened its own socket',
+  ).toBeGreaterThan(reopensBefore);
 });
 
 it('an account that may only join groups gets the group row and no New group row', async (testCtx) => {

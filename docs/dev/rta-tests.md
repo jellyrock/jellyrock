@@ -423,6 +423,16 @@ await videoPlayer.cast(id);
 
 Wait for it to reach 0 before you trust a video that plays. [`specs/player-messages.spec.js`](../../tests/rta/specs/player-messages.spec.js) is the reference.
 
+### Dropping the session socket (`rtaCloseSessionSocket`)
+
+Each new number above 0 makes `RemoteControlTask` drop its session socket once, with no close frame, as a lost connection does. The app then reconnects by itself. The server ends a session that has no socket, so a Roku in a SyncPlay group is answered `NotInGroup` and joins the group again:
+
+```js
+await arrange('rtaCloseSessionSocket', (Date.now() % 1_000_000_000) + 1, { from: 'global' });
+```
+
+It does nothing on an HTTPS server, where the long poll stands in for the socket. [`specs/syncplay-membership.spec.js`](../../tests/rta/specs/syncplay-membership.spec.js) is the reference.
+
 ## Making requests fail or slow (`rtaFailRequests`)
 
 A screen's failure path can't be reached against a healthy server, nor its slow path against a fast one. RTA builds let a spec fail or slow chosen requests, through [`lib/failRequests.js`](../../tests/rta/lib/failRequests.js):
@@ -444,7 +454,7 @@ The API coordinator answers a failed request itself and never sends it; a slowed
 
 ## Drop the socket or break a stream from the server
 
-To see what the app does when the server itself fails, act on the test server's container. Do it only on a server that is yours to stop, and check that no other run is using it. These are steps for a probe, not for a spec that CI runs.
+To drop only the Roku's own socket, in a spec, use [`rtaCloseSessionSocket`](#dropping-the-session-socket-rtaclosesessionsocket). To see what the app does when the server itself fails, act on the test server's container. Do it only on a server that is yours to stop, and check that no other run is using it. These are steps for a probe, not for a spec that CI runs.
 
 - **Restart the server to drop the socket:** `docker stop <container>`, then `docker start <container>`. The app marks the push channel unavailable 21 to 29 s after the stop (Jellyfin 12.4, measured 2026-11-16).
 - **Freeze the server to drop the socket while it stays up:** `docker pause <container>`, wait 90 s, then `docker unpause <container>`. The socket closed 44 s after the freeze ended (Jellyfin 12.4, measured 2026-11-17). A freeze of 40 s is too short to rely on: it dropped the socket in one run and lost nothing in another.

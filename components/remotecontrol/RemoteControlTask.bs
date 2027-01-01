@@ -73,6 +73,12 @@ sub runWsReceiver(serverUrl as string)
   m.checksSession = remoteProtocol.checksSocketSession(m.global.server.version)
   m.sessionCheckUrl = remoteProtocol.buildSessionCheckUrl(serverUrl, m.global.device.serverDeviceName)
   m.sessionCheckReopens = 0
+  #if ENABLE_RTA
+    ' A spec's request to drop the socket (m.global.rtaCloseSessionSocket). Observed on a port the
+    ' pump reads each pass, so no pass waits on the render thread for it.
+    m.rtaPort = CreateObject("roMessagePort")
+    m.global.observeField("rtaCloseSessionSocket", m.rtaPort)
+  #end if
 
   attempt = 0
   while true
@@ -185,6 +191,14 @@ function connectAndPump(url as string) as boolean
         return isValid(sessionTimer) and sessionTimer.TotalMilliseconds() >= STABLE_SESSION_MS
       end if
     end while
+    #if ENABLE_RTA
+      ' Dropped as a lost connection is: no close frame, and the caller reconnects.
+      if socketDropAsked()
+        m.log.info("socket dropped on a spec's request")
+        closeSocket()
+        return isValid(sessionTimer) and sessionTimer.TotalMilliseconds() >= STABLE_SESSION_MS
+      end if
+    #end if
     if m.keepAliveIntervalMs > 0 and m.keepAliveTimer.TotalMilliseconds() >= m.keepAliveIntervalMs then sendKeepAlive()
     if isValid(m.sessionCheckTimer) and m.sessionCheckTimer.TotalMilliseconds() >= remoteProtocol.SESSION_CHECK_DELAY_MS
       m.sessionCheckTimer = invalid
@@ -201,6 +215,21 @@ function connectAndPump(url as string) as boolean
   ' bs:disable-next-line unreachable-code
   return false
 end function
+
+#if ENABLE_RTA
+  ' Whether a spec asked for the socket to drop since the last pass. Every request waiting on the
+  ' port is read, so several make one drop, and a write of 0 asks for none.
+  function socketDropAsked() as boolean
+    asked = false
+    while true
+      msg = m.rtaPort.GetMessage()
+      if not isValid(msg) then return asked
+      if msg.getData() > 0 then asked = true
+    end while
+    ' bs:disable-next-line unreachable-code
+    return asked
+  end function
+#end if
 
 ' Posts this device's capabilities and waits for the answer, which makes the server create the
 ' device's session if it holds none. Blocks this thread for the request. A failure is logged and
