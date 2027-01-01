@@ -64,6 +64,7 @@ const MUST_TRIGGER = [
     '.dead-code-baseline.json',
     'the dead-code gate skips its entries: widening it must re-run the gate',
   ],
+  ['images/icons/play_fhd.png', 'picture-size reads which image files exist'],
 ];
 
 // Paths that legitimately skip the job. This guards against a "fix" that matches
@@ -72,7 +73,6 @@ const MUST_NOT_TRIGGER = [
   'README.md',
   'docs/architecture/build-and-tooling.md',
   'locale/custom/en_US.json',
-  'images/icons/play_fhd.png',
 ];
 
 describe('brightscript lint job path filter', () => {

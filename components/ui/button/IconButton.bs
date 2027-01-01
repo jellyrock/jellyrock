@@ -5,6 +5,7 @@ import "pkg:/source/utils/misc.bs"
 ' copies of "how wide is an IconButton" is how a cap silently stops matching the
 ' thing it caps. See that file's header for the surfaces that depend on it.
 import "pkg:/source/utils/buttonOverflow.bs"
+import "pkg:/source/utils/imagePixels.bs"
 
 const focusBorderOffset = 6 ' Used for positioning calculations only (matches 6px border in 9-patch image); does not control actual border rendering
 const spinnerSize = 42 ' Spinner rendered smaller than 63px icon frame: icons have transparent padding so this matches the visible icon area
@@ -120,8 +121,9 @@ end sub
 
 sub setIconSize()
   ' determine size of icon
-  if m.buttonIcon.bitmapWidth > 0 and m.buttonIcon.bitmapHeight > 0
-    layoutForIconSize(m.buttonIcon.bitmapWidth, m.buttonIcon.bitmapHeight)
+  loaded = imagePixels.loadedSize(m.buttonIcon, m.global.device.uiResolution)
+  if loaded[0] > 0 and loaded[1] > 0
+    layoutForIconSize(loaded[0], loaded[1])
   end if
 end sub
 
@@ -129,8 +131,7 @@ end sub
 sub layoutForIconSize(iconWidth as float, iconHeight as float)
   ' Width goes through the shared function because the row-overflow cap is
   ' computed from it; height does not, so it only shares the constant.
-  ' int() because bitmapWidth is a float field and the metric is in whole
-  ' design-space pixels, and our icon assets are square whole numbers.
+  ' int() because the metric is in whole design-space pixels.
   m.buttonBackground.width = iconButtonBackgroundWidth(int(iconWidth)) ' extra horiz padding for text
   m.buttonBackground.height = iconHeight + (ICON_BUTTON_PADDING * 2)
 
