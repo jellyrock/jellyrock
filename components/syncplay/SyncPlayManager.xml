@@ -20,6 +20,12 @@
          server whether the membership still stands. -->
     <field id="socketReopened" type="boolean" alwaysNotify="true" onChange="onSocketReopened" />
 
+    <!-- One burst of clock rounds, as TimeSyncTask writes its `results`: one
+         { txDeviceMs, rxDeviceMs, body } per answered round. The manager takes its own bursts
+         straight from its task, so nothing in the app writes this field: it is how a unit spec,
+         which no task can answer, gives the manager a clock estimate. -->
+    <field id="timeSyncRows" type="array" alwaysNotify="true" onChange="onTimeSyncRows" />
+
     <!-- Published state, written together once per change. The player and the host read
          `following`; the group menu (phase D) and an ODC spec read the rest. -->
     <field id="inGroup" type="boolean" value="false" />

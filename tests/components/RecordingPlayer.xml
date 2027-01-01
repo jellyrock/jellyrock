@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RecordingPlayer (test builds only): stands in for a VideoPlayerView behind a PlayerHostStandIn.
+  It keeps each transport verb it is handed and plays nothing.
+-->
+<component name="RecordingPlayer" extends="Node">
+  <interface>
+    <!-- Each verb passed to handleTransport, in order. -->
+    <field id="verbs" type="array" />
+    <function name="handleTransport" />
+  </interface>
+</component>

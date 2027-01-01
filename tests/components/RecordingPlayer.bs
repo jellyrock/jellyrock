@@ -1,0 +1,10 @@
+sub init()
+  m.top.verbs = []
+end sub
+
+function handleTransport(verb as object) as object
+  verbs = m.top.verbs
+  verbs.push(verb)
+  m.top.verbs = verbs
+  return { status: "ok" }
+end function

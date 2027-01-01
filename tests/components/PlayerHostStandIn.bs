@@ -1,0 +1,4 @@
+' @param player - a node with a handleTransport function, such as a RecordingPlayer
+sub holdPlayer(player as object)
+  m.view = player
+end sub
