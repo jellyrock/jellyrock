@@ -142,7 +142,7 @@
 - id: play-button
   sees: Play a movie, an episode or another single video from its page
   page: item-details
-  screens: [episodeDetails]
+  screens: [episodeDetails, musicVideoDetails, homeVideoDetails]
   unit: [tests/source/unit/utils/playKind.spec.bs]
   rta: [tests/rta/specs/playback-start.spec.js]
 
@@ -257,7 +257,7 @@
   page: delete-media
   fixture: [may-delete-media]
   dialogs: [delete-item-confirm]
-  screens: [movieDetails, movieDeleteQuestion, seriesDetails, seasonDetails, episodeDetails, musicAlbumDetails, musicArtistDetails, audioDetails, playlistDetails]
+  screens: [movieDetails, movieDeleteQuestion, seriesDetails, seasonDetails, episodeDetails, musicAlbumDetails, musicArtistDetails, audioDetails, playlistDetails, musicVideoDetails, homeVideoDetails, photoPage]
   unit:
     [
       tests/source/unit/components/ItemDetailsDelete.spec.bs,

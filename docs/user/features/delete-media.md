@@ -2,7 +2,7 @@
 pitch: Delete a movie, an episode, or any other item from your server, right from your Roku, if your account allows it.
 since: 1.13.0
 server: 10.7.0
-screenshots: movieDetails, movieDeleteQuestion, seriesDetails, seasonDetails, episodeDetails, musicAlbumDetails, musicArtistDetails, audioDetails, playlistDetails
+screenshots: movieDetails, movieDeleteQuestion, seriesDetails, seasonDetails, episodeDetails, musicAlbumDetails, musicArtistDetails, audioDetails, playlistDetails, musicVideoDetails, homeVideoDetails, photoPage
 highlight: 3
 ---
 

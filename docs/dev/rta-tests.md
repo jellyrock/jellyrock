@@ -569,6 +569,7 @@ Add one entry to [`tests/rta/screens.js`](../../tests/rta/screens.js):
   | `ALBUM_TO_PLAY` (`nowPlaying`, `musicSeek`, `musicRepeat`, `musicScreensaver`) | The configured content is missing | No album has a picture and three songs. The nav plays the album [`lib/music.js`](../../tests/rta/lib/music.js) picks |
   | `SONG_WITH_LYRICS` (`songLyrics`) | The configured content is missing | No song has lyrics, or the server is older than 10.9 |
   | `PHOTO_ALBUM` (`photoAlbum`), `PHOTO_WITH_CAMERA` (`photoPage`, `photoViewer`) | The configured content is missing | No album has a photo, or no photo in an album names its camera |
+  | `MUSIC_VIDEO_TO_OPEN` (`musicVideoDetails`), `HOME_VIDEO_TO_OPEN` (`homeVideoDetails`) | The configured content is missing | No music video names its artist and year, or no video in the first folder of home videos has a description |
   | `VERSION_POSITIONS` (`movieVersionMenu`), `FILM_IN_COLLECTION` (`movieCollections`) | Server version | The server is older than 12.0 |
   | `trickplayAvailable()` (`trickplay`) | Data the server derives | The server extracted no trickplay images for that film |
 
