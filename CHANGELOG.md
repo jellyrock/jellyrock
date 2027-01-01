@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- Draw server pictures at the right size at 720p ([#1813](https://github.com/jellyrock/jellyrock/pull/1813)) by [@cewert](https://github.com/cewert)
 - (photos) Show a slideshow in the album's order and keep it paused ([#1807](https://github.com/jellyrock/jellyrock/pull/1807)) by [@cewert](https://github.com/cewert)
 - (syncplay) Rejoin the group when the queue is stale ([#1806](https://github.com/jellyrock/jellyrock/pull/1806)) by [@cewert](https://github.com/cewert)
 - (syncplay) Tell the viewer when a rejoin gets no answer ([#1804](https://github.com/jellyrock/jellyrock/pull/1804)) by [@cewert](https://github.com/cewert)
