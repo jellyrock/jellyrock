@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component name="TextButton" extends="Group">
   <children>
-    <Poster id="buttonBackground" uri="pkg:/images/9patch/filled-rounded.9.png" visible="false" />
-    <Poster id="buttonBorder" uri="pkg:/images/9patch/border-6px.9.png" visible="false" />
+    <Poster id="buttonBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" visible="false" />
+    <Poster id="buttonBorder" uri="pkg:/images/9patch/border-6px_$$RES$$.9.png" visible="false" />
     <LabelPrimaryMedium id="buttonText" horizAlign="center" vertAlign="center" visible="false" />
     <!-- Optional trailing/leading affordance (for example the dropdown chevron). Sized
          and positioned by setSizeAndCenterText; hidden until `icon` is set. -->

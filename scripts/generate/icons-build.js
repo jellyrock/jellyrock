@@ -26,6 +26,9 @@
 //     SceneGraph concerns (see JRPlaceholder component); placeholder PNGs
 //     are still transparent-canvas white-fill glyphs, identical contract to
 //     icons.
+//   - Also renders `resources/9patch/*.svg`, the borders and rounded panels, into
+//     `images/9patch/<name>_fhd.9.png` and `<name>_hd.9.png`. Each SVG is drawn
+//     at its 1080p size, and the script adds the 9-patch stretch marks.
 //
 //   Two distinct sizes per icon:
 //     - canvasSize (sizeFhd): the full PNG dimensions; matches the Poster's
@@ -65,7 +68,7 @@
 // --force is the opt-in way to take it, and it must stay opt-in, because
 // an unconditional rewrite is exactly the churn the pixel compare exists to stop.
 //
-// Pre-push hook integration: when `resources/icons/*.svg`,
+// Pre-push hook integration: when `resources/icons/*.svg`, `resources/9patch/*.svg`,
 // `resources/icons/icons.json`, `resources/placeholders/placeholders.json`,
 // this script or `scripts/lib/png-compare.js` changes, the hook runs the
 // regen step in auto-fix mode. Drift never lands.
@@ -89,9 +92,15 @@ const REWRITE_ALL = args.includes('--force') && !CHECK_MODE;
 const SVG_DIR = join(ROOT_DIR, 'resources/icons');
 const DEFAULT_OUTPUT_DIR = 'images/icons';
 const ICONS_JSON_PATH = join(SVG_DIR, 'icons.json');
+const NINE_PATCH_SVG_DIR = join(ROOT_DIR, 'resources/9patch');
+const NINE_PATCH_OUTPUT_DIR = join(ROOT_DIR, 'images/9patch');
 const PLACEHOLDERS_JSON_PATH = join(ROOT_DIR, 'resources/placeholders/placeholders.json');
 
 const HD_SCALE = 2 / 3;
+// An SVG with a width of 24 renders 24 pixels wide at this density.
+const SVG_NATIVE_DENSITY = 72;
+// How many middle pixels of a 9-patch stretch. Even, so the corners on both sides match.
+const NINE_PATCH_STRETCH = 4;
 const DEFAULT_CANVAS_SIZE = 96;
 const DEFAULT_GLYPH_SIZE = 54;
 
@@ -259,6 +268,52 @@ async function buildOne(spec) {
   ];
 }
 
+// Renders a border or rounded panel and adds the 9-patch frame Roku reads: a one pixel
+// transparent edge, with black pixels on the top and left marking the part that stretches.
+// Roku never scales the corners, so each screen resolution needs a file of its own.
+async function renderNinePatch(svgBuffer, scale) {
+  const { data, info } = await sharp(svgBuffer, { density: SVG_NATIVE_DENSITY * scale })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const width = info.width + 2;
+  const height = info.height + 2;
+  const framed = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < info.height; y++) {
+    const row = y * info.width * 4;
+    data.copy(framed, ((y + 1) * width + 1) * 4, row, row + info.width * 4);
+  }
+  for (let i = 0; i < NINE_PATCH_STRETCH; i++) {
+    framed[((width - NINE_PATCH_STRETCH) / 2 + i) * 4 + 3] = 255;
+    framed[((height - NINE_PATCH_STRETCH) / 2 + i) * width * 4 + 3] = 255;
+  }
+  const buffer = await sharp(framed, { raw: { width, height, channels: 4 } })
+    .png(PNG_OPTIONS)
+    .toBuffer();
+  return { buffer, canvas: width, glyph: info.width };
+}
+
+// `border-6px.svg` becomes `border-6px_fhd.9.png` and `border-6px_hd.9.png`: Roku reads a
+// file as a 9-patch only when its name ends in `.9.png`.
+async function buildNinePatch({ svgFile, name }) {
+  const svgBuffer = readFileSync(join(NINE_PATCH_SVG_DIR, svgFile));
+  const [fhd, hd] = await Promise.all([
+    renderNinePatch(svgBuffer, 1),
+    renderNinePatch(svgBuffer, HD_SCALE),
+  ]);
+  return [
+    { path: join(NINE_PATCH_OUTPUT_DIR, `${name}_fhd.9.png`), ...fhd },
+    { path: join(NINE_PATCH_OUTPUT_DIR, `${name}_hd.9.png`), ...hd },
+  ];
+}
+
+function listSvgs(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.svg'))
+    .sort();
+}
+
 // Builds the unified spec list from icons.json + placeholders.json. Icons
 // first (preserves existing render order); placeholders second.
 //
@@ -301,13 +356,18 @@ async function main() {
     process.exit(0);
   }
 
-  const svgFiles = readdirSync(SVG_DIR)
-    .filter((f) => f.endsWith('.svg'))
-    .sort();
+  const svgFiles = listSvgs(SVG_DIR);
 
   const overrides = loadOverrides();
   const placeholders = loadPlaceholders();
-  const specs = buildSpecs(svgFiles, overrides, placeholders);
+  const specs = [
+    ...buildSpecs(svgFiles, overrides, placeholders),
+    ...listSvgs(NINE_PATCH_SVG_DIR).map((svgFile) => ({
+      svgFile,
+      name: basename(svgFile, '.svg'),
+      build: buildNinePatch,
+    })),
+  ];
 
   if (specs.length === 0) {
     console.log(`icons:build: no SVG sources in ${SVG_DIR}.`);
@@ -321,7 +381,7 @@ async function main() {
   for (const spec of specs) {
     let outputs;
     try {
-      outputs = await buildOne(spec);
+      outputs = await (spec.build ?? buildOne)(spec);
     } catch (err) {
       console.error(`icons:build: failed to render ${spec.svgFile} — ${err.message}`);
       process.exit(1);

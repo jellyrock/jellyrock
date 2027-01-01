@@ -9,7 +9,7 @@
 <component name="Toast" extends="Group">
   <children>
     <Group id="toastContainer">
-      <Poster id="toastBackground" uri="pkg:/images/9patch/filled-rounded.9.png" />
+      <Poster id="toastBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" />
       <Poster id="toastIcon"
         loadWidth="32" loadHeight="32" width="32" height="32"
         loadDisplayMode="limitSize" />

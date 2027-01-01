@@ -58,7 +58,7 @@ sub loadSchedule()
       if isValid(programs)
         ' hdSmallIconUrl drives the TimeGrid recording indicator (a ContentNode built-in)
         if isValidAndNotEmpty(program.timerId)
-          program.hdsmalliconurl = "pkg:/images/red.png"
+          program.hdsmalliconurl = "pkg:/images/icons/recordingDot_$$RES$$.png"
         else
           program.hdsmalliconurl = ""
         end if

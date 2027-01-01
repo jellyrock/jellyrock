@@ -10,8 +10,8 @@
 <component name="TrackDropdownRow" extends="Group">
   <children>
     <!-- Button-style focus visuals (same 9-patch images as TextButton / JRDropdownItem) -->
-    <Poster id="itemBackground" uri="pkg:/images/9patch/filled-rounded.9.png" visible="false" />
-    <Poster id="itemBorder" uri="pkg:/images/9patch/border-6px.9.png" visible="false" />
+    <Poster id="itemBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" visible="false" />
+    <Poster id="itemBorder" uri="pkg:/images/9patch/border-6px_$$RES$$.9.png" visible="false" />
     <!-- ScrollingLabel so long track names can marquee when the row is focused
          (repeatCount flipped between 0 and -1 in onFocusStateChanged). -->
     <ScrollingLabelPrimarySmaller id="itemLabel" repeatCount="0" />

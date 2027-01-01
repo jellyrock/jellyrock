@@ -24,7 +24,7 @@ sub applyTheme()
   m.alphaMenu.focusedColor = constants.colorTextPrimary
   m.alphaMenu.color = constants.colorTextSecondary
   ' focus 9patch and color
-  m.alphaMenu.focusBitmapUri = "pkg:/images/9patch/border-6px.9.png"
+  m.alphaMenu.focusBitmapUri = "pkg:/images/9patch/border-6px_$$RES$$.9.png"
   m.alphaMenu.focusBitmapBlendColor = constants.colorPrimary
   ' focus footprint 9patch
   m.alphaMenu.focusFootprintBitmapUri = "pkg:/images/1px-transparent.png"

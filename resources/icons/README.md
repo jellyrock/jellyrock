@@ -4,7 +4,7 @@ The SVGs in this directory are the source of truth for JellyRock's in-app icons.
 
 The manifest's [`uri_resolution_autosub`](../../manifest) line pairs with the pipeline: the Roku OS rewrites a Poster URI such as `pkg:/images/icons/play_$$RES$$.png` at load time to the asset for the device.
 
-> **Current state: in use on FHD and HD devices.** `$$RES$$` follows the *device's* UI resolution, not the manifest's `ui_resolutions=fhd` design space. A device with a 720p UI loads the `_hd` renders, decoded at the physical output size, so HD devices get native-resolution bitmaps today (verified on hardware with `r2d2_bitmaps` on 2026-08-07; see the closing comment on issue #419). No `_sd` images exist. Roku's manifest reference describes no fallback for a missing one, and shipping them needs NTSC pixel-aspect-ratio handling, tracked as [`sd-resolution-native-support`](../../docs/architecture/tech-debt.md#sd-resolution-native-support). The full pipeline is in [`docs/architecture/build-and-tooling.md`](../../docs/architecture/build-and-tooling.md).
+> **Current state: in use on FHD and HD devices.** `$$RES$$` follows the *device's* UI resolution, not the manifest's `ui_resolutions=fhd` design space. A device with a 720p UI loads the `_hd` renders, decoded at the physical output size, so HD devices get native-resolution bitmaps today (verified on hardware with `r2d2_bitmaps` on 2026-08-07; see the closing comment on issue #419). No `_sd` images exist, so the manifest gives a 480p screen the `_hd` ones. Shipping real ones needs NTSC pixel-aspect-ratio handling, tracked as [`sd-resolution-native-support`](../../docs/architecture/tech-debt.md#sd-resolution-native-support). The full pipeline is in [`docs/architecture/build-and-tooling.md`](../../docs/architecture/build-and-tooling.md).
 
 ## House style (locked)
 
@@ -121,6 +121,8 @@ Notes for icons whose density differs from the default. Add one whenever an icon
 - **`play`, `pause`, `itemPrevious`, `itemNext`, `chapters`** (`glyphSize` between 38 and 60): each is pinned to the largest dimension of the trimmed, hand-made original PNG, so the move to Material changed the look and kept the same footprint on screen.
 - **`mic_icon`** (`sizeFhd: 16`, `glyphSize: 22`): the voice-search indicator in [`components/ItemGrid/Alpha.xml`](../../components/ItemGrid/Alpha.xml) sits next to a keyboard letter in a Poster that is not square, 15 wide and 22 tall (`<Poster id="alphaMic" height="22" width="15" />`). A square canvas would make the Poster letterbox it: the square source shrinks to the Poster's smaller dimension (15×15) and wastes about 30% of the height. So the build produces a 16×22 PNG instead, through the clamp in its `extend()` step (`Math.max(0, canvas - dim)`). The resized glyph is 22 tall and 16 wide at the mic's natural aspect, taller than `sizeFhd: 16`, so no vertical padding is added and the glyph extends past the square canvas. The result has the same 16×22 footprint as the hand-made asset that came before the pipeline.
 - **`favorite_selected.svg` (`fill="#FF0000"`)**: the favorite mark on the TV guide's program picture ([`components/liveTv/ProgramDetails.xml`](../../components/liveTv/ProgramDetails.xml)). It is the outlined Material `favorite` glyph with a hand-set red fill, older than the [Fill convention](#fill-convention) and the [Why white fill](#why-white-fill) rule, so `blendColor` cannot tint it. Its black off-state twin, `favorite.svg`, went with the library's Star panel, the only thing that drew it.
+- **`recordingDot`** (`sizeFhd: 52`, `glyphSize: 42`, `fill="#941100"`): the mark beside a program that will record in the TV guide. Roku's `TimeGrid` draws it at the file's own size and cannot tint it, so the SVG holds the color and the canvas holds the spacing. `record` is the white glyph for the **Record** button.
+- **`nowLine`** (`sizeFhd: 3`, `glyphSize: 3`): a solid white square that the TV guide stretches into its line at the current time and tints. Each file is as wide as the line is on that screen: 3 pixels at 1080p and 2 at 720p.
 
 ## Why white fill
 
@@ -226,3 +228,5 @@ this table automatically.
 | `rowLayout.svg` | `width_full` | Rounded | 500 | 0 | `24px` | 2026-11-19 |
 | `rowSize.svg` | `format_list_numbered` | Rounded | 500 | 0 | `24px` | 2026-11-19 |
 | `rewatching.svg` | `replay` | Rounded | 500 | 0 | `24px` | 2026-11-19 |
+| `recordingDot.svg` | `circle` (hand-edited fill `#941100`) | Rounded | 500 | 1 | `24px` | 2026-05-09 (a copy of `circle.svg`) |
+| `nowLine.svg` | non-Material, a filled square drawn for JellyRock | n/a | n/a | (white) | 24×24 | 2027-01-01 |

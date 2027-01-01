@@ -29,7 +29,7 @@
     <!-- Surface under the CURRENT option. Same 9-patch the app fills every other
          surface with, tinted colorBackgroundSecondary. Declared first so it sits
          behind the check and the label. -->
-    <Poster id="selectedBackground" uri="pkg:/images/9patch/filled-rounded.9.png" visible="false" />
+    <Poster id="selectedBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" visible="false" />
 
     <!-- White source asset: blendColor MULTIPLIES, so a white glyph takes the
          tint exactly. check-black would stay black whatever colour we asked for. -->

@@ -31,7 +31,7 @@ sub RecordOrCancelProgram()
         createRes = fetchRes(GetApi().BuildCreateTimerRequest(defaults), "createTimer")
       end if
       if isValid(createRes) and createRes.ok
-        m.top.programDetails.hdSmallIconUrl = "pkg:/images/red.png"
+        m.top.programDetails.hdSmallIconUrl = "pkg:/images/icons/recordingDot_$$RES$$.png"
         ' POST /LiveTv/Timers returns 204 No Content, with no timer ID in the response.
         ' Re-fetch the program item to get the server-assigned TimerId so subsequent
         ' presses trigger cancel instead of attempting a duplicate create.

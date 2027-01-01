@@ -6,7 +6,7 @@
 <component name="FocusableOverview" extends="Group">
   <children>
     <RectangleBackgroundSecondary id="background" />
-    <Poster id="focusBorder" uri="pkg:/images/9patch/border-6px.9.png" visible="false" />
+    <Poster id="focusBorder" uri="pkg:/images/9patch/border-6px_$$RES$$.9.png" visible="false" />
     <LayoutGroup id="contentGroup" layoutDirection="vert" itemSpacings="[15]">
       <!-- Tagline label is created dynamically only when tagline text is provided -->
       <LabelSecondaryMedium id="label" wrap="true" lineSpacing="0" ellipsisText="..." />

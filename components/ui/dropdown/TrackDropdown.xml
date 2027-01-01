@@ -23,8 +23,8 @@
   <children>
     <!-- Trigger background: always visible (unfocused filled with colorBackgroundSecondary
          so the dropdown affords interactivity). Border toggles on focus. -->
-    <Poster id="buttonBackground" uri="pkg:/images/9patch/filled-rounded.9.png" />
-    <Poster id="buttonBorder" uri="pkg:/images/9patch/border-6px.9.png" visible="false" />
+    <Poster id="buttonBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" />
+    <Poster id="buttonBorder" uri="pkg:/images/9patch/border-6px_$$RES$$.9.png" visible="false" />
 
     <!-- Current selection. ScrollingLabel so repeatCount can flip between 0 (static) and
          -1 (continuous marquee) when focused and the text exceeds maxWidth. horizAlign
@@ -49,7 +49,7 @@
          TrackDropdownRow children. The viewport's clippingRect caps visible rows; the
          inner LayoutGroup translation scrolls longer lists in and out of view. -->
     <Group id="menuContainer" visible="false">
-      <Poster id="menuBackground" uri="pkg:/images/9patch/filled-rounded.9.png" />
+      <Poster id="menuBackground" uri="pkg:/images/9patch/filled-rounded_$$RES$$.9.png" />
       <Group id="menuViewport">
         <LayoutGroup id="menuItems" layoutDirection="vert" itemSpacings="[0]" />
       </Group>

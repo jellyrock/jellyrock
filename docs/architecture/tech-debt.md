@@ -515,9 +515,9 @@ In a code comment or a diagnostic string, where markdown does not render, use th
 
 #### `sd-resolution-native-support`
 
-- **area**: `manifest`, `scripts/generate/icons-build.js`, `images/icons/`
-- **issue**: The manifest maps `uri_resolution_autosub=$$RES$$,sd,hd,fhd`, but no `_sd` icons ship. Correct SD rendering needs non-square pixel handling (720 by 480 pixels with an 8:9 or 32:27 aspect, depending on output mode), and a naive square-pixel render would squash the icons. `$$RES$$` keys off the device's UI resolution even under `ui_resolutions=fhd` (decision `retire-hd-native-layout-refactor`), so an SD device would ask for the `_sd` file. Roku's manifest reference describes no fallback when that file is missing. Only a 480p display would hit this, and no device that is current or can still update in `scripts/data/roku-hardware.json` has an SD UI.
-- **direction**: If SD becomes a target, add an SD render path to `icons-build.js` that compensates for the pixel aspect. Verify on hardware: set the Roku display type to 480p, sideload, and compare a hand-made SD asset with what the device does today. Check first what an SD device does with the missing `_sd` file. Raise to Medium if SD-specific reports arrive.
+- **area**: `manifest`, `scripts/generate/icons-build.js`, `images/icons/`, `images/9patch/`
+- **issue**: No `_sd` pictures ship, so the manifest gives a 480p screen the `_hd` ones. Correct SD rendering needs non-square pixel handling (720 by 480 pixels with an 8:9 or 32:27 aspect, depending on output mode), and a naive square-pixel render would squash the icons. `$$RES$$` keys off the device's UI resolution even under `ui_resolutions=fhd` (decision `retire-hd-native-layout-refactor`), so only a Roku that draws its UI at 480p would show this. `scripts/data/roku-hardware.json` lists none, but its `maxUi` is each model's best mode: it does not say what a Roku set to a 480p output draws, and nobody has checked one.
+- **direction**: If SD becomes a target, add an SD render path to `icons-build.js` that compensates for the pixel aspect. Verify on hardware: set the Roku display type to 480p, sideload, and compare a hand-made SD asset with what the device does today. Check first which UI resolution the Roku reports at that setting (`GetUIResolution()`): if it is not SD, close this entry. Raise to Medium if SD-specific reports arrive.
 
 #### `nul-bytes-in-scripts-source`
 

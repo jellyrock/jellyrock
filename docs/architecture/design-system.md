@@ -31,7 +31,7 @@ related-files:
   - components/ItemGrid/LibraryHeaderStrip.bs
   - components/ItemGrid/LibraryHeaderStrip.xml
   - source/utils/headerStrip.bs
-last-reviewed: 2026-11-29
+last-reviewed: 2027-01-01
 ---
 
 # Design system
@@ -56,7 +56,9 @@ It matters most where two appear in one frame. In a dialog the button focus ring
 
 ## Border weights: 3 pixels static, 6 pixels focusable
 
-The 9-patch borders encode the same state. `border-3px.9.png` is for static panel edges (`JRDialogPanel`, every dialog's frame). `border-6px.9.png` is for focusable things: `TextButton`'s focus ring, `IconButton`, `FocusableOverview`, the dropdowns, the list and grid focus indicators, the overhang's icons. The thick border is part of the "you can focus this" signal, so keep the two weights distinct.
+The 9-patch borders encode the same state. `border-3px` is for static panel edges (`JRDialogPanel`, every dialog's frame). `border-6px` is for focusable things: `TextButton`'s focus ring, `IconButton`, `FocusableOverview`, the dropdowns, the list and grid focus indicators, the overhang's icons. The thick border is part of the "you can focus this" signal, so keep the two weights distinct.
+
+The names give the weight at 1080p. At 720p the edges are 2 and 4 pixels, the same share of the screen, because each border has a file per resolution. Always load one as `pkg:/images/9patch/border-6px_$$RES$$.9.png` ([how they are made](build-and-tooling.md#source-layout)).
 
 ## The overhang row
 
