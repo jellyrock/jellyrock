@@ -249,5 +249,18 @@ it("each song of a list plays over its artist's backdrop, or over none", async (
 it('the screensaver of a song with no picture shows the logo', async () => {
   const plain = await plainAlbum();
   await leaveAlone(plain.album, screensaver.logo, 'the logo');
+  // With no size of its own the Poster cannot stretch it, and each Roku's file fills the same space.
+  const logo = await read({
+    width: '#PosterOne.width',
+    height: '#PosterOne.height',
+    pictureWidth: '#PosterOne.bitmapWidth',
+    pictureHeight: '#PosterOne.bitmapHeight',
+  });
+  expect(logo, 'the logo in its own shape').toEqual({
+    width: 0,
+    height: 0,
+    pictureWidth: 378,
+    pictureHeight: 81,
+  });
   await audioPlayer.stop();
 }, 120000);

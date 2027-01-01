@@ -116,6 +116,8 @@ clean_images:
 
 # Image generation rules with force rebuild
 images/branding/logo.png: $(LOGO_DEV_SECONDARY) | clean_images ; $(CONVERT_CMD) -background none -resize 180x39 $< $@
+images/branding/screensaver-logo_fhd.png: $(LOGO_DEV_SECONDARY) | clean_images ; $(CONVERT_CMD) -background none -resize 378x81 $< $@
+images/branding/screensaver-logo_hd.png: $(LOGO_DEV_SECONDARY) | clean_images ; $(CONVERT_CMD) -background none -resize 252x54 $< $@
 images/branding/channel-poster_fhd.png: $(LOGO_DEV) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 432x324 -extent 540x405 $< $@
 images/branding/channel-poster_hd.png: $(LOGO_DEV) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 232x174 -extent 290x218 $< $@
 images/branding/channel-poster_sd.png: $(LOGO_DEV) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 197x112 -extent 246x140 $< $@
@@ -124,6 +126,8 @@ images/branding/splash-screen_hd.png: $(LOGO_DEV) | clean_images ; $(CONVERT_BLU
 images/branding/splash-screen_sd.png: $(LOGO_DEV) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 240x240 -extent 720x480 $< $@
 
 resources/branding/release/logo.png: $(LOGO_SECONDARY) | clean_images ; $(CONVERT_CMD) -background none -resize 180x39 $< $@
+resources/branding/release/screensaver-logo_fhd.png: $(LOGO_SECONDARY) | clean_images ; $(CONVERT_CMD) -background none -resize 378x81 $< $@
+resources/branding/release/screensaver-logo_hd.png: $(LOGO_SECONDARY) | clean_images ; $(CONVERT_CMD) -background none -resize 252x54 $< $@
 resources/branding/release/channel-poster_fhd.png: $(LOGO) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 432x324 -extent 540x405 $< $@
 resources/branding/release/channel-poster_hd.png: $(LOGO) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 232x174 -extent 290x218 $< $@
 resources/branding/release/channel-poster_sd.png: $(LOGO) | clean_images ; $(CONVERT_BLUEBG_CMD) -resize 197x112 -extent 246x140 $< $@
@@ -137,6 +141,8 @@ resources/branding/logo-jr.png: $(LOGO_JR) | clean_images ; $(CONVERT_BLUEBG_CMD
 .PHONY: make_images
 make_images: clean_images \
 	images/branding/logo.png \
+	images/branding/screensaver-logo_fhd.png \
+	images/branding/screensaver-logo_hd.png \
 	images/branding/channel-poster_fhd.png \
 	images/branding/channel-poster_hd.png \
 	images/branding/channel-poster_sd.png \
@@ -144,6 +150,8 @@ make_images: clean_images \
 	images/branding/splash-screen_hd.png \
 	images/branding/splash-screen_sd.png \
 	resources/branding/release/logo.png \
+	resources/branding/release/screensaver-logo_fhd.png \
+	resources/branding/release/screensaver-logo_hd.png \
 	resources/branding/release/channel-poster_fhd.png \
 	resources/branding/release/channel-poster_hd.png \
 	resources/branding/release/channel-poster_sd.png \
