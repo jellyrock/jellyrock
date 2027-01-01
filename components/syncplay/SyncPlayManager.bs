@@ -151,7 +151,8 @@ sub ensureReady()
   ' This member asked to leave (leave), so a NotInGroup that follows is its own doing.
   m.leaveAsked = false
   ' A membership the server dropped that is being joined again (syncPlayState.rejoinsAfterLoss):
-  ' { groupId, groupName, following }, until the server answers the Join.
+  ' { groupId, groupName, following, checks, joins }, until the server answers the Join or the
+  ' rejoin gives up (checkRejoin).
   m.rejoin = invalid
   ' This app run asked to join or create a group and has no answer yet (syncPlayState.takesUpdate).
   m.joinAsked = false
@@ -563,10 +564,37 @@ sub onInboxTimer()
     m.inboxIdleChecks = 0
     return
   end if
+  checkRejoin()
   m.inboxIdleChecks++
   if m.inboxIdleChecks < INBOX_IDLE_CHECKS then return
   m.inboxTimer.control = "stop"
   m.inboxWatching = false
+end sub
+
+' A rejoin whose Join has no answer yet, at each look outside a group
+' (syncPlayState.rejoinStep): the Join goes once more, then the rejoin gives up and says so. Each
+' Join restarts the check's count (post), which runs longer than a Join waits. The Join may
+' have reached the server with only its answer lost, so a give-up leaves the group: a server
+' before 12.1 would wait on this member for good.
+sub checkRejoin()
+  if not isValid(m.rejoin) then return
+  m.rejoin.checks++
+  nextStep = syncPlayState.rejoinStep(m.rejoin.checks, m.rejoin.joins)
+  if nextStep = "wait" then return
+  if nextStep = "again"
+    m.log.info("the rejoin's Join has no answer: joining again", "groupId", m.rejoin.groupId, "joins", m.rejoin.joins)
+    m.rejoin.checks = 0
+    m.rejoin.joins++
+    join(m.rejoin.groupId)
+    return
+  end if
+  m.log.warn("the rejoin got no answer: giving up", "groupId", m.rejoin.groupId, "joins", m.rejoin.joins)
+  groupName = m.rejoin.groupName
+  m.rejoin = invalid
+  m.joinAsked = false
+  unsetUserSetting(STALE_GROUP_KEY)
+  post("Leave", invalid)
+  notify("rejoinFailed", groupName, "")
 end sub
 
 ' Keep the repeating check running: a frame may be on its way (a request was posted, or one
@@ -760,7 +788,7 @@ sub onGroupUpdate(update as object)
       leaveLocally()
       m.rejoinTimesMs.push(syncPlayTime.nowMs())
       if join(previousGroupId)
-        m.rejoin = { groupId: previousGroupId, groupName: previousGroupName, following: wasFollowing }
+        m.rejoin = { groupId: previousGroupId, groupName: previousGroupName, following: wasFollowing, checks: 0, joins: 1 }
         return
       end if
       ' No Join could be posted: the member is out, and is told so as before.

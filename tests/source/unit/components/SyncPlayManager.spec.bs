@@ -463,6 +463,42 @@ namespace tests
       m.assertFalse(m.manager.inGroup)
     end function
 
+    @it("a rejoin whose Join gets no answer sends the Join once more, and its answer still reads as a rejoin")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      m.quickenInboxLooks()
+      syncPlayFrames.send(m.manager, m.update("NotInGroup", invalid))
+      m.manager.notice = invalid
+      m.assertTrue(m.waitForPosts(posts, "/SyncPlay/Join", 2), "the Join went again")
+      m.answerJoin()
+      m.assertEqual(m.manager.notice.kind, "rejoined", "nothing was said before the answer, and it is no ordinary join")
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Leave"), 0)
+      m.assertTrue(m.manager.inGroup)
+    end function
+
+    @it("a rejoin whose second Join gets no answer either gives up: it leaves, and says it could not get back")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      m.quickenInboxLooks()
+      syncPlayFrames.send(m.manager, m.update("NotInGroup", invalid))
+      m.manager.notice = invalid
+      m.assertTrue(m.waitForNotice(), "the viewer is told")
+      m.assertEqual(m.manager.notice.kind, "rejoinFailed")
+      m.assertEqual(m.manager.notice.groupName, "Movie night")
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), 2, "no third Join")
+      m.assertTrue(m.lastPostUrl(posts).instr("/SyncPlay/Leave") >= 0, "a Join that landed with its answer lost is undone")
+      m.assertFalse(m.manager.inGroup)
+      ' Ten more looks post nothing.
+      count = posts.getChildCount()
+      sleep(1000)
+      m.assertEqual(posts.getChildCount(), count, "nothing more is posted")
+      ' The next join is an ordinary one.
+      m.answerJoin()
+      m.assertEqual(m.manager.notice.kind, "joined")
+    end function
+
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("The viewer's time offset")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -712,6 +748,33 @@ namespace tests
       m.joinGroup()
       m.enableServer()
     end sub
+
+    ' The repeating inbox check looks ten times as often, so a case need not wait out a
+    ' rejoin's seconds: the manager counts looks, not time. A spec runs on the main thread, so
+    ' the timer goes on firing on the render thread while a case sleeps.
+    private sub quickenInboxLooks()
+      timer = m.manager.findNode("inboxTimer")
+      timer.duration = 0.1
+      timer.control = "start"
+    end sub
+
+    ' Whether that many posts went to a path within ten seconds.
+    private function waitForPosts(posts as object, path as string, count as integer) as boolean
+      for i = 1 to 200
+        if m.postCount(posts, path) >= count then return true
+        sleep(50)
+      end for
+      return false
+    end function
+
+    ' Whether the manager raised a notice within ten seconds.
+    private function waitForNotice() as boolean
+      for i = 1 to 200
+        if isValid(m.manager.notice) then return true
+        sleep(50)
+      end for
+      return false
+    end function
 
     ' The URL of the last post captured, "" when there is none.
     private function lastPostUrl(posts as object) as string

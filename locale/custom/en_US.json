@@ -734,6 +734,7 @@
   "MessageSyncPlayQueuedNextOne": "Added 1 more video up next for {0}.",
   "MessageSyncPlayQueuedNextZero": "Nothing was added up next for {0}.",
   "MessageSyncPlayReconnecting": "SyncPlay is waiting for the server to reconnect. Try again in a moment.",
+  "MessageSyncPlayRejoinFailed": "Couldn't get back into {0}. Open SyncPlay to join again.",
   "MessageSyncPlayRejoinedGroup": "Reconnected to {0}.",
   "MessageSyncPlayResumeFailed": "Couldn't resume with {0}. Try again from the SyncPlay menu.",
   "MessageSyncPlayStoppedFollowing": "No longer following {0}. Pick Resume with Group in the SyncPlay menu to catch up.",

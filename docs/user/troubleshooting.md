@@ -101,6 +101,7 @@ No sound, no picture, stuttering, or the wrong audio? Start with [Playback troub
 - [SyncPlay on an HTTPS server needs the JellyRock plugin installed on that server](features/syncplay.md#troubleshooting)
 - [The SyncPlay icon is dim](features/syncplay.md#troubleshooting)
 - [Permission required to create a group](features/syncplay.md#troubleshooting)
+- [Your Roku can't get back into the group](features/syncplay.md#troubleshooting)
 - [That group no longer exists](features/syncplay.md#troubleshooting)
 - [Your Roku stays out of sync with the group](features/syncplay.md#troubleshooting)
 - [A video ends, and your Roku goes back to the screen you came from with No longer following](features/syncplay.md#troubleshooting)
