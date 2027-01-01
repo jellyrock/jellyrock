@@ -38,6 +38,7 @@ import {
   syncPlay,
   syncPlayManager,
 } from '../lib/syncPlayFixture.js';
+import { AHEAD_BAR_MS, BEHIND_BAR_MS } from '../lib/soak-mix.js';
 import { captureRawUI } from '../capture.js';
 import {
   fieldFrom,
@@ -570,14 +571,11 @@ it("the remote's play/pause during a group Seek pauses the group and does not we
 // bars leave a resume up to `SKIP_TO_SYNC_MIN_MS` behind, and a seek lands a little late), and a
 // member resting more than the bar on the far side absorbs a step. So a pick can settle without a
 // correction, and the case asks only that each pick is answered and the member ends in step.
+// The case starts from wherever the app rests the member, which can be up to `AHEAD_BAR_MS` ahead.
 // `syncPlayPlayback.PICK_CORRECTION_MS`: a check a pick armed corrects past this, either way.
 const PICK_BAR_MS = 50;
 // `playbackSettingsMenu.TIME_OFFSET_STEP_MS`: the gear's smallest pick, under the normal bars.
 const PICK_STEP_MS = 100;
-// Not ahead of the group past this, so one step up crosses the bar with margin for the noise.
-const AHEAD_AT_MOST_MS = 40;
-// `syncPlayPlayback.SKIP_TO_SYNC_MIN_MS`: a reading past it is a resume still settling.
-const SEEK_BAR_MS = 400;
 const pickTimeOffset = (ms) =>
   arrange(`#${heroId}.#osd.syncPlayPick`, { kind: 'timeOffset', value: ms }, { from: 'scene' });
 // Each count only rises. Either one moving answers the pick.
@@ -629,10 +627,10 @@ it('a time offset picked in the gear corrects the drift at once, without an Unpa
     label: 'the node playing before the pick',
   });
   await see(
-    groupDriftIs((v) => typeof v === 'number' && v >= -AHEAD_AT_MOST_MS && v <= SEEK_BAR_MS),
+    groupDriftIs((v) => typeof v === 'number' && v >= -AHEAD_BAR_MS && v <= BEHIND_BAR_MS),
     {
       timeout: 20000,
-      label: "this member settled after the group's resume, and not ahead of it",
+      label: "this member at rest after the group's resume, inside the bars the app holds it to",
     },
   );
   const unpausedAt = await syncPlayManager.read('sync.lastCommand.emittedatms');
@@ -1154,7 +1152,11 @@ it('the gear shows the group rows while following, and its Leave Group leaves wi
     timeout: 15000,
     label: "the membership ended on the server's GroupLeft",
   });
-  expect(await playerState(), "the video plays on as the viewer's own").toBe('playing');
+  // The leave resumes a held play before it publishes, and the resume lands a moment later.
+  await see(videoPlayer.playing(heroId), {
+    timeout: 5000,
+    label: "the video playing on as the viewer's own, once the leave's resume lands",
+  });
   expect(await localQueueCount(), 'its queue kept the item').toBe(1);
   expect(await localRepeatMode(), "the group's repeat does not outlive the membership").toBe(
     'RepeatNone',
