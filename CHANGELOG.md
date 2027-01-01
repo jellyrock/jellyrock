@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (syncplay) Rejoin the group when the queue is stale ([#1806](https://github.com/jellyrock/jellyrock/pull/1806)) by [@cewert](https://github.com/cewert)
 - (syncplay) Tell the viewer when a rejoin gets no answer ([#1804](https://github.com/jellyrock/jellyrock/pull/1804)) by [@cewert](https://github.com/cewert)
 - (audio) Show the artist's backdrop when an album or artist plays ([#1801](https://github.com/jellyrock/jellyrock/pull/1801)) by [@cewert](https://github.com/cewert)
 - (audio) Land a seek where it was asked to in MP3, AAC and Ogg ([#1798](https://github.com/jellyrock/jellyrock/pull/1798)) by [@cewert](https://github.com/cewert)
