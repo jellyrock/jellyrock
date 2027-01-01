@@ -3875,6 +3875,14 @@ A member that missed the queue update for a new playing item holds a queue the g
 
 Ruled out: asking again, because a playing group never answers with the queue. A halt with the usual notice, because Resume with Group loads from the member's own stale queue (`loadGroupItem()`) and would halt again. Leaving the group and telling the viewer at once, because a rejoin mends it with nothing for the viewer to do. Acting on the first such command, though frames arrive in order and one already means an update was lost: three leaves room for doubt and costs a few seconds. Not run: the stale state in the app on a device, and a Join by an existing member on a server before 12.4.
 
+## decision-id: pr-only-pictures-shared-branch
+
+**date**: 2027-01-01
+**status**: accepted
+**related-files**: `scripts/screenshots-pr.js`, `scripts/lib/pr-pictures.js`, `scripts/lib/pr-pictures-github.js`
+
+Pictures that only a pull request shows live on one branch of `jellyrock/screenshots`, `pr-pictures`, in a folder for each pull request. It is never merged or cleared, because old comments link to it. They link by branch and file name, not by commit, so its history can be squashed later without breaking a kept picture. Ruled out: a branch for each pull request, which would have to be kept forever too, and clearing old folders on a schedule, which would empty old comments. It adds to [ADR 0074](adr/0074-pull-request-carries-its-pictures.md), whose gallery pictures keep a branch of their own until the merge.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model

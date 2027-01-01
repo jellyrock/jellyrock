@@ -14,8 +14,13 @@ const git = (repoRoot, ...args) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim();
 
-const answerFile = (repoRoot) =>
-  path.resolve(repoRoot, git(repoRoot, 'rev-parse', '--git-path', 'jellyrock-pictures.json'));
+const gitPath = (repoRoot, name) =>
+  path.resolve(repoRoot, git(repoRoot, 'rev-parse', '--git-path', name));
+
+const answerFile = (repoRoot) => gitPath(repoRoot, 'jellyrock-pictures.json');
+
+/** Where the pictures shown only in a pull request wait, since it may not be open yet. */
+export const shownFolder = (repoRoot) => gitPath(repoRoot, 'jellyrock-pictures-shown');
 
 const branchOf = (repoRoot) => git(repoRoot, 'rev-parse', '--abbrev-ref', 'HEAD');
 

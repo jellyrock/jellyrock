@@ -12,6 +12,10 @@
  * - `member-seeks`: two Seeks from the other member 300 ms apart, to different targets;
  * - `late-seek`: a scrub whose Seek request is answered late (`RTA_STRESS_LATE_MS`, 5500 by
  *   default). The server gets the request at once, so the group's own Seek is not late.
+ * - `seek-at-fallback`: a scrub whose Seek request is refused, so the bar closes by its own
+ *   fallback seek 5 s after OK, and a Seek from the other member posted the moment that seek is
+ *   seen in flight. A round also counts as `raced` (the group's Seek was taken while the fallback
+ *   seek was in flight) or `missed`, and the node must end at the member's target.
  * - `mix`: a seeded order of many inputs (`RTA_STRESS_SEED`, 1 by default), with the member
  *   checked at rest with the group after each. Its steps and the rest check are in
  *   `../lib/soak-mix.js`, and `docs/dev/syncplay-soak.md` says how to read its record.
@@ -72,8 +76,16 @@ if (STEP_LIST && CASE !== 'mix') throw new Error('RTA_STRESS_STEPS needs RTA_STR
 const ROUNDS = STEP_LIST ? STEP_LIST.length : Number(process.env.RTA_STRESS_ROUNDS || 0);
 const LATE_MS = Number(process.env.RTA_STRESS_LATE_MS || 5500);
 const SEED = Number(process.env.RTA_STRESS_SEED || 1);
-const CASES = ['scrub', 'double-ok', 'replay-twice', 'member-seeks', 'late-seek', 'mix'];
-const SCRUB_CASES = new Set(['scrub', 'double-ok', 'late-seek', 'lost-seek']);
+const CASES = [
+  'scrub',
+  'double-ok',
+  'replay-twice',
+  'member-seeks',
+  'late-seek',
+  'seek-at-fallback',
+  'mix',
+];
+const SCRUB_CASES = new Set(['scrub', 'double-ok', 'late-seek', 'lost-seek', 'seek-at-fallback']);
 const REPLAY_CASES = new Set(['replay', 'replay-twice']);
 // How long a mix step's end state must hold before the step counts as settled: three position
 // notifications while playing, so a correction the resume's first readings start is seen.
@@ -97,6 +109,14 @@ const GROUP_NAME = uniqueGroupName('RTA stress party');
 const GAP_MS = 300;
 const COMMAND_WINDOW_MS = 4000;
 const SETTLE_WINDOW_MS = 12000;
+// The bar's fallback seek starts 5 s after OK (`groupSeekFallbackTimer`): how long a
+// `seek-at-fallback` round waits to see it and then the group's Seek.
+const FALLBACK_WINDOW_MS = 12000;
+const SEEK_IN_FLIGHT = new Set(['seeking', 'landing']);
+// How far ahead the member's Seek of `seek-at-fallback` goes, and how far from it the node may
+// end: the fallback seek lands where the scrub began, well outside that.
+const RACE_SEEK_AHEAD_SECONDS = 30;
+const RACE_TARGET_SLACK_SECONDS = 5;
 // Far enough in that the next round's targets stay inside the film, and early enough that a
 // Replay has room to go back.
 const FAR_IN_SECONDS = 450;
@@ -187,7 +207,7 @@ async function act(before, name = CASE) {
     }
     // The server refuses the Seek once, so no group command comes back and the bar closes by its
     // own fallback, as in `syncplay-controls.spec.js`.
-    if (name === 'lost-seek') {
+    if (name === 'lost-seek' || name === 'seek-at-fallback') {
       await failRequests([{ prefix: 'syncPlaySeek', kind: 'http', status: 403, times: 1 }]);
     }
     return videoPlayer.submitScrub({ repeatAfterMs: name === 'double-ok' ? GAP_MS : undefined });
@@ -222,6 +242,45 @@ async function act(before, name = CASE) {
   }
   // The dwell steps drive nothing.
   return null;
+}
+
+/**
+ * The race of `seek-at-fallback`. Samples the manager until the bar's fallback seek is in flight
+ * (the tracker is seeking with the bar still up, and no group Seek has come), posts the member's
+ * Seek at once, and samples on until the manager has taken it. The round raced when the sample
+ * before that one still showed a seek in flight. Not a `waitFor`: a window that ends is a round
+ * to count as missed.
+ * @param {number} okAt the time of the OK press
+ * @param {number} targetSeconds where the member's Seek goes
+ * @param {number} seeksBefore the manager's count of group Seeks before the round
+ */
+async function raceFallback(okAt, targetSeconds, seeksBefore) {
+  let sentAt = null;
+  let posting = null;
+  let priorPhase = null;
+  while (Date.now() - okAt < FALLBACK_WINDOW_MS) {
+    const [sync, bar] = await Promise.all([syncPlayManager.read('sync'), barVisible()]);
+    // ODC lowercases a whole record's keys.
+    const phase = sync?.trackerphase;
+    if (typeof sync?.groupseeks === 'number' && sync.groupseeks > seeksBefore) {
+      const postError = await posting;
+      return {
+        raced: sentAt !== null && !postError && SEEK_IN_FLIGHT.has(priorPhase),
+        sentAt,
+        takenAt: Date.now() - okAt,
+        postError,
+      };
+    }
+    if (sentAt === null && phase === 'seeking' && bar === true) {
+      sentAt = Date.now() - okAt;
+      posting = syncPlay(member, 'Seek', { PositionTicks: ticksAt(targetSeconds) }).then(
+        () => null,
+        (err) => err.message,
+      );
+    }
+    priorPhase = phase;
+  }
+  return { raced: false, sentAt, takenAt: null, postError: await posting };
 }
 
 /** Samples until the bar closes: ms after OK, or null if it is still up when the cap passes. */
@@ -494,6 +553,9 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
         );
       expect(CASES, 'RTA_STRESS_CASE names a case').toContain(CASE);
       const counts = { ok: 0, frozen: 0, paused: 0 };
+      // `seek-at-fallback` only: rounds that raced, and rounds that ended away from the target.
+      const race = { raced: 0, missed: 0, offTarget: 0 };
+      const isRace = CASE === 'seek-at-fallback';
       const barMs = [];
       let summary;
       fs.mkdirSync(path.dirname(outFile), { recursive: true });
@@ -505,16 +567,35 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
           await resetPosition(before);
           const start = (await playerPosition()) ?? before;
           const lastCmd = await lastEmitted();
+          const seeksBefore = isRace ? await syncPlayManager.read('sync.groupSeeks') : null;
           const okAt = await act(start);
+          const target = start + RACE_SEEK_AHEAD_SECONDS;
+          const raced = isRace ? await raceFallback(okAt, target, seeksBefore) : null;
           if (okAt !== null) {
             const closed = await barClosedAfter(okAt);
             if (closed !== null) barMs.push(closed);
           }
           const result = await settle(lastCmd);
           counts[result.outcome]++;
+          let raceNote = '';
+          if (raced) {
+            race[raced.raced ? 'raced' : 'missed']++;
+            // The group waits for this member's Ready, so the node is at the target or a little
+            // past it by now. A node the fallback seek left alone is 30 s short.
+            const position = (await playerPosition()) ?? -1;
+            const elapsed = (Date.now() - okAt) / 1000;
+            const isOnTarget =
+              position >= target - RACE_TARGET_SLACK_SECONDS &&
+              position <= target + elapsed + RACE_TARGET_SLACK_SECONDS;
+            if (result.outcome === 'ok' && !isOnTarget) race.offTarget++;
+            raceNote =
+              ` ${raced.raced ? 'raced' : 'missed'} sent=${raced.sentAt}ms taken=${raced.takenAt}ms` +
+              ` position=${position} target=${target.toFixed(1)}${isOnTarget ? '' : ' (off target)'}` +
+              `${raced.postError ? ` (the member's Seek failed: ${raced.postError})` : ''}`;
+          }
           note(
             `round ${round} ${CASE} ${result.outcome} state=${result.state} group=${result.group}` +
-              `${result.answered ? '' : ' (no group command came)'}`,
+              `${result.answered ? '' : ' (no group command came)'}${raceNote}`,
           );
           if (result.outcome === 'frozen') await recoverFrozen(round, result);
           if (result.outcome === 'paused') await resumePaused();
@@ -526,12 +607,17 @@ describe.skipIf(ROUNDS <= 0)('SyncPlay stress', () => {
           : '';
         summary =
           `SUMMARY case=${CASE} rounds=${ROUNDS} ok=${counts.ok} frozen=${counts.frozen} ` +
-          `paused=${counts.paused}${bar}`;
+          `paused=${counts.paused}${bar}` +
+          `${isRace ? ` raced=${race.raced} missed=${race.missed} offTarget=${race.offTarget}` : ''}`;
         note(summary);
       }
       // A run that counted no rounds is a finding, not a pass.
       expect(counts.ok + counts.frozen + counts.paused, summary).toBe(ROUNDS);
       expect(counts.frozen, summary).toBe(0);
+      // A round that did not race tested nothing, and one that ended off the target lost the
+      // group's Seek.
+      expect(race.missed, summary).toBe(0);
+      expect(race.offTarget, summary).toBe(0);
     },
     ROUNDS * 90000 + 60000,
   );
