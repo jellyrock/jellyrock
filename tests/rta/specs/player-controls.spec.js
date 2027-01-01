@@ -2,6 +2,7 @@
  * The player's controls outside a SyncPlay group: what they say about the video, pausing, seeking,
  * replaying, going to the next video and back, and the place the server keeps when you leave.
  */
+import sharp from 'sharp';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { arrangeVideoSeek } from '../lib/arrange.js';
@@ -166,8 +167,15 @@ it("a film's logo shows, a scrub plays from the time picked, and leaving keeps t
   await play(film.Id, 'seek');
   await videoPlayer.openOsd(film.Id, 'the controls');
   await see(videoPlayer.osdLogoIs(film.Id, 'ready'), { timeout: 15000, label: 'the logo drawn' });
-  const { logo } = await videoPlayer.read(film.Id, { logo: '#osd.#videoLogo.uri' });
+  const { logo, drawn } = await videoPlayer.read(film.Id, {
+    logo: '#osd.#videoLogo.uri',
+    drawn: '#osd.#videoLogo.sceneBoundingRect()',
+  });
   expect(logo, "the film's own logo").toContain(`/Items/${film.Id}/Images/Logo`);
+  // One layout unit to a pixel of the file, whatever size the Roku draws the screen at
+  const file = await sharp(await (await fetch(logo)).arrayBuffer()).metadata();
+  expect(Math.abs(drawn.width - file.width), `${drawn.width} wide`).toBeLessThanOrEqual(1);
+  expect(Math.abs(drawn.height - file.height), `${drawn.height} tall`).toBeLessThanOrEqual(1);
   await press(Key.Back, { causes: videoPlayer.osdIs(film.Id, false), label: 'the controls gone' });
 
   // Far enough in to step back from, and for the server to keep a place

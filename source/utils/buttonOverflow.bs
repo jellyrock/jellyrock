@@ -78,10 +78,8 @@ const ICON_BUTTON_TEXT_EXTENSION = 12
 '     own size and gives a narrower plate than its neighbors. Build an
 '     IconButton icon on the 63 px canvas (resources/icons/icons.json).
 '
-' Still open, and safe in both directions: whether Roku reports bitmapWidth in
-' design units or physical pixels on a 720p-UI device (both test devices render
-' at 1080p). Physical-pixel reporting would yield a NARROWER plate, so more
-' buttons would fit than the cap allows - conservative, never an overrun.
+' It holds at 720p too: Roku reports bitmapWidth in 1080p layout units there, so
+' the same icon reads 63 (measured 2026-12-31 on a Streaming Stick 3600X).
 const ICON_BUTTON_ICON_SIZE = 63
 
 ' The button's visible background plate.

@@ -6,9 +6,9 @@
     owed: item-details does not mention it
   fixture: [title-logo]
   screens: [movieDetails, seriesDetails]
-  unit: [tests/source/unit/utils/logoLayout.spec.bs]
-  rta:
-    owed: No test checks the logo or the poster
+  unit:
+    [tests/source/unit/utils/imagePixels.spec.bs, tests/source/unit/utils/logoLayout.spec.bs]
+  rta: [tests/rta/specs/details-artwork.spec.js]
 
 - id: details-facts-line
   sees: Lines of facts under the title, such as year, rating, length, end time and genres

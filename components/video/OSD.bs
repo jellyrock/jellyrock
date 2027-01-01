@@ -5,6 +5,7 @@ import "pkg:/source/translationKeys.bs"
 import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/dialogs.bs"
+import "pkg:/source/utils/imagePixels.bs"
 import "pkg:/source/utils/liveTv.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/overhangRow.bs"
@@ -27,6 +28,8 @@ sub init()
   osdLogoSize = imageSize.LOGO_OSD
   m.videoLogo.loadWidth = osdLogoSize.width
   m.videoLogo.loadHeight = osdLogoSize.height
+  ' The image draws at its own size, which Roku enlarges below 1080p
+  m.videoLogo.scale = imagePixels.ratio(m.global.device.uiResolution)
   m.videoTitle = m.top.findNode("videoTitle")
   m.videoSubtitleGroup = m.top.findNode("videoSubtitleGroup")
   m.top.findNode("endsAtText").text = translate(translationKeys.LabelEndsAt)

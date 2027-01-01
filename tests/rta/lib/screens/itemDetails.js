@@ -118,6 +118,11 @@ export const itemDetails = Object.freeze({
    */
   identity: () =>
     read({ type: '#extrasGrid.type', id: '#extrasGrid.parentId', title: '#videoTitle.text' }),
+  /** The picture at the top of the page is drawn. */
+  pictureShown: fieldIs('#itemLogo.visible', (v) => v === true),
+  /** The image the picture shows, and the size it is drawn at. */
+  picture: () =>
+    read({ uri: '#itemLogo.uri', width: '#itemLogo.width', height: '#itemLogo.height' }),
   /** The details screen has its rows, every row of the load at once. */
   hasRows: fieldIs('#extrasGrid.content.getChildCount()', (count) => count > 0),
   /** The ids of every row's tiles, by the row's title. */

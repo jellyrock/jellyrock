@@ -208,6 +208,10 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // loads), and only a user-data refresh (`onRefreshItemDetailsData`) sets it true again, then
   // back. Terminal for the screen, not a pulse. Read against the app source 2026-12-01.
   '#resumeButton.isLoading',
+  // `ItemDetails.onLogoLoadStatusChanged` shows the picture once its image has loaded and is sized.
+  // Only a failed load or an item with no picture hides it again. Terminal, not a pulse. Read
+  // against the app source 2027-01-01.
+  '#itemLogo.visible',
   // `ItemDetails.setupButtons` appends the Delete button when the item may be deleted. Only its
   // next run removes it, and adds it again in the same call, so it holds: terminal, not a pulse.
   // Read against the app source 2026-12-24.

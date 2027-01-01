@@ -14,6 +14,7 @@ import "pkg:/source/utils/buttonOverflow.bs"
 import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/dialogs.bs"
 import "pkg:/source/utils/favorites.bs"
+import "pkg:/source/utils/imagePixels.bs"
 import "pkg:/source/utils/infoRowFit.bs"
 import "pkg:/source/utils/itemImageUrl.bs"
 import "pkg:/source/utils/liveTv.bs"
@@ -2272,16 +2273,16 @@ sub resetLogoBox()
   m.logoBoxKnown = false
 end sub
 
-' Where the logo is drawn for a bitmap of this size: right-aligned to LOGO_RIGHT_ANCHOR_X,
-' its bottom 18px above the date label.
-function logoBoxFor(bitmapWidth as integer, bitmapHeight as integer) as object
+' Where the logo is drawn for an image file this many pixels in size: right-aligned to
+' LOGO_RIGHT_ANCHOR_X, its bottom 18px above the date label.
+function logoBoxFor(imageWidth as integer, imageHeight as integer) as object
   limits = { minHeight: LOGO_MIN_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, maxHeight: LOGO_MAX_DISPLAY_HEIGHT }
   ' Person and MusicArtist photos are exempt from the height cap: their info rows are
   ' short and don't reach the right edge where the photo sits.
   itemType = ""
   if isValid(m.top.itemContent) then itemType = m.top.itemContent.type
   capHeight = itemType <> "Person" and itemType <> "MusicArtist"
-  size = logoDisplaySize(bitmapWidth, bitmapHeight, limits, capHeight)
+  size = logoDisplaySize(imageWidth, imageHeight, limits, capHeight)
   if not isValid(size) then return invalid
   return {
     x: LOGO_RIGHT_ANCHOR_X - size.width,
@@ -4218,7 +4219,8 @@ sub onLogoLoadStatusChanged()
     ' Detection by URI prefix: every placeholder asset lives under
     ' pkg:/images/placeholders/. Real (server-loaded) images need the default
     ' white blendColor so their native colors render correctly.
-    if Left(m.itemLogo.uri, 24) = "pkg:/images/placeholders"
+    isPlaceholder = Left(m.itemLogo.uri, 24) = "pkg:/images/placeholders"
+    if isPlaceholder
       m.itemLogo.blendColor = m.global.constants.colorBackgroundSecondary
     else
       m.itemLogo.blendColor = "0xFFFFFFFF"
@@ -4227,7 +4229,11 @@ sub onLogoLoadStatusChanged()
     ' A box predicted from the server's size is where the text was fitted, so the logo is
     ' drawn in it (scaleToFit keeps the aspect). Otherwise it is placed from the bitmap.
     placement = m.logoBox
-    if not m.logoBoxKnown or not isValid(placement) then placement = logoBoxFor(m.itemLogo.bitmapWidth, m.itemLogo.bitmapHeight)
+    if not m.logoBoxKnown or not isValid(placement)
+      ' A placeholder has a file for each screen size, so its reported size is already right.
+      pixels = isPlaceholder ? [1.0, 1.0] : imagePixels.ratio(m.global.device.uiResolution)
+      placement = logoBoxFor(imagePixels.fromUnits(m.itemLogo.bitmapWidth, pixels[0]), imagePixels.fromUnits(m.itemLogo.bitmapHeight, pixels[1]))
+    end if
 
     if isValid(placement)
       m.itemLogo.width = placement.width

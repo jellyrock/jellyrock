@@ -18,6 +18,7 @@
     [
       tests/source/unit/utils/guidePrograms.spec.bs,
       tests/source/unit/components/liveTv/ScheduleLoadingWait.spec.bs,
+      tests/source/unit/utils/imagePixels.spec.bs,
     ]
   rta:
     [
