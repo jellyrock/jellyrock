@@ -13,6 +13,8 @@
 //
 // `eslint-plugin-n`'s `flat/mixed-esm-and-cjs` preset handles both.
 
+import { fileURLToPath } from 'node:url';
+import { includeIgnoreFile } from 'eslint/config';
 import js from '@eslint/js';
 import nodePlugin from 'eslint-plugin-n';
 import prettierConfig from 'eslint-config-prettier';
@@ -22,6 +24,8 @@ import rtaSleepBudgeted from './scripts/lint/eslint-rules/rta-sleep-budgeted.js'
 import rtaHomeListResolved from './scripts/lint/eslint-rules/rta-home-list-resolved.js';
 import orderingAssertsPresence from './scripts/lint/eslint-rules/ordering-asserts-presence.js';
 import importedCallArguments from './scripts/lint/eslint-rules/imported-call-arguments.js';
+
+const GITIGNORE_PATH = fileURLToPath(new URL('.gitignore', import.meta.url));
 
 /** The message every old-style import in an RTA spec gets. */
 const SPEC_USES_VERBS =
@@ -79,29 +83,18 @@ const WAIT_THROW = [
 ];
 
 export default [
+  // ESLint skips what git ignores: scratch and build output that is never committed, and that
+  // CI never sees. One list, so a new gitignored folder needs no second entry here.
+  includeIgnoreFile(GITIGNORE_PATH, 'Paths git ignores (.gitignore)'),
   {
+    // What ESLint skips and git does not.
     ignores: [
-      'node_modules/',
-      'build/',
-      'build-analysis/',
-      'out/',
       'locale/',
-      'tasks/',
       '.claude/',
-      // Gitignored per-project scratch (.gitignore), same category as `tasks/` and
-      // `.claude/` above: probe scripts written during a session, never committed and
-      // never seen by CI. Linting them can only ever fail a push on files nobody can
-      // fix by committing, which is exactly what it did.
-      'docs/projects/',
-      // Throwaway RTA probes are gitignored scratch, like `docs/projects/`; the tracked example is linted.
-      'tests/rta/probes/*',
-      '!tests/rta/probes/example.probe.js',
-      // Local download cache. `translations:seed -- context` keeps full checkouts of other
-      // projects in the gitignored `.cache/translation-seed/`, some with their own ESLint
-      // configs. Linting them can only fail a push on files nobody commits.
+      // Local download cache. Git ignores only `.cache/translation-seed/`, where
+      // `translations:seed -- context` keeps full checkouts of other projects, some with their
+      // own ESLint configs. ESLint skips the whole folder.
       '.cache/',
-      'roku_modules/',
-      '**/roku_modules/',
     ],
   },
 
