@@ -60,6 +60,24 @@ namespace syncPlayState
     return recent < REJOIN_LIMIT
   end function
 
+  ' How many looks at the inbox, a second apart, a rejoin's Join waits for its answer, and how
+  ' many Joins one rejoin sends. A healthy answer comes within a second. At the last look with
+  ' no answer the viewer has played alone, untold, for both waits: the limit is how long that
+  ' may last.
+  const REJOIN_ANSWER_CHECKS = 15
+  const REJOIN_JOINS = 2
+
+  ' What a rejoin whose Join has no answer does at a look outside the group: "wait", "again"
+  ' (send the Join once more) or "giveUp". The Join's answer is a frame, and nothing else says
+  ' the Join or that frame was lost.
+  ' @param checks - looks since the last Join was sent, this one included
+  ' @param joins - Joins this rejoin has sent
+  function rejoinStep(checks as integer, joins as integer) as string
+    if checks < REJOIN_ANSWER_CHECKS then return "wait"
+    if joins < REJOIN_JOINS then return "again"
+    return "giveUp"
+  end function
+
   ' Whether a NotInGroup answers a request this member sent before its rejoin, and so says
   ' nothing new. A member whose socket reopened sends requests before it learns the server
   ' dropped it, and the server answers each with a NotInGroup: the first starts the rejoin, and

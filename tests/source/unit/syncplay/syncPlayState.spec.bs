@@ -246,6 +246,24 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("rejoinStep()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a rejoin's Join waits for its answer through fourteen looks")
+    function _()
+      m.assertEqual(syncPlayState.rejoinStep(1, 1), "wait")
+      m.assertEqual(syncPlayState.rejoinStep(14, 1), "wait")
+      m.assertEqual(syncPlayState.rejoinStep(14, 2), "wait")
+    end function
+
+    @it("the fifteenth look with no answer asks again once, then gives up")
+    function _()
+      m.assertEqual(syncPlayState.rejoinStep(15, 1), "again")
+      m.assertEqual(syncPlayState.rejoinStep(15, 2), "giveUp")
+      m.assertEqual(syncPlayState.rejoinStep(40, 2), "giveUp")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("answersRequestBeforeRejoin()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

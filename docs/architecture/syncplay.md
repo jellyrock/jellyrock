@@ -20,7 +20,7 @@ related-files:
   - source/syncplay/syncPlayHooks.bs
   - source/syncplay/syncPlayMenu.bs
   - tests/source/shared/syncPlaySim.bs
-last-reviewed: 2026-12-30
+last-reviewed: 2026-12-31
 ---
 
 # SyncPlay: staying in step with a group
@@ -347,7 +347,7 @@ A halt is also the engine's way out when it cannot follow: the group plays somet
 
 ### A lost membership
 
-A reopened socket makes the manager sync the clock and ping at once (`onSocketReopened()`). The member also asks where the group is, in case the server kept the membership ([Frames lost around a reconnect or an inbox gap](#frames-lost-around-a-reconnect-or-an-inbox-gap)). A server that no longer holds the membership answers `NotInGroup`, and the manager joins the group again (`syncPlayState.rejoinsAfterLoss()`), up to `REJOIN_LIMIT` times inside `REJOIN_WINDOW_MS`. The server answers each request the member sent before it learned of the loss with its own `NotInGroup`, so more can arrive while the rejoin's Join is unanswered. Those are ignored (`syncPlayState.answersRequestBeforeRejoin()`): taken as a new loss, one would forget the rejoin, and the group's answer would read as an ordinary join by a member that follows. A membership left behind by an app exit is ended at the next launch (decision `syncplay-stale-membership-at-launch`). A group update is acted on only in a group, or while a join or new group this app run asked for waits for its answer (`syncPlayState.takesUpdate()`): the Companion plugin sends an unconfirmed batch again after a relaunch, and Jellyfin 10.7.0 to 10.7.2 rejoin a session when its socket connects. A leave is always taken.
+A reopened socket makes the manager sync the clock and ping at once (`onSocketReopened()`). The member also asks where the group is, in case the server kept the membership ([Frames lost around a reconnect or an inbox gap](#frames-lost-around-a-reconnect-or-an-inbox-gap)). A server that no longer holds the membership answers `NotInGroup`, and the manager joins the group again (`syncPlayState.rejoinsAfterLoss()`), up to `REJOIN_LIMIT` times inside `REJOIN_WINDOW_MS`. The server answers each request the member sent before it learned of the loss with its own `NotInGroup`, so more can arrive while the rejoin's Join is unanswered. Those are ignored (`syncPlayState.answersRequestBeforeRejoin()`): taken as a new loss, one would forget the rejoin, and the group's answer would read as an ordinary join by a member that follows. The Join's answer is a frame, so a lost Join or a lost answer says nothing by itself. While the rejoin waits, the manager counts the inbox check's looks (`checkRejoin()`, `syncPlayState.rejoinStep()`). After `REJOIN_ANSWER_CHECKS` looks it sends the Join once more. After as many again it gives up, tells the viewer it could not get back, and posts a Leave: the Join may have landed with only its answer lost, and a server before 12.1 would wait on this member. A membership left behind by an app exit is ended at the next launch (decision `syncplay-stale-membership-at-launch`). A group update is acted on only in a group, or while a join or new group this app run asked for waits for its answer (`syncPlayState.takesUpdate()`): the Companion plugin sends an unconfirmed batch again after a relaunch, and Jellyfin 10.7.0 to 10.7.2 rejoin a session when its socket connects. A leave is always taken.
 
 ## Limits and where they live
 
@@ -376,7 +376,7 @@ A reopened socket makes the manager sync the clock and ping at once (`onSocketRe
 | What counts as a clock step: the drift allowed between two clocks (the Linux kernel's ceiling on a clock's frequency correction) and a stamp's resolution | `DRIFT_ALLOWANCE_PPM`, `STAMP_RESOLUTION_MS`, `LOWEST_REAL_DELAY_MS` | `syncPlayOffset.bs` |
 | Rounds per burst, actions per event | `FIRST_SYNC_ROUNDS`, `SYNC_ROUNDS`, `CONVERGE_ROUNDS` | `SyncPlayManager.bs` |
 | Frames written together, and the late-frame log | `WINDOW`, `LATE_MS` | `syncPlayInbox.bs` |
-| Rejoins after a lost membership | `REJOIN_LIMIT`, `REJOIN_WINDOW_MS` | `syncPlayState.bs` |
+| Rejoins after a lost membership, and how long one waits for its answer | `REJOIN_LIMIT`, `REJOIN_WINDOW_MS`, `REJOIN_ANSWER_CHECKS`, `REJOIN_JOINS` | `syncPlayState.bs` |
 
 `CATCH_UP_LEAD_MAX_MS` is a viewing choice, not a measurement: it is the longest a catch-up freezes this member's picture alone. Its comment keeps it under `stuckFullBufferMs`.
 

@@ -157,6 +157,7 @@ namespace syncPlayMenu
     if kind = "left" then return { key: translationKeys.MessageSyncPlayLeftGroup, toastType: "info", arg: groupName }
     if kind = "rejoined" then return { key: translationKeys.MessageSyncPlayRejoinedGroup, toastType: "success", arg: groupName }
     if kind = "lostGroup" then return { key: translationKeys.MessageSyncPlayLostGroup, toastType: "warning", arg: groupName }
+    if kind = "rejoinFailed" then return { key: translationKeys.MessageSyncPlayRejoinFailed, toastType: "warning", arg: groupName }
     if kind = "leftStale" then return { key: translationKeys.MessageSyncPlayLeftStaleGroup, toastType: "info", arg: groupName }
     if kind = "userJoined" then return { key: translationKeys.MessageSyncPlayUserJoined, toastType: "info", arg: userName }
     if kind = "userLeft" then return { key: translationKeys.MessageSyncPlayUserLeft, toastType: "info", arg: userName }
