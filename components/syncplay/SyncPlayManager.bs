@@ -154,6 +154,8 @@ sub ensureReady()
   ' { groupId, groupName, following, checks, joins }, until the server answers the Join or the
   ' rejoin gives up (checkRejoin).
   m.rejoin = invalid
+  ' Commands in a row for a playlist item this member does not hold (onUnknownItemCommand).
+  m.unknownItemCommands = 0
   ' This app run asked to join or create a group and has no answer yet (syncPlayState.takesUpdate).
   m.joinAsked = false
   ' When each rejoin was asked, on the device clock, for the limit on them.
@@ -589,12 +591,51 @@ sub checkRejoin()
     return
   end if
   m.log.warn("the rejoin got no answer: giving up", "groupId", m.rejoin.groupId, "joins", m.rejoin.joins)
-  groupName = m.rejoin.groupName
+  giveUpRejoin(m.rejoin.groupName)
+end sub
+
+' A rejoin that cannot go on: the member is out of the group and told it could not get back. The
+' Leave is for a membership the server may still hold.
+sub giveUpRejoin(groupName as string)
   m.rejoin = invalid
   m.joinAsked = false
   unsetUserSetting(STALE_GROUP_KEY)
   post("Leave", invalid)
   notify("rejoinFailed", groupName, "")
+end sub
+
+' Leaves the group locally and posts a Join for it, so the group's answer brings the membership
+' and the queue afresh (onGroupUpdate says "rejoined" for it). False when no Join could be posted:
+' the member is then out of the group.
+' @param wasFollowing - whether the member followed, so it comes back the same way
+function rejoinGroup(groupId as string, groupName as string, wasFollowing as boolean, why as string) as boolean
+  dropClaimedPlay(why)
+  leaveLocally()
+  m.rejoinTimesMs.push(syncPlayTime.nowMs())
+  if not join(groupId) then return false
+  m.rejoin = { groupId: groupId, groupName: groupName, following: wasFollowing, checks: 0, joins: 1 }
+  return true
+end function
+
+' The group sent a command for a playlist item this member never heard of
+' (syncPlayState.namesUnknownItem): a queue update was lost. A playing group answers a Ready
+' with that same command and no queue, so asking again teaches nothing. A Join brings the
+' queue, so once enough of them came in a row the member joins its group again, as after a
+' lost membership, within the same limit on rejoins. With none left it leaves and is told.
+sub onUnknownItemCommand()
+  m.unknownItemCommands++
+  if not syncPlayState.queueIsStale(m.unknownItemCommands) then return
+  groupId = m.state.groupId
+  groupName = m.state.groupName
+  wasFollowing = m.state.following
+  m.log.warn("the group plays an item this member never heard of: joining the group again", "groupId", groupId, "wasFollowing", wasFollowing)
+  if syncPlayState.rejoinAllowed(m.rejoinTimesMs, syncPlayTime.nowMs())
+    if rejoinGroup(groupId, groupName, wasFollowing, "the group's queue was lost") then return
+  else
+    dropClaimedPlay("the group's queue was lost")
+    leaveLocally()
+  end if
+  giveUpRejoin(groupName)
 end sub
 
 ' Keep the repeating check running: a frame may be on its way (a request was posted, or one
@@ -784,13 +825,7 @@ sub onGroupUpdate(update as object)
     ' The server dropped a membership this member never gave up: join the group again.
     if syncPlayState.rejoinsAfterLoss(updateType, wasInGroup, m.leaveAsked, m.rejoinTimesMs, syncPlayTime.nowMs())
       m.log.info("the server no longer holds the membership: joining the group again", "groupId", previousGroupId, "wasFollowing", wasFollowing)
-      dropClaimedPlay("the server dropped the membership")
-      leaveLocally()
-      m.rejoinTimesMs.push(syncPlayTime.nowMs())
-      if join(previousGroupId)
-        m.rejoin = { groupId: previousGroupId, groupName: previousGroupName, following: wasFollowing, checks: 0, joins: 1 }
-        return
-      end if
+      if rejoinGroup(previousGroupId, previousGroupName, wasFollowing, "the server dropped the membership") then return
       ' No Join could be posted: the member is out, and is told so as before.
       notify("left", previousGroupName, "")
       unsetUserSetting(STALE_GROUP_KEY)
@@ -825,6 +860,7 @@ sub onGroupUpdate(update as object)
     dropClaimedPlay(updateType)
     endUnansweredRefollow()
   else if updateType = "PlayQueue"
+    m.unknownItemCommands = 0
     onQueueUpdate(update)
     syncGroupModes()
   end if
@@ -859,8 +895,10 @@ end sub
 sub onCommand(command as object)
   if not syncPlayState.acceptsCommand(m.state, command)
     m.log.debug("command not for this member", "command", command.command, "playlistItemId", command.playlistItemId)
+    if syncPlayState.namesUnknownItem(m.state, command) then onUnknownItemCommand()
     return
   end if
+  m.unknownItemCommands = 0
   if not isFollowing()
     ' Recorded, never applied: whatever plays now is this viewer's own. A resume (phase E)
     ' starts from the last command.
@@ -1290,6 +1328,7 @@ sub leaveLocally()
   m.reopenUnanswered = false
   m.leaveAsked = false
   m.rejoin = invalid
+  m.unknownItemCommands = 0
   m.lastCommand = invalid
   m.owedLoad = invalid
   m.expectingRemount = false

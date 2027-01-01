@@ -176,6 +176,25 @@ namespace tests
       m.assertTrue(syncPlayState.acceptsCommand(state, m.command("Stop", "2026-10-23T20:47:30.000Z", "p2")))
     end function
 
+    @it("a command as new as the queue that names another item says the queue is stale")
+    function _()
+      state = m.withQueue(m.joined())
+      m.assertTrue(syncPlayState.namesUnknownItem(state, m.command("Unpause", "2026-10-23T20:47:30.000Z", "p9")))
+      m.assertFalse(syncPlayState.namesUnknownItem(state, m.command("Unpause", "2026-10-23T20:47:30.000Z", "p1")), "the item this member holds")
+      m.assertFalse(syncPlayState.namesUnknownItem(state, m.command("Stop", "2026-10-23T20:47:30.000Z", "p9")), "a Stop names no item to hold")
+      m.assertFalse(syncPlayState.namesUnknownItem(state, m.command("Unpause", "2026-10-23T20:47:24.000Z", "p9")), "older than the queue: from the play before")
+      m.assertFalse(syncPlayState.namesUnknownItem(state, m.command("Unpause", "2026-10-23T20:47:30.000Z", "p9", "g2")), "another group's")
+      m.assertFalse(syncPlayState.namesUnknownItem(m.joined(), m.command("Unpause", "2026-10-23T20:47:30.000Z", "p9")), "no queue yet: a join is followed by its queue")
+      m.assertFalse(syncPlayState.namesUnknownItem(syncPlayState.newState(), m.command("Unpause", "2026-10-23T20:47:30.000Z", "p9")), "outside a group")
+    end function
+
+    @it("the third such command in a row is enough to act on")
+    function _()
+      m.assertFalse(syncPlayState.queueIsStale(1))
+      m.assertFalse(syncPlayState.queueIsStale(2))
+      m.assertTrue(syncPlayState.queueIsStale(3))
+    end function
+
     @it("rejects a command for another group, outside a group, or that is not a command")
     function _()
       state = m.withQueue(m.joined())

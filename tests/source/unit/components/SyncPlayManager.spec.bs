@@ -499,6 +499,65 @@ namespace tests
       m.assertEqual(m.manager.notice.kind, "joined")
     end function
 
+    @it("three commands in a row for an item this member never heard of join the group again, for its queue")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      m.manager.notice = invalid
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      syncPlayFrames.send(m.manager, m.command("Pause", "p9"))
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), 0, "two are not enough")
+      m.assertTrue(m.manager.inGroup)
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), 1, "the third joins the group again")
+      m.assertFalse(m.manager.inGroup, "out of the group until the server answers")
+      m.assertInvalid(m.manager.notice, "nothing is said until the group answers")
+      m.answerJoin()
+      m.assertEqual(m.manager.notice.kind, "rejoined")
+      m.assertTrue(m.manager.following)
+    end function
+
+    @it("a command for the member's own item, or a queue update, starts that count again")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      m.sendNewPlaylist()
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      syncPlayFrames.send(m.manager, m.command("Pause", "p1"))
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      m.sendQueuedNext()
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), 0)
+      m.assertTrue(m.manager.inGroup)
+    end function
+
+    @it("with no rejoin left, a stale queue leaves the group and says it could not get back")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      for i = 1 to 3
+        m.sendNewPlaylist()
+        for j = 1 to 3
+          syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+        end for
+        m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), i, "joined again, time " + i.toStr())
+        m.answerJoin()
+      end for
+      m.sendNewPlaylist()
+      for j = 1 to 3
+        syncPlayFrames.send(m.manager, m.command("Unpause", "p9"))
+      end for
+      m.assertEqual(m.postCount(posts, "/SyncPlay/Join"), 3, "no fourth Join")
+      m.assertTrue(m.lastPostUrl(posts).instr("/SyncPlay/Leave") >= 0, "the membership is given up")
+      m.assertEqual(m.manager.notice.kind, "rejoinFailed")
+      m.assertEqual(m.manager.notice.groupName, "Movie night")
+      m.assertFalse(m.manager.inGroup)
+    end function
+
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("The viewer's time offset")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
