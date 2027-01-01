@@ -266,6 +266,15 @@ export function parseConsole(text) {
   return { holds, chains, picks, seeks, spent };
 }
 
+/** The steps of a record, in order, without the resets and the lines that are not steps. */
+function recordSteps(recordText) {
+  return recordText
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => JSON.parse(l))
+    .filter((s) => 'step' in s && s.step !== 'reset');
+}
+
 /**
  * One run's figures: steps, resting offsets of the playing steps (+ behind, - ahead), holds.
  *
@@ -275,11 +284,7 @@ export function parseConsole(text) {
  * @param {string[] | null} runMarks - from `host.json`, or null when there is none
  */
 export function analyzeRun(label, recordText, consoleText, runMarks) {
-  const steps = recordText
-    .split('\n')
-    .filter((l) => l.trim())
-    .map((l) => JSON.parse(l))
-    .filter((s) => 'step' in s && s.step !== 'reset');
+  const steps = recordSteps(recordText);
   const ends = steps
     .filter((s) => s.to === 'playing' && s.outcome === 'ok' && typeof s.end?.drift === 'number')
     .map((s) => s.end.drift);
@@ -322,28 +327,147 @@ export function analyzeRun(label, recordText, consoleText, runMarks) {
 export const ANALYZE_HEADER =
   'label steps ok playing | within30 within50 | ahead>30 ahead>50 behind>30 behind>50 | holds holdMs(med/p95/max) chains>1 longest spent pickHolds | catchUps | notPlaying_s | marks';
 
+/**
+ * What `host.json` keeps about the server a run signed in to: its id and its Jellyfin version,
+ * as the sign-in returned them. Never its address or its name.
+ *
+ * @param {{ serverId?: string, serverVersion?: string }} session
+ */
+export function serverIdentity(session) {
+  return { id: session.serverId || null, version: session.serverVersion || null };
+}
+
+/**
+ * What `run` writes to `host.json`. Of the session it keeps the server's identity only: the
+ * token and the address stay out of the run folder.
+ *
+ * @param {{ label: string, commit: string, branch: string, session: object, start: object, end: object, marks: string[] }} run
+ */
+export function hostRecord({ label, commit, branch, session, start, end, marks: runMarks }) {
+  return { label, commit, branch, server: serverIdentity(session), start, end, marks: runMarks };
+}
+
+/**
+ * How a run was made, as far as its files say: its steps in order, the library's ids of its
+ * films, and its server. `end.readAs` is the film; `end.itemId` is the group's playlist entry,
+ * which is new in every run. A part the files do not hold is null, never a guess.
+ *
+ * @param {string} recordText - `record.jsonl`
+ * @param {{ id?: string | null, version?: string | null } | null | undefined} server - from `host.json`
+ */
+export function runMakeup(recordText, server) {
+  const steps = recordSteps(recordText);
+  const films = [...new Set(steps.map((s) => s.end?.readAs).filter(Boolean))].sort();
+  return {
+    steps: steps.map((s) => s.step),
+    films: films.length ? films : null,
+    server: server?.id && server?.version ? { id: server.id, version: server.version } : null,
+  };
+}
+
+const short = (id) => String(id).slice(0, 8);
+
+/** Each part two runs must share to be compared, with how it is keyed and how it is shown. */
+const MAKEUP_PARTS = [
+  {
+    name: 'steps',
+    value: (run) => run.steps,
+    show: (steps) => `${steps.length} steps`,
+  },
+  {
+    name: 'films',
+    value: (run) => run.films,
+    show: (films) => films.map(short).join(' and '),
+  },
+  {
+    name: 'server',
+    value: (run) => run.server,
+    show: (server) => `Jellyfin ${server.version}, id ${short(server.id)}`,
+  },
+];
+
+/**
+ * The warnings for runs printed side by side: one line for each part (steps, films, server)
+ * that differs between them, and one for each part some run does not record. A part a run does
+ * not record is unknown, never the same. One run alone has nothing to differ from.
+ *
+ * @param {Array<{ name: string, steps: string[], films: string[] | null, server: { id: string, version: string } | null }>} runs
+ * @returns {string[]}
+ */
+export function unlikeWarnings(runs) {
+  if (runs.length < 2) return [];
+  const lines = [];
+  for (const part of MAKEUP_PARTS) {
+    const groups = new Map();
+    const unknown = [];
+    for (const run of runs) {
+      const value = part.value(run);
+      if (value === null) {
+        unknown.push(run.name);
+        continue;
+      }
+      const key = JSON.stringify(value);
+      if (!groups.has(key)) groups.set(key, { value, names: [] });
+      groups.get(key).names.push(run.name);
+    }
+    if (groups.size > 1) {
+      const sides = [...groups.values()].map(
+        (g) => `${g.names.join(', ')} (${part.show(g.value)})`,
+      );
+      lines.push(`WARNING: not the same ${part.name}: ${sides.join(' | ')}`);
+    }
+    if (unknown.length)
+      lines.push(`WARNING: ${part.name} unknown (not recorded) for: ${unknown.join(', ')}`);
+  }
+  return lines;
+}
+
+/** Read a run folder (`<out>/<label>`): its label, record, console and `host.json` (null when it has none). */
+function readRunFolder(dir) {
+  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  let host = null;
+  try {
+    host = JSON.parse(read('host.json'));
+  } catch {
+    // no host.json: the run's marks and server are unknown
+  }
+  return {
+    label: path.basename(path.resolve(dir)),
+    recordText: read('record.jsonl'),
+    consoleText: fs.readFileSync(path.join(dir, 'console.log'), 'latin1'),
+    host,
+  };
+}
+
+const rowOf = (run) =>
+  analyzeRun(run.label, run.recordText, run.consoleText, run.host ? (run.host.marks ?? []) : null);
+
 /** Read a run folder (`<out>/<label>`) and return its analysis row. */
 export function analyzeFolder(dir) {
-  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
-  let runMarks = null;
-  try {
-    runMarks = JSON.parse(read('host.json')).marks ?? [];
-  } catch {
-    // no host.json: the run's marks are unknown
-  }
-  const label = path.basename(path.resolve(dir));
-  return analyzeRun(
-    label,
-    read('record.jsonl'),
-    fs.readFileSync(path.join(dir, 'console.log'), 'latin1'),
-    runMarks,
-  );
+  return rowOf(readRunFolder(dir));
+}
+
+/**
+ * What `analyze` prints: the header, one row for each run folder, then the warnings. A warning
+ * names a run by its folder as typed, since two folders can share a label.
+ *
+ * @param {string[]} dirs
+ * @returns {string[]}
+ */
+export function analyzeLines(dirs) {
+  if (!dirs.length) throw new Error('analyze needs at least one run folder');
+  const runs = dirs.map((dir) => ({ dir, ...readRunFolder(dir) }));
+  return [
+    ANALYZE_HEADER,
+    ...runs.map(rowOf),
+    ...unlikeWarnings(
+      runs.map((run) => ({ name: run.dir, ...runMakeup(run.recordText, run.host?.server) })),
+    ),
+  ];
 }
 
 function analyze(dirs) {
-  if (!dirs.length) throw new Error('analyze needs at least one run folder');
-  console.log(ANALYZE_HEADER);
-  for (const dir of dirs) console.log(analyzeFolder(dir));
+  for (const line of analyzeLines(dirs)) console.log(line);
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -541,14 +665,15 @@ export async function runSoak(options) {
     fs.writeFileSync(
       path.join(dir, 'host.json'),
       JSON.stringify(
-        {
+        hostRecord({
           label: options.label,
           commit: await git(['rev-parse', 'HEAD']),
           branch: await git(['branch', '--show-current']),
+          session,
           start,
           end,
           marks: runMarks,
-        },
+        }),
         null,
         2,
       ),
