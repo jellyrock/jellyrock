@@ -10,6 +10,9 @@
  * limit. CI's test server has one, so the second check must run there. On a smaller library the
  * first passes without proving much and the second skips.
  *
+ * The number beside the search box is how many items the rows hold, with a + when a read stopped
+ * at its limit and the server may have more.
+ *
  * A recording comes back as a Movie or Episode and moves to the Recordings row, so a server
  * whose only matches of one of those types are recordings would fail here wrongly.
  */
@@ -19,7 +22,7 @@ import { readSearchReadLimit } from '../lib/fixture-contract.js';
 import { authenticate, getJson, tokenHeader } from '../lib/jellyfin.js';
 import { seedHome, assertSeedTookEffect } from '../lib/seed.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { search } from '../lib/screens/index.js';
+import { home, search } from '../lib/screens/index.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 const QUERY = RTA_CONFIG.searchQuery;
@@ -75,12 +78,19 @@ function searchedRows() {
       label: `search results for "${QUERY}"`,
       timeout: 30000,
     });
-    const itemCounts = {};
-    for (const { title, count } of await search.rows(rows)) itemCounts[title] = count;
-    return itemCounts;
+    return readRows(rows);
   })();
   return searched;
 }
+
+/** Each of the `rows` rows' title and item count. */
+async function readRows(rows) {
+  const itemCounts = {};
+  for (const { title, count } of await search.rows(rows)) itemCounts[title] = count;
+  return itemCounts;
+}
+
+const total = (itemCounts) => Object.values(itemCounts).reduce((sum, count) => sum + count, 0);
 
 it('keeps a row for every type with a match', async () => {
   const expectedRows = Object.keys(matchCounts).filter((row) => matchCounts[row] > 0);
@@ -102,4 +112,26 @@ it('fills a row to the read limit when its type has more matches', async (testCt
       READ_LIMIT,
     );
   }
+});
+
+it('counts the results beside the search box, with a + when the server may have more', async (testCtx) => {
+  if (!Object.values(matchCounts).some((count) => count > READ_LIMIT))
+    testCtx.skip(`no type has more than ${READ_LIMIT} matches for "${QUERY}"`);
+  const itemCounts = await searchedRows();
+  expect(await search.resultCount()).toBe(`${total(itemCounts)}+ results`);
+});
+
+it('counts every result when the rows hold them all', async () => {
+  const query = RTA_CONFIG.sparseHintsQuery;
+  await home.arrive({ session, locale: LOCALE, label: 'search-rows count' });
+  await search.openKeyboard();
+  await search.typeQuery(query);
+  const itemCounts = await readRows(
+    await search.waitResults({ label: `search results for "${query}"` }),
+  );
+  const found = total(itemCounts);
+  expect(found, `more than one result for "${query}", so the count is a plural`).toBeGreaterThan(1);
+  for (const [row, count] of Object.entries(itemCounts))
+    expect(count, `the "${row}" row is not full`).toBeLessThan(READ_LIMIT);
+  expect(await search.resultCount()).toBe(`${found} results`);
 });

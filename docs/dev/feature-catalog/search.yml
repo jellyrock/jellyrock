@@ -25,8 +25,7 @@
   sees: Remove one recent search or clear them all
   page: search
   dialogs: [clear-searches-confirm, remove-search-confirm]
-  screens:
-    owed: searchRecent shows Clear History but neither question
+  screens: [searchRemoveQuestion, searchClearQuestion]
   unit: [tests/source/unit/utils/searchHistory.spec.bs]
   rta: [tests/rta/specs/search-navigation.spec.js]
 
@@ -43,8 +42,7 @@
   page: search
   screens: [searchTyping]
   unit: [tests/source/unit/utils/searchOutcome.spec.bs]
-  rta:
-    owed: The only count a test checks is 0 results
+  rta: [tests/rta/specs/search-rows.spec.js, tests/rta/specs/search-failure.spec.js]
 
 - id: play-from-search
   sees: Press Play on a search result to start it without opening its page
@@ -52,23 +50,20 @@
   screens:
     none: The result looks the same and playback is the player's screen
   unit: [tests/source/integration/quickplay.spec.bs]
-  rta:
-    owed: No test presses Play on a search result
+  rta: [tests/rta/specs/search-play.spec.js]
 
 - id: search-no-results
   sees: A search that finds nothing says so
   page:
     owed: The search page does not describe the message
-  screens:
-    owed: search with nothing found
+  screens: [searchNoResults]
   unit: [tests/source/unit/utils/searchOutcome.spec.bs]
   rta: [tests/rta/specs/search-failure.spec.js]
 
 - id: search-failed-retry
   sees: A search that could not load says so and offers Try again
   page: search
-  screens:
-    owed: search with the failure text
+  screens: [searchFailed]
   unit: [tests/source/unit/utils/searchOutcome.spec.bs]
   rta: [tests/rta/specs/search-failure.spec.js]
 
@@ -82,8 +77,7 @@
       tests/source/unit/components/SearchScreenVoiceEntry.spec.bs,
       tests/source/unit/utils/searchVoice.spec.bs,
     ]
-  rta:
-    owed: No test sends spoken text to the search screen
+  rta: [tests/rta/specs/search-voice.spec.js]
 
 - id: voice-search-from-home
   sees: Speak on Home to open search with what you said
@@ -96,5 +90,4 @@
       tests/source/unit/components/HomeVoiceSearch.spec.bs,
       tests/source/unit/utils/searchRoute.spec.bs,
     ]
-  rta:
-    owed: No test sends spoken text to Home
+  rta: [tests/rta/specs/search-voice.spec.js]

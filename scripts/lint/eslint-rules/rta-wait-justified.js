@@ -448,6 +448,9 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // does. Read against the app source 2026-10-22.
   'server',
   'authToken',
+  // `SearchScreen`'s query: a key, a picked suggestion, Clear or a spoken search writes it, and it
+  // holds until the next of those. Terminal, not a pulse. Read against the app source 2027-01-02.
+  'query',
   // SearchScreen hides the help label while a full search runs (runFullSearch) and shows it
   // through showHelpText or onExpansionChanged; nothing else writes it, so it holds until the
   // next search or overlay move: terminal, not a pulse. Read against the app source 2026-10-19.
