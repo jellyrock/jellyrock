@@ -82,8 +82,10 @@ export const RTA_AREAS = [
     specs: [
       'search-failure',
       'search-navigation',
+      'search-play',
       'search-programs',
       'search-rows',
+      'search-voice',
       'slow-search',
       'leaks',
     ],

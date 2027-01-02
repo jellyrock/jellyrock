@@ -83,6 +83,7 @@ import {
   setFavorite,
   manageSubtitlesOffered,
   movieWithBothSubtitles,
+  recentSearchTerms,
   scopesCollections,
   searchSubtitles,
   tokenHeader,
@@ -221,6 +222,14 @@ import {
   NEXT_EPISODE_SHOT_SECONDS,
   navCellSweepFavorites,
 } from './lib/nav.js';
+import {
+  FAILED_SEARCH_QUERY,
+  navSearchClearQuestion,
+  navSearchFailed,
+  navSearchNoResults,
+  navSearchRemoveQuestion,
+  NOTHING_FOUND_QUERY,
+} from './lib/nav-search.js';
 import {
   navQuickConnect,
   navServerDelete,
@@ -969,6 +978,43 @@ async function assertRecordingPage(ctx) {
   const { ChannelName } = await itemOf(ctx.session, ctx.recordingId);
   if (type !== 'Recording' || !channel?.includes(ChannelName) || !/^Recorded: \S/.test(recorded))
     await mismatch("the recording's page", { type, channel, recorded, ChannelName });
+}
+
+/** The question `id` on screen: what it asks, in full. */
+async function assertSearchQuestion(id, message) {
+  const shown = await getVals(['#jrDialog.dialogId', '#jrDialog.message']);
+  if (shown[0] !== id || shown[1] !== message)
+    await mismatch('the question about recent searches', { id: shown[0], message: shown[1] });
+}
+
+/** `searchRemoveQuestion`: the question names the newest recent search. */
+const assertSearchRemoveQuestion = async (ctx) => {
+  const [newest] = await recentSearchTerms(ctx);
+  await assertSearchQuestion(
+    'remove-search-confirm',
+    `Remove "${newest}" from your recent searches?`,
+  );
+};
+
+/** `searchClearQuestion`: the question is about all of them. */
+const assertSearchClearQuestion = () =>
+  assertSearchQuestion('clear-searches-confirm', 'Remove all of your recent searches?');
+
+/** `searchNoResults` and `searchFailed`: the one message on screen, with no row of results. */
+async function assertSearchMessage({ empty, failed }) {
+  const [query, help, helpShown, failure, failureShown, rows] = await getActiveVals([
+    'query',
+    '#SearchHelpText.text',
+    '#SearchHelpText.visible',
+    '#searchFailedText.text',
+    '#searchFailed.visible',
+    '#searchSelect.content.getChildCount()',
+  ]);
+  const right = empty
+    ? query === empty && helpShown && !failureShown && help === `No results for "${empty}"`
+    : query === failed && failureShown && !helpShown && failure === "Couldn't load search results.";
+  if (!right || rows !== 0)
+    await mismatch('the message of the search', { query, help, helpShown, failureShown, rows });
 }
 
 /** `searchPrograms`: the Programs row lists the programs the server finds. */
@@ -1993,6 +2039,35 @@ export const SCREENS = [
     state: 'home',
     nav: navSearchRecent,
     capture: { eligible: true, group: 'getting-started', caption: 'Recent searches' },
+  },
+  // The two questions stop before the answer: the next screen seeds the recent searches again.
+  {
+    name: 'searchRemoveQuestion',
+    state: 'home',
+    nav: navSearchRemoveQuestion,
+    assert: assertSearchRemoveQuestion,
+    capture: { eligible: true, group: 'getting-started', caption: 'Removing a recent search' },
+  },
+  {
+    name: 'searchClearQuestion',
+    state: 'home',
+    nav: navSearchClearQuestion,
+    assert: assertSearchClearQuestion,
+    capture: { eligible: true, group: 'getting-started', caption: 'Clearing recent searches' },
+  },
+  {
+    name: 'searchNoResults',
+    state: 'home',
+    nav: navSearchNoResults,
+    assert: () => assertSearchMessage({ empty: NOTHING_FOUND_QUERY }),
+    capture: { eligible: true, group: 'getting-started', caption: 'A search that finds nothing' },
+  },
+  {
+    name: 'searchFailed',
+    state: 'home',
+    nav: navSearchFailed,
+    assert: () => assertSearchMessage({ failed: FAILED_SEARCH_QUERY }),
+    capture: { eligible: true, group: 'getting-started', caption: 'A search that failed' },
   },
   {
     // Subtitle management panel (#750). A child of ItemDetails, not a routed screen: it opens
