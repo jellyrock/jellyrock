@@ -282,6 +282,61 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("A queue update before the join's answer")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' The group's queue as a join brings it, from the group named.
+    private function joinQueue(groupId = "g1" as string) as object
+      inner = { Reason: "NewPlaylist", LastUpdate: "2026-10-23T20:47:25.000Z", Playlist: [{ ItemId: "i1", PlaylistItemId: "p1" }], PlayingItemIndex: 0, StartPositionTicks: 0, IsPlaying: false }
+      return remoteCommand.parseMessage({ MessageType: "SyncPlayGroupUpdate", Data: { GroupId: groupId, Type: "PlayQueue", Data: inner } })
+    end function
+
+    @it("is held, not written for a member in no group, and applied once the group answers")
+    function _()
+      m.manager.callFunc("join", "g1")
+      syncPlayFrames.send(m.manager, m.joinQueue())
+      m.assertFalse(m.manager.inGroup)
+      m.assertEqual(m.manager.sync.playingItemId, "", "nothing is written before the membership")
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertTrue(m.manager.inGroup)
+      m.assertEqual(m.manager.sync.playingItemId, "p1", "the held queue is the group's")
+      m.assertEqual(m.manager.sync.playlistCount, 1)
+    end function
+
+    @it("the join's own queue after it, stamped the same, changes nothing more")
+    function _()
+      m.manager.callFunc("join", "g1")
+      syncPlayFrames.send(m.manager, m.joinQueue())
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      syncPlayFrames.send(m.manager, m.joinQueue())
+      m.assertEqual(m.manager.sync.playingItemId, "p1")
+      m.assertEqual(m.manager.sync.playlistCount, 1)
+      m.assertTrue(m.manager.following)
+    end function
+
+    @it("from another group is dropped when the group answers")
+    function _()
+      m.manager.callFunc("join", "g1")
+      syncPlayFrames.send(m.manager, m.joinQueue("g2"))
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertTrue(m.manager.inGroup)
+      m.assertEqual(m.manager.sync.playingItemId, "", "another group's queue is not this one's")
+      syncPlayFrames.send(m.manager, m.joinQueue())
+      m.assertEqual(m.manager.sync.playingItemId, "p1", "the join's own queue is taken")
+    end function
+
+    @it("is forgotten when the join is refused, so a later join does not take it")
+    function _()
+      m.manager.callFunc("join", "g1")
+      syncPlayFrames.send(m.manager, m.joinQueue())
+      syncPlayFrames.send(m.manager, m.update("GroupDoesNotExist", invalid))
+      m.manager.callFunc("join", "g1")
+      syncPlayFrames.send(m.manager, m.joinedFrame())
+      m.assertTrue(m.manager.inGroup)
+      m.assertEqual(m.manager.sync.playingItemId, "", "the queue held for the refused join is gone")
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("Notices")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

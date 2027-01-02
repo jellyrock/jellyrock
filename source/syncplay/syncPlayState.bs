@@ -107,6 +107,21 @@ namespace syncPlayState
     return state.inGroup or joinAsked
   end function
 
+  ' Whether an update waits for the join's answer: a queue update that arrives while a join this
+  ' app run asked for has none yet. Applied then, it is written for a member in no group, and the
+  ' join's own queue, stamped the same, reads as stale and is dropped
+  ' (syncPlayQueue.isStaleQueueUpdate), so the group's item never loads. A server sends one as its
+  ' answer to a request that crossed the join.
+  function waitsForJoin(state as object, updateType as string, joinAsked as boolean) as boolean
+    return updateType = "PlayQueue" and joinAsked and not state.inGroup
+  end function
+
+  ' Whether a queue update held for a join (waitsForJoin) is the queue of the group joined.
+  function heldQueueIsFor(state as object, held as dynamic) as boolean
+    if not isValid(held) or not state.inGroup then return false
+    return held.groupId = state.groupId
+  end function
+
   ' Apply one parsed SyncPlayGroupUpdate (kind "syncplayupdate"). Returns the state, mutated in
   ' place; a GroupLeft or NotInGroup returns a fresh one. Toast-only types (UserJoined and UserLeft
   ' among them) change nothing.
