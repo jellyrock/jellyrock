@@ -3903,6 +3903,16 @@ A queue update that arrives while a join has no answer yet is held (`syncPlaySta
 
 Ruled out: taking nothing but the join's answer and refusals before the membership, because it rests on every server sending the join's queue after `GroupJoined`, seen on 12.4 only. Forgetting the queue's stamp at `GroupJoined`, because the early update is still written for a member in no group. Not checked: why the server sends the early update; its timing fits an answer to a `Ready` for the old item. Look again if a server is found that sends a join's only queue before `GroupJoined`, which the hold already takes.
 
+## decision-id: syncplay-give-up-no-device-case
+
+**date**: 2027-01-01
+**status**: accepted
+**related-files**: `tests/rta/specs/syncplay-correction.spec.js`, `tests/source/unit/syncplay/syncPlayConvergeScripted.spec.bs`
+
+The out-of-step notice after a real give-up (the catch-ups or the holds spent, then the limit passed) has no device case, on purpose. A give-up is a device's own behavior: seeks that land short again and again, or resumes that run on past each stop. A test hook would force the state and not cause it. What a forced state could show is already shown: each give-up runs in the simulator's scripted cases, and the notice's path to the screen has a device case with the limit shortened (`rtaSyncPlayOutOfStepLimitMs`), 10 of 10 on a Streaming Stick 4K on 2026-12-23.
+
+Ruled out: a hook that marks the catch-ups as spent, because its case would repeat those two and add a test-only path in the manager. Look again if a device is found that gives up in ordinary use, since its console would then be a real case to keep.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
