@@ -188,5 +188,6 @@
     <field id="nextUpEpisode" type="node" />
     <field id="refreshResumeData" type="boolean" value="false" alwaysNotify="true" />
     <function name="playFromDeepLink" />
+    <function name="stopThemeMusic" />
   </interface>
 </component>

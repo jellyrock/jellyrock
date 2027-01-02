@@ -5,11 +5,12 @@ related-files:
   - components/data/jellyfin/JellyfinUser.xml
   - components/data/jellyfin/JellyfinUserSettings.xml
   - components/data/jellyfin/JellyfinUserSettings.bs
+  - components/manager/ThemeMusicManager.bs
   - components/data/jellyfin/JellyfinServer.xml
   - components/data/Constants.xml
   - components/data/jellyfin/AppInfo.xml
   - components/data/jellyfin/DeviceInfo.xml
-last-reviewed: 2026-12-07
+last-reviewed: 2026-12-30
 ---
 
 # Global state
@@ -59,6 +60,7 @@ m.global
 ├── photoLaunchRequest    AA, a request to open the photo viewer
 ├── queueManager          QueueManager
 ├── audioPlayer           AudioPlayer, which extends Video
+├── themeMusicManager     ThemeMusicManager, the scene-owned details audio
 ├── remoteControlTask     RemoteControlTask, created here and started by Home after sign-in
 ├── syncPlayManager       SyncPlayManager, the SyncPlay coordinator; its frames come from RemoteControlTask
 ├── debug                 DebugFlags                  #if debug
@@ -157,7 +159,7 @@ A component that copies a theme color when it is built keeps the old color until
 - **`locale`**: the Roku's locale, used to pick translations before anyone signs in.
 - **`memoryLevel`**: updated by `main.bs` when Roku sends a general memory event.
 
-## Manager nodes: `sceneManager`, `queueManager`, `audioPlayer`
+## Manager nodes: `sceneManager`, `queueManager`, `audioPlayer`, `themeMusicManager`
 
 All of them live for the whole app. `sceneManager` and `queueManager` are called through `callFunc`, so each method must be declared in the node's XML interface. Each is created from the main thread, so its `init()` runs there and must not build the AAs its handlers use: `LongInteger` and `invalid` entries, and objects such as an `roRegex`, do not survive the hand-over to the render thread ([threading.md](threading.md#constructing-components)); `SyncPlayManager.ensureReady` is the shape. `audioPlayer` extends Roku's `Video` node and is driven through its fields:
 
@@ -171,7 +173,9 @@ m.global.audioPlayer.control = "play"
 - **`sceneManager`** no longer moves between screens; the router does that ([`navigation.md`](navigation.md)). It keeps the theme refresh, `reloadHome`, the background image, the clock reset and the `isDialogOpen` query.
 - **`queueManager`** owns the play queue and starts playback ([`playback.md`](playback.md)).
 - **`syncPlayManager`** (`components/syncplay/`) coordinates a SyncPlay group: `RemoteControlTask.sendSyncPlayFrame` writes each parsed frame, numbered, to its `frames` field ([`remote-control.md`](remote-control.md#threading-a-task-owns-the-transport-the-main-thread-dispatches)), it schedules the group's commands on a Timer against the clock offset its `TimeSyncTask` measures, and drives the player through `PlayerHostView.handleTransport`. `PlayerHostView` and `VideoPlayerView` read its `following` field and send it their events through `playerEvent`, so it never observes the player ([`playback.md`](playback.md#syncplay-the-player-follows-the-group)). `userAuth.SignOut` resets it, which leaves the group. `QueueManager.playQueue` asks it `claimPlay` while in a group, so a video play goes to the group and its answer loads it. Its `notice` field is what the viewer is told (`JRScene` turns it into a toast through `syncPlayMenu.toastFor`), and the user's registry remembers the group while in one, so the next launch can end a membership the app exit left behind (`leaveStaleMembership`).
-- **`audioPlayer`** is the one audio player. It sits on `m.global` and not on a screen, so the stream outlives the `/audio` view's own node, but every way out of that view stops it (Back, `AudioPlayerView.exitAudioPlayback()`, a deep link, a move to a video in a mixed queue). `AudioPlayerView` reads it from `m.global.audioPlayer` and observes its `state` and `position`.
+- **`audioPlayer`** is the regular music player. It sits on `m.global` and not on a screen, so the stream outlives the `/audio` view's own node, but every way out of that view stops it (Back, `AudioPlayerView.exitAudioPlayback()`, a deep link, a move to a video in a mixed queue). `AudioPlayerView` reads it from `m.global.audioPlayer` and observes its `state` and `position`.
+
+- **`themeMusicManager`** owns the separate looping Roku `Audio` node for theme songs on item details. The scene publishes it so a song can continue across related pages, and the queue stops it before regular playback.
 
 ## Debug flags: `m.global.debug`
 

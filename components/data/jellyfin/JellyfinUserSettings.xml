@@ -25,6 +25,7 @@
     <field id="playbackBitrateMaxLimited" type="boolean" alwaysNotify="true" />
     <field id="playbackBitrateLimit" type="integer" alwaysNotify="true" />
     <field id="playbackCinemaMode" type="boolean" alwaysNotify="true" />
+    <field id="playbackThemeMusic" type="boolean" alwaysNotify="true" />
     <field id="playbackDecodeMultichannelAudio" type="boolean" alwaysNotify="true" />
     <field id="playbackPreserveDovi" type="boolean" alwaysNotify="true" />
     <field id="playbackSubsCustom" type="boolean" alwaysNotify="true" />

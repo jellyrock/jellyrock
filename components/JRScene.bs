@@ -64,6 +64,8 @@ sub init()
     log.initializeLogManager(["log_PrintTransport"], 2) ' Production: error + warn + info
   #end if
   m.log = new log.Logger("JRScene")
+  m.themeMusicManager = m.top.findNode("themeMusicManager")
+  m.global.addFields({ themeMusicManager: m.themeMusicManager })
   m.top.backgroundColor = m.global.constants.colorBackgroundPrimary
   m.top.backgroundURI = ""
   m.loadingText = m.top.findNode("loadingText")
@@ -1086,6 +1088,7 @@ end function
 ' re-enters the routed pre-login flow (loginRouter). Without this the routed views would
 ' linger and leak. initRouter() re-initializes a fresh router on the next successful login.
 sub resetRouter()
+  m.themeMusicManager.callFunc("stopTheme")
   if isValid(m.previousRoutedView)
     unregisterOverhangData(m.previousRoutedView)
     m.previousRoutedView = invalid
@@ -1138,6 +1141,8 @@ sub onActiveRoutedViewChanged()
   ' This observer fires many times per navigation while the field still holds the same node,
   ' so act only when the node changes.
   if isValid(newView) and isValid(m.previousRoutedView) and m.previousRoutedView.isSameNode(newView) then return
+
+  if not isValid(newView) or newView.subtype() <> "ItemDetails" then m.themeMusicManager.callFunc("stopTheme")
 
   ' The screen swap. Routes suspend with "show", so the router leaves the outgoing view on
   ' screen; hiding it here puts it in the same render pass as the incoming view appearing and

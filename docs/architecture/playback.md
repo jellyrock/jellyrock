@@ -2,6 +2,8 @@
 topic: playback
 related-files:
   - components/manager/QueueManager.bs
+  - components/manager/ThemeMusicManager.bs
+  - source/utils/themeMusic.bs
   - source/utils/playKind.bs
   - components/video/PlayerHostView.bs
   - components/video/PlayerHostView.xml
@@ -243,7 +245,7 @@ RTA covers both endings (`tests/rta/specs/still-watching.spec.js`, with the `rta
 
 ### SyncPlay: the player follows the group
 
-While `m.global.syncPlayManager.following` is true, the player answers to a SyncPlay group ([`global-state.md`](global-state.md#manager-nodes-scenemanager-queuemanager-audioplayer)), and the host and the player change in two ways.
+While `m.global.syncPlayManager.following` is true, the player answers to a SyncPlay group ([`global-state.md`](global-state.md#manager-nodes-scenemanager-queuemanager-audioplayer-thememusicmanager)), and the host and the player change in two ways.
 
 - **Events go up, verbs come down, and nothing observes the player from outside.** `PlayerHostView.mountPlayer`, `onPlayerStateChange` and `destroyPlayer`, and `VideoPlayerView.onPositionChanged`, hand the manager their event through `syncPlayHooks.notify` (`source/syncplay/syncPlayHooks.bs`), which is silent while not following. The manager acts through the host's existing `handleTransport` verbs (`pause`, `resume`, `seekto`) and `exitPlayback`. An observer of the player's `state` registered by the manager would be removed along with the host's by any `unobserveField` (#898), so the events are pushed instead. The decisions (when a command applies, which verbs carry it, when `Buffering` and `Ready` go out) are pure in `syncPlayConverge.bs` and its two models; the manager owns the Timers.
 - **The local auto-behaviors stand down,** because each would move this member on its own: `onPlayerStateChange` does not advance on `finished`, so it also never reaches the still-watching prompt (the manager asks the server for the next item, and the server's queue update remounts every member; on the group's last item the manager leaves the route itself); `checkMediaSegments` turns an auto-skip into the skip button, since one member's setting would move everyone; `checkTimeToDisplayNextEpisode` shows no button; the manager sets `setPrerollStatus(false)` on the group's queue, so `LoadVideoContentTask` queues no Cinema Mode intro; and the load queues no following episodes after a group item (`syncPlayQueue.isGroupQueueItem`), because the group's playlist is the queue.
@@ -515,6 +517,14 @@ Two instances overlay playback:
 
 1. **Next Episode** appears near the end of an episode when `playbackNextUpButtonSeconds` is above 0 and `fetchNextEpisode()` finds a following episode (`BuildGetEpisodesRequest` from the current item). It counts down and hides when the countdown ends or its conditions lapse; OK calls `forceFinishPlayback()`, which moves to the next item.
 2. **Media segments** (intro, outro, recap, preview, commercial, as Jellyfin marks them) show a skip button at the segment, which hides itself after 10 seconds, or not at all while Next Episode is showing. A segment type set to skip automatically (`MediaSegmentAction.SKIP`, through `resolveEffectiveSegmentAction()`) seeks past it with no button.
+
+## Theme music on item details
+
+With `playbackThemeMusic` enabled, `ItemDetails` requests `GET /Items/{id}/ThemeSongs` through the API pool, passing the current user and `inheritFromParent=true`. The server resolves inheritance; a response's `OwnerId` and first valid song ID identify the theme. A request sequence and active-view check prevent a response for a departed page from starting audio.
+
+The scene owns a `ThemeMusicManager` with a native `Audio` node, separate from the regular music queue. If the theme owner and song are unchanged the stream continues across detail pages. A new theme stops the previous one before playing. MP3 streams directly; for other formats, the server produces MP3 with its explicit media source and a fresh playback session ID.
+
+The queue cancels theme audio before launching regular playback; leaving details or resetting navigation stops it. The manager pauses before the Roku screensaver deadline and resumes on return to an eligible details view. Theme music does not add items to the regular play queue.
 
 ## `AudioPlayer` engine
 

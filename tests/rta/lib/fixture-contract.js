@@ -238,6 +238,9 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
  * the preflight checks both accounts.
  */
 export const FIXTURE_NEEDS = Object.freeze({
+  'theme-song': {
+    what: 'A movie and a TV series with theme songs, with one season using its own and another inheriting',
+  },
   // Watched state and accounts
   'partly-watched-movie': { what: 'A partly watched movie', provedBy: ['partly-watched-movie'] },
   'favorites-of-several-kinds': {
