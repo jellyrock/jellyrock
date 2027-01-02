@@ -205,6 +205,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   ],
   'tests/rta/specs/search-rows.spec.js': [
     'fills a row to the read limit when its type has more matches',
+    'counts the results beside the search box, with a + when the server may have more',
   ],
   'tests/rta/specs/sign-in-splash.spec.js': [
     "shows the server's splash image behind the users",
