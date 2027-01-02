@@ -686,10 +686,12 @@ sub drainInbox(batch as dynamic, via as string)
 end sub
 
 #if ENABLE_RTA
-  ' Whether a frame is the group command a spec asked to lose (m.global.rtaSyncPlayDropCommand).
+  ' Whether a frame is the one a spec asked to lose (m.global.rtaSyncPlayDropCommand): a group
+  ' command by its name, or a group update by its type ("PlayQueue").
   function isFrameToDrop(frame as dynamic) as boolean
     wanted = m.global.rtaSyncPlayDropCommand
     if wanted = "" or not isValid(frame) then return false
+    if frame.kind = "syncplayupdate" then return frame.updateType = wanted
     return frame.kind = "syncplaycommand" and frame.command = wanted
   end function
 
@@ -698,7 +700,7 @@ end sub
   function dropsFrameQuietly(frame as dynamic) as boolean
     if m.global.rtaSyncPlayDropAsGap or not isFrameToDrop(frame) then return false
     m.global.rtaSyncPlayDropCommand = ""
-    m.log.info("test hook: group command not applied", "command", frame.command)
+    m.log.info("test hook: group frame not applied", "frame", frameSubtype(frame))
     return true
   end function
 
@@ -715,7 +717,7 @@ end sub
       if isNew and m.global.rtaSyncPlayDropAsGap and isFrameToDrop(entry.frame)
         m.gapDroppedEntries[key] = true
         m.global.rtaSyncPlayDropCommand = ""
-        m.log.info("test hook: group command lost before the inbox", "command", entry.frame.command, "seq", entry.seq)
+        m.log.info("test hook: group frame lost before the inbox", "frame", frameSubtype(entry.frame), "seq", entry.seq)
       end if
       if not m.gapDroppedEntries.doesExist(key) then kept.push(entry)
     end for
