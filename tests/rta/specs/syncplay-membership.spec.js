@@ -7,7 +7,7 @@
  *   get back;
  * - an account that may join groups but not create them gets no New group row;
  * - an account with no SyncPlay access gets no icon.
- * The first three skip on a server with no push channel to the Roku (https without the companion
+ * The first four skip on a server with no push channel to the Roku (https without the companion
  * plugin). The last two make an account of their own, so they skip for a user who is not an
  * administrator.
  */
