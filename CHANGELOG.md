@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (home) Search for the whole spoken phrase, not its first words ([#1838](https://github.com/jellyrock/jellyrock/pull/1838)) by [@cewert](https://github.com/cewert)
 - (syncplay) Play the group's new video after rejoining a group ([#1833](https://github.com/jellyrock/jellyrock/pull/1833)) by [@cewert](https://github.com/cewert)
 - (sign-in) Recover focus and search after deleting the last server ([#1831](https://github.com/jellyrock/jellyrock/pull/1831)) by [@cewert](https://github.com/cewert)
 - (details) Load posters at the size a 720p screen shows ([#1827](https://github.com/jellyrock/jellyrock/pull/1827)) by [@cewert](https://github.com/cewert)
