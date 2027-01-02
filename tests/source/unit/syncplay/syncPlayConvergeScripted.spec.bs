@@ -11,6 +11,7 @@ namespace tests
   ' reach:
   '   - the wait ahead of the group: slow seeks taught it a long lead, its catch-up then landed
   '     fast, and it stands paused seconds ahead;
+  '   - the ask to wait: seeks too slow for a catch-up, so the group comes to where the member is;
   '   - each way the comparison gives up on bringing the member in step, where the viewer has to be
   '     told;
   '   - a command that never arrives, while its state update does;
@@ -164,6 +165,34 @@ namespace tests
       m.assertFalse(sim.group.toldOutOfStep, "the told flag once in step")
       m.assertEqual(sim.counts.outOfStepNotices, 1, "notices at the end")
     end sub
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("a member that asks the group to wait")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("seeks too slow to catch up alone: the group comes to where the member is, and it is in step")
+    function _()
+      sim = m.memberInStep(40)
+      m.learnSlowSeeks(sim, 6000)
+      catchUps = sim.counts.catchUps
+      seeks = sim.seeks
+      readies = sim.counts.readies
+      ' Seeks this slow are not tried. The member asks the group to wait, the server seeks the
+      ' group to the member's position, and the member's Ready starts the group again.
+      tests.syncPlaySim.push(sim, sim.now, { kind: "stallStart", forMs: 700 })
+      tests.syncPlaySim.runUntil(sim, sim.now + 20000)
+      m.assertEqual(sim.violations.join(" | "), "")
+      m.assertEqual(sim.counts.waitAsks, 1, "asks to wait")
+      m.assertEqual(sim.counts.refusedAsks, 0, "refused asks")
+      m.assertEqual(sim.counts.catchUps - catchUps, 0, "catch-ups")
+      m.assertEqual(sim.seeks - seeks, 0, "seeks of the member's own")
+      m.assertEqual(sim.counts.readies - readies, 1, "the Ready that answers the group's Seek")
+      m.assertFalse(sim.group.askedWait, "the ask still stands once in step")
+      m.assertTrue(sim.following, "the member halted")
+      m.assertEqual(sim.server.state, "Playing")
+      m.assertEqual(tests.syncPlaySim.outOfStep(sim), "")
+      m.assertEqual(sim.counts.outOfStepNotices, 0, "notices")
+    end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("a member nothing brings in step")
