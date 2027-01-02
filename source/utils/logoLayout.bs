@@ -21,6 +21,28 @@ function serverFitSize(width as integer, height as integer, maxWidth as integer,
   return { width: int(width * scale + 0.5), height: int(height * scale + 0.5) }
 end function
 
+' Whether an image file may be smaller only because fewer pixels were asked for than its space
+' takes up at 1080p. Then its own size does not say how big the original is.
+' @param {object} file - { width, height } of the loaded file
+' @param {object} request - { asked, space }, each { width, height }
+' @return {boolean}
+function wasShrunkPastSpace(file as object, request as object) as boolean
+  asked = request.asked
+  if asked.width >= request.space.width and asked.height >= request.space.height then return false
+  return file.width >= asked.width or file.height >= asked.height
+end function
+
+' A file's size scaled up until it meets its space, which is how big a larger original is drawn.
+' @param {object} file - { width, height }
+' @param {object} space - { width, height }
+' @return {object} { width, height }
+function grownToSpace(file as object, space as object) as object
+  if file.width <= 0 or file.height <= 0 then return file
+  scale = space.width / file.width
+  if space.height / file.height < scale then scale = space.height / file.height
+  return { width: int(file.width * scale + 0.5), height: int(file.height * scale + 0.5) }
+end function
+
 ' The size the logo is drawn at, from the size of the image file, in pixels (imagePixels).
 '
 ' A small logo is scaled up to limits.minHeight, keeping aspect, unless that would make it

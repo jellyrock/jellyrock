@@ -167,6 +167,12 @@ sub init()
   m.logoBox = invalid
   m.logoBoxKnown = false
   m.logoSizeSeq = 0
+  ' For an image from the server: the size it was asked for, in file pixels, and the space it is
+  ' drawn in, in layout units.
+  m.logoRequest = invalid
+  m.isLogoSizePending = false
+  ' The image has loaded, and is not drawn until its original size is known (placeLogo).
+  m.isLogoWaiting = false
   ' What the text was last fitted to, and the width each line got.
   m.textLayoutBox = invalid
   m.textLayoutKnown = false
@@ -2243,6 +2249,7 @@ end sub
 ' The logo's size has not arrived in time. The text is already fitted to the widest logo
 ' possible, so show it as it is; it is not refitted when the logo does arrive.
 sub onTextHoldTimeout()
+  if m.isLogoWaiting then stopWaitingForLogoSize()
   if m.textHeld then revealDetailsText()
 end sub
 
@@ -2271,6 +2278,9 @@ end function
 sub resetLogoBox()
   m.logoBox = invalid
   m.logoBoxKnown = false
+  m.logoRequest = invalid
+  m.isLogoSizePending = false
+  m.isLogoWaiting = false
 end sub
 
 ' Where the logo is drawn for an image file this many pixels in size: right-aligned to
@@ -2295,19 +2305,25 @@ end function
 ' Point the logo at a server image, and ask the server for the image's size so the text
 ' can be fitted before the image itself arrives. A first request for a resized image can
 ' take seconds while the server makes it (measured 2026-09-22: 0.26 s median, 3 s worst,
-' on a LAN); the size answers in tens of milliseconds.
+' on a LAN); the size answers in tens of milliseconds. params.maxWidth and params.maxHeight
+' are the space it is drawn in, in layout units: the request asks for that in screen pixels.
 sub setLogoImage(itemId as string, imageType as string, params as object)
+  space = { width: params.maxWidth, height: params.maxHeight }
+  asked = imagePixels.requestSize(space, m.global.device.uiResolution)
+  params.maxWidth = asked.width
+  params.maxHeight = asked.height
   uri = ImageURL(itemId, imageType, params)
   if uri = m.itemLogo.uri then return
   m.itemLogo.uri = uri
   resetLogoBox()
+  m.logoRequest = { asked: asked, space: space }
   if uri = ""
     ' Nothing will load, so there is no logo to keep clear of.
     m.itemLogo.visible = false
     setLogoBox(invalid)
     return
   end if
-  requestLogoSize(itemId, imageType, params.maxWidth, params.maxHeight, uri)
+  requestLogoSize(itemId, imageType, space, uri)
 end sub
 
 ' Point the logo at a packaged placeholder. It loads in moments, and its size is
@@ -2319,28 +2335,38 @@ sub setLogoPlaceholder(itemType as string)
   resetLogoBox()
 end sub
 
-' The size the server will send the logo at, from the original size it reports, drawn
-' through the same logoBoxFor() the loaded bitmap uses. No answer, or a size of 0 (the
-' server has none recorded), leaves the text waiting on the image itself.
-sub requestLogoSize(itemId as string, imageType as string, maxWidth as integer, maxHeight as integer, uri as string)
+' The size the logo is drawn at, from the original size the server reports, through the same
+' logoBoxFor() the loaded bitmap uses. No answer, or a size of 0 (the server has none
+' recorded), leaves the text waiting on the image itself.
+sub requestLogoSize(itemId as string, imageType as string, space as object, uri as string)
   req = GetApi().BuildGetItemImageInfosRequest(itemId)
   if not isValid(req) then return
   m.logoSizeSeq += 1
-  ctx = { uri: uri, imageType: imageType, maxWidth: maxWidth, maxHeight: maxHeight }
+  m.isLogoSizePending = true
+  ctx = { uri: uri, imageType: imageType, space: space }
   promises.chain(fetchAsync(req, "logoSize-" + m.logoSizeSeq.toStr()), ctx).then(sub(res as object, ctx as object)
     ' Stale (the logo changed), or the image beat the answer.
     if not isValid(m.itemLogo) or m.itemLogo.uri <> ctx.uri or m.logoBoxKnown then return
-    if not res.ok or not isValid(res.json) then return
-    for each info in res.json
-      if isValid(info) and info.ImageType = ctx.imageType
-        served = serverFitSize(info.Width ?? 0, info.Height ?? 0, ctx.maxWidth, ctx.maxHeight)
-        if isValid(served) then setLogoBox(logoBoxFor(served.width, served.height))
-        return
-      end if
-    end for
+    if res.ok and isValid(res.json)
+      for each info in res.json
+        if isValid(info) and info.ImageType = ctx.imageType
+          full = serverFitSize(info.Width ?? 0, info.Height ?? 0, ctx.space.width, ctx.space.height)
+          if isValid(full) then setLogoBox(logoBoxFor(full.width, full.height))
+          exit for
+        end if
+      end for
+    end if
+    stopWaitingForLogoSize()
   end sub).catch(sub(err as object, ctx as object)
     m.log.warn("logo-size fetch failed", ctx.imageType, err.reason)
+    if isValid(m.itemLogo) and m.itemLogo.uri = ctx.uri then stopWaitingForLogoSize()
   end sub)
+end sub
+
+' The original's size is known, or will not be used. Draw an image that waited for it.
+sub stopWaitingForLogoSize()
+  m.isLogoSizePending = false
+  if m.isLogoWaiting then placeLogo()
 end sub
 
 ' Empty all three info rows before a rebuild.
@@ -3984,10 +4010,6 @@ sub setItemLogo(item as object)
 
   logoItemId = item.id
   logoImageTag = item.logoImageTag
-  ' A logo is drawn to fill this box whatever its file's size (logoDisplaySize), so a 720p
-  ' screen can ask for fewer pixels. The primary images below can't: one smaller than its box
-  ' is drawn at its file's own size.
-  logoSize = imagePixels.requestSize({ width: LOGO_MAX_DISPLAY_WIDTH, height: LOGO_MIN_DISPLAY_HEIGHT }, m.global.device.uiResolution)
 
   if item.type = "Person"
     ' Person: display primary (portrait) photo where the logo sits; fall back to silhouette glyph
@@ -4085,7 +4107,7 @@ sub setItemLogo(item as object)
     ' Videos and MusicVideos don't typically have Logo images. Use the Primary (poster)
     ' image instead; playCircle placeholder if none.
     if isValidAndNotEmpty(item.primaryImageTag)
-      imgParams = { maxHeight: logoSize.height, maxWidth: logoSize.width, quality: 90, tag: item.primaryImageTag }
+      imgParams = { maxHeight: LOGO_MIN_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: item.primaryImageTag }
       setLogoImage(item.id, "Primary", imgParams)
     else
       setLogoPlaceholder(item.type)
@@ -4094,7 +4116,7 @@ sub setItemLogo(item as object)
   end if
 
   if isValidAndNotEmpty(logoImageTag)
-    imgParams = { maxHeight: logoSize.height, maxWidth: logoSize.width, quality: 90, tag: logoImageTag }
+    imgParams = { maxHeight: LOGO_MIN_DISPLAY_HEIGHT, maxWidth: LOGO_MAX_DISPLAY_WIDTH, quality: 90, tag: logoImageTag }
     setLogoImage(logoItemId, "Logo", imgParams)
   else if item.type = "Movie" or item.type = "Series" or item.type = "BoxSet"
     ' No logo: fall back to primary (poster) image, no taller than it is drawn.
@@ -4211,11 +4233,8 @@ sub onLogoLoadStatusChanged()
   ' Both TERMINAL statuses resolve the texture fill. "failed" is as final an answer as
   ' "ready" (the screen has stopped waiting either way), and a Poster whose image 404s
   ' would otherwise hold the whole screen unsettled forever. "loading" is skipped
-  ' because it is the transition INTO the wait, not out of it.
-  if m.itemLogo.loadStatus = "ready" or m.itemLogo.loadStatus = "failed"
-    screenLoad.resolve("logo")
-  end if
-
+  ' because it is the transition INTO the wait, not out of it. A "ready" one resolves in
+  ' placeLogo(), once it is drawn.
   if m.itemLogo.loadStatus = "ready"
     ' Tint placeholder PNGs (white glyph on transparent BG) with a near-page-BG
     ' color so they recess like a watermark instead of competing with the title.
@@ -4228,27 +4247,45 @@ sub onLogoLoadStatusChanged()
     else
       m.itemLogo.blendColor = "0xFFFFFFFF"
     end if
-
-    ' A box predicted from the server's size is where the text was fitted, so the logo is
-    ' drawn in it (scaleToFit keeps the aspect). Otherwise it is placed from the bitmap.
-    placement = m.logoBox
-    if not m.logoBoxKnown or not isValid(placement)
-      loaded = imagePixels.loadedSize(m.itemLogo, m.global.device.uiResolution)
-      placement = logoBoxFor(loaded[0], loaded[1])
-    end if
-
-    if isValid(placement)
-      m.itemLogo.width = placement.width
-      m.itemLogo.height = placement.height
-      m.itemLogo.loadDisplayMode = "scaleToFit"
-      m.itemLogo.translation = [placement.x, placement.y]
-      m.itemLogo.visible = true
-      if not m.logoBoxKnown then setLogoBox(placement)
-    end if
+    placeLogo()
   else if m.itemLogo.loadStatus = "failed"
+    screenLoad.resolve("logo")
     m.itemLogo.uri = ""
     m.itemLogo.visible = false
     setLogoBox(invalid)
+  end if
+end sub
+
+' Draw the loaded logo in its box. A box predicted from the server's size is where the text was
+' fitted, so the logo is drawn in it (scaleToFit keeps the aspect). Otherwise it is placed from
+' the bitmap, unless that cannot tell and the original's size is still on its way: then the logo
+' waits for it, until textHoldTimer fires at the latest.
+sub placeLogo()
+  m.isLogoWaiting = false
+  placement = m.logoBox
+  if not m.logoBoxKnown or not isValid(placement)
+    loaded = imagePixels.loadedSize(m.itemLogo, m.global.device.uiResolution)
+    full = { width: loaded[0], height: loaded[1] }
+    if isValid(m.logoRequest) and wasShrunkPastSpace(full, m.logoRequest)
+      ' A space no taller than the minimum is filled whatever the original's size.
+      if m.isLogoSizePending and m.logoRequest.space.height > LOGO_MIN_DISPLAY_HEIGHT
+        m.isLogoWaiting = true
+        if not m.textHeld then m.textHoldTimer.control = "start"
+        return
+      end if
+      full = grownToSpace(full, m.logoRequest.space)
+    end if
+    placement = logoBoxFor(full.width, full.height)
+  end if
+  screenLoad.resolve("logo")
+
+  if isValid(placement)
+    m.itemLogo.width = placement.width
+    m.itemLogo.height = placement.height
+    m.itemLogo.loadDisplayMode = "scaleToFit"
+    m.itemLogo.translation = [placement.x, placement.y]
+    m.itemLogo.visible = true
+    if not m.logoBoxKnown then setLogoBox(placement)
   end if
 end sub
 
