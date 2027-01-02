@@ -16,6 +16,7 @@ Use your Roku voice remote to search your libraries and to control what's playin
 ## Search by voice
 
 - **On the [Search](search.md) screen**, speak instead of typing. JellyRock waits until you finish speaking, then searches for the whole phrase.
+- **On Home**, speak to open [Search](search.md) with the results. JellyRock waits until you finish speaking here too.
 - **In a library**, speak while the library is open to show only the items whose names match. In the Live TV guide, say a channel or a program to [list only the channels that match](live-tv.md#browse-channels-and-the-tv-guide). Say **all** to end the search and see everything again; any filters you picked stay on.
 
 ## Control playback by voice

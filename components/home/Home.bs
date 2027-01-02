@@ -9,6 +9,7 @@ import "pkg:/source/utils/config.bs"
 import "pkg:/source/utils/deviceCapabilities.bs"
 import "pkg:/source/utils/misc.bs"
 import "pkg:/source/utils/screenReopen.bs"
+import "pkg:/source/utils/searchVoice.bs"
 import "pkg:/source/utils/serverCapabilities.bs"
 import "pkg:/source/utils/tasks.bs"
 import "pkg:/source/utils/textureManager.bs"
@@ -247,6 +248,8 @@ sub onScreenHidden()
   ' Only toggle active; never set voiceEnabled=false (matches BaseGridView pattern).
   if isValid(m.voiceBox)
     m.voiceBox.active = false
+    ' Dictation that ends while Home is covered must not open search over the screen in front.
+    m.pendingVoiceText = ""
   end if
 
   ' Overhang state is reset by the controller on view-change, so it is not cleared here.
@@ -261,6 +264,8 @@ end sub
 ' silently manages voiceEnabled when other screens claim voice routing.
 ' Only `active` is toggled on screen show/hide.
 sub initVoiceBox()
+  ' The words held while the viewer is still speaking
+  m.pendingVoiceText = ""
   m.voiceBox = m.top.findNode("homeVoiceBox")
   if not isValid(m.voiceBox)
     m.log.error("initVoiceBox: homeVoiceBox not found!")
@@ -271,15 +276,27 @@ sub initVoiceBox()
   m.voiceBox.hintText = translate(translationKeys.LabelUseVoiceRemoteToSearch)
   m.voiceBox.voiceEnabled = true
   m.voiceBox.active = true
-  m.voiceBox.observeField("text", "onVoiceSearch")
+  m.voiceBox.observeField("text", "onVoiceText")
+  m.voiceBox.observeField("isDictating", "onVoiceDictatingChanged")
 end sub
 
-' onVoiceSearch: Fires when voice input is captured by the hidden VoiceTextEditBox.
-' Navigates to the search route with the spoken query as context.
-sub onVoiceSearch()
-  voiceText = m.voiceBox.text
-  if voiceText = "" then return
+' Voice input captured, or dictation started or ended. searchVoice decides whether to search,
+' hold or ignore the text, as on the search screen: the words are held until the viewer stops.
+sub onVoiceText()
+  applyVoiceStep(searchVoice.onText(m.pendingVoiceText, m.voiceBox.text, m.voiceBox.isDictating = true))
+end sub
 
+sub onVoiceDictatingChanged()
+  applyVoiceStep(searchVoice.onDictatingChanged(m.pendingVoiceText, m.voiceBox.isDictating = true))
+end sub
+
+sub applyVoiceStep(voiceStep as object)
+  m.pendingVoiceText = voiceStep.pending
+  if voiceStep.submit <> "" then openVoiceSearch(voiceStep.submit)
+end sub
+
+' Navigates to the search route with the spoken query as context.
+sub openVoiceSearch(voiceText as string)
   ' Reset for next voice search
   m.voiceBox.text = ""
 
@@ -468,6 +485,7 @@ sub onDestroy()
   ' only unobserve and release the reference.
   if isValid(m.voiceBox)
     m.voiceBox.unobserveField("text")
+    m.voiceBox.unobserveField("isDictating")
     m.voiceBox = invalid
   end if
 

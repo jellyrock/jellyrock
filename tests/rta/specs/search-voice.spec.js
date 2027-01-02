@@ -2,7 +2,7 @@
  * Searching by voice, from the search screen and from Home.
  *
  *  - on the search screen the words are held while the viewer speaks, and searched once they stop;
- *  - on Home they open the search screen with their results;
+ *  - on Home they are held too, and then open the search screen with their results;
  *  - only the screen in front listens: a page opened from the results silences search, and search
  *    silences Home.
  *
@@ -56,9 +56,13 @@ it('words spoken on the search screen are searched when the viewer stops speakin
   await expectResults();
 });
 
-it('words spoken on Home open search with their results', async () => {
+it('words spoken on Home open search with their results when the viewer stops speaking', async () => {
   await home.arrive({ session, locale: LOCALE, label: 'search-voice Home' });
+  await arrange('#homeVoiceBox.isDictating', true);
+  await arrange('#homeVoiceBox.text', FIRST_PART);
+  await see(home.open, { for: HOLD_WINDOW_MS, label: 'still on Home while the viewer speaks' });
   await arrange('#homeVoiceBox.text', WORDS);
+  await arrange('#homeVoiceBox.isDictating', false);
   await expectResults();
   expect(await listening(), 'only search listens').toEqual({ home: false, search: true });
 

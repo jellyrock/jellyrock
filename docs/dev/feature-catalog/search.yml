@@ -81,8 +81,7 @@
 
 - id: voice-search-from-home
   sees: Speak on Home to open search with what you said
-  page:
-    owed: voice-control does not mention Home
+  page: voice-control
   screens:
     none: The results look the same as for a typed search
   unit:
