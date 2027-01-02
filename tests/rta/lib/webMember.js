@@ -122,10 +122,12 @@ function devToolsUrl(child, timeoutMs) {
 const PAGE = Object.freeze({
   // The form is in the page from the start, behind the user cards when the server lists any.
   signInLoaded: `return Boolean(document.querySelector('#txtManualName'));`,
+  // Read until true. The user cards land after the form and hide it again, so a click made
+  // before they land is undone: each read that finds the form hidden clicks once more.
   showSignInForm: `
-    if (!document.querySelector('#txtManualName').offsetParent) document.querySelector('.btnManual').click();
-    return true;`,
-  signInShown: `return Boolean(document.querySelector('#txtManualName').offsetParent);`,
+    if (document.querySelector('#txtManualName').offsetParent) return true;
+    document.querySelector('.btnManual').click();
+    return false;`,
   signIn: `
     const set = (el, value) => {
       el.value = value;
@@ -329,8 +331,7 @@ export async function openWebMember(server, { chrome, deviceId, log = () => {}, 
       // Every server serves the client here; before 10.9 the bare folder answers 404.
       await cdp.send('Page.navigate', { url: `${server.url}/web/index.html` });
       await until(PAGE.signInLoaded, {}, { label: 'the sign-in page', timeout: 30000 });
-      await inPage(PAGE.showSignInForm);
-      await until(PAGE.signInShown, {}, { label: 'the sign-in form' });
+      await until(PAGE.showSignInForm, {}, { label: 'the sign-in form' });
       // The password goes in `inPage` directly, never through `act`, which logs its arguments.
       log({ kind: 'web', action: 'signIn', at: now() });
       await inPage(PAGE.signIn, { username: server.username, password: server.password });
