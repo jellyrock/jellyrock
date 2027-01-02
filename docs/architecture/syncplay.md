@@ -81,6 +81,8 @@ Three things about the manager are easy to get wrong:
 
 `syncPlayOffset.bs` keeps the last few rounds and uses the one with the shortest delay, as jellyfin-web does. A join starts a burst of `FIRST_SYNC_ROUNDS`, and later bursts of `SYNC_ROUNDS` follow at `syncPlayOffset.nextBurstSeconds()`. After a burst that has an estimate, the manager posts a `Ping` with half the measured round trip.
 
+The manager takes its own bursts from its task (`onTimeSyncResults()`). Its `timeSyncRows` field feeds the same code (`takeTimeSyncRows()`) and exists for the unit spec, which no task can answer. Nothing in the app writes it.
+
 Each round has an uncertainty (`syncPlayOffset.uncertaintyMs()`). A new round that disagrees with the best by more than both uncertainties together is a clock step, not drift. The older rounds describe a clock that no longer exists, so `addRound()` drops them. The uncertainty feeds only that step rule and the log: the estimate is still the round with the shortest delay.
 
 Until the first estimate, the group model answers "unknown" and the member applies no command. The viewer's SyncPlay Time Offset setting is added to every conversion (`syncPlayOffset.setExtraOffsetMs()`).
@@ -374,7 +376,7 @@ Each layer of tests answers a different question. Start a rule change at the fir
 - **The fault sweep** (`syncPlayConvergeSweep.spec.bs`). It runs the simulator's seeds again with group commands lost, and with runs of frames lost and the app told after each.
 - **Scripted runs of the simulator** (`syncPlayConvergeScripted.spec.bs`), for the states random orders hardly reach: each way the comparison gives up, each single lost command, and a press made while the link is down. A lost `Seek` runs against both ways a server checks a `Ready`, the one up to 12.0 and the one from 12.1.
 - **A check of the simulator's server against a real one** (`syncPlaySimServer.spec.bs`). `npm run syncplay:record-server` plays scenarios with two scripted members on a real server and saves what each sent and received. The spec replays each file into the simulator's server and compares. A file marked `differs` is a known gap: the spec fails once the gap is closed, so the mark cannot outlive it.
-- **A manager spec** (`tests/source/unit/components/SyncPlayManager.spec.bs`) for the wiring around the loop.
+- **A manager spec** (`tests/source/unit/components/SyncPlayManager.spec.bs`) for the wiring around the loop. It answers the manager's requests through a stand-in for the API pool and gives it a clock estimate on `timeSyncRows`. It reads each verb the manager hands the player through `PlayerHostStandIn`, the real host with a recording player. Nothing plays, so it shows what was written and not what a node does with it.
 - **RTA specs on a device,** in `tests/rta/specs/`. They differ in who the second member is. In most, a second member of the same account drives the group over REST and ignores the wait. In `syncplay-wait`, it has its own session socket and honors the wait, so the group waits on it for real. In `syncplay-web-member`, it is jellyfin-web in a headless Chrome, a real second player.
 - **The mixed soak** (`syncplay-stress.spec.js`, the `mix` case). It draws a seeded order of steps and checks after each that the member is at rest where the group is.
 
@@ -390,7 +392,6 @@ The device console tells the same story in order, so read it before you guess at
 - **Two screens from outside.** The drift in the app is the Roku's own reading (`SyncPlayManager.publishedDriftMs()`), under its own clock estimate. An error in the estimate or in a TV's output delay does not show. `npm run syncplay:probe` ([`scripts/syncplay-probe.js`](../../scripts/syncplay-probe.js)) measures one Roku against the group's line from outside the app. Run it by hand to judge a change to tightness. It sees an error in the estimate, and still not a TV's delay.
 - **Sound against picture.** No test says whether sound stays with picture, and `positionInfo` cannot say it from one reading: its audio and video times move apart in plain playback too. Compare a change with an unchanged run of the same length, never with a fixed limit.
 - **What the simulator leaves out.** Its fake node behaves as one device's records did. Its playlist has one item and its group one other member, and the times that member takes are the simulator's own choice. Its server matches the files recorded from a 12.4 server. No other server version is recorded, so how an older server dates a start is modeled from its source. Decision `syncplay-sim-models-start-delay` in [`docs/decisions.md`](../decisions.md) lists what the fake server does not model.
-- **A group command at the manager level.** A manager spec reads each request the manager sends, through a stand-in for the API pool. It has no clock estimate and no player to write to, since both come only from the running app.
 - **A stream restart after a real playback error** in a group has not been captured.
 
 ## Known gaps
