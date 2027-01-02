@@ -84,6 +84,36 @@ namespace tests
       m.assertEqual(m.home.voiceQuery, "second query")
     end function
 
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("While the viewer is still speaking")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("holds the words until dictation ends, then searches the last text once")
+    function _()
+      voiceBox = m.home.findNode("homeVoiceBox")
+      m.home.voiceQuery = ""
+      voiceBox.isDictating = true
+      voiceBox.text = "star"
+      voiceBox.text = "star wars"
+      m.assertEqual(m.home.voiceQuery, "")
+
+      voiceBox.isDictating = false
+      m.assertEqual(m.home.voiceQuery, "star wars")
+      m.assertEqual(voiceBox.text, "")
+    end function
+
+    @it("drops the held words when another screen covers Home")
+    function _()
+      voiceBox = m.home.findNode("homeVoiceBox")
+      m.home.voiceQuery = ""
+      voiceBox.isDictating = true
+      voiceBox.text = "star"
+      m.home.callFunc("onScreenHidden")
+      voiceBox.isDictating = false
+
+      m.assertEqual(m.home.voiceQuery, "")
+    end function
+
   end class
 
 end namespace

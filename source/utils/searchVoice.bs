@@ -1,7 +1,7 @@
-' @fileoverview When a spoken query reaches the search screen's voice box, decide whether to
-' submit it now, hold it, or ignore it.
+' @fileoverview When a spoken query reaches the voice box of Home or the search screen, decide
+' whether to submit it now, hold it, or ignore it.
 '
-' Extracted from SearchScreen so the rule is unit-tested with plain values, the same reason
+' Kept out of both screens so the rule is unit-tested with plain values, the same reason
 ' searchRoute.bs holds the route-context rule. The firmware writes one spoken query to the
 ' box more than once while the viewer is still dictating (measured 2026-10-18 on a Streaming
 ' Stick 4K: two writes per word), and each write used to be a submit. So a write during
