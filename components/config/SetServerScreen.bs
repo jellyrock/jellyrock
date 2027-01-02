@@ -87,6 +87,8 @@ sub onDeleteSaved()
     m.top.findNode("options").visible = false
     listOrAddressBox().setFocus(true)
     m.serverUrlOutline.visible = m.serverUrlContainer.isInFocusChain()
+    ' An empty list looks for servers, as the screen does when it opens
+    if not isServerListed() then ScanForServers()
   end if
 end sub
 

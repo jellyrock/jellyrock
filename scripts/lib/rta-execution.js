@@ -53,6 +53,7 @@ const PUBLIC_SKIP_NOTES = new Set([
   'server has no MP3 track',
   'server has no photo album',
   'server has no photo',
+  'a Jellyfin server on this network answers the search',
   'the server has no command channel to this Roku (https without the companion plugin)',
   'this machine has no Chrome to run a jellyfin-web member in',
   'the SyncPlay menu is not offered without a push channel (the icon is disabled)',
