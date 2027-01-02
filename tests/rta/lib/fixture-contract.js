@@ -132,6 +132,7 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   ],
   'tests/rta/specs/screens.spec.js': [
     'userSelect',
+    'quickConnect',
     'trickplay',
     'musicLibraryAlbumArtists',
     'musicLibraryAlbums',
@@ -204,6 +205,10 @@ export const REQUIRED_FIXTURE_CASES = Object.freeze({
   ],
   'tests/rta/specs/search-rows.spec.js': [
     'fills a row to the read limit when its type has more matches',
+  ],
+  'tests/rta/specs/sign-in-splash.spec.js': [
+    "shows the server's splash image behind the users",
+    'shows no splash image once the setting turns it off',
   ],
   'tests/rta/specs/sign-in-waits.spec.js': [
     'Back during a user pick returns to the picker, and the late answer is dropped',
@@ -462,7 +467,7 @@ export const FIXTURE_NEEDS = Object.freeze({
   },
   'splash-screen': {
     what: "Splash screen turned on in the server's branding settings",
-    provedBy: ['splash-screen'],
+    provedBy: ['splash-screen', 'tests/rta/specs/sign-in-splash.spec.js'],
   },
   'quick-connect': {
     what: 'Quick Connect turned on',

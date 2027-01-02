@@ -19,7 +19,7 @@ import {
   walkFocusUntil,
   walkOverhangRowTo,
 } from '../steps.js';
-import { fieldIs, focusId, Key, read } from '../verbs.js';
+import { fieldIs, focusId, Key, press, read } from '../verbs.js';
 
 /** Focus is on the overhang icon with id `id`. */
 const onIcon = (id) => focusId(id, { label: `focus on the ${id}` });
@@ -61,6 +61,10 @@ export const overhang = Object.freeze({
   /** The user menu shows (`true`) or is gone (`false`). */
   userMenuShown: (shown) =>
     fieldIs('#overhang.#userDropdown.visible', (v) => v === shown, { from: 'scene' }),
+  /** The user menu is open. */
+  userMenuOpen: fieldIs('#overhang.#userDropdown.#menuContainer.visible', (v) => v === true, {
+    from: 'scene',
+  }),
   /** The user menu's text satisfies `predicate`. */
   userMenuText: (predicate) =>
     fieldIs('#overhang.#userDropdown.triggerText', predicate, { from: 'scene' }),
@@ -99,6 +103,24 @@ export const overhang = Object.freeze({
   enterRow: (label) => enterOverhangRow(label),
   /** From Home: onto the icon `id`. */
   focusIcon: (id) => focusOverhangIcon(id),
+
+  /** From Home: open the user menu, and press Down and OK on its row `index`. */
+  async pickFromUserMenu(index, { causes, label, timeout = 30000 }) {
+    await focusOverhangIcon('userDropdown');
+    await press(Key.Ok, { causes: this.userMenuOpen, label: 'the user menu open' });
+    for (let i = 0; i < index; i++) {
+      await press(Key.Down, {
+        causes: fieldIs(
+          // eslint-disable-next-line jellyrock-rta/wait-justified -- DYN: the row is a run-time value. `JRDropdown.updateFocusedItemVisuals` sets `isFocused`, and it holds until the next key.
+          `#overhang.#userDropdown.#menuItems.${i + 1}.isFocused`,
+          (v) => v === true,
+          { from: 'scene' },
+        ),
+        label: `row ${i + 1} of the user menu`,
+      });
+    }
+    await press(Key.Ok, { causes, label, timeout });
+  },
 
   // Reads
   /** The tab the overhang draws selected, on Home or a library. */

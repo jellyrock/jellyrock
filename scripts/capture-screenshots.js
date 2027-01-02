@@ -57,7 +57,7 @@ import {
   deployRtaBuild,
   hardRelaunch,
 } from '../tests/rta/lib/driver.js';
-import { getVal, sleep, waitFor } from '../tests/rta/lib/steps.js';
+import { getActiveVal, getVal, sleep, waitFor } from '../tests/rta/lib/steps.js';
 import { stillTitles } from '../tests/rta/lib/still-titles.js';
 import { waitImagesPainted } from '../tests/rta/lib/images.js';
 import {
@@ -71,9 +71,8 @@ import {
 import { filmWith } from '../tests/rta/lib/detail-content.js';
 import {
   seedHome,
-  seedUserSelect,
+  SIGN_IN_SEEDS,
   forgetUnlistedUsers,
-  seedServerSelect,
   seedLibraryLanding,
   assertSeedTookEffect,
 } from '../tests/rta/lib/seed.js';
@@ -274,12 +273,13 @@ async function showStandInName(ctx, username) {
  * config and only then sets the backdrop uri. The app's own `isSplashscreenEnabled` cannot say
  * "not fetched yet" (an unset boolean field reads false), so the script asks the server what the
  * app is about to be told. An enabled splash makes the uri a required wait; a disabled one
- * leaves the uri empty and there is nothing to wait for. The server picker loads no splash.
+ * leaves the uri empty and there is nothing to wait for. Only the user picker loads a splash: the
+ * sign-in form, opened from it, clears the backdrop.
  * The backdrop's load and fade-in are waited for by the image check in `capture()`, which asks
  * each `BackdropFader` its `imageSettled()`, and that check cannot see a backdrop with no uri yet.
  */
-async function waitSplashUri(screen, serverUrl) {
-  if (screen.state === 'userSelect') {
+async function waitSplashUri(serverUrl) {
+  if ((await getActiveVal('subtype()')) === 'UserSelect') {
     const branding = await getJson(`${serverUrl}/Branding/Configuration`, {});
     if (branding.SplashscreenEnabled === true) {
       await waitFor('#imageFader.uri', (v) => typeof v === 'string' && v !== '', {
@@ -567,12 +567,9 @@ async function main() {
   const seedAndNav = async (screen, ctx, locale, folder) => {
     let expectedServer;
     if (screen.state === 'home') expectedServer = await seedHome(ctx.session, locale);
-    else if (screen.state === 'userSelect') {
-      expectedServer = await seedUserSelect(ctx.session, locale);
-      // An earlier language's sign-in as the hidden screenshot user left his section behind.
-      await forgetUnlistedUsers(ctx.session);
-    } else if (screen.state === 'serverSelect')
-      expectedServer = await seedServerSelect(ctx.session, locale);
+    else expectedServer = await SIGN_IN_SEEDS[screen.state](ctx.session, locale);
+    // An earlier language's sign-in as the hidden screenshot user left his section behind.
+    if (screen.state === 'userSelect') await forgetUnlistedUsers(ctx.session);
     // Deterministic landing view for library-dependent screens (resolve id at runtime).
     let landing = null;
     if (screen.view) {
@@ -602,7 +599,7 @@ async function main() {
     }
     await showSyncPlayBadge();
     await showStandInName(ctx, targetFor(screen).session.username);
-    await waitSplashUri(screen, ctx.session.serverUrl);
+    await waitSplashUri(ctx.session.serverUrl);
     took(
       await capture(screen.name, folder, {
         keepFrame: !!screen.capture?.store,

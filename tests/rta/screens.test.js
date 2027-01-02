@@ -26,6 +26,7 @@ import {
   SCREENS,
   GROUPS,
 } from './screens.js';
+import { SIGN_IN_SEEDS } from './lib/seed.js';
 import { PLAYBACK_NAVS } from './lib/nav.js';
 import { registryProblems } from '../../scripts/lib/screenshot-gallery.js';
 import { canMakeViewer, newViewerLike, retireViewer } from './lib/viewer.js';
@@ -450,6 +451,11 @@ describe('listingProblem', () => {
 describe('the screen registry', () => {
   it('has a group and a caption for every capture-eligible screen, and no other gallery problem', () => {
     expect(registryProblems({ screens: SCREENS, groups: GROUPS })).toEqual([]);
+  });
+
+  it('starts every screen from Home or from a sign-in seed', () => {
+    const states = new Set(SCREENS.map((s) => s.state));
+    expect([...states].sort()).toEqual(['home', ...Object.keys(SIGN_IN_SEEDS)].sort());
   });
 
   it("starts with serverSelect, the gallery's first screen", () => {

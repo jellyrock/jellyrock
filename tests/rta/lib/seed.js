@@ -232,12 +232,12 @@ export async function seedHomeWithSavedServers(primary, sessions, locale) {
 }
 
 /**
- * The `saved_servers` value holding the session's server, then each of `others`
- * (`{ serverName, serverId, serverUrl }`), in the shape `SaveServerList()` persists.
+ * The `saved_servers` value holding `servers` in order, each a session or any
+ * `{ serverName, serverId, serverUrl }`, in the shape `SaveServerList()` persists.
  */
-export function savedServersJson(session, others = []) {
+export function savedServersJson(...servers) {
   return JSON.stringify({
-    serverList: [session, ...others].map(({ serverName, serverId, serverUrl }) => ({
+    serverList: servers.map(({ serverName, serverId, serverUrl }) => ({
       name: serverName,
       id: serverId,
       baseUrl: serverUrl, // canonical (https) URL the app connects to
@@ -253,7 +253,8 @@ export function savedServersJson(session, others = []) {
 
 /**
  * Seed a saved sign-in whose server nothing answers: `server` is `deadServer` and the saved
- * servers list holds the session's real one, so Connect on the server picker reaches it.
+ * servers list holds the session's real one, so Connect on the server picker reaches it
+ * (`listed` saves others in its place).
  * `activeUser: null` deletes the active user, and `userServerId` sets the server id the user
  * was saved for. Returns the seeded server for `assertSeedTookEffect`.
  *
@@ -264,7 +265,7 @@ export async function seedSavedSignInOnDeadServer(
   session,
   locale,
   deadServer,
-  { activeUser = session.userId, userServerId = session.serverId } = {},
+  { activeUser = session.userId, userServerId = session.serverId, listed = [session] } = {},
 ) {
   await forgetUsersExcept([session.userId]);
   await seedHome(session, locale);
@@ -275,7 +276,7 @@ export async function seedSavedSignInOnDeadServer(
       [GLOBAL]: {
         server: deadServer,
         active_user: activeUser,
-        saved_servers: savedServersJson(session),
+        saved_servers: savedServersJson(...listed),
       },
     },
   });
@@ -283,16 +284,15 @@ export async function seedSavedSignInOnDeadServer(
 }
 
 /**
- * Seed registry to land on the SERVER-select screen with the session's server saved, and
- * `others` after it (see `savedServersJson()`). The session's server is saved under its bare
- * scheme-less URL (the demo's is "demo.jellyfin.org/stable") so the picker entry demonstrates the URL parser / http->https redirect we follow
- * on submit. The login router shows server-select interactively whenever `server` is
+ * Seed registry to land on the SERVER-select screen with `servers` saved, in order (see
+ * `savedServersJson()`). Each is saved under its bare scheme-less URL (the demo's is "demo.jellyfin.org/stable") so the picker entry demonstrates the
+ * URL parser / http->https redirect we follow on submit. The login router shows server-select interactively whenever `server` is
  * unset (`loginRouter.bs`), so we delete `server` (and `active_user`) and populate
  * `saved_servers`. The remote demo server isn't SSDP-discoverable, so it surfaces
  * via SetServerScreen's "Pass 2" saved-server injection. `id` matches the session's
  * serverId so that pass dedups correctly and marks the entry deletable.
  */
-export async function seedServerSelect(session, locale, { others } = {}) {
+export async function seedServerSelect(servers, locale) {
   await odc.writeRegistry({
     values: {
       [GLOBAL]: {
@@ -300,7 +300,7 @@ export async function seedServerSelect(session, locale, { others } = {}) {
         active_user: null,
         globalRememberMe: 'false',
         globalTranslationLocale: locale,
-        saved_servers: savedServersJson(session, others),
+        saved_servers: savedServersJson(...servers),
       },
     },
   });
@@ -318,6 +318,8 @@ export async function seedUserSelect(session, locale) {
       [GLOBAL]: {
         server: session.serverUrl,
         active_user: null,
+        username: null, // Manual Login opens empty, not with what this Roku last saved
+        password: null,
         globalRememberMe: 'false',
         globalTranslationLocale: locale,
       },
@@ -325,6 +327,37 @@ export async function seedUserSelect(session, locale) {
   });
   return session.serverUrl;
 }
+
+/**
+ * The saved servers a picture shows. Both addresses are examples (RFC 1918, RFC 2606): the test
+ * server's own address is someone's home network, and a picture is public.
+ */
+export const PICTURED_SERVERS = [
+  {
+    serverName: 'Home server',
+    serverId: '00000000000000000000000000000001',
+    serverUrl: 'http://192.168.1.50:8096',
+  },
+  {
+    serverName: 'Cabin server',
+    serverId: '00000000000000000000000000000002',
+    serverUrl: 'https://jellyfin.example.com',
+  },
+];
+
+/** A saved server nothing answers: the Roku's own address on a closed port, refused at once. */
+export const DEAD_SERVER = 'http://127.0.0.1:9';
+
+/**
+ * The seed of each `state` in `screens.js` that starts signed out. Each takes the session and the
+ * locale, and answers the server `assertSeedTookEffect()` must find.
+ */
+export const SIGN_IN_SEEDS = {
+  userSelect: seedUserSelect,
+  serverSelect: (_session, locale) => seedServerSelect(PICTURED_SERVERS, locale),
+  serverUnreachable: (session, locale) =>
+    seedSavedSignInOnDeadServer(session, locale, DEAD_SERVER, { listed: PICTURED_SERVERS }),
+};
 
 /**
  * The default tab the app holds in memory for a library (the gear's Default tab, filled

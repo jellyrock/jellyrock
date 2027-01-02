@@ -15,8 +15,7 @@ import { RTA_CONFIG } from '../config.js';
 import { authenticate, getHero, getLibraries, libraryIdFor } from '../lib/jellyfin.js';
 import {
   seedHome,
-  seedUserSelect,
-  seedServerSelect,
+  SIGN_IN_SEEDS,
   seedLibraryLanding,
   liveLanding,
   assertSeedTookEffect,
@@ -98,11 +97,7 @@ for (const screen of SCREENS) {
           });
         } else {
           invalidateLaunch('the sign-in screen launches directly');
-          let expectedServer;
-          if (screen.state === 'userSelect')
-            expectedServer = await seedUserSelect(at.session, LOCALE);
-          else if (screen.state === 'serverSelect')
-            expectedServer = await seedServerSelect(at.session, LOCALE);
+          const expectedServer = await SIGN_IN_SEEDS[screen.state](at.session, LOCALE);
           if (landing) await seedLibraryLanding(at.session, libraryId, view, options);
           await hardRelaunch({ reason: 'sign-in' });
           await assertSeedTookEffect(expectedServer, screen.name, { landing });
