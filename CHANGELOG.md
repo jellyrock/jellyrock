@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- (sign-in) Recover focus and search after deleting the last server ([#1831](https://github.com/jellyrock/jellyrock/pull/1831)) by [@cewert](https://github.com/cewert)
 - (details) Load posters at the size a 720p screen shows ([#1827](https://github.com/jellyrock/jellyrock/pull/1827)) by [@cewert](https://github.com/cewert)
 - Sharpen trickplay on 512 MB Rokus and download smaller pictures ([#1822](https://github.com/jellyrock/jellyrock/pull/1822)) by [@cewert](https://github.com/cewert)
 - (music) Draw the music screensaver's logo sharp and unstretched ([#1820](https://github.com/jellyrock/jellyrock/pull/1820)) by [@cewert](https://github.com/cewert)
