@@ -3,6 +3,8 @@
  * - another member joining and leaving the group is told by name;
  * - the overhang icon stays active on a screen other than Home;
  * - its session socket drops, the server ends its membership, and it joins the group again;
+ * - the Join of such a rejoin is lost once, and it joins again; lost twice, it says it could not
+ *   get back;
  * - an account that may join groups but not create them gets no New group row;
  * - an account with no SyncPlay access gets no icon.
  * The first three skip on a server with no push channel to the Roku (https without the companion
@@ -12,6 +14,7 @@
 import { afterAll, beforeAll, it, expect } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { arrange } from '../lib/arrange.js';
+import { failRequests } from '../lib/failRequests.js';
 import {
   authenticate,
   authenticateForPush,
@@ -52,6 +55,25 @@ const toastShown = (message, label) =>
 const iconActive = fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === true, {
   from: 'scene',
 });
+const iconInactive = fieldIs('#overhang.#cluster.#syncplayIcon.isActive', (v) => v === false, {
+  from: 'scene',
+});
+// A rejoin's Join waits this long for its answer before the app sends it again, and as long again
+// before it gives up (syncPlayState.REJOIN_ANSWER_CHECKS looks, one second apart).
+const REJOIN_ANSWER_MS = 15000;
+// The SyncPlay Join's request id (ApiClient.BuildSyncPlayRequest): a failing rule drops it unsent.
+const JOIN_REQUEST = 'syncPlayJoin';
+const dropSocket = () =>
+  arrange('rtaCloseSessionSocket', (Date.now() % 1_000_000_000) + 1, { from: 'global' });
+// `#toast.message` keeps its last text after the toast hides, and the case before these says a
+// rejoin's own words. So a new toast is one drawn after none was on screen, with that message.
+const toastDrawn = (isDrawn) =>
+  fieldIs('#toastContainer.opacity', (v) => v === (isDrawn ? 1 : 0), { from: 'scene' });
+const noToast = () => see(toastDrawn(false), { timeout: 15000, label: 'no toast on screen' });
+const newToast = async (message, timeout, label) => {
+  await see(toastDrawn(true), { timeout, interval: 250, label: `${label}, drawn` });
+  await see(toast(message), { timeout: 3000, label });
+};
 
 const skipWithoutPush = (testCtx) => {
   if (!pushAvailable)
@@ -117,7 +139,7 @@ it('its session socket drops: the server ends the membership, and this Roku join
   expect(await syncPlayManager.read('inGroup'), 'a member before the drop').toBe(true);
   const reopensBefore = await syncPlayManager.read('sync.socketReopens');
   expect(typeof reopensBefore, 'the count of reopened sockets was read').toBe('number');
-  await arrange('rtaCloseSessionSocket', (Date.now() % 1_000_000_000) + 1, { from: 'global' });
+  await dropSocket();
   await toastShown(`Reconnected to ${GROUP_NAME}.`, 'the toast for the rejoin');
   await see(iconActive, { timeout: 20000, label: 'the icon active after the rejoin' });
   expect(await syncPlayManager.read('groupId'), 'in the same group').toBe(groupId);
@@ -126,6 +148,58 @@ it('its session socket drops: the server ends the membership, and this Roku join
     'the app reopened its own socket',
   ).toBeGreaterThan(reopensBefore);
 });
+
+// The three cases that drop the socket are as many rejoins as the app allows in ten minutes
+// (syncPlayState.REJOIN_LIMIT): a fourth in this spec would not be joined again.
+it('a rejoin whose Join is lost joins again, and this Roku is back in the group', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  if (session.serverUrl.startsWith('https:'))
+    testCtx.skip('an HTTPS server has no session socket to drop: the long poll stands in for it');
+  expect(await syncPlayManager.read('inGroup'), 'a member before the drop').toBe(true);
+  await noToast();
+  try {
+    await failRequests([{ prefix: JOIN_REQUEST, kind: 'timeout', times: 1 }]);
+    await dropSocket();
+    await see(iconInactive, { timeout: 20000, label: 'out of the group after the drop' });
+    const outAt = Date.now();
+    await newToast(
+      `Reconnected to ${GROUP_NAME}.`,
+      REJOIN_ANSWER_MS + 25000,
+      'the toast for the rejoin, after the second Join',
+    );
+    // A first Join that got through answers in a second or two: this long says it was lost.
+    expect(Date.now() - outAt, 'the first Join was lost').toBeGreaterThan(REJOIN_ANSWER_MS - 5000);
+    await see(iconActive, { timeout: 20000, label: 'the icon active after the rejoin' });
+    expect(await syncPlayManager.read('groupId'), 'in the same group').toBe(groupId);
+  } finally {
+    await failRequests([]);
+  }
+}, 120000);
+
+it('a rejoin whose Join is lost twice gives up, and says it could not get back', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  if (session.serverUrl.startsWith('https:'))
+    testCtx.skip('an HTTPS server has no session socket to drop: the long poll stands in for it');
+  expect(await syncPlayManager.read('inGroup'), 'a member before the drop').toBe(true);
+  await noToast();
+  try {
+    await failRequests([{ prefix: JOIN_REQUEST, kind: 'timeout', times: 2 }]);
+    await dropSocket();
+    await see(iconInactive, { timeout: 20000, label: 'out of the group after the drop' });
+    await newToast(
+      `Couldn't get back into ${GROUP_NAME}. Open SyncPlay to join again.`,
+      2 * REJOIN_ANSWER_MS + 25000,
+      'the toast for a rejoin that got no answer',
+    );
+    expect(await syncPlayManager.read('inGroup'), 'out of the group').toBe(false);
+    expect(await syncPlayMenu.iconField('isActive'), 'the icon is inactive').toBe(false);
+  } finally {
+    await failRequests([]);
+  }
+  // Back in, as the toast says to do, so the group is as the cases after this one expect.
+  await syncPlayManager.join(groupId);
+  await see(iconActive, { timeout: 20000, label: 'the Roku in the group again' });
+}, 150000);
 
 it('an account that may only join groups gets the group row and no New group row', async (testCtx) => {
   admin = await authenticate(RTA_CONFIG.server);
