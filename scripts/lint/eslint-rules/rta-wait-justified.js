@@ -88,6 +88,9 @@ const VERIFIED_SETTLE_KEYPATHS = new Set([
   // holds until the user edits the address (`clearErrorMessage`). Terminal, not a pulse. Read
   // against the app source 2026-12-19.
   'errorMessage',
+  // `user.Login` sets it last, once the session is set up, and it holds until `user.Logout`.
+  // Terminal, not a pulse. Read against the app source 2027-01-01.
+  'user.isLoaded',
   // `ApiQueueTask.answerSnapshot` writes the answer to an ask once and nothing else writes it
   // until the next ask, which the pipeline makes once per run and the harness only on a failure.
   // Terminal, not a pulse. Read against the app source 2026-12-19.

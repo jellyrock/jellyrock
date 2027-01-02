@@ -198,12 +198,13 @@ it('Back after a password sign-in reached the server leaves no session and no sa
   await signIn.holdAt('session', HOLD_MS);
   await signIn.submitSignIn({ save: true });
   await waitHeld('the sign-in holds the keys');
-  // Back must land after user.Login saved the token, or it hits the earlier check and this case
-  // would pass without testing the undo.
+  // Back must land after user.Login saved the token and finished, or there is no session for the
+  // end of the hold to drop, and the checks below would start before it.
   await see(signIn.savedToken(session.userId), {
     label: 'the sign-in saved its token',
     timeout: 30000,
   });
+  await see(signIn.signedIn, { label: 'the sign-in set up its session', timeout: 15000 });
 
   await press(Key.Back, {
     causes: signIn.submit,

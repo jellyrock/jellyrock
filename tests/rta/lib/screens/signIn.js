@@ -67,6 +67,11 @@ export const signIn = Object.freeze({
   shown: shownAgain('LoginScene'),
   /** The alert line under the fields: a rejected sign-in writes it, a cancel does not. */
   alert: (predicate) => fieldIs('#alert.text', predicate),
+  /**
+   * `user.Login` has finished, so the session is set up. It saves the token earlier, before its
+   * own requests to the server, so `savedToken` alone can hold while nobody is signed in yet.
+   */
+  signedIn: fieldIs('user.isLoaded', (v) => v === true, { from: 'global' }),
   /** The registry holds a token for user `userId`. */
   savedToken: (userId) => fieldFrom('authToken', nonEmpty, registryField(userId)),
 
