@@ -118,8 +118,8 @@ sub setGlobalNodes()
   ' rtaSyncPlayOutOfStepLimitMs: when above 0, how many milliseconds a member may stay out of step
   ' with its group before SyncPlayManager tells the viewer, so a spec need not wait out the real limit.
   ' rtaSyncPlayDropCommand: SyncPlayManager loses the next group command of this kind ("Pause",
-  ' "Unpause", "Seek"), once, then sets the field back to "", so a spec can make a lost message
-  ' happen. rtaSyncPlayDropAsGap: that command is lost as a skipped number in the inbox, where
+  ' "Unpause", "Seek") or the next group update of this type ("PlayQueue"), once, then sets the
+  ' field back to "", so a spec can make a lost message happen. rtaSyncPlayDropAsGap: that command is lost as a skipped number in the inbox, where
   ' without it the command arrives and is not applied. rtaSyncPlayInboxGaps: how many times
   ' SyncPlayManager found the inbox had skipped a number, so a spec can tell that path ran.
   ' rtaCloseSessionSocket: each change to a number above 0 makes RemoteControlTask drop its session
