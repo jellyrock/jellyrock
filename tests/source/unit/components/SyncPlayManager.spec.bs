@@ -23,6 +23,7 @@ namespace tests
     private previousManager as object
     private previousPool as object
     private pool as object
+    private clockGivenAtMs as longinteger
 
     ' beforeEach, not setup: every test moves the node's state (tests/CLAUDE.md).
     protected override function beforeEach()
@@ -73,8 +74,8 @@ namespace tests
       return remoteCommand.parseMessage({ MessageType: "SyncPlayGroupUpdate", Data: { GroupId: "g1", Type: updateType, Data: inner } })
     end function
 
-    private function command(name as string, playlistItemId = "p1" as string) as object
-      data = { GroupId: "g1", PlaylistItemId: playlistItemId, When: "2026-10-23T20:47:40.000Z", Command: name, PositionTicks: 0, EmittedAt: "2026-10-23T20:47:30.000Z" }
+    private function command(name as string, playlistItemId = "p1" as string, positionTicks = 0& as longinteger) as object
+      data = { GroupId: "g1", PlaylistItemId: playlistItemId, When: "2026-10-23T20:47:40.000Z", Command: name, PositionTicks: positionTicks, EmittedAt: "2026-10-23T20:47:30.000Z" }
       return remoteCommand.parseMessage({ MessageType: "SyncPlayCommand", Data: data })
     end function
 
@@ -1969,6 +1970,155 @@ namespace tests
       asked = m.readyInFlightAsPlaying()
       syncPlayFrames.send(m.manager, m.update("StateUpdate", { State: "Waiting", Reason: "Ready" }), 2)
       m.assertGoesAgainAsNotPlaying(asked)
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("A group command, with the clock known")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    ' One real round on `timeSyncRows`: the server's clock reads 2026-10-23T20:47:50 about now,
+    ' so a command of command(), dated ten seconds before that, is already due.
+    private sub giveClock()
+      now& = syncPlayTime.nowMs()
+      m.clockGivenAtMs = now&
+      body = { RequestReceptionTime: "2026-10-23T20:47:50.000Z", ResponseTransmissionTime: "2026-10-23T20:47:50.000Z" }
+      m.manager.timeSyncRows = [{ txDeviceMs: now& - 20&, rxDeviceMs: now&, body: body }]
+    end sub
+
+    ' Where the group is now, in seconds, along the Unpause of command(): from position 0, dated
+    ' ten seconds before the server time giveClock() gave, which one round of 20 ms reads 10 ms late.
+    private function groupSecondsNow() as double
+      return (10010& + syncPlayTime.nowMs() - m.clockGivenAtMs) / 1000#
+    end function
+
+    ' The real host with a player that records each verb it is handed. Returns that player.
+    private function mountStandInHost() as object
+      host = CreateObject("roSGNode", "PlayerHostStandIn")
+      player = CreateObject("roSGNode", "RecordingPlayer")
+      host.callFunc("holdPlayer", player)
+      m.global.activeRoutedView = host
+      return player
+    end function
+
+    ' A following member whose player loaded the group's item and stands paused at its first
+    ' frame, as the group waits. Returns the recording player.
+    private function loadWithClock() as object
+      m.joinGroupWithServer()
+      m.giveClock()
+      m.sendNewPlaylist()
+      m.answerQueueFetch()
+      player = m.mountStandInHost()
+      m.manager.callFunc("playerEvent", { kind: "mounted" })
+      m.answer(m.pendingRequest("/SyncPlay/Buffering"), 204, invalid)
+      m.manager.callFunc("playerEvent", { kind: "state", state: "playing", position: 0 })
+      m.manager.callFunc("playerEvent", { kind: "state", state: "paused", position: 0 })
+      m.answer(m.pendingRequest("/SyncPlay/Ready"), 204, invalid)
+      return player
+    end function
+
+    ' The group's Unpause, then a player that plays where the group is.
+    private sub playInStep()
+      syncPlayFrames.send(m.manager, m.command("Unpause"))
+      m.manager.callFunc("playerEvent", { kind: "state", state: "playing", position: m.groupSecondsNow() })
+      m.manager.callFunc("playerEvent", { kind: "position", position: m.groupSecondsNow() })
+    end sub
+
+    @it("time sync rows give the clock its estimate, and in a group a Ping of half the delay follows")
+    function _()
+      posts = m.capturePosts()
+      m.joinGroupWithServer()
+      m.assertFalse(m.manager.sync.hasEstimate)
+      m.giveClock()
+      m.assertTrue(m.manager.sync.hasEstimate)
+      m.assertEqual(m.manager.sync.delayMs, 20&)
+      m.assertTrue(m.lastPostUrl(posts).instr("/SyncPlay/Ping") >= 0)
+      m.assertEqual(m.lastPost(posts).body, FormatJson({ "Ping": 10 }))
+    end function
+
+    @it("rows with no round the estimator can read leave the clock unknown")
+    function _()
+      m.joinGroupWithServer()
+      m.manager.timeSyncRows = [{ txDeviceMs: 1000&, rxDeviceMs: 1020&, body: { RequestReceptionTime: "soon", ResponseTransmissionTime: "soon" } }]
+      m.assertFalse(m.manager.sync.hasEstimate)
+      m.manager.timeSyncRows = invalid
+      m.assertFalse(m.manager.sync.hasEstimate)
+    end function
+
+    @it("a load the group waits on is paused at its first frame, through the host")
+    function _()
+      m.capturePosts()
+      player = m.loadWithClock()
+      m.assertEqual(player.verbs.count(), 1)
+      m.assertEqual(player.verbs[0].command, "pause")
+      m.assertFalse(player.verbs[0].showOsd)
+      m.assertTrue(player.verbs[0].fromGroup)
+    end function
+
+    @it("a group Unpause already due reaches the player as a resume")
+    function _()
+      m.capturePosts()
+      player = m.loadWithClock()
+      syncPlayFrames.send(m.manager, m.command("Unpause"))
+      m.assertEqual(player.verbs.count(), 2)
+      m.assertEqual(player.verbs[1].command, "resume")
+      m.assertTrue(player.verbs[1].fromGroup)
+    end function
+
+    @it("a group Pause reaches a playing player as a pause the viewer sees")
+    function _()
+      m.capturePosts()
+      player = m.loadWithClock()
+      m.playInStep()
+      m.assertEqual(player.verbs.count(), 2, "in step: nothing is written")
+      syncPlayFrames.send(m.manager, m.command("Pause", "p1", 110000000&))
+      m.assertEqual(player.verbs.count(), 3)
+      m.assertEqual(player.verbs[2].command, "pause")
+      m.assertTrue(player.verbs[2].showOsd)
+      m.assertTrue(player.verbs[2].fromGroup)
+    end function
+
+    @it("a group Seek reaches the player as a seek to the command's position, in seconds")
+    function _()
+      m.capturePosts()
+      player = m.loadWithClock()
+      syncPlayFrames.send(m.manager, m.command("Seek", "p1", 600000000&))
+      m.assertEqual(player.verbs.count(), 2)
+      verb = player.verbs[1]
+      m.assertEqual(verb.command, "seekto")
+      m.assertEqual(verb.position, 60.0)
+      m.assertFalse(verb.report)
+      m.assertFalse(verb.thenPause)
+      m.assertTrue(verb.fromGroup)
+      m.assertEqual(m.manager.sync.trackerPhase, "seeking")
+      m.assertEqual(m.manager.sync.groupSeeks, 1)
+    end function
+
+    @it("a time offset pick that leaves the member in step is counted, and nothing is written to the player")
+    function _()
+      m.capturePosts()
+      player = m.loadWithClock()
+      m.playInStep()
+      m.manager.notice = invalid
+      ' Inside the pick's bar (syncPlayPlayback.PICK_CORRECTION_MS).
+      m.global.user.settings.playbackSyncPlayTimeOffsetMs = 20
+      m.assertTrue(m.manager.callFunc("control", { kind: "timeOffset" }))
+      m.assertEqual(m.manager.sync.picksSettled, 1)
+      m.assertEqual(player.verbs.count(), 2)
+      m.assertInvalid(m.manager.notice)
+    end function
+
+    @it("a time offset pick that puts the member out of step is corrected with a seek and a word, and not counted")
+    function _()
+      m.capturePosts()
+      player = m.loadWithClock()
+      m.playInStep()
+      m.manager.notice = invalid
+      m.global.user.settings.playbackSyncPlayTimeOffsetMs = 300
+      m.assertTrue(m.manager.callFunc("control", { kind: "timeOffset" }))
+      m.assertEqual(m.manager.sync.picksSettled, 0)
+      m.assertEqual(player.verbs.count(), 3)
+      m.assertEqual(player.verbs[2].command, "seekto")
+      m.assertEqual(m.manager.notice.kind, "syncing")
     end function
 
   end class

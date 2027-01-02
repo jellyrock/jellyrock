@@ -1090,6 +1090,19 @@ sub onTimeSyncResults(event as object)
   if not isCurrentTaskEvent(event, m.timeSyncTask) then return
   rows = event.getData()
   m.timeSyncTask = releaseTask(m.timeSyncTask, "results")
+  takeTimeSyncRows(rows)
+end sub
+
+' Rows written to the `timeSyncRows` field. The app's own bursts arrive through onTimeSyncResults().
+sub onTimeSyncRows()
+  ensureReady()
+  takeTimeSyncRows(m.top.timeSyncRows)
+end sub
+
+' One burst's rows reach the estimator, and what follows a burst follows: the Ping, the next
+' burst's timer and the comparison.
+' @param rows - one { txDeviceMs, rxDeviceMs, body } per answered round, as TimeSyncTask writes them
+sub takeTimeSyncRows(rows as dynamic)
   added = 0
   stepsBefore = m.estimator.steps
   if type(rows) = "roArray"
@@ -1288,7 +1301,7 @@ end function
 ' The routed play host, when the viewer is on the play route.
 function playerHost() as dynamic
   view = m.global.activeRoutedView
-  if isValid(view) and view.subtype() = "PlayerHostView" then return view
+  if isValid(view) and view.isSubtype("PlayerHostView") then return view
   return invalid
 end function
 

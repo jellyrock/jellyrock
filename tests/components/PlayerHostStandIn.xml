@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PlayerHostStandIn (test builds only): the real PlayerHostView with a player a spec hands it,
+  so a spec reads each verb the host forwards (handleTransport) without a video loading.
+  SyncPlayManager.spec.bs mounts it as the routed view.
+-->
+<component name="PlayerHostStandIn" extends="PlayerHostView">
+  <interface>
+    <!-- Takes the node the host forwards to, in place of the VideoPlayerView mountPlayer() builds. -->
+    <function name="holdPlayer" />
+  </interface>
+</component>
