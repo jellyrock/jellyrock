@@ -24,13 +24,14 @@
  * Every case uses the user picker's Manual Login. The registry prefills the credentials
  * so the tests can exercise the reported path without opening a keyboard dialog.
  */
-import { beforeAll, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import { RTA_CONFIG } from '../config.js';
 import { authenticate, requireHeroId } from '../lib/jellyfin.js';
 import { arrange, requestRoute } from '../lib/arrange.js';
+import { hardRelaunch } from '../lib/driver.js';
 import { launchLink } from '../lib/launch.js';
 import { home, signIn, userPicker } from '../lib/screens/index.js';
-import { fieldIs, see, toast } from '../lib/verbs.js';
+import { fieldIs, read, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // How long a landing on Home must hold before it counts. The replay this spec nets left Home
@@ -54,13 +55,18 @@ beforeAll(async () => {
  * Seed the signed-out user picker with the fixture credentials and restart cold.
  * Use null to delete any leftover password when the fixture has none.
  */
-function startSignedOut({ launchParams, password = RTA_CONFIG.server.password || null } = {}) {
+function startSignedOut({
+  launchParams,
+  password = RTA_CONFIG.server.password || null,
+  globalSettings,
+} = {}) {
   return userPicker.arrive({
     session,
     locale: LOCALE,
     label: 'sign-in-landing',
     username: RTA_CONFIG.server.username,
     password,
+    globalSettings,
     params: launchParams,
   });
 }
@@ -81,6 +87,20 @@ it('manual sign-in lands on Home', async () => {
   await userPicker.openManualLogin();
   await signIn.submitSignIn();
   await expectLandingHoldsOnHome();
+  expect(await signIn.activeUserValue(), 'nobody to sign in at the next start').toBe(undefined);
+}, 180000);
+
+it('with Remember Me on, the next start signs the same user in', async () => {
+  await startSignedOut({ globalSettings: { globalRememberMe: 'true' } });
+  await userPicker.openManualLogin();
+  await signIn.submitSignIn({ save: true });
+  await home.settled();
+  expect(await signIn.activeUserValue()).toBe(session.userId);
+
+  await hardRelaunch({ reason: 'under-test' });
+  await home.settled();
+  const { userId } = await read({ userId: 'user.id' }, { from: 'global' });
+  expect(userId).toBe(session.userId);
 }, 180000);
 
 it('a guarded route requested while signed out is not opened after sign-in', async () => {

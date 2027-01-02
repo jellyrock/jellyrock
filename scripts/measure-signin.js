@@ -56,10 +56,9 @@
  *
  * ## Why `seedHome`, and never `seedServerSelect`
  *
- * `seedServerSelect` overwrites `saved_servers` with the DEMO server, which the project
- * charter puts out of scope for perf work, and which changes the workload of the very screen
- * it would be used to reach. `seedHome` writes an authenticated session for the server the
- * operator named and nothing else.
+ * `seedServerSelect` overwrites `saved_servers` with the servers it is given, which changes the
+ * workload of the very screen it would be used to reach. `seedHome` writes an authenticated
+ * session for the server the operator named and nothing else.
  *
  * ## The locale the seed writes, and why it is PINNED rather than preserved
  *

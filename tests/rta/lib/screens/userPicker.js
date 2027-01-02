@@ -15,6 +15,7 @@ import {
   getVal,
   hasChildren,
   press as sendKey,
+  scrollFocus,
   waitFocused,
   waitFocusInside,
   waitFor,
@@ -25,6 +26,7 @@ import { fieldIs, focusId, focusIn, Key, read, see } from '../verbs.js';
 import { shownAgain, signIn } from './signIn.js';
 
 const open = fieldIs('subtype()', (v) => v === 'UserSelect');
+const userRow = focusIn('#userRow');
 const quickConnect = focusId('quickConnect');
 const manualLogin = focusId('manualLoginButton');
 const userRowFilled = fieldIs('#userRow.content.getChildCount()', hasChildren, { from: 'scene' });
@@ -33,15 +35,28 @@ export const userPicker = Object.freeze({
   /**
    * Start signed out on the user picker. With `username`, the registry is also given the
    * fixture username and `password` (`null` deletes a leftover one), plus the `extraRegistry`
-   * sections (for example `{ [userId]: { authToken: null } }`). `params` is the cold launch's
-   * parameters.
+   * sections (for example `{ [userId]: { authToken: null } }`). `globalSettings` are settings of
+   * the Roku itself, by their registry key. `params` is the cold launch's parameters.
    */
-  async arrive({ session, locale, label, username, password = null, extraRegistry, params }) {
+  async arrive({
+    session,
+    locale,
+    label,
+    username,
+    password = null,
+    globalSettings,
+    extraRegistry,
+    params,
+  }) {
     const expectedServer = await seedUserSelect(session, locale);
-    if (username !== undefined || extraRegistry !== undefined) {
+    const global = {
+      ...(username !== undefined ? { username, password } : {}),
+      ...globalSettings,
+    };
+    if (Object.keys(global).length > 0 || extraRegistry !== undefined) {
       await odc.writeRegistry({
         values: {
-          ...(username !== undefined ? { [GLOBAL]: { username, password } } : {}),
+          ...(Object.keys(global).length > 0 ? { [GLOBAL]: global } : {}),
           ...extraRegistry,
         },
       });
@@ -54,12 +69,16 @@ export const userPicker = Object.freeze({
 
   // Conditions
   open,
-  userRow: focusIn('#userRow'),
+  userRow,
   buttons: focusIn('#buttons'),
   quickConnect,
   manualLogin,
   /** The screen can be seen again after a Back, and nobody has signed in. */
   shown: shownAgain('UserSelect'),
+  /** The address of the picture behind the picker satisfies `predicate`; `''` is no picture. */
+  backdrop: (predicate) => fieldIs('#imageFader.uri', predicate, { from: 'scene' }),
+  /** The app knows the server has a splash image to show. */
+  splashOffered: fieldIs('server.isSplashscreenEnabled', (v) => v === true, { from: 'global' }),
   /** The user row holds tiles. */
   userRowFilled,
   /** The Quick Connect dialog shows a server-issued code, which a wait on it returns. */
@@ -132,6 +151,31 @@ export const userPicker = Object.freeze({
       action: async () => {
         if ((await getVal('#buttons.buttonFocused')) !== 0) await sendKey(Key.Left);
       },
+    });
+  },
+  /** From the picker as it opens: walk the row to the user `userId`, and wait for the focus. */
+  async focusUser(userId) {
+    await see(userRowFilled, { timeout: 30000, label: 'the users listed' });
+    const count = await getActiveVal('#userRow.content.0.getChildCount()');
+    const ids = await read(
+      Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [`u${i}`, `#userRow.content.0.${i}.id`]),
+      ),
+    );
+    const index = Object.values(ids).indexOf(userId);
+    // eslint-disable-next-line no-restricted-syntax -- fail-fast, cause already named
+    if (index < 0) throw new Error(`the user picker does not list the user, among ${count}`);
+    await see(userRow, { label: 'the user row focused', timeout: 8000 });
+    await scrollFocus({
+      keyPath: '#userRow.rowItemFocused',
+      target: index,
+      forwardKey: Key.Right,
+      backKey: Key.Left,
+      select: (v) => v?.[1],
+      read: getActiveVal,
+      stepped: true,
+      within: '#userRow',
+      label: 'the user in the row',
     });
   },
   /** Press Right until `condition` (one of this screen's focus conditions) holds. */
