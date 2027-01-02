@@ -11,15 +11,13 @@ import { RTA_CONFIG } from '../config.js';
 import { authenticate } from '../lib/jellyfin.js';
 import { arrange } from '../lib/arrange.js';
 import { hardRelaunch } from '../lib/driver.js';
-import { assertSeedTookEffect, seedSavedSignInOnDeadServer } from '../lib/seed.js';
+import { assertSeedTookEffect, DEAD_SERVER, seedSavedSignInOnDeadServer } from '../lib/seed.js';
 import { home, serverPicker, signIn, userPicker } from '../lib/screens/index.js';
 import { fieldIs, Key, press, read, see, toast } from '../lib/verbs.js';
 
 const LOCALE = RTA_CONFIG.languages[0];
 // locale/custom/en_US.json ErrorQuickConnectUnreachable.
 const UNREACHABLE_TEXT = "Couldn't reach the server. Check your connection and try again.";
-// A saved server nothing answers: the device's own address on a closed port, refused at once.
-const DEAD_SERVER = 'http://127.0.0.1:9';
 const OTHER_SERVER_ID = '00000000000000000000000000000000';
 
 let session;

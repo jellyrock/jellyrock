@@ -1,6 +1,6 @@
 import dgram from 'node:dgram';
 import { afterEach, describe, expect, it } from 'vitest';
-import { serversOnNetwork } from './discovery.js';
+import { answerSearches, serversOnNetwork } from './discovery.js';
 
 const open = [];
 
@@ -40,5 +40,17 @@ describe('serversOnNetwork', () => {
     const started = Date.now();
     expect(await serversOnNetwork({ ms: 5000, address: '::1' })).toEqual([]);
     expect(Date.now() - started).toBeLessThan(4000);
+  });
+});
+
+describe('answerSearches', () => {
+  it('answers a search with the server until it is closed', async () => {
+    const server = { serverUrl: 'http://192.0.2.1:8096', serverId: 'abc', serverName: 'Home' };
+    const answers = await answerSearches(server, { port: 0 });
+    const ask = () => serversOnNetwork({ ms: 200, address: '127.0.0.1', port: answers.port });
+    expect(await ask()).toEqual([{ Address: server.serverUrl, Id: 'abc', Name: 'Home' }]);
+    expect(answers.heard()).toBe(1);
+    answers.close();
+    expect(await ask()).toEqual([]);
   });
 });

@@ -76,7 +76,7 @@
  *   1. `snapshotRegistry()`: take the device's registry before touching anything.
  *   2. Delete `server` + `active_user` from the `JellyRock` section over ODC, then
  *      `hardRelaunch()`. ⚠️ Do not use `seedServerSelect` from `tests/rta/lib/seed.js`:
- *      it overwrites `saved_servers` with the DEMO server, which changes the workload
+ *      it overwrites `saved_servers` with the servers it is given, which changes the workload
  *      this screen is measured on (the picker fills from `saved_servers`).
  *   3. `npm run measure -- --deploy --no-server --measurement screen-load --component setServer`.
  *      `--component` is required, because EITHER pre-login launch mounts the `preLogin`

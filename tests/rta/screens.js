@@ -4,7 +4,7 @@
  * (scripts/capture-screenshots.js).
  *
  * Each screen declares:
- *  - state: 'home' (logged in) | 'userSelect' (signed out, server known): the
+ *  - state: 'home' (logged in), or one of `SIGN_IN_SEEDS` in `lib/seed.js` (signed out): the
  *           seed-to-land state reached by registry seed + relaunch.
  *  - nav:   optional async (ctx) => {} driving keypresses from the landed state.
  *           Its internal waitFor gates are the "loaded" assertion.
@@ -87,6 +87,7 @@ import {
   searchSubtitles,
   tokenHeader,
   trickplayAvailable,
+  quickConnectEnabled,
 } from './lib/jellyfin.js';
 import {
   episodeWithNext,
@@ -134,6 +135,7 @@ import {
 import { canMakeViewer, NEEDS_ADMIN, newViewerLike, retireViewer } from './lib/viewer.js';
 import { readUserSelect } from './lib/user-select.js';
 import { RTA_CONFIG } from './config.js';
+import { PICTURED_SERVERS } from './lib/seed.js';
 import {
   focusHomeLibraryTile,
   navHomeVideoFolder,
@@ -219,6 +221,13 @@ import {
   NEXT_EPISODE_SHOT_SECONDS,
   navCellSweepFavorites,
 } from './lib/nav.js';
+import {
+  navQuickConnect,
+  navServerDelete,
+  navSignIn,
+  navUserMenu,
+  navUserSelectEmpty,
+} from './lib/nav-sign-in.js';
 
 /**
  * User-select screen is ready once the row has users, both buttons are drawn and the
@@ -335,12 +344,56 @@ async function assertSeriesDetails(ctx) {
  */
 const DELETE_RIGHT = { viewer: { EnableContentDeletion: true }, viewerOptional: true };
 
-/** Server-select screen is ready once the server picker has rendered its servers. */
-async function assertServerSelect() {
+/** The server picker lists the saved servers its seed wrote, by name and without their scheme. */
+async function assertServersListed() {
   await waitFor('#serverPicker.content.getChildCount()', hasChildren, {
     label: 'server-select server picker',
     timeout: 20000,
   });
+  const count = await getActiveVal('#serverPicker.content.getChildCount()');
+  const rows = await getActiveVals(
+    Array.from({ length: count }, (_, i) => [
+      `#serverPicker.content.${i}.name`,
+      `#serverPicker.content.${i}.originalUrl`,
+    ]).flat(),
+  );
+  // Servers the network search found may come first, so these are looked for, not counted.
+  for (const { serverName, serverUrl } of PICTURED_SERVERS) {
+    const at = rows.indexOf(serverName);
+    const address = serverUrl.replace(/^https?:\/\//, '');
+    if (at < 0 || rows[at + 1] !== address) {
+      throw await diagnosedError(`the server picker does not list ${serverName} at ${address}`, {
+        kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT,
+        observed: { count },
+      });
+    }
+  }
+  return PICTURED_SERVERS.length;
+}
+
+/** The server picker says the saved server did not answer. */
+async function assertServerUnreachable() {
+  await waitFor('errorMessage', (text) => text?.startsWith("Couldn't reach the server"), {
+    label: 'the text about the server that did not answer',
+    timeout: 30000,
+    read: getActiveVal,
+  });
+  return assertServersListed();
+}
+
+// locale/custom/en_US.json LabelChangeUser, LabelChangeServer and ButtonSignOut.
+const USER_MENU = ['Change user', 'Change server', 'Sign out'];
+
+/** The user menu lists its three actions. */
+async function assertUserMenu() {
+  const rows = await getVals([0, 1, 2].map((i) => `#overhang.#userDropdown.#menuItems.${i}.text`));
+  if (JSON.stringify(rows) !== JSON.stringify(USER_MENU)) {
+    throw await diagnosedError('the user menu does not list its three actions', {
+      kind: FAILURE_KINDS.WAIT_FOR_TIMEOUT,
+      observed: { rows },
+    });
+  }
+  return rows.length;
 }
 
 /**
@@ -1326,6 +1379,12 @@ export async function withScreenState(screen, ctx, body) {
  */
 export const MOVIES_GRID = { collectionType: 'movies', landing: 'movies' };
 
+/** Quick Connect is turned on, or the user picker has no button for it. */
+const QUICK_CONNECT = {
+  probe: (ctx) => quickConnectEnabled(ctx.session),
+  reason: 'server reports Quick Connect disabled',
+};
+
 /**
  * The hero film must actually be on this server.
  *
@@ -1699,14 +1758,49 @@ export const SCREENS = [
   {
     name: 'serverSelect',
     state: 'serverSelect',
-    assert: assertServerSelect,
+    assert: assertServersListed,
     capture: { eligible: true, group: 'getting-started', caption: 'Server select' },
+  },
+  {
+    name: 'serverDelete',
+    state: 'serverSelect',
+    nav: navServerDelete,
+    capture: { eligible: true, group: 'getting-started', caption: 'Delete a saved server' },
+  },
+  {
+    name: 'serverUnreachable',
+    state: 'serverUnreachable',
+    assert: assertServerUnreachable,
+    capture: {
+      eligible: true,
+      group: 'getting-started',
+      caption: "A server that can't be reached",
+    },
   },
   {
     name: 'userSelect',
     state: 'userSelect',
     assert: assertUserSelect,
     capture: { eligible: true, store: true, group: 'getting-started', caption: 'User select' },
+  },
+  {
+    name: 'userSelectEmpty',
+    state: 'userSelect',
+    nav: navUserSelectEmpty,
+    capture: { eligible: true, group: 'getting-started', caption: 'User select with no users' },
+  },
+  {
+    name: 'signIn',
+    state: 'userSelect',
+    nav: navSignIn,
+    capture: { eligible: true, group: 'getting-started', caption: 'Sign in with a password' },
+  },
+  {
+    name: 'quickConnect',
+    state: 'userSelect',
+    nav: navQuickConnect,
+    requires: QUICK_CONNECT,
+    capture: { eligible: true, group: 'getting-started', caption: 'Quick Connect' },
   },
   {
     name: 'home',
@@ -1717,6 +1811,13 @@ export const SCREENS = [
     // still measures Home as it opens.
     assert: assertHomeBackdrop,
     capture: { eligible: true, store: true, group: 'getting-started', caption: 'Home' },
+  },
+  {
+    name: 'userMenu',
+    state: 'home',
+    nav: navUserMenu,
+    assert: assertUserMenu,
+    capture: { eligible: true, group: 'getting-started', caption: 'User menu' },
   },
   {
     name: 'homeGearMenu',

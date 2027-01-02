@@ -7,8 +7,7 @@
   screens: [serverSelect]
   unit:
     owed: No spec covers the network scan or the merge with saved servers
-  rta:
-    owed: No test checks that a server found on the network is listed and can be picked
+  rta: [tests/rta/specs/server-picker.spec.js]
 
 - id: enter-server-address
   sees: Type a server's address by hand to connect to it
@@ -20,23 +19,19 @@
       tests/source/unit/utils/UrlUtils.spec.bs,
       tests/source/unit/utils/SessionServerUrlToPersist.spec.bs,
     ]
-  rta:
-    owed: sign-in-waits only cancels a connect, and no test types an address
+  rta: [tests/rta/specs/server-picker.spec.js]
 
 - id: saved-servers
   sees: Servers you connected to before stay in the list
   page: servers
-  screens:
-    owed: serverSelect shows a server found on the network, not a saved one
+  screens: [serverSelect]
   unit: [tests/source/integration/registry/SavedServersRegistry.spec.bs]
-  rta:
-    owed: No test checks the saved servers in the list
+  rta: [tests/rta/specs/server-picker.spec.js]
 
 - id: delete-saved-server
   sees: Remove a saved server from the list with the options button
   page: servers
-  screens:
-    owed: No registry screen opens the Delete Saved panel
+  screens: [serverDelete]
   unit: [tests/source/integration/registry/SavedServersRegistry.spec.bs]
   rta: [tests/rta/specs/server-picker.spec.js]
 
@@ -44,8 +39,7 @@
   sees: A saved server that does not answer says so and your saved sign-in is kept
   page:
     owed: No page says the sign-in is kept
-  screens:
-    owed: The server screen with the unreachable text
+  screens: [serverUnreachable]
   unit: [tests/source/unit/api/checkSavedToken.spec.bs]
   rta: [tests/rta/specs/sign-in-unreachable.spec.js]
 
@@ -62,8 +56,7 @@
 - id: user-picker-empty
   sees: A server that lists no users says so and offers Quick Connect and Manual Login
   page: quick-connect
-  screens:
-    owed: The user picker with no users
+  screens: [userSelectEmpty]
   unit: [tests/source/unit/components/login/UserSelectEmptyList.spec.bs]
   rta: [tests/rta/specs/user-select-empty.spec.js]
 
@@ -81,8 +74,7 @@
       tests/source/unit/utils/resolveSplashScreen.spec.bs,
       tests/source/integration/registry/GlobalSplashScreenRegistry.spec.bs,
     ]
-  rta:
-    owed: No test checks the image or turns it off
+  rta: [tests/rta/specs/sign-in-splash.spec.js]
 
 - id: passwordless-sign-in
   sees: Picking a user with a saved sign-in or no password goes straight to Home
@@ -99,8 +91,7 @@
     owed: No page describes the manual sign-in screen
   dialogs: [sign-in-field]
   components: [LoginScene]
-  screens:
-    owed: No registry screen shows the manual sign-in form
+  screens: [signIn]
   unit: [tests/source/integration/UserLoginCredentialPreservation.spec.bs]
   rta: [tests/rta/specs/sign-in-landing.spec.js, tests/rta/specs/sign-in-waits.spec.js]
 
@@ -110,8 +101,7 @@
   fixture: [quick-connect]
   api: [BuildInitiateQuickConnectRequest, BuildAuthenticateWithQuickConnectRequest]
   dialogs: [quick-connect-code, quick-connect-save-confirm, quick-connect-failed]
-  screens:
-    owed: No registry screen shows the code dialog
+  screens: [quickConnect]
   unit:
     [
       tests/source/unit/utils/quickConnect.spec.bs,
@@ -126,7 +116,7 @@
   page:
     owed: No page covers it
   screens:
-    owed: No registry screen shows a sign-in waiting
+    none: The wait is the app's own loading spinner, which slowStart shows
   unit: [tests/source/unit/utils/appWaits.spec.bs, tests/source/unit/components/AppWaitHost.spec.bs]
   rta: [tests/rta/specs/sign-in-waits.spec.js]
 
@@ -141,51 +131,42 @@
     none: It goes straight to Home and has no picture of its own
   unit:
     owed: checkSavedToken.spec.bs covers the check at launch, and no spec covers the choice to remember
-  rta:
-    owed: Tests start signed in, and none turns Remember Me on and starts the app again
+  rta: [tests/rta/specs/sign-in-landing.spec.js]
 
 - id: user-menu
   sees: Your name and picture at the top of Home, Settings and Search open a menu
   page: servers
   api: [GetUserImageURL]
-  screens:
-    owed: home shows the menu closed, and no registry screen opens it
+  screens: [userMenu]
   unit:
     [
       tests/source/unit/components/JRDropdown.spec.bs,
       tests/source/unit/components/JRDropdownItem.spec.bs,
       tests/source/unit/components/JROverhangLayout.spec.bs,
     ]
-  rta:
-    owed: Tests check the name at the top and none opens the menu
+  rta: [tests/rta/specs/user-menu.spec.js]
 
 - id: change-user
   sees: Switch to another user on the same server from the user menu
   page:
     owed: No page describes Change user
-  screens:
-    owed: The user menu open
+  screens: [userMenu]
   unit:
     owed: No spec covers what Change user does
-  rta:
-    owed: No test picks Change user
+  rta: [tests/rta/specs/user-menu.spec.js]
 
 - id: change-server
   sees: Go back to the server list from the user menu
   page: servers
-  screens:
-    owed: The user menu open
+  screens: [userMenu]
   unit:
     owed: No spec covers what Change server does
-  rta:
-    owed: No test picks Change server
+  rta: [tests/rta/specs/user-menu.spec.js]
 
 - id: sign-out
   sees: Sign out from the user menu, which forgets your saved sign-in
   page:
     owed: No page describes Sign out
-  screens:
-    owed: The user menu open
+  screens: [userMenu]
   unit: [tests/source/integration/SessionManagement.spec.bs]
-  rta:
-    owed: No test picks Sign out
+  rta: [tests/rta/specs/user-menu.spec.js]
