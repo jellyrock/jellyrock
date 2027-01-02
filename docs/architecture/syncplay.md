@@ -383,7 +383,7 @@ Each layer of tests answers a different question. Start a rule change at the fir
 
 The commands, the soak's records and how to read them are in [syncplay-soak.md](../dev/syncplay-soak.md).
 
-The specs read the manager through its published `sync` field, which carries counters made for them. An RTA build publishes after every event, which a release build does not pay for. Fields named `rtaSyncPlay…` let a spec shorten a limit or lose one group command, and `rtaCloseSessionSocket` drops the session socket so the server ends the membership.
+The specs read the manager through its published `sync` field, which carries counters made for them. An RTA build publishes after every event, which a release build does not pay for. Fields named `rtaSyncPlay…` let a spec shorten a limit or lose one group command or one group update, and `rtaCloseSessionSocket` drops the session socket so the server ends the membership.
 
 The device console tells the same story in order, so read it before you guess at a failure. `carryOut()` logs `comparison wrote` with the write, its owner and the drift it acted on. `sendRequest()` logs `sent`, and the result logs `request answered`, `ask refused by the server` or `request failed`. A group command this member accepts logs `command taken`.
 

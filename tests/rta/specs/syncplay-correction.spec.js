@@ -726,6 +726,57 @@ it('a correction whose seek would run off the item is skipped, with no jump back
   expect(Math.min(...seen), 'no jump back from the end').toBeGreaterThan(start - 5);
 });
 
+// A queue update the server sent and this member never had. Every command after it names a playlist
+// item the member does not hold, so after three in a row it joins the group again, for its queue
+// (`syncPlayState.STALE_QUEUE_COMMANDS`, `SyncPlayManager.onUnknownItemCommand()`).
+const LAST_SEEK_SECONDS = 180;
+it('a new playlist that never arrives: three commands for its item later, this member joins the group again and plays it', async (testCtx) => {
+  skipWithoutPush(testCtx);
+  await setOffset(0);
+  const [, nextId = ''] = await longMovieIds(session);
+  expect(nextId, 'a second movie of ten minutes or more').toBeTruthy();
+  const heldItem = await syncPlayManager.read('sync.playingItemId');
+  expect(heldItem, "the group's playlist item this member holds").toBeTruthy();
+  try {
+    await loseNext('PlayQueue');
+    await syncPlay(member, 'SetNewQueue', {
+      PlayingQueue: [nextId],
+      PlayingItemPosition: 0,
+      StartPositionTicks: 0,
+    });
+    await waitLost('PlayQueue');
+    expect(await syncPlayManager.read('sync.playingItemId'), 'still the old item').toBe(heldItem);
+    for (const seconds of [60, 120, LAST_SEEK_SECONDS]) {
+      await syncPlay(member, 'Seek', { PositionTicks: seconds * 10_000_000 });
+    }
+    await see(toast(`Reconnected to ${GROUP_NAME}.`), {
+      timeout: 30000,
+      interval: 250,
+      label: 'the toast for the rejoin',
+    });
+  } finally {
+    await arrange('rtaSyncPlayDropCommand', '', { from: 'global' }).catch(() => {});
+  }
+  await see(
+    fieldIs(
+      'syncPlayManager.sync.playingItemId',
+      (v) => typeof v === 'string' && v !== '' && v !== heldItem,
+      { from: 'global' },
+    ),
+    { timeout: 20000, label: "the group's new playlist item, held after the rejoin" },
+  );
+  // The last Seek left the group at 180 s: past it, the new item plays along with the group.
+  await see(
+    videoPlayer.positionIs(nextId, (p) => typeof p === 'number' && p > LAST_SEEK_SECONDS),
+    { timeout: 90000, label: "the group's new item playing past the group's point" },
+  );
+  await waitGroup('Playing');
+  // A new stream can resume ahead of the group and take one hold to come in step, so the node
+  // may read paused for a moment here: in step first, then playing.
+  await waitDriftInside();
+  await see(videoPlayer.playing(nextId), { timeout: 15000, label: 'the new item playing' });
+});
+
 it('a leave leaves the drift unknown', async (testCtx) => {
   skipWithoutPush(testCtx);
   await syncPlayManager.leave();
