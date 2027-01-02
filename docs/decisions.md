@@ -3893,6 +3893,16 @@ ESLint takes its ignore list from `.gitignore`, through `includeIgnoreFile`, whi
 
 Ruled out: adding `.device-runs/` to the hand-kept list, which fixes one folder and leaves the copy to drift again. The cost of reading `.gitignore` is that a pattern there which matches a tracked script would take that script out of the lint without a word. The test fails when any tracked script outside `locale/` and `.claude/` is ignored. Look again if a tracked script ever has to be gitignored on purpose.
 
+## decision-id: syncplay-queue-before-join-held
+
+**date**: 2027-01-01
+**status**: accepted
+**related-files**: `source/syncplay/syncPlayState.bs`, `components/syncplay/SyncPlayManager.bs`
+
+A queue update that arrives while a join has no answer yet is held (`syncPlayState.waitsForJoin()`), and applied once the group answers if it is that group's (`SyncPlayManager.applyHeldQueue()`, `heldQueueIsFor()`). It is dropped on a refusal and on a leave. Applied at once, it was written for a member in no group, since every update is taken while a join is pending (`takesUpdate()`). The join's own queue update carries the same `LastUpdate`, so it read as stale (`syncPlayQueue.isStaleQueueUpdate()`) and was dropped, and the group's item never loaded. Measured 2027-01-01 on Jellyfin 12.4 over HTTP: a device case for a lost queue update failed 5 of 5 short runs on a Streaming Stick 4K, each console read showing `PlayQueue` before `GroupJoined`, and passed 4 of 4 with the hold.
+
+Ruled out: taking nothing but the join's answer and refusals before the membership, because it rests on every server sending the join's queue after `GroupJoined`, seen on 12.4 only. Forgetting the queue's stamp at `GroupJoined`, because the early update is still written for a member in no group. Not checked: why the server sends the early update; its timing fits an answer to a `Ready` for the old item. Look again if a server is found that sends a join's only queue before `GroupJoined`, which the hold already takes.
+
 ## Migrated to ADRs
 
 These decisions were promoted to numbered ADRs on the operating-model
