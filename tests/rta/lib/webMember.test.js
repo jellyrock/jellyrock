@@ -190,6 +190,29 @@ describe('openWebMember', () => {
     expect(rows.map((r) => r.action)).toEqual(['signIn']);
   });
 
+  it('shows the sign-in form again when the user cards hide it after the first click', async () => {
+    let clicks = 0;
+    const h = harness({
+      answer: (expression) => {
+        if (!expression.includes("'.btnManual').click()")) return true;
+        // The cards land after the first click and hide the form; the second click holds.
+        if (clicks >= 2) return true;
+        clicks += 1;
+        return false;
+      },
+    });
+    const member = await open(h);
+
+    await member.signIn({ serverId: 's1' });
+
+    expect(clicks).toBe(2);
+    const order = evaluated(h.sent);
+    const lastShow = order.findLastIndex((e) => e.includes("'.btnManual').click()"));
+    const filled = order.findIndex((e) => e.includes('#txtManualPassword'));
+    expect(filled).toBeGreaterThan(-1);
+    expect(lastShow).toBeLessThan(filled);
+  });
+
   it('returns the id of the group the browser made, not one that was there before', async () => {
     let made = false;
     const h = harness({
