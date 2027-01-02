@@ -38,8 +38,7 @@
   screens:
     owed: No registry screen opens the Delete Saved panel
   unit: [tests/source/integration/registry/SavedServersRegistry.spec.bs]
-  rta:
-    owed: No test deletes a saved server
+  rta: [tests/rta/specs/server-picker.spec.js]
 
 - id: saved-server-unreachable
   sees: A saved server that does not answer says so and your saved sign-in is kept

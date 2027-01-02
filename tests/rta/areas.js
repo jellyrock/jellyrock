@@ -130,6 +130,7 @@ export const RTA_AREAS = [
     roots: ['components/auth/', 'components/login/'],
     specs: [
       'quick-connect',
+      'server-picker',
       'sign-in-landing',
       'sign-in-unreachable',
       'sign-in-waits',

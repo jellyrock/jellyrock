@@ -231,22 +231,23 @@ export async function seedHomeWithSavedServers(primary, sessions, locale) {
   return primary.serverUrl;
 }
 
-/** The `saved_servers` value holding the session's server, in the shape `SaveServerList()` persists. */
-export function savedServersJson(session) {
+/**
+ * The `saved_servers` value holding the session's server, then each of `others`
+ * (`{ serverName, serverId, serverUrl }`), in the shape `SaveServerList()` persists.
+ */
+export function savedServersJson(session, others = []) {
   return JSON.stringify({
-    serverList: [
-      {
-        name: session.serverName,
-        id: session.serverId,
-        baseUrl: session.serverUrl, // canonical (https) URL the app connects to
-        originalUrl: session.serverUrl.replace(/^https?:\/\//, ''), // bare URL shown in the picker
-        // Match SaveServerList()'s persisted shape (`config.bs`) so the picker
-        // renders the Jellyfin branding icon next to the entry, not a blank slot.
-        iconUrl: 'pkg:/images/branding/logo-icon120.jpg',
-        iconWidth: 120,
-        iconHeight: 120,
-      },
-    ],
+    serverList: [session, ...others].map(({ serverName, serverId, serverUrl }) => ({
+      name: serverName,
+      id: serverId,
+      baseUrl: serverUrl, // canonical (https) URL the app connects to
+      originalUrl: serverUrl.replace(/^https?:\/\//, ''), // bare URL shown in the picker
+      // Match SaveServerList()'s persisted shape (`config.bs`) so the picker
+      // renders the Jellyfin branding icon next to the entry, not a blank slot.
+      iconUrl: 'pkg:/images/branding/logo-icon120.jpg',
+      iconWidth: 120,
+      iconHeight: 120,
+    })),
   });
 }
 
@@ -282,16 +283,16 @@ export async function seedSavedSignInOnDeadServer(
 }
 
 /**
- * Seed registry to land on the SERVER-select screen with exactly one saved server:
- * the session's server, saved under its bare scheme-less URL (the demo's is
- * "demo.jellyfin.org/stable") so the picker entry demonstrates the URL parser / http->https redirect we follow
+ * Seed registry to land on the SERVER-select screen with the session's server saved, and
+ * `others` after it (see `savedServersJson()`). The session's server is saved under its bare
+ * scheme-less URL (the demo's is "demo.jellyfin.org/stable") so the picker entry demonstrates the URL parser / http->https redirect we follow
  * on submit. The login router shows server-select interactively whenever `server` is
  * unset (`loginRouter.bs`), so we delete `server` (and `active_user`) and populate
  * `saved_servers`. The remote demo server isn't SSDP-discoverable, so it surfaces
  * via SetServerScreen's "Pass 2" saved-server injection. `id` matches the session's
  * serverId so that pass dedups correctly and marks the entry deletable.
  */
-export async function seedServerSelect(session, locale) {
+export async function seedServerSelect(session, locale, { others } = {}) {
   await odc.writeRegistry({
     values: {
       [GLOBAL]: {
@@ -299,7 +300,7 @@ export async function seedServerSelect(session, locale) {
         active_user: null,
         globalRememberMe: 'false',
         globalTranslationLocale: locale,
-        saved_servers: savedServersJson(session),
+        saved_servers: savedServersJson(session, others),
       },
     },
   });

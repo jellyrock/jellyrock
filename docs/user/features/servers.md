@@ -27,7 +27,7 @@ Choose **Change server** from the user menu at the top of Home, Settings, or Sea
 
 ## Remove a saved server
 
-On **Connect to Server**, move to the saved server in the list, press the options button (**\***), and pick **Delete Saved**.
+On **Connect to Server**, move to the saved server in the list, press the options button (**\***), and pick **Delete Saved**. When you delete the last one, JellyRock searches your network again.
 
 ## When something is on another server
 
