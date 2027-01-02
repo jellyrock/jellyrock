@@ -306,6 +306,34 @@ namespace tests
     end function
 
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+    @describe("waitsForJoin() and heldQueueIsFor()")
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+
+    @it("a queue update waits while a join has no answer, and nothing else does")
+    function _()
+      m.assertTrue(syncPlayState.waitsForJoin(syncPlayState.newState(), "PlayQueue", true))
+      m.assertFalse(syncPlayState.waitsForJoin(syncPlayState.newState(), "GroupJoined", true))
+      m.assertFalse(syncPlayState.waitsForJoin(syncPlayState.newState(), "StateUpdate", true))
+      m.assertFalse(syncPlayState.waitsForJoin(syncPlayState.newState(), "GroupDoesNotExist", true))
+    end function
+
+    @it("a queue update does not wait for a member, or with no join asked")
+    function _()
+      m.assertFalse(syncPlayState.waitsForJoin(m.joined(), "PlayQueue", true))
+      m.assertFalse(syncPlayState.waitsForJoin(m.joined(), "PlayQueue", false))
+      m.assertFalse(syncPlayState.waitsForJoin(syncPlayState.newState(), "PlayQueue", false))
+    end function
+
+    @it("a held queue update is for the group joined only by its group id, and only for a member")
+    function _()
+      joined = m.joined()
+      m.assertTrue(syncPlayState.heldQueueIsFor(joined, { groupId: joined.groupId }))
+      m.assertFalse(syncPlayState.heldQueueIsFor(joined, { groupId: "another-group" }))
+      m.assertFalse(syncPlayState.heldQueueIsFor(joined, invalid))
+      m.assertFalse(syncPlayState.heldQueueIsFor(syncPlayState.newState(), { groupId: "" }))
+    end function
+
+    '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
     @describe("takesUpdate()")
     '+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 

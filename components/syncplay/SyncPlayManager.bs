@@ -158,6 +158,9 @@ sub ensureReady()
   m.unknownItemCommands = 0
   ' This app run asked to join or create a group and has no answer yet (syncPlayState.takesUpdate).
   m.joinAsked = false
+  ' A queue update that arrived before that answer (syncPlayState.waitsForJoin), applied by
+  ' applyHeldQueue() when the group answers.
+  m.heldQueueUpdate = invalid
   ' When each rejoin was asked, on the device clock, for the limit on them.
   m.rejoinTimesMs = []
   ' How long the last pause took to stop the node, for the specs (playerFact).
@@ -756,6 +759,11 @@ sub onGroupUpdate(update as object)
     m.log.info("group update this app run did not ask for ignored", "type", updateType)
     return
   end if
+  if syncPlayState.waitsForJoin(m.state, updateType, m.joinAsked)
+    m.log.info("queue update held for the join's answer", "groupId", update.groupId)
+    m.heldQueueUpdate = update
+    return
+  end if
   if syncPlayState.answersRequestBeforeRejoin(updateType, m.state.inGroup, isValid(m.rejoin))
     ' Taking it as a new loss would forget the rejoin, and the group's answer would then read
     ' as an ordinary join by a member that follows.
@@ -849,6 +857,7 @@ sub onGroupUpdate(update as object)
     notify("userLeft", m.state.groupName, update.userName)
   else if updateType = "GroupDoesNotExist" or updateType = "LibraryAccessDenied" or updateType = "CreateGroupDenied" or updateType = "JoinGroupDenied"
     m.joinAsked = false
+    m.heldQueueUpdate = invalid
     if isValid(m.rejoin)
       ' The group this member was joining again is gone, or will not take it back.
       notify("lostGroup", m.rejoin.groupName, "")
@@ -865,6 +874,17 @@ sub onGroupUpdate(update as object)
     syncGroupModes()
   end if
   publish()
+  if updateType = "GroupJoined" then applyHeldQueue()
+end sub
+
+' The group answered a join: a queue update that arrived before the answer is applied now, as if
+' it had arrived after. One held for another group is dropped.
+sub applyHeldQueue()
+  held = m.heldQueueUpdate
+  m.heldQueueUpdate = invalid
+  if not syncPlayState.heldQueueIsFor(m.state, held) then return
+  m.log.info("applying the queue update held for the join's answer", "groupId", held.groupId)
+  onGroupUpdate(held)
 end sub
 
 ' The group's repeat mode is the queue's (decision `video-repeat-belongs-to-queue`): while this
@@ -1333,6 +1353,7 @@ function syncPlayRequest(action as string, body as dynamic, isLastForSession = f
 end function
 
 sub leaveLocally()
+  m.heldQueueUpdate = invalid
   m.syncTimer.control = "stop"
   m.convergeTimer.control = "stop"
   m.timeSyncTask = releaseTask(m.timeSyncTask, "results")
